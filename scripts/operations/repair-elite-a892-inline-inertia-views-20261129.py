@@ -198,14 +198,14 @@ def stamp(s):
             s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
 
-def read_file(path, owner, limit, protected=True):
+def read_file(path, owner, limit, protected=True, allow_empty=False):
     if protected:
         protected_dir(path.parent)
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
         need(stat.S_ISREG(s.st_mode) and s.st_uid == owner and s.st_nlink == 1
-             and not s.st_mode & 0o022 and 0 < s.st_size <= limit, "FILE_METADATA")
+             and not s.st_mode & 0o022 and (0 if allow_empty else 1) <= s.st_size <= limit, "FILE_METADATA")
         data = f.read(limit + 1)
         need(len(data) == s.st_size and stamp(s) == stamp(os.fstat(f.fileno()))
              and stamp(s) == stamp(path.lstat()), "FILE_DRIFT")
@@ -304,21 +304,76 @@ def guard(b):
     need(not (APP / "bootstrap/cache/config.php").exists(), "CONFIG_CACHE_PRESENT")
 
 
+def copy_original_tree(source, dest, owner=0):
+    """Copy only an already seal-verified immutable subtree, without name guesses."""
+    entries = 0
+    total = 0
+
+    def metadata(src, dst, st):
+        os.chown(dst, st.st_uid, st.st_gid, follow_symlinks=False)
+        os.chmod(dst, stat.S_IMODE(st.st_mode))
+        # Preserve ACLs and other extended metadata, not merely digest-covered mode.
+        attrs = {k: os.getxattr(src, k, follow_symlinks=False)
+                 for k in os.listxattr(src, follow_symlinks=False)}
+        for k in os.listxattr(dst, follow_symlinks=False):
+            if k not in attrs:
+                os.removexattr(dst, k, follow_symlinks=False)
+        for k, v in attrs.items():
+            os.setxattr(dst, k, v, follow_symlinks=False)
+        need({k: os.getxattr(dst, k, follow_symlinks=False)
+              for k in os.listxattr(dst, follow_symlinks=False)} == attrs,
+             "ORIGINAL_VIEW_XATTR")
+        os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns), follow_symlinks=False)
+        copied = dst.lstat()
+        need((copied.st_uid, copied.st_gid, copied.st_mode, copied.st_mtime_ns) ==
+             (st.st_uid, st.st_gid, st.st_mode, st.st_mtime_ns), "ORIGINAL_VIEW_METADATA")
+
+    def visit(src, dst, depth):
+        nonlocal entries, total
+        st = src.lstat()
+        need(stat.S_ISDIR(st.st_mode) and st.st_uid == owner and
+             not st.st_mode & 0o022 and depth <= 16, "ORIGINAL_VIEW_DIRECTORY")
+        names = sorted(p.name for p in src.iterdir())
+        for name in names:
+            entries += 1
+            need(entries <= 4000 and "\n" not in name and "\r" not in name,
+                 "ORIGINAL_VIEW_TREE_BOUND")
+            p, q = src / name, dst / name
+            info = p.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                q.mkdir(mode=0o700)
+                visit(p, q, depth+1)
+            else:
+                need(stat.S_ISREG(info.st_mode), "ORIGINAL_VIEW_SPECIAL")
+                data, info = read_file(p, owner, 4*1024*1024,
+                                       protected=False, allow_empty=True)
+                total += len(data)
+                need(total <= 128*1024*1024, "ORIGINAL_VIEW_TREE_BYTES")
+                fd = os.open(q, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, "wb") as out:
+                    out.write(data)
+                    out.flush()
+                    metadata(p, q, info)
+                    os.fsync(out.fileno())
+                copied, _ = read_file(q, owner, 4*1024*1024,
+                                      protected=False, allow_empty=True)
+                need(copied == data and stamp(p.lstat()) == stamp(info),
+                     "ORIGINAL_VIEW_COPY_DRIFT")
+        need(sorted(p.name for p in src.iterdir()) == names and
+             stamp(src.lstat()) == stamp(st), "ORIGINAL_VIEW_DIRECTORY_DRIFT")
+        metadata(src, dst, st)
+        sync_dir(dst)
+
+    visit(source, dest, 0)
+    return entries
+
+
 def copy_views(src, dest, uid, names):
-    # Preserve every sealed file and its timestamps/mode. Only four precisely
-    # named new files are accepted; no overwrite, even on a content match.
-    for p in sorted(VIEWS.iterdir()):
-        need(re.fullmatch(r"[a-f0-9]{32}(?:\.blade)?\.php", p.name) is not None,
-             "ORIGINAL_VIEW_NAME")
-        data, st = read_file(p, 0, 4*1024*1024)
-        q = dest / p.name
-        fd = os.open(q, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as out:
-            out.write(data)
-            out.flush()
-            os.fchmod(out.fileno(), stat.S_IMODE(st.st_mode))
-            os.utime(out.fileno(), ns=(st.st_atime_ns, st.st_mtime_ns))
-            os.fsync(out.fileno())
+    # The original tree is already verified by the root-owned release seal.
+    # Preserve every original entry; strict generated-name and collision
+    # checks still apply to the four new files only.
+    original = copy_original_tree(VIEWS, dest)
+    print("ORIGINAL_VIEW_ENTRIES_PRESERVED="+str(original), flush=True)
     for name in names:
         need(re.fullmatch(r"[a-f0-9]{32}(?:\.blade)?\.php", name) is not None, "VIEW_NAME")
         data, st = read_file(src / name, uid, 4*1024*1024, protected=False)
