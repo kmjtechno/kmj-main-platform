@@ -18,6 +18,28 @@ import release_receipt_store as store
 KINDS = tuple(k for k in ra.KIND_TO_FLAG if k != "authenticated-qa")
 
 
+def fast_stage_probe():
+    """A bounded observation for the short Supervisor RPC deadline.
+
+    A timeout is UNKNOWN stage evidence; it never authorizes activation.
+    The original long-running collector probe remains unchanged.
+    """
+    out = subprocess.run(
+        ["/usr/bin/curl", "--proto", "=https", "--silent", "--show-error",
+         "--connect-timeout", "1", "--max-time", "1", "--max-redirs", "0",
+         "--dump-header", "-", "--output", "/dev/null",
+         "--write-out", "KMJ_HTTP_STATUS=%{http_code}", staging.URL],
+        cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        check=False, timeout=1.25).stdout
+    if len(out) > 65536:
+        raise ValueError("bounded stage headers")
+    marker = re.search(r"KMJ_HTTP_STATUS=(\\d{3})\\Z", out)
+    if marker is None:
+        raise ValueError("missing stage status")
+    return marker.group(1), out[:marker.start()]
+
+
 def receipt_status(kind, receipt, sha, predecessor, now):
     result = {"status": "MISSING_OR_UNTRUSTED", "ageSeconds": None}
     if not isinstance(receipt, dict):
@@ -106,7 +128,8 @@ def main():
                  if isinstance(sha, str) and ra.SHA_RE.fullmatch(sha) else None)
     try:
         live = gate.live_release()
-        result = snapshot(approval, live, staging.RECEIPT_DIR, int(time.time()), admission=admission)
+        result = snapshot(approval, live, staging.RECEIPT_DIR, int(time.time()),
+                          admission=admission, fetch=fast_stage_probe)
         if gate.protected_json(gate.APPROVAL) != approval or gate.live_release() != live:
             print("KMJ_RECEIPT_READBACK=BLOCKED_IDENTITY_DRIFT")
             return 2
