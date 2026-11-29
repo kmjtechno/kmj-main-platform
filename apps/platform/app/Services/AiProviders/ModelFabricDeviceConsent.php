@@ -79,9 +79,17 @@ final class ModelFabricDeviceConsent
             ->limit(2)
             ->get(['source_scope_sha256', 'approved_by']);
 
-        return $rows->count() === 1
-            && hash_equals((string) $rows[0]->source_scope_sha256, $scopeDigest)
-            && $this->organizations->userCanManage((int) $rows[0]->approved_by, $tenant);
+        if ($rows->count() !== 1 || ! hash_equals((string) $rows[0]->source_scope_sha256, $scopeDigest)) {
+            return false;
+        }
+
+        // A persisted consent is not a perpetual authorization after the
+        // approver is deleted, loses verified email or loses tenant authority.
+        $approver = User::query()->find((int) $rows[0]->approved_by);
+
+        return $approver !== null
+            && $approver->hasVerifiedEmail()
+            && $this->organizations->userCanManage((int) $approver->id, $tenant);
     }
 
     public function revoke(User $owner, string $tenant, string $id): void
