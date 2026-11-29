@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\AiProviders\ModelFabricDeviceIdentity;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +103,23 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         self::assertNull(DB::table('codebridge_device_pairings')->value('credential_ciphertext'));
         self::assertDatabaseHas('codebridge_device_pairings', ['status' => 'consumed']);
         self::assertDatabaseHas('codebridge_device_credentials', ['tenant_id' => $tenant, 'device_id' => 'vps1']);
+
+        // Automatic coding provisioning may only narrow an existing verified
+        // pairing. This read-only prerequisite cannot create a ModelFabric token.
+        $identity = app(ModelFabricDeviceIdentity::class);
+        $credential = $redeemed['agent']['token'];
+        self::assertTrue($identity->matches($credential, $tenant, 'vps1', 'project1'));
+        self::assertFalse($identity->matches($credential, (string) Str::uuid(), 'vps1', 'project1'));
+        self::assertFalse($identity->matches($credential, $tenant, 'other-device', 'project1'));
+        self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'other-project'));
+        self::assertFalse($identity->matches(Str::random(64), $tenant, 'vps1', 'project1'));
+        DB::table('codebridge_device_pairings')->update(['requested_permissions' => json_encode(['read', 'write'])]);
+        self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'project1'));
+        DB::table('codebridge_device_pairings')->update(['requested_permissions' => json_encode(['read', 'write', 'execute'])]);
+        DB::table('codebridge_device_credentials')->update(['revoked_at' => now()]);
+        self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'project1'));
+        DB::table('codebridge_device_credentials')->update(['revoked_at' => null]);
+        self::assertDatabaseCount('ai_model_tokens', 0);
 
         // The customer dashboard may show only this tenant's registered
         // devices, and must never imply a live heartbeat from enrollment.
