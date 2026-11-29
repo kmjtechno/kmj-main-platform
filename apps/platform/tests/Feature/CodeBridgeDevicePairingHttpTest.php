@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\AiProviders\ModelFabricDeviceConsent;
 use App\Services\AiProviders\ModelFabricDeviceIdentity;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -119,6 +120,19 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         DB::table('codebridge_device_credentials')->update(['revoked_at' => now()]);
         self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'project1'));
         DB::table('codebridge_device_credentials')->update(['revoked_at' => null]);
+        $consents = app(ModelFabricDeviceConsent::class);
+        $digest = hash('sha256', 'reviewed exact source policy');
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        $grant = $consents->approve($user, $tenant, 'vps1', 'project1', $digest, 30, true);
+        self::assertTrue($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', hash('sha256', 'other policy')));
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'other-project', $digest));
+        self::assertFalse($consents->matches(Str::random(64), $tenant, 'vps1', 'project1', $digest));
+        DB::table('kslp_activations')->update(['deactivated_at' => now()]);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        DB::table('kslp_activations')->update(['deactivated_at' => null]);
+        $consents->revoke($user, $tenant, $grant);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
         self::assertDatabaseCount('ai_model_tokens', 0);
 
         // The customer dashboard may show only this tenant's registered
