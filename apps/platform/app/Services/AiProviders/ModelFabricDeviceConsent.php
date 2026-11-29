@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\AiProviders;
+
+use App\Models\User;
+use DomainException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use KMJ\MainPlatform\Organizations\Services\OrganizationDirectory;
+
+/**
+ * Internal durable owner consent only. Not an inference authorization endpoint.
+ * The digest represents an independently reviewed exact source policy; a future
+ * issuer and dispatcher must enforce that policy rather than trust a client claim.
+ */
+final class ModelFabricDeviceConsent
+{
+    public function __construct(
+        private readonly ModelFabricDeviceIdentity $identity,
+        private readonly OrganizationDirectory $organizations,
+    ) {}
+
+    public function approve(User $owner, string $tenant, string $device, string $project, string $scopeDigest, int $days, bool $confirmed): string
+    {
+        if (! $confirmed || ! $owner->hasVerifiedEmail() || ! $this->organizations->userCanManage((int) $owner->id, $tenant)
+            || ! $this->validDigest($scopeDigest) || $days < 1 || $days > 90) {
+            throw new DomainException('MODELFABRIC_CONSENT_DENIED');
+        }
+
+        return DB::transaction(function () use ($owner, $tenant, $device, $project, $scopeDigest, $days): string {
+            $activation = $this->identity->activation($tenant, $device, $project);
+            if ($activation === null || ! DB::table('kslp_activations')->where('id', $activation)->lockForUpdate()->first()
+                || $activation !== $this->identity->activation($tenant, $device, $project)) {
+                throw new DomainException('MODELFABRIC_DEVICE_NOT_VERIFIED');
+            }
+
+            if (DB::table('ai_model_device_consents')->where('activation_id', $activation)
+                ->whereNull('revoked_at')->where('expires_at', '>', now())->exists()) {
+                throw new DomainException('MODELFABRIC_CONSENT_ALREADY_ACTIVE');
+            }
+
+            $id = (string) Str::uuid();
+            DB::table('ai_model_device_consents')->insert([
+                'id' => $id,
+                'tenant_id' => $tenant,
+                'activation_id' => $activation,
+                'device_id' => $device,
+                'project_id' => $project,
+                'source_scope_sha256' => $scopeDigest,
+                'approved_by' => (int) $owner->id,
+                'expires_at' => now()->addDays($days),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $id;
+        }, 3);
+    }
+
+    public function matches(string $credential, string $tenant, string $device, string $project, string $scopeDigest): bool
+    {
+        if (! $this->validDigest($scopeDigest)) {
+            return false;
+        }
+        $activation = $this->identity->activation($tenant, $device, $project, $credential);
+        if ($activation === null) {
+            return false;
+        }
+
+        $rows = DB::table('ai_model_device_consents')
+            ->where('activation_id', $activation)
+            ->where('tenant_id', $tenant)
+            ->where('device_id', $device)
+            ->where('project_id', $project)
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->limit(2)
+            ->get(['source_scope_sha256', 'approved_by']);
+
+        return $rows->count() === 1
+            && hash_equals((string) $rows[0]->source_scope_sha256, $scopeDigest)
+            && $this->organizations->userCanManage((int) $rows[0]->approved_by, $tenant);
+    }
+
+    public function revoke(User $owner, string $tenant, string $id): void
+    {
+        if (! $owner->hasVerifiedEmail() || ! $this->organizations->userCanManage((int) $owner->id, $tenant)) {
+            throw new DomainException('MODELFABRIC_CONSENT_DENIED');
+        }
+
+        DB::table('ai_model_device_consents')->where('tenant_id', $tenant)->where('id', $id)
+            ->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function validDigest(string $digest): bool
+    {
+        return preg_match('/\A[a-f0-9]{64}\z/D', $digest) === 1;
+    }
+}
