@@ -64,13 +64,10 @@ final class OwnerSystemHealthSnapshot
 
         $fresh = false;
         $serverAt = $server['captured_at'] ?? null;
-        if (is_string($serverAt) && ($server['environment'] ?? null) === $environment) {
-            try {
-                $age = $now->getTimestamp() - CarbonImmutable::parse($serverAt)->getTimestamp();
-                $fresh = $age >= 0 && $age <= 120;
-            } catch (Throwable) {
-                // Missing or malformed runtime evidence must not imply health.
-            }
+        $observed = OperationalReadinessSnapshot::parseEvidenceTimestamp($serverAt);
+        if ($observed !== null && ($server['environment'] ?? null) === $environment) {
+            $age = $now->getTimestamp() - $observed->getTimestamp();
+            $fresh = $age >= 0 && $age <= 120;
         }
 
         $db = $fresh ? ($server['database']['status'] ?? null) : null;
@@ -112,16 +109,17 @@ final class OwnerSystemHealthSnapshot
 
                 continue;
             }
-            try {
-                $date = CarbonImmutable::parse($at);
-                $age = $now->getTimestamp() - $date->getTimestamp();
-                if ($age < 0 || $age > $max * 3600) {
-                    $allFresh = false;
-                }
-                $dates[] = $date->getTimestamp();
-            } catch (Throwable) {
+            $date = OperationalReadinessSnapshot::parseEvidenceTimestamp($at);
+            if ($date === null) {
+                $allFresh = false;
+
+                continue;
+            }
+            $age = $now->getTimestamp() - $date->getTimestamp();
+            if ($age < 0 || $age > $max * 3600) {
                 $allFresh = false;
             }
+            $dates[] = $date->getTimestamp();
         }
         if ($allFresh && count($dates) === 3) {
             $add('backup', 'partial', 'Markers fresh', 'All configured tier markers are fresh; integrity, disposable restore and offsite recovery are separate proofs.', CarbonImmutable::createFromTimestampUTC(min($dates))->toIso8601String());
