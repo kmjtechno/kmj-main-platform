@@ -144,6 +144,11 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
         DB::table('ai_model_device_consents')->where('id', $grant)->update(['expires_at' => now()->addDays(30)]);
         self::assertTrue($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        $verifiedAt = $user->email_verified_at;
+        DB::table('users')->where('id', $user->id)->update(['email_verified_at' => null]);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        DB::table('users')->where('id', $user->id)->update(['email_verified_at' => $verifiedAt]);
+        self::assertTrue($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
         self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', hash('sha256', 'other policy')));
         self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'other-project', $digest));
         self::assertFalse($consents->matches(Str::random(64), $tenant, 'vps1', 'project1', $digest));
