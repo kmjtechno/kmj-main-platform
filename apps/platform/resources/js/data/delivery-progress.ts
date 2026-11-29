@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-system-health-evidence-20261129',
+        title: 'Owner dashboard uses scoped health evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: local database query, backup marker freshness, mail prerequisites and payment policy replace hardcoded labels. External gateway, worker execution, mail delivery and independent recovery remain unverified without evidence.',
+        evidence:
+            'PR #1302; exact-head CI and authenticated desktop/mobile verification pending.',
+    },
+    {
         id: 'elite-release-shared-storage-preflight-20261128',
         title: 'Release preflight recognizes exact shared storage',
         state: 'active',
