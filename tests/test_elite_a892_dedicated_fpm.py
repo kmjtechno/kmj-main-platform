@@ -33,6 +33,13 @@ class DedicatedFpmTests(unittest.TestCase):
         self.assertIn("IPAddressDeny=any\nIPAddressAllow=localhost\n",unit)
         self.assertIn("--fpm-config "+str(m.CONF),unit)
 
+    def test_native_syslog_avoids_journal_fd_reopen(self):
+        config=m.config_bytes().decode()
+        self.assertIn("error_log = syslog\n",config)
+        self.assertIn("syslog.ident = kmj-stage-a892-fpm\n",config)
+        self.assertIn("syslog.facility = daemon\n",config)
+        self.assertNotIn("/proc/self/fd/2",config)
+
     def test_no_clobber(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"config"
