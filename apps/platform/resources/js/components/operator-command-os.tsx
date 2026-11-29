@@ -65,7 +65,22 @@ type Order = {
     created_at?: string | null;
     product_id?: string;
 };
+export type OwnerHealthSnapshot = {
+    environment: string;
+    captured_at: string;
+    rows: Record<
+        string,
+        {
+            status: 'healthy' | 'partial' | 'degraded' | 'disabled' | 'unverified';
+            label: string;
+            detail: string;
+            observed_at: string | null;
+        }
+    >;
+};
+
 type Props = {
+    systemHealth?: OwnerHealthSnapshot | null;
     metrics: {
         users: number;
         organizations: number;
@@ -189,6 +204,7 @@ export default function OperatorCommandOs({
     catalogProducts,
     recentOrders,
     missingCanonicalSlugs,
+    systemHealth,
 }: Props) {
     const { auth } = usePage().props;
     const name = auth.user?.name?.trim() || 'Platform Owner';
@@ -738,27 +754,50 @@ export default function OperatorCommandOs({
                                 label="Details"
                             />
                             <p className="owner-panel-subtitle">
-                                Live checks require operational evidence
+                                {systemHealth
+                                    ? `Local evidence · ${systemHealth.environment}`
+                                    : 'Live checks require operational evidence'}
                             </p>
                             {[
-                                'Website & API',
-                                'Database (PostgreSQL)',
-                                'Queue Workers',
-                                'CodeBridge Gateway',
-                                'Mail Service',
-                                'Payment Gateways',
-                                'Backup System',
-                            ].map((label) => (
-                                <Link
-                                    href="/operator/ops"
-                                    className="owner-health"
-                                    key={label}
-                                >
-                                    <span />
-                                    {label}
-                                    <small>Not verified</small>
-                                </Link>
-                            ))}
+                                ['website', 'Website & API', '/operator/ops#owner-readiness'],
+                                ['database', 'Database (PostgreSQL)', '/operator/ops#owner-readiness'],
+                                ['queue', 'Queue Workers', '/operator/ops'],
+                                ['codebridge', 'CodeBridge Gateway', '/services/kmj-codebridge#codebridge-device-control'],
+                                ['mail', 'Mail Service', '/operator/mail'],
+                                ['payments', 'Payment Gateways', '/operator/payments'],
+                                ['backup', 'Backup System', '/operator/ops#owner-backup-freshness'],
+                            ].map(([id, label, href]) => {
+                                const evidence = systemHealth?.rows[id];
+                                const status = evidence?.status ?? 'unverified';
+                                const tone =
+                                    status === 'healthy'
+                                        ? '#65d6a2'
+                                        : status === 'degraded'
+                                          ? '#ff8989'
+                                          : status === 'disabled' || status === 'unverified'
+                                            ? '#8995a2'
+                                            : '#d9b778';
+
+                                return (
+                                    <Link
+                                        href={href}
+                                        className="owner-health"
+                                        key={id}
+                                        title={
+                                            evidence
+                                                ? evidence.detail + (evidence.observed_at ? ` · ${new Date(evidence.observed_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : '')
+                                                : 'No operational evidence available'
+                                        }
+                                        aria-label={`${label}: ${evidence?.label ?? 'Not verified'}. ${evidence?.detail ?? 'No operational evidence available'}`}
+                                    >
+                                        <span style={{ backgroundColor: tone }} />
+                                        {label}
+                                        <small style={{ color: tone }}>
+                                            {evidence?.label ?? 'Not verified'}
+                                        </small>
+                                    </Link>
+                                );
+                            })}
                         </section>
                     </div>
                     <div className="owner-bottom">
