@@ -14,6 +14,7 @@ import re
 import runpy
 import signal
 import socket
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -436,15 +437,20 @@ def main():
         os.chown(output, user.pw_uid, user.pw_gid)
         names = warm(output)
         print("FINAL_PATH_INLINE_COMPILE=PASS GENERATED_FILES=4", flush=True)
-        if not args.apply:
-            print("VIEW_REPAIR=DRY_RUN_NO_SEAL_CHANGE")
-            print("SCRATCH="+str(scratch))
-            return
         next_views = Path(tempfile.mkdtemp(prefix="views.before-repair-", dir=FRAMEWORK))
         next_views.chmod(0o755)
         count = copy_views(output, next_views, user.pw_uid, names)
         guard(b)
         need(b["seal_sha"](APP) == old_seal.decode().strip(), "ORIGINAL_SEAL_DRIFT")
+        print("ORIGINAL_VIEW_COPY_PREFLIGHT=PASS", flush=True)
+        if not args.apply:
+            # Only delete the temporary duplicate created by this invocation.
+            # The sealed original and all historical backups stay untouched.
+            shutil.rmtree(next_views)
+            sync_dir(FRAMEWORK)
+            print("VIEW_REPAIR=DRY_RUN_NO_SEAL_CHANGE")
+            print("SCRATCH="+str(scratch))
+            return
         witness = Path(tempfile.mkdtemp(prefix="kmj-view-seal-backup-", dir="/root"))
         (witness / "original.sha256").write_bytes(old_seal)
         print("ORIGINAL_SEAL_BACKUP="+str(witness), flush=True)
