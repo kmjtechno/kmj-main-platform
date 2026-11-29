@@ -37,6 +37,12 @@ class OriginTests(unittest.TestCase):
         self.assertEqual(m.proposal(old),expected)
         self.assertNotIn(b"X-KMJ-Deploy-SHA",expected)
 
+    def test_target_exact_dedicated_socket_not_shared_pool(self):
+        proposed = m.proposal(config())
+        self.assertIn(b"fastcgi_pass unix:/run/kmj-stage-a892-fpm/fpm.sock;", proposed)
+        self.assertNotIn(b"/run/php/kmjstage-php84-fpm.sock", proposed)
+        self.assertEqual(m.DEDICATED_UNIT, "kmj-stage-a892-fpm.service")
+
     def test_refuse_unexpected_socket(self):
         with self.assertRaisesRegex(ValueError,"ROUTE_BASELINE_MISMATCH"):
             m.proposal(config().replace(m.OLD_SOCKET.encode(),b"/run/php/other.sock"))
