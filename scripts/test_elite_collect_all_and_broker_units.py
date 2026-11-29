@@ -59,6 +59,28 @@ class CollectAllTests(unittest.TestCase):
         self.assertIn(("elite_prepare_rehearsal.py", "--cleanup"), calls)
         self.assertNotIn(("elite_derive_migration_storage_receipt.py", "--write"), calls)
 
+    def test_identity_drift_before_first_step_blocks_every_operation(self):
+        calls = []
+        self.assertEqual(allc.collect(lambda *a: calls.append(a) or True,
+                                      APPROVAL, lambda: False), 2)
+        self.assertEqual(calls, [])
+
+    def test_drift_during_rehearsal_fences_cleanup_and_derivation(self):
+        calls = []
+        current = True
+
+        def runner(script, mode, sha, exp):
+            nonlocal current
+            calls.append((script, mode))
+            if script == "elite_collect_rollback_rehearsal_receipt.py":
+                current = False
+            return True
+
+        self.assertEqual(allc.collect(runner, APPROVAL, lambda: current), 2)
+        self.assertIn(("elite_collect_rollback_rehearsal_receipt.py", "--write"), calls)
+        self.assertNotIn(("elite_prepare_rehearsal.py", "--cleanup"), calls)
+        self.assertNotIn(("elite_derive_migration_storage_receipt.py", "--write"), calls)
+
     def test_bad_approval_runs_nothing(self):
         for bad in (None, {}, dict(APPROVAL, backupVerified=False),
                     dict(APPROVAL, approvedSha="zz"), dict(APPROVAL, extra=1)):
