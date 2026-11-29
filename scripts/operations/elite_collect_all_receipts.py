@@ -8,7 +8,10 @@ change, no unit start, no pointer change. Independent steps continue after failu
 dependent rehearsal and derived evidence steps fail closed;
 the exit code is 0 only when every step passed.
 """
+import fcntl
 import os
+import stat
+from contextlib import contextmanager
 import socket
 import subprocess
 import sys
@@ -18,6 +21,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import main_platform_autopublish_gate as gate  # noqa: E402
 import release_admission_receipts as ra  # noqa: E402
+
+RECEIPT_DIR = Path("/var/lib/kmj-release-receipts")
 
 STEPS = (
     ("STAGING_ORIGIN", "elite_collect_staging_origin_receipt.py", "--write"),
@@ -50,12 +55,39 @@ def run_step(script, mode, sha, expected):
     return proc.returncode == 0
 
 
-def main(runner=run_step, approval=None):
-    if approval is None:
-        if os.geteuid() != 0 or socket.gethostname().split(".")[0] != "KMJ-elite":
-            print("KMJ_COLLECT_ALL=BLOCKED_HOST_ROOT")
-            return 2
-        approval = gate.protected_json(gate.APPROVAL)
+@contextmanager
+def collection_lock(directory=RECEIPT_DIR, uid=0):
+    """Lock the protected receipt directory inode; no lock file or cleanup mutation."""
+    for parent in reversed(directory.parents):
+        info = parent.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid
+                or info.st_mode & 0o022):
+            raise ValueError("BLOCKED_RECEIPT_PARENT")
+    before = directory.lstat()
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid
+                or info.st_mode & 0o077
+                or (info.st_dev, info.st_ino) != (before.st_dev, before.st_ino)):
+            raise ValueError("BLOCKED_RECEIPT_DIRECTORY")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        def intact():
+            try:
+                current = directory.lstat()
+                return (stat.S_ISDIR(current.st_mode) and current.st_uid == uid
+                        and not current.st_mode & 0o077
+                        and (current.st_dev, current.st_ino) == (info.st_dev, info.st_ino))
+            except OSError:
+                return False
+
+        yield intact
+    finally:
+        os.close(fd)
+
+
+def collect(runner, approval, still_current):
     try:
         sha, expected = identity(approval)
     except ValueError as exc:
@@ -69,6 +101,10 @@ def main(runner=run_step, approval=None):
         'MIGRATION_STORAGE': {'BACKUP_AND_RESTORE', 'ROLLBACK_REHEARSAL', 'REHEARSAL_CLEANUP'},
     }
     for label, script, mode in STEPS:
+        if not still_current():
+            print("KMJ_COLLECT_ALL=BLOCKED_IDENTITY_DRIFT")
+            print("ADMISSION_WRITTEN=NO PRODUCTION_RELEASE=NOT_ATTEMPTED")
+            return 2
         if not dependencies.get(label, set()) <= passed:
             print('KMJ_COLLECT_{}=BLOCKED_DEPENDENCY'.format(label))
             failed.append(label)
@@ -78,6 +114,10 @@ def main(runner=run_step, approval=None):
             ok = runner(script, mode, sha, expected)
         except (OSError, subprocess.SubprocessError):
             ok = False
+        if not still_current():
+            print("KMJ_COLLECT_ALL=BLOCKED_IDENTITY_DRIFT")
+            print("ADMISSION_WRITTEN=NO PRODUCTION_RELEASE=NOT_ATTEMPTED")
+            return 2
         print("KMJ_COLLECT_{}={}".format(label, "PASS" if ok else "FAIL"))
         if ok:
             passed.add(label)
@@ -86,6 +126,29 @@ def main(runner=run_step, approval=None):
     print("KMJ_COLLECT_ALL=" + ("PASS" if not failed else "INCOMPLETE"))
     print("AUTHENTICATED_QA=OWNER_CLICK_REQUIRED ADMISSION_WRITTEN=NO PRODUCTION_RELEASE=NOT_ATTEMPTED")
     return 0 if not failed else 1
+
+
+def main(runner=run_step, approval=None):
+    # The injected approval is a unit-test seam, never caller input in the CLI.
+    if approval is not None:
+        return collect(runner, approval, lambda: True)
+    if os.geteuid() != 0 or socket.gethostname().split(".")[0] != "KMJ-elite":
+        print("KMJ_COLLECT_ALL=BLOCKED_HOST_ROOT")
+        return 2
+    try:
+        with collection_lock() as intact:
+            approved = gate.protected_json(gate.APPROVAL)
+            _, expected = identity(approved)
+
+            def still_current():
+                return (intact() and gate.protected_json(gate.APPROVAL) == approved
+                        and gate.live_release() == expected)
+
+            return collect(runner, approved, still_current)
+    except (OSError, ValueError, TypeError):
+        print("KMJ_COLLECT_ALL=BLOCKED_LOCK_OR_IDENTITY")
+        print("ADMISSION_WRITTEN=NO PRODUCTION_RELEASE=NOT_ATTEMPTED")
+        return 2
 
 
 if __name__ == "__main__":
