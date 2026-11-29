@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -42,6 +43,39 @@ class InlineViewsTest(unittest.TestCase):
         self.assertIn('exchange(VIEWS, next_views)', source)
         self.assertIn('replace_seal(current, old_seal)', source)
         self.assertIn('"/usr/bin/findmnt"', source)
+
+    def test_original_tree_preserves_empty_and_nonhash_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src, dst = root/"source", root/"dest"
+            src.mkdir()
+            dst.mkdir()
+            (src/".gitignore").write_bytes(b"")
+            (src/"legacy-template.php").write_bytes(b"<?php echo 1;")
+            nested = src/"nested"
+            nested.mkdir()
+            (nested/"empty").write_bytes(b"")
+            os.chmod(src/".gitignore", 0o444)
+            self.assertEqual(m.copy_original_tree(src, dst, os.getuid()), 4)
+            self.assertEqual((dst/".gitignore").read_bytes(), b"")
+            self.assertEqual((dst/"legacy-template.php").read_bytes(), b"<?php echo 1;")
+            self.assertEqual((dst/"nested/empty").read_bytes(), b"")
+            self.assertEqual((dst/".gitignore").stat().st_mode, (src/".gitignore").stat().st_mode)
+
+    def test_original_tree_refuses_links_and_writable_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src, dst = root/"source", root/"dest"
+            src.mkdir()
+            dst.mkdir()
+            (src/"bad").symlink_to("/etc/passwd")
+            with self.assertRaisesRegex(ValueError, "ORIGINAL_VIEW_SPECIAL"):
+                m.copy_original_tree(src, dst, os.getuid())
+            (src/"bad").unlink()
+            (src/"bad").write_bytes(b"x")
+            os.chmod(src/"bad", 0o666)
+            with self.assertRaisesRegex(ValueError, "FILE_METADATA"):
+                m.copy_original_tree(src, dst, os.getuid())
 
 
 if __name__ == "__main__":
