@@ -102,6 +102,7 @@ final class OwnerSystemHealthSnapshot
             $max = $record['max_age_hours'] ?? 0;
             if (($record['status'] ?? null) !== 'fresh' || ! is_string($at) || ! is_numeric($max) || $max <= 0) {
                 $allFresh = false;
+
                 continue;
             }
             try {
