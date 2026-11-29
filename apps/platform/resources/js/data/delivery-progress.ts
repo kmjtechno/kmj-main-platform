@@ -13,9 +13,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
-        detail: 'SOURCE ONLY: validate the existing redeemed device pairing, active license, exact tenant and project, and read/write/execute permissions before future provisioning. This does not issue or rotate tokens or grant private-source consent.',
+        detail: 'SOURCE ONLY: validate the existing redeemed device pairing, active license, exact tenant and project, and read/write/execute permissions before future provisioning. The internal consent ledger binds explicit approval to the exact activation and source-policy digest, expiry and revocation. This does not issue or rotate tokens or authorize inference.',
         evidence:
-            'PR #1303 device identity regressions; automatic credential delivery, independent admission and live worker verification pending.',
+            'PR #1303 identity and consent regressions; owner UI, policy enforcement, secure token delivery, independent admission and live worker verification pending.',
     },
     {
         id: 'elite-release-shared-storage-preflight-20261128',
