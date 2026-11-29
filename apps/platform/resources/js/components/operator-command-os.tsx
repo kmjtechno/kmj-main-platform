@@ -199,6 +199,61 @@ function PanelTitle({
         </div>
     );
 }
+const healthRows = [
+    ['website', 'Website & API', '/operator/ops#owner-readiness'],
+    ['database', 'Database (PostgreSQL)', '/operator/ops#owner-readiness'],
+    ['queue', 'Queue Workers', '/operator/ops'],
+    [
+        'codebridge',
+        'CodeBridge Gateway',
+        '/services/kmj-codebridge#codebridge-device-control',
+    ],
+    ['mail', 'Mail Service', '/operator/mail'],
+    ['payments', 'Payment Gateways', '/operator/payments'],
+    ['backup', 'Backup System', '/operator/ops#owner-backup-freshness'],
+];
+
+const healthTones = {
+    healthy: '#65d6a2',
+    degraded: '#ff8989',
+    disabled: '#8995a2',
+    unverified: '#8995a2',
+    partial: '#d9b778',
+};
+
+function SystemHealthRows({
+    systemHealth,
+}: {
+    systemHealth?: OwnerHealthSnapshot | null;
+}) {
+    return healthRows.map(([id, label, href]) => {
+        const evidence = systemHealth?.rows[id];
+        const tone = healthTones[evidence?.status ?? 'unverified'];
+        const detail = evidence?.detail ?? 'No operational evidence available';
+        const statusLabel = evidence?.label ?? 'Not verified';
+        const observed = evidence?.observed_at
+            ? new Date(evidence.observed_at).toLocaleString('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+              })
+            : null;
+        const description = observed ? `${detail} · ${observed} IST` : detail;
+
+        return (
+            <Link
+                href={href}
+                className="owner-health"
+                key={id}
+                title={description}
+                aria-label={`${label}: ${statusLabel}. ${detail}`}
+            >
+                <span style={{ backgroundColor: tone }} />
+                {label}
+                <small style={{ color: tone }}>{statusLabel}</small>
+            </Link>
+        );
+    });
+}
+
 export default function OperatorCommandOs({
     metrics,
     catalogProducts,
@@ -758,80 +813,7 @@ export default function OperatorCommandOs({
                                     ? `Local evidence · ${systemHealth.environment}`
                                     : 'Live checks require operational evidence'}
                             </p>
-                            {[
-                                [
-                                    'website',
-                                    'Website & API',
-                                    '/operator/ops#owner-readiness',
-                                ],
-                                [
-                                    'database',
-                                    'Database (PostgreSQL)',
-                                    '/operator/ops#owner-readiness',
-                                ],
-                                ['queue', 'Queue Workers', '/operator/ops'],
-                                [
-                                    'codebridge',
-                                    'CodeBridge Gateway',
-                                    '/services/kmj-codebridge#codebridge-device-control',
-                                ],
-                                ['mail', 'Mail Service', '/operator/mail'],
-                                [
-                                    'payments',
-                                    'Payment Gateways',
-                                    '/operator/payments',
-                                ],
-                                [
-                                    'backup',
-                                    'Backup System',
-                                    '/operator/ops#owner-backup-freshness',
-                                ],
-                            ].map(([id, label, href]) => {
-                                const evidence = systemHealth?.rows[id];
-                                const status = evidence?.status ?? 'unverified';
-                                const tones = {
-                                    healthy: '#65d6a2',
-                                    degraded: '#ff8989',
-                                    disabled: '#8995a2',
-                                    unverified: '#8995a2',
-                                    partial: '#d9b778',
-                                };
-                                const tone = tones[status];
-                                const detail =
-                                    evidence?.detail ??
-                                    'No operational evidence available';
-                                const observed = evidence?.observed_at
-                                    ? new Date(
-                                          evidence.observed_at,
-                                      ).toLocaleString('en-IN', {
-                                          timeZone: 'Asia/Kolkata',
-                                      })
-                                    : null;
-                                const statusLabel =
-                                    evidence?.label ?? 'Not verified';
-
-                                return (
-                                    <Link
-                                        href={href}
-                                        className="owner-health"
-                                        key={id}
-                                        title={
-                                            observed
-                                                ? `${detail} · ${observed} IST`
-                                                : detail
-                                        }
-                                        aria-label={`${label}: ${statusLabel}. ${detail}`}
-                                    >
-                                        <span
-                                            style={{ backgroundColor: tone }}
-                                        />
-                                        {label}
-                                        <small style={{ color: tone }}>
-                                            {statusLabel}
-                                        </small>
-                                    </Link>
-                                );
-                            })}
+                            <SystemHealthRows systemHealth={systemHealth} />
                         </section>
                     </div>
                     <div className="owner-bottom">
