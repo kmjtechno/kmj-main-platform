@@ -8,7 +8,9 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import OperatorCommandOs, { type OwnerHealthSnapshot } from '@/components/operator-command-os';
+import OperatorCommandOs, {
+    type OwnerHealthSnapshot,
+} from '@/components/operator-command-os';
 import OperatorControlOverview from '@/components/operator-control-overview';
 
 type FulfillmentState =
