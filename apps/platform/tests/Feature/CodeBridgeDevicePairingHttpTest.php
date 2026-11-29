@@ -123,7 +123,26 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         $consents = app(ModelFabricDeviceConsent::class);
         $digest = hash('sha256', 'reviewed exact source policy');
         self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        foreach ([[$user, false], [User::factory()->create(), true]] as [$actor, $confirmed]) {
+            try {
+                $consents->approve($actor, $tenant, 'vps1', 'project1', $digest, 30, $confirmed);
+                self::fail('Unconfirmed or foreign consent must be denied.');
+            } catch (\DomainException $e) {
+                self::assertSame('MODELFABRIC_CONSENT_DENIED', $e->getMessage());
+            }
+        }
+        self::assertDatabaseCount('ai_model_device_consents', 0);
         $grant = $consents->approve($user, $tenant, 'vps1', 'project1', $digest, 30, true);
+        try {
+            $consents->approve($user, $tenant, 'vps1', 'project1', $digest, 30, true);
+            self::fail('An active grant must not be silently replaced.');
+        } catch (\DomainException $e) {
+            self::assertSame('MODELFABRIC_CONSENT_ALREADY_ACTIVE', $e->getMessage());
+        }
+        self::assertDatabaseCount('ai_model_device_consents', 1);
+        DB::table('ai_model_device_consents')->where('id', $grant)->update(['expires_at' => now()->subSecond()]);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        DB::table('ai_model_device_consents')->where('id', $grant)->update(['expires_at' => now()->addDays(30)]);
         self::assertTrue($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
         self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', hash('sha256', 'other policy')));
         self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'other-project', $digest));
