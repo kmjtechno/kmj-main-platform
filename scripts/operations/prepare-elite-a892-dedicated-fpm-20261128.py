@@ -73,7 +73,11 @@ def config_bytes():
         "[global]\n"
         "daemonize = no\n"
         f"pid = {RUN}/master.pid\n"
-        "error_log = /proc/self/fd/2\n"
+        # FPM opens error_log itself; a systemd journal stream is a socket,
+        # so reopening /proc/self/fd/2 can fail with ENXIO (exit 78).
+        "error_log = syslog\n"
+        "syslog.ident = kmj-stage-a892-fpm\n"
+        "syslog.facility = daemon\n"
         "[kmjstage-a892-dedicated]\n"
         "user = kmjstage\n"
         "group = kmjstage\n"
