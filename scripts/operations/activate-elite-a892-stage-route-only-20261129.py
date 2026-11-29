@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import runpy
 import socket
+import signal
 import stat
 import subprocess
 import sys
@@ -77,6 +78,14 @@ def run(argv, timeout=45, env=ENV):
     need(p.returncode==0,"COMMAND_FAILED")
     return p.stdout+p.stderr
 
+def nginx_dump(argv=None):
+    # Match the original evidence capture: stderr and stdout are merged by
+    # the subprocess, not concatenated after execution.
+    p=subprocess.run(argv or ["/usr/sbin/nginx","-T"],env=ENV,cwd="/",
+                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
+    need(p.returncode==0 and len(p.stdout)<=8*1024*1024,"NGINX_TEST")
+    return p.stdout
+
 def sections(raw):
     parts=re.split(rb"(?m)^# configuration file ([^\r\n]+):\r?\n",raw)
     need(len(parts)>=3 and len(parts)%2==1,"NGINX_DUMP")
@@ -129,7 +138,7 @@ def validate_new(status,h,baseline):
     need(any(re.search(r"(?:^|,)\s*no-store(?:\s*,|$)",v,re.I)
              for v in h.get("cache-control",[])),"NO_STORE")
     need(security(h)==baseline,"SECURITY_HEADER_DRIFT")
-    need(not any("public" in x.lower().split(",") for x in h.get("cache-control",[])),
+    need(not any("public" in {v.strip() for v in x.lower().split(",")} for x in h.get("cache-control",[])),
          "PUBLIC_CACHE")
     need(not any(x.lower()=="hit" for x in h.get("cf-cache-status",[])),"CACHE_HIT")
 
@@ -226,9 +235,9 @@ def main():
             baseline[path]=(security(h),h.get("x-kmj-deploy-sha",[]))
         need(fetch("staging.kmjtechno.com","/register")[0]==403,"REGISTER_DENIAL")
         prod=production()
-        live=run(["/usr/sbin/nginx","-T"])
+        live=nginx_dump()
         # New config is tested in a private mount namespace, no live write.
-        proposed=run(["/usr/bin/unshare","--mount","--propagation","private",
+        proposed=nginx_dump(["/usr/bin/unshare","--mount","--propagation","private",
                       "/bin/bash","-Eeuo","pipefail","-c",
                       'mount --bind "$1" "$2"; /usr/sbin/nginx -T',
                       "--",str(WORK/"proposed.conf"),str(CONF)])
@@ -250,9 +259,13 @@ def main():
             with file.open("rb") as handle: os.fsync(handle.fileno())
         sync_dir(backup); sync_dir(backup.parent)
         print("ROUTE_ROLLBACK_DIRECTORY="+str(backup),flush=True)
+        def interrupted(signum,frame):
+            raise RuntimeError("OWNER_INTERRUPTED")
+        signal.signal(signal.SIGINT,interrupted)
+        signal.signal(signal.SIGTERM,interrupted)
         try:
             replace(old,new)
-            need(sections(run(["/usr/sbin/nginx","-T"]))==expected,"INSTALLED_EFFECTIVE_CONFIG")
+            need(sections(nginx_dump())==expected,"INSTALLED_EFFECTIVE_CONFIG")
             run(["/usr/bin/systemctl","reload","nginx"])
             for attempt in range(6):
                 try:
@@ -288,7 +301,7 @@ def main():
 if __name__=="__main__":
     try:
         main()
-    except (OSError,ValueError,subprocess.SubprocessError) as exc:
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
         label=str(exc)
         print("ROUTE_ONLY=BLOCKED_"+(label if re.fullmatch("[A-Z_]+",label) else type(exc).__name__))
         raise SystemExit(2)
