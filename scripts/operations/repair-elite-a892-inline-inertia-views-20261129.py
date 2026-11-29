@@ -276,6 +276,14 @@ def guard(b):
     need((a.st_dev, a.st_ino) == (c.st_dev, c.st_ino), "SHARED_STORAGE_DRIFT")
     need(command(["/usr/bin/systemctl", "is-active", "kmj-stage-a892-fpm.service"]).strip()
          == b"active", "DEDICATED_FPM_INACTIVE")
+    for file, digest in (
+        (Path("/etc/systemd/system/kmj-stage-a892-fpm.service"),
+         "1758661191d04847dcb538bdcde135c8a0d74eae5f62c3d0100fd45432d3c9ef"),
+        (Path("/etc/kmj-stage-a892-fpm/php-fpm.conf"),
+         "a07a4f9f08280bee0a194f02bfb587c00db6b5647cb6c82c3c32605c74f5065e"),
+    ):
+        raw, _ = read_file(file, 0, 65536)
+        need(hashlib.sha256(raw).hexdigest() == digest, "DEDICATED_FPM_PIN")
     need(hashlib.sha256(Path("/etc/nginx/sites-available/staging.kmjtechno.com.conf").read_bytes()).hexdigest()
          == "c619e1d581cc298dbf6fa616eb1835b22ad42d923e112d18265dc45b5d91fb33", "STAGE_ROUTE_DRIFT")
     refs = command(["/usr/bin/git", "ls-remote", "--exit-code", REMOTE,
@@ -365,7 +373,9 @@ def main():
         import pwd
         user = pwd.getpwnam("kmjstage")
         scratch = Path(tempfile.mkdtemp(prefix="kmj-view-repair-", dir="/run"))
-        scratch.chmod(0o711)
+        # Root-only ancestor: normal stage workers cannot reach the writable
+        # scratch on the host. The compiler sees it only via its private bind.
+        scratch.chmod(0o700)
         output = scratch / "compiled"
         output.mkdir(mode=0o700)
         os.chown(output, user.pw_uid, user.pw_gid)
