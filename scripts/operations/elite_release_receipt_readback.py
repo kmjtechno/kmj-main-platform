@@ -34,7 +34,7 @@ def fast_stage_probe():
         check=False, timeout=1.25).stdout
     if len(out) > 65536:
         raise ValueError("bounded stage headers")
-    marker = re.search(r"KMJ_HTTP_STATUS=(\\d{3})\\Z", out)
+    marker = re.search(r"KMJ_HTTP_STATUS=(\d{3})\Z", out)
     if marker is None:
         raise ValueError("missing stage status")
     return marker.group(1), out[:marker.start()]
