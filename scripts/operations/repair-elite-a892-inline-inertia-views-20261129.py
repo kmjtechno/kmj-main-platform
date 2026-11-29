@@ -268,8 +268,10 @@ def guard(b):
                          Path("/home/kmjprod/releases") / LIVE), "LIVE_DRIFT")
     target = APP / "storage/app"
     source = BASE / "shared/storage-app-b2e69decab3a"
-    need(not target.is_symlink() and not source.is_symlink() and target.is_mount(),
-         "SHARED_STORAGE_MOUNT")
+    need(not target.is_symlink() and not source.is_symlink(), "SHARED_STORAGE_LINK")
+    mountpoint = command(["/usr/bin/findmnt", "--noheadings", "--output", "TARGET",
+                          "--mountpoint", str(target)]).decode().strip()
+    need(mountpoint == str(target), "SHARED_STORAGE_MOUNT")
     a, c = target.stat(), source.stat()
     need((a.st_dev, a.st_ino) == (c.st_dev, c.st_ino), "SHARED_STORAGE_DRIFT")
     need(command(["/usr/bin/systemctl", "is-active", "kmj-stage-a892-fpm.service"]).strip()
