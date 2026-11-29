@@ -39,7 +39,14 @@ final class OwnerSystemHealthSnapshot
         return self::summarize($server, $readiness, $mail, $payments, app()->environment(), CarbonImmutable::now());
     }
 
-    /** Local observations are not end-to-end service or recovery proofs. */
+    /**
+     * Local observations are not end-to-end service or recovery proofs.
+     *
+     * @param  array<string, mixed>  $server
+     * @param  array<string, mixed>  $readiness
+     * @param  array<string, mixed>|null  $payments
+     * @return array<string, mixed>
+     */
     public static function summarize(array $server, array $readiness, ?bool $mail, ?array $payments, string $environment, CarbonImmutable $now): array
     {
         $rows = [];
