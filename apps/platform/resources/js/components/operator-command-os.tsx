@@ -71,7 +71,12 @@ export type OwnerHealthSnapshot = {
     rows: Record<
         string,
         {
-            status: 'healthy' | 'partial' | 'degraded' | 'disabled' | 'unverified';
+            status:
+                | 'healthy'
+                | 'partial'
+                | 'degraded'
+                | 'disabled'
+                | 'unverified';
             label: string;
             detail: string;
             observed_at: string | null;
