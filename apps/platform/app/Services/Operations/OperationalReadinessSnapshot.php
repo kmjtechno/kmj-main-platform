@@ -108,8 +108,8 @@ final class OperationalReadinessSnapshot
         }
 
         try {
-            $parsed = new \\DateTimeImmutable($value);
-            $errors = \\DateTimeImmutable::getLastErrors();
+            $parsed = new \DateTimeImmutable($value);
+            $errors = \DateTimeImmutable::getLastErrors();
             if ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
                 return null;
             }
