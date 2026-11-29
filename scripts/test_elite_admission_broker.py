@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 import uuid
 
 OPS = pathlib.Path(__file__).resolve().parent / "operations"
@@ -58,6 +59,21 @@ class BrokerTests(unittest.TestCase):
     def decide(self, it=None, approval=APPROVAL, live=PREV):
         it = it or intent()
         return br.decide(it, raw(it), approval, live, self.rec, NOW, UID)
+
+    def test_receipt_readback_fast_stage_probe_is_bounded_without_network(self):
+        output = "HTTP/2 200\\r\\nx-kmj-deploy-sha: " + SHA + "\\r\\n\\r\\nKMJ_HTTP_STATUS=200"
+        with patch.object(diagnostic.subprocess, "run",
+                          return_value=SimpleNamespace(stdout=output)) as mocked:
+            status, headers = diagnostic.fast_stage_probe()
+        self.assertEqual(status, "200")
+        self.assertIn("x-kmj-deploy-sha", headers)
+        argv = mocked.call_args.args[0]
+        options = mocked.call_args.kwargs
+        self.assertEqual(argv[0], "/usr/bin/curl")
+        self.assertEqual(argv[argv.index("--max-time") + 1], "1")
+        self.assertEqual(argv[argv.index("--connect-timeout") + 1], "1")
+        self.assertLessEqual(options["timeout"], 1.25)
+        self.assertEqual(options["env"], {"PATH": "/usr/bin:/bin", "LANG": "C"})
 
     def test_readback_is_categorical_candidate_bound_and_never_authorizes(self):
         fetch = lambda: ("200", "HTTP/2 200\r\nx-kmj-deploy-sha: " + SHA + "\r\n\r\n")
