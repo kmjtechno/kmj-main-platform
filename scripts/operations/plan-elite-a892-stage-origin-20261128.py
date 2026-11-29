@@ -18,7 +18,8 @@ LEGACY = "b2e69decab3acd861e94e11992cd8a4cff4f2b94"
 MIRROR = "/var/lib/kmj-main-platform-stage-serving/" + OLD
 APP = Path("/home/kmjstage/releases") / NEW / "apps/platform"
 OLD_SOCKET = "/run/php/kmjstage-457481eb-php84-fpm.sock"
-NEW_SOCKET = "/run/php/kmjstage-php84-fpm.sock"
+NEW_SOCKET = "/run/kmj-stage-a892-fpm/fpm.sock"
+DEDICATED_UNIT = "kmj-stage-a892-fpm.service"
 ENABLED = Path("/etc/nginx/sites-enabled/staging.kmjtechno.com.conf")
 AVAILABLE = Path("/etc/nginx/sites-available/staging.kmjtechno.com.conf")
 PROD = Path("/home/kmjprod/current")
@@ -132,6 +133,10 @@ def main():
         attested = True
     need(stat.S_ISSOCK(os.lstat(NEW_SOCKET).st_mode) and stat.S_ISSOCK(os.lstat(OLD_SOCKET).st_mode),
          "SOCKET_SCOPE")
+    need(command(["/usr/bin/systemctl", "is-active", DEDICATED_UNIT]).strip() == b"active",
+         "DEDICATED_FPM_INACTIVE")
+    need(command(["/usr/bin/systemctl", "is-enabled", DEDICATED_UNIT]).strip() == b"enabled",
+         "DEDICATED_FPM_NOT_PERSISTENT")
     refs = command(["/usr/bin/git","ls-remote","--exit-code",REMOTE,
                     "refs/heads/main","refs/heads/staging-approved"])
     need(set(refs.decode().splitlines()) == {NEW+"\trefs/heads/main",NEW+"\trefs/heads/staging-approved"},
