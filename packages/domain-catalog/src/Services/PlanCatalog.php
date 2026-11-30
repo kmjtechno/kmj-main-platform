@@ -9,7 +9,7 @@ final class PlanCatalog {
  ];
  public const CODEBRIDGE_OWNER_CODE="codebridge.owner";
  public const CODEBRIDGE_OWNER_DEVICES=2147483647;
- public const CODEBRIDGE_OWNER_CONCURRENCY=16;
+ public const CODEBRIDGE_OWNER_CONCURRENCY=5;
  public function ensureCloudOSPlans(string $productId): array {
   $out=[];
   foreach(self::CLOUDOS_PLANS as $code=>[$name,$trialDays]){
