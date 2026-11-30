@@ -14,6 +14,9 @@ final class CodeBridgeLeaseEncoder
     public function encode(array $claims, KslpSigner $signer, int $now): string
     {
         $required = ['v', 'product', 'tenant', 'device', 'license_id', 'activation_id', 'jti', 'sequence', 'iat', 'nbf', 'exp', 'grace_until', 'features', 'limits'];
+        if (array_key_exists('owner_unlimited', $claims)) {
+            $required[] = 'owner_unlimited';
+        }
         $names = array_keys($claims);
         sort($required);
         sort($names);
@@ -48,6 +51,13 @@ final class CodeBridgeLeaseEncoder
         }
         if (! is_array($claims['limits']) || count($claims['limits']) !== 2 || ! isset($claims['limits']['devices'], $claims['limits']['concurrent_jobs']) || ! is_int($claims['limits']['devices']) || $claims['limits']['devices'] < 1 || $claims['limits']['devices'] > 9007199254740991 || ! is_int($claims['limits']['concurrent_jobs']) || $claims['limits']['concurrent_jobs'] < 1 || $claims['limits']['concurrent_jobs'] > 16) {
             throw new DomainException('CODEBRIDGE_INVALID_LIMITS');
+        }
+        if (array_key_exists('owner_unlimited', $claims)
+            && ($claims['owner_unlimited'] !== true
+                || $claims['limits']['devices'] !== 2147483647
+                || $claims['limits']['concurrent_jobs'] !== 16
+                || array_diff(['read', 'write', 'execute'], $claims['features']) !== [])) {
+            throw new DomainException('CODEBRIDGE_INVALID_OWNER_GRANT');
         }
         $kid = $signer->kid();
         if (! preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $kid)) {
