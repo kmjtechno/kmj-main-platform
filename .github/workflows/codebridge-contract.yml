@@ -16,6 +16,7 @@ on:
       - 'tests/codebridge/**'
       - 'scripts/production/inspect-codebridge-license-elite.php'
       - 'scripts/production/provision-codebridge-license-key.php'
+      - 'scripts/production/codebridge-issuer-public-spki.php'
       - '.github/workflows/codebridge-contract.yml'
   pull_request:
     paths:
@@ -31,6 +32,7 @@ on:
       - 'tests/codebridge/**'
       - 'scripts/production/inspect-codebridge-license-elite.php'
       - 'scripts/production/provision-codebridge-license-key.php'
+      - 'scripts/production/codebridge-issuer-public-spki.php'
       - '.github/workflows/codebridge-contract.yml'
   workflow_dispatch:
 concurrency:
@@ -70,6 +72,8 @@ jobs:
           php tests/codebridge/elite-doctor.php
           php -l scripts/production/provision-codebridge-license-key.php
           php tests/codebridge/elite-key-provisioner.php
+          php -l scripts/production/codebridge-issuer-public-spki.php
+          php tests/codebridge/elite-key-spki.php
           php tests/codebridge/activation-proof.php apps/platform/app/Services/Licensing/Kslp/KslpActivationProof.php
           php tests/codebridge/renewal.php "$RUNNER_TEMP/codebridge-fixture.json"
           node tests/codebridge/verify.mjs "$RUNNER_TEMP/codebridge-fixture.json"
