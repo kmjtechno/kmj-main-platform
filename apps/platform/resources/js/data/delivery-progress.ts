@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'autonomous-ide-kslp-first-party-lease-issuer-20261130',
+        title: 'Autonomous IDE: KSLP first-party short-lease authority',
+        state: 'active',
+        detail: 'SOURCE ONLY: a product-scoped Ed25519 five-minute IDE lease encoder verifies the registered active product, matching active plan feature, first-party license and activated device. CloudOS signer scope is unchanged; no signer key or active commercial entitlement is created automatically.',
+        evidence:
+            'Draft PR #1315: signed-lease and rejected-revocation/device/delegated-vendor regression coverage. Exact-head CI, owner-approved product activation, KSLP signer binding, private host secrets and Windows acceptance still pending.',
+    },
+    {
         id: 'autonomous-ide-licensing-platform-authority-20261130',
         title: 'Autonomous Cloud IDE: Licensing Hub product registration',
         state: 'active',
