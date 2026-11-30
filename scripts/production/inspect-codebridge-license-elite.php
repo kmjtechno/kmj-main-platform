@@ -57,7 +57,7 @@ function credentialSettings(string $json): ?array
     }
     $dsn = $settings['dsn'];
     // Force Unix-domain Postgres only: no TCP, hostaddr, or DSN injection.
-    if (preg_match('/\\Apgsql:host=(\\/[A-Za-z0-9._\\/-]+);dbname=([A-Za-z0-9_]+)\\z/D', $dsn, $match) !== 1
+    if (preg_match('/\Apgsql:host=(\/[A-Za-z0-9._\/-]+);dbname=([A-Za-z0-9_]+)\z/D', $dsn, $match) !== 1
         || str_contains($match[1], '/./') || str_contains($match[1], '/../')
         || str_ends_with($match[1], '/..') || str_ends_with($match[1], '/.')
         || strlen($settings['user']) > 128 || strlen($settings['password']) > 4096) {
@@ -67,9 +67,9 @@ function credentialSettings(string $json): ?array
         $binding = $settings['owner_unlimited_binding'];
         if (! is_array($binding) || count($binding) !== 2
             || ! is_string($binding['tenant'] ?? null)
-            || preg_match('/\\A[A-Za-z0-9_-]{1,64}\\z/D', $binding['tenant']) !== 1
+            || preg_match('/\A[A-Za-z0-9_-]{1,64}\z/D', $binding['tenant']) !== 1
             || ! is_string($binding['license_id'] ?? null)
-            || preg_match('/\\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z/D', $binding['license_id']) !== 1) {
+            || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D', $binding['license_id']) !== 1) {
             return null;
         }
     }
@@ -120,7 +120,7 @@ if (! $private) {
     $kid = trim((string) @file_get_contents($files['kid'], false, null, 0, 130));
     $secret = @file_get_contents($files['secret'], false, null, 0, 65);
     $keyOk = is_string($secret) && strlen($secret) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES
-        && preg_match('/\\A[A-Za-z0-9_-]{1,128}\\z/D', $kid) === 1;
+        && preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $kid) === 1;
     $public = null;
     if ($keyOk) {
         try {
