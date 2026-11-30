@@ -1,0 +1,19 @@
+# Elite-only CodeBridge license renewal
+
+Production diagnosis 2026-11-30: license API enabled, sodium available, existing KslpSigner unbound, zero active license keys. Windows device remains in free mode. The broker is default-off and must not be enabled before the following gates.
+
+## Architecture
+
+HTTP authentication input is forwarded over a fixed root-owned local Unix socket accessible only to the existing production PHP group. A socket-activated DynamicUser service owns the renewal transaction. It uses the unchanged CodeBridgeRenewalService to validate device credential, tenant, activation, license, plan, limits and monotonic sequence. No raw-signing RPC exists. The private key is provided only to the dedicated service through systemd LoadCredential. Only a currently active, finite-validity, KMJ_CODEBRIDGE-scoped registry key matching the loaded public key may sign. Key expiry must cover the entire signed grace interval. The private signing key is not readable by PHP-FPM, written to the web root, or shared with CloudOS/OmniDesk.
+
+## Required operator deployment gates
+
+1. Review exact source SHA and CI; test the broker in isolated staging with separate disposable database and test keys. Verify valid signed renewal, invalid credential denial, cross-tenant denial, rollback on unavailable signer, key expiry/revocation, registry mismatch, key rotation and concurrent renewal.
+2. On KMJ-elite only, provision a dedicated PostgreSQL identity with audited minimum permissions for the existing renewal transaction, including row locks, lease counter and audit insertion. No DDL, superuser, unrelated data writes or credentials from staging. Use a local Unix socket DSN. Prepare root-owned 0700 /etc/kmj-codebridge-license; the three root-only 0600 credential files are database.json (dsn/user/password), kid (ASCII identifier), and ed25519.key (raw 64-byte sodium secret key). Generate the key locally only after operator approval, preserve it in protected backup, and publish only its canonical base64url public key via the reviewed KslpKeyRegistry API with purpose license, product KMJ_CODEBRIDGE, active status, finite expiry. Never use an unscoped key. Do not rotate, replace or expose an existing key.
+3. Copy the exact reviewed broker script plus KslpSigner.php, CodeBridgeLeaseEncoder.php, CodeBridgeRenewalService.php and CodeBridgeRenewalBroker.php from the exact reviewed release into a root-owned 0755 /usr/local/lib/kmj-codebridge-license directory (files root-owned, non-writable by service). Install reviewed socket and template units. Validate native systemd and PHP/PDO/sodium availability and effective socket ACL. Start only the socket. Confirm a credential-free invalid request denies without database changes. Do not disclose signed tokens.
+4. Deploy the reviewed application via existing protected staging-to-live process, explicitly enable CODEBRIDGE_RENEWAL_BROKER_ENABLED, refresh approved configuration cache. No fallback to a web-process signer when broker is enabled. Verify product-scoped /api/v1/codebridge/license-keys and an authenticated existing device renewal, with signature checked independently on the device.
+5. Windows client must separately install a verified signed entitlement with owner-private native ACL and trusted CodeBridge public-key pin, preserve enrollment, and verify real execution capacity. A plan active in the dashboard is not proof of a device lease.
+
+Rollback: turn off the broker feature gate via reviewed configuration procedure, stop the dedicated socket only, retain key and database sequence history, restore the previous protected release if necessary. Never reset lease sequence or delete/recreate the license.
+
+This source change does not itself generate a key, modify a production database, install units, activate a release, or grant Windows concurrency. Production activation requires actual end-to-end receipts.

@@ -1,0 +1,30 @@
+[Unit]
+Description=KMJ CodeBridge isolated license renewal request
+ConditionHost=KMJ-elite
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/php8.4 -d display_errors=0 -d log_errors=0 /usr/local/lib/kmj-codebridge-license/codebridge-license-broker.php
+DynamicUser=yes
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+LoadCredential=database.json:/etc/kmj-codebridge-license/database.json
+LoadCredential=kid:/etc/kmj-codebridge-license/kid
+LoadCredential=ed25519.key:/etc/kmj-codebridge-license/ed25519.key
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+MemoryMax=96M
+TasksMax=8
+RuntimeMaxSec=12
+TimeoutStopSec=2
