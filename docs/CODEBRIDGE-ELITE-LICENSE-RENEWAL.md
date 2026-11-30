@@ -21,3 +21,33 @@ This source change does not itself generate a key, modify a production database,
 ## Internal owner resource-only mode
 
 Optional root-only database.json property owner_unlimited_binding is an object with exactly tenant and license_id, matching the owner's existing active internal owner license. Omit it for all ordinary installations. The broker, not an HTTP caller, selects the identity. Legacy numeric device/job fields remain unchanged for older agents, while a new signed owner_unlimited claim removes the commercial slot cap on upgraded agents. CPU, memory, disk, queue, permission, revocation and lease validity checks remain mandatory. No commercial expiry is changed by this patch. Do not publish this binding in source, logs or the browser. Verify authentic signed renewal and live scheduler capacity before claiming unlimited mode is active.
+
+## Root-only preflight before any provisioning
+
+On the reviewed Elite release, run only the exact read-only PHP diagnostic
+`php8.4 -d display_errors=0 -d log_errors=0 scripts/production/inspect-codebridge-license-elite.php`
+from a root-owned immutable copy of the approved source. Confirm the source SHA
+and host before invoking it. The doctor never generates a key, starts a socket,
+writes a database record, renews a lease, or changes PHP-FPM configuration. It
+never displays a key, bearer token, public key, kid, DSN, or owner UUID.
+
+Its markers distinguish root-only private credential ACLs, Ed25519 key
+consistency, local Unix-socket PostgreSQL connectivity, active
+`KMJ_CODEBRIDGE` product-scoped public registry matching the private key,
+owner identity binding configuration, socket ownership/mode and installed unit
+file presence. `PRESENT_UNVERIFIED` only means file metadata was acceptable,
+not that systemd enabled or started a service. All unchecked live renewal and
+Windows lease gates remain `NOT_TESTED`. This preflight does not authorize
+activation and must not be used as a production PASS receipt.
+
+A missing or unsafe file is reported by status only. The root-only credential
+JSON must contain a local `pgsql:host=/...;dbname=...` DSN; external TCP
+PostgreSQL is forbidden. Credential directory and files must be root-owned
+and free of broad group/other permissions. The socket must be owned by root,
+group `kmjprod`, mode `0660`, never a symlink or a regular file.
+
+The independent acceptance sequence remains: source CI and review; isolated
+staging test with test key; explicit owner-authorized root deployment of
+approved exact SHA; scoped DB role and active registry key; socket/HTTP renewal
+and Ed25519 verification; signed Windows activation and post-restart resource
+capacity. Do not set the feature gate if any precursor fails.
