@@ -15,6 +15,7 @@ on:
       - 'apps/platform/bootstrap/app.php'
       - 'tests/codebridge/**'
       - 'scripts/production/inspect-codebridge-license-elite.php'
+      - 'scripts/production/codebridge-p520-owner-db-readiness.php'
       - 'scripts/production/provision-codebridge-license-key.php'
       - 'scripts/production/codebridge-issuer-public-spki.php'
       - '.github/workflows/codebridge-contract.yml'
@@ -31,6 +32,7 @@ on:
       - 'apps/platform/bootstrap/app.php'
       - 'tests/codebridge/**'
       - 'scripts/production/inspect-codebridge-license-elite.php'
+      - 'scripts/production/codebridge-p520-owner-db-readiness.php'
       - 'scripts/production/provision-codebridge-license-key.php'
       - 'scripts/production/codebridge-issuer-public-spki.php'
       - '.github/workflows/codebridge-contract.yml'
@@ -70,6 +72,8 @@ jobs:
           php -l apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeLeaseEncoder.php
           php -l scripts/production/inspect-codebridge-license-elite.php
           php tests/codebridge/elite-doctor.php
+          php -l scripts/production/codebridge-p520-owner-db-readiness.php
+          php tests/codebridge/p520-owner-db-readiness.php
           php -l scripts/production/provision-codebridge-license-key.php
           php tests/codebridge/elite-key-provisioner.php
           php -l scripts/production/codebridge-issuer-public-spki.php

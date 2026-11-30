@@ -115,6 +115,8 @@ if (! $private) {
     mark('LOCAL_POSTGRES', 'NOT_READY');
     mark('PRODUCT_KEY_REGISTRY', 'NOT_READY');
     mark('OWNER_BINDING', 'NOT_VERIFIED');
+    mark('P520_ACTIVE_OWNER_CREDENTIAL', 'NOT_READY');
+    mark('P520_OWNER_DB_BINDING', 'NOT_READY');
 } else {
     $settings = credentialSettings((string) @file_get_contents($files['database'], false, null, 0, 4097));
     $kid = trim((string) @file_get_contents($files['kid'], false, null, 0, 130));
@@ -140,6 +142,7 @@ if (! $private) {
     mark('OWNER_BINDING', $settings === null ? 'NOT_VERIFIED'
         : (isset($settings['owner_unlimited_binding']) ? 'CONFIGURED_UNVERIFIED' : 'NOT_CONFIGURED'));
 
+    $ownerBinding = $settings['owner_unlimited_binding'] ?? null;
     $db = null;
     if ($settings !== null) {
         try {
@@ -156,6 +159,18 @@ if (! $private) {
     }
     unset($settings);
     mark('LOCAL_POSTGRES', $db instanceof PDO ? 'PASS' : 'NOT_READY');
+    $p520 = ['credential' => 'NOT_READY', 'owner_binding' => 'NOT_READY'];
+    $doctorHelper = __DIR__.'/codebridge-p520-owner-db-readiness.php';
+    if ($db instanceof PDO && unitInstalled($doctorHelper)) {
+        try {
+            require_once $doctorHelper;
+            $p520 = codebridgeP520DatabaseReadiness($db, $ownerBinding, time());
+        } catch (Throwable) {
+            $p520 = ['credential' => 'NOT_READY', 'owner_binding' => 'NOT_READY'];
+        }
+    }
+    mark('P520_ACTIVE_OWNER_CREDENTIAL', $p520['credential']);
+    mark('P520_OWNER_DB_BINDING', $p520['owner_binding']);
     $registryOk = false;
     if ($keyOk && $db instanceof PDO && is_string($public)) {
         try {
