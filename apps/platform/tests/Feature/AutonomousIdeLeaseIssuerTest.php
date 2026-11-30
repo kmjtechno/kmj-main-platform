@@ -208,6 +208,30 @@ final class AutonomousIdeLeaseIssuerTest extends TestCase
         );
     }
 
+    public function test_legacy_delegated_product_row_cannot_issue_official_ide_license(): void
+    {
+        $org = Organization::query()->create(['name' => 'Historical Vendor', 'slug' => 'old-ide-vendor']);
+        $id = (string) $org->id;
+        app(KslpIssuerSubscriptionAuthority::class)->subscribe($id, 'professional', 5, 1000);
+        // Historical, pre-reservation entry; no application policy should grant
+        // the official ID to a vendor simply because an old row exists.
+        DB::table('kslp_licensed_products')->insert([
+            'id' => (string) Str::uuid(),
+            'organization_id' => $id,
+            'product_code' => AutonomousIdeLicenseContract::PRODUCT_ID,
+            'name' => 'Old Vendor Impersonation',
+            'status' => 'active',
+            'default_features' => json_encode([AutonomousIdeLicenseContract::CAPABILITY => true]),
+            'default_limits' => json_encode([]),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->expectExceptionMessage('KSLP_RESERVED_PRODUCT_CODE');
+        app(KslpLicenseControlPlane::class)->issueDelegated(
+            $id, 'customer-spoof', AutonomousIdeLicenseContract::PRODUCT_ID, 'enterprise', 'vendor',
+        );
+    }
+
     public function test_explicitly_promoted_ide_product_survives_catalog_sync_without_auto_promoting_sandbox(): void
     {
         $catalog = app(KmjProductCatalog::class)->syncAll();
