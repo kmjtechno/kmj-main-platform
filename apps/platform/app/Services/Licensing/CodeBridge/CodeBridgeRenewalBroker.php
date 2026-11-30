@@ -16,7 +16,7 @@ final class CodeBridgeRenewalBroker
      * Only the authenticated renewal operation crosses the private socket.
      * No raw signing message, key selector, executable or database query is accepted.
      *
-     * @param array<string, mixed> $request
+     * @param  array<string, mixed>  $request
      */
     public function renew(string $credential, array $request): string
     {
@@ -51,7 +51,7 @@ final class CodeBridgeRenewalBroker
         }
     }
 
-    /** @param callable(string, array<string, mixed>): string $renew */
+    /** @param  callable(string, array<string, mixed>): string  $renew */
     public static function handle(string $frame, callable $renew): string
     {
         try {
@@ -87,7 +87,7 @@ final class CodeBridgeRenewalBroker
         }
     }
 
-    /** @param resource $stream */
+    /** @param  resource  $stream */
     public static function writeFrame($stream, string $frame): void
     {
         $offset = 0;
