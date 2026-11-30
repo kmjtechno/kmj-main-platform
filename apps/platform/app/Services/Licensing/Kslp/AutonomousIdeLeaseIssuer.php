@@ -70,8 +70,8 @@ final class AutonomousIdeLeaseIssuer
             throw new DomainException('IDE_KSLP_PLAN_NOT_AUTHORIZED');
         }
 
-        $features = $this->decodedArray($plan->features);
-        $limits = $this->decodedArray($plan->limits);
+        $features = $this->decodedArray($plan->getAttribute('features'));
+        $limits = $this->decodedArray($plan->getAttribute('limits'));
         if (($features[AutonomousIdeLicenseContract::CAPABILITY] ?? null) !== true) {
             throw new DomainException('IDE_KSLP_ENTITLEMENT_DENIED');
         }
@@ -88,6 +88,9 @@ final class AutonomousIdeLeaseIssuer
         $kid = $signer->kid();
         // KslpKeyRegistry rejects generic, CloudOS and other-product keys.
         $public = $this->keys->publicKey($kid, 'license', AutonomousIdeLicenseContract::PRODUCT_ID);
+        if ($public === '') {
+            throw new DomainException('IDE_KSLP_KEY_NOT_ACTIVE');
+        }
         $keyRow = DB::table('kslp_signing_keys')
             ->where('kid', $kid)
             ->where('purpose', 'license')
