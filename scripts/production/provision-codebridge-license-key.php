@@ -41,7 +41,8 @@ function checkedRootPath(string $path, bool $directory): ?array
 /** @return array{dsn:string,user:string,password:string} */
 function loadPublisher(string $path): array
 {
-    if (! checkedRootPath($path, false)) {
+    $stat = checkedRootPath($path, false);
+    if (! $stat || (((int) $stat['mode'] & 0777) !== 0600)) {
         failClosed('PUBLISHER_CREDENTIAL_FILE_UNSAFE');
     }
     $text = @file_get_contents($path, false, null, 0, 4097);
@@ -49,7 +50,8 @@ function loadPublisher(string $path): array
         failClosed('PUBLISHER_CREDENTIAL_INVALID');
     }
     $cfg = json_decode($text, true, 8, JSON_THROW_ON_ERROR);
-    if (! is_array($cfg) || array_keys($cfg) !== ['dsn', 'user', 'password']
+    if (! is_array($cfg) || count($cfg) !== 3
+        || ! isset($cfg['dsn'], $cfg['user'], $cfg['password'])
         || ! is_string($cfg['dsn']) || ! is_string($cfg['user'])
         || ! is_string($cfg['password'])
         || preg_match('/\Apgsql:host=\/[A-Za-z0-9._\/-]+;dbname=[A-Za-z0-9_]{1,64}\z/D', $cfg['dsn']) !== 1
@@ -220,6 +222,15 @@ try {
     try {
         $db->query('SELECT pg_advisory_xact_lock(1934802)')->fetchColumn();
         $present = @file_exists($dir.'/ed25519.key');
+        if (is_link($dir.'/ed25519.key') || is_link($dir.'/kid')) {
+            failClosed('PRIVATE_SYMLINK_DENIED');
+        }
+        if ($apply && ! $present) {
+            $active = $db->query("SELECT COUNT(*) FROM kslp_signing_keys WHERE purpose = 'license' AND product_id = 'KMJ_CODEBRIDGE' AND status = 'active' AND revoked_at IS NULL AND not_after > CURRENT_TIMESTAMP")->fetchColumn();
+            if ((int) $active !== 0) {
+                failClosed('EXISTING_PRODUCT_KEY_REVIEW_REQUIRED');
+            }
+        }
         if (! $apply && ! $present) {
             echo "SCOPED_SIGNING_KEY=NOT_READY\n";
             $db->rollBack();
