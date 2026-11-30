@@ -70,7 +70,9 @@ final class CodeBridgeRenewalService
                 && ($this->ownerUnlimitedBinding['tenant'] ?? null) === $device['tenant_id']
                 && ($this->ownerUnlimitedBinding['license_id'] ?? null) === $license['id']
                 && $license['plan'] === 'owner'
-                && $limits === ['devices' => 2147483647, 'concurrent_jobs' => 16]
+                && count($limits) === 2
+                && ($limits['devices'] ?? null) === 2147483647
+                && ($limits['concurrent_jobs'] ?? null) === 16
                 && count($features) === 3
                 && array_diff(['read', 'write', 'execute'], $features) === [];
             $count = $this->one('SELECT COUNT(*) AS total FROM codebridge_device_credentials c JOIN kslp_activations a ON a.id = c.activation_id AND a.license_id = c.license_id WHERE c.license_id = ? AND c.revoked_at IS NULL AND c.expires_at_epoch > ? AND a.deactivated_at IS NULL', [$license['id'], $now]);
