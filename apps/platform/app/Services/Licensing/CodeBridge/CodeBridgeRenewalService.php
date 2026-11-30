@@ -13,7 +13,8 @@ use Throwable;
 
 final class CodeBridgeRenewalService
 {
-    public function __construct(private PDO $db, private KslpSigner $signer) {}
+    /** @param  array{tenant: string, license_id: string}|null  $ownerUnlimitedBinding */
+    public function __construct(private PDO $db, private KslpSigner $signer, private ?array $ownerUnlimitedBinding = null) {}
 
     /** @param array<string, mixed> $request */
     public function renew(string $credential, array $request, int $now): string
@@ -63,8 +64,17 @@ final class CodeBridgeRenewalService
                     $features[] = $feature;
                 }
             }
+            // A root-configured identity must match the authoritative active
+            // owner license, not a caller claim or a dashboard display value.
+            $ownerUnlimited = $this->ownerUnlimitedBinding !== null
+                && ($this->ownerUnlimitedBinding['tenant'] ?? null) === $device['tenant_id']
+                && ($this->ownerUnlimitedBinding['license_id'] ?? null) === $license['id']
+                && $license['plan'] === 'owner'
+                && $limits === ['devices' => 2147483647, 'concurrent_jobs' => 16]
+                && count($features) === 3
+                && array_diff(['read', 'write', 'execute'], $features) === [];
             $count = $this->one('SELECT COUNT(*) AS total FROM codebridge_device_credentials c JOIN kslp_activations a ON a.id = c.activation_id AND a.license_id = c.license_id WHERE c.license_id = ? AND c.revoked_at IS NULL AND c.expires_at_epoch > ? AND a.deactivated_at IS NULL', [$license['id'], $now]);
-            if ($count === false || ! is_int($limits['devices'] ?? null) || (int) $count['total'] > $limits['devices']) {
+            if ($count === false || ! is_int($limits['devices'] ?? null) || (! $ownerUnlimited && (int) $count['total'] > $limits['devices'])) {
                 throw new DomainException('CODEBRIDGE_DEVICE_LIMIT');
             }
             $previous = (int) $device['lease_sequence'];
@@ -75,6 +85,9 @@ final class CodeBridgeRenewalService
             $grace = min($exp + 172800, $license['grace_until'] ? self::timestamp($license['grace_until']) : $exp, (int) $device['expires_at_epoch']);
             $jti = bin2hex(random_bytes(16));
             $claims = ['v' => 1, 'product' => 'KMJ_CODEBRIDGE', 'tenant' => $device['tenant_id'], 'device' => $device['device_id'], 'license_id' => $license['id'], 'activation_id' => $activation['id'], 'jti' => $jti, 'sequence' => $previous + 1, 'iat' => $now, 'nbf' => $now, 'exp' => $exp, 'grace_until' => max($exp, $grace), 'features' => $features, 'limits' => $limits];
+            if ($ownerUnlimited) {
+                $claims['owner_unlimited'] = true;
+            }
             $token = (new CodeBridgeLeaseEncoder)->encode($claims, $this->signer, $now);
             $update = $this->db->prepare('UPDATE codebridge_device_credentials SET lease_sequence = ? WHERE id = ? AND lease_sequence = ?');
             $update->execute([$previous + 1, $device['id'], $previous]);
