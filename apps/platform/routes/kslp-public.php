@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Licensing\AutonomousIdeLicenseContract;
 use App\Services\Licensing\Kslp\KslpKeyRegistry;
 use App\Services\Licensing\OmniDeskLicenseContract;
 use Illuminate\Support\Carbon;
@@ -60,3 +61,37 @@ Route::get(OmniDeskLicenseContract::KEYS_ENDPOINT, function (KslpKeyRegistry $ke
     ])->header('Cache-Control', 'public, max-age=300')
         ->header('Access-Control-Allow-Origin', '*');
 })->name('licensing.omnidesk.keys');
+
+/**
+ * IDE public verification material is strictly scoped to its own product ID.
+ * Generic CloudOS keys and keys for other products must never be promoted
+ * into IDE signing authority. Key publication/issuance is a separate gate.
+ */
+Route::get(AutonomousIdeLicenseContract::KEYS_ENDPOINT, function (KslpKeyRegistry $keys) {
+    $published = collect($keys->discovery('license', AutonomousIdeLicenseContract::PRODUCT_ID))
+        ->filter(fn (array $key): bool => $key['not_after'] !== null)
+        ->map(function (array $key): array {
+            $raw = base64_decode(strtr((string) $key['public_key'], '-_', '+/').'=', true);
+            abort_if($raw === false || strlen($raw) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES, 503);
+
+            return [
+                'kid' => (string) $key['kid'],
+                'algorithm' => AutonomousIdeLicenseContract::SIGNING_ALGORITHM,
+                'public_key_base64' => base64_encode($raw),
+                'not_before' => Carbon::parse($key['not_before'])->getTimestamp(),
+                'not_after' => Carbon::parse($key['not_after'])->getTimestamp(),
+                'status' => $key['status'] === 'retiring' ? 'ROLLOVER' : 'ACTIVE',
+            ];
+        })
+        ->values()
+        ->all();
+
+    return response()->json([
+        'protocol_version' => AutonomousIdeLicenseContract::PROTOCOL_VERSION,
+        'contract_version' => AutonomousIdeLicenseContract::CONTRACT_VERSION,
+        'product_id' => AutonomousIdeLicenseContract::PRODUCT_ID,
+        'algorithm' => AutonomousIdeLicenseContract::SIGNING_ALGORITHM,
+        'keys' => $published,
+    ])->header('Cache-Control', 'public, max-age=300')
+        ->header('Access-Control-Allow-Origin', '*');
+})->name('licensing.autonomous-ide.keys');
