@@ -2,6 +2,8 @@
 
 namespace App\Services\Licensing\Kslp;
 
+use App\Services\Licensing\AutonomousIdeLicenseContract;
+
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -41,6 +43,11 @@ final class KslpLicenseControlPlane
      */
     public function issueDelegated(string $issuerOrganizationId, string $customer, string $product, string $plan, string $actor, string $reason = ''): array
     {
+        // Prevent pre-existing delegated registration rows from continuing to
+        // mint official first-party KMJ IDE licenses after code reservation.
+        if ($product === AutonomousIdeLicenseContract::PRODUCT_ID) {
+            throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
+        }
         if (! in_array($plan, self::PLANS, true)) {
             throw new DomainException('KSLP_INVALID_PLAN');
         }
