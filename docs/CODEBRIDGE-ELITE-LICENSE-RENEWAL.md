@@ -100,3 +100,13 @@ independently pinned Ed25519 public-key distribution; Windows native signed
 runtime and private ACL activation; resource-aware concurrent-job smoke.
 Every stage fails closed and preserves the existing production release
 until separate owner-authorized activation.
+
+The source contains a separate root-reviewed
+\`codebridge-issuer-public-spki.php\` helper. On successful verified registry
+registration the CLI prints **only** \`LICENSE_PUBLIC_SPKI_SHA256\`, an
+Ed25519 RFC 8410 SPKI SHA-256 fingerprint. This value is a public trust
+bootstrap receipt (not a bearer credential or private key). Separately
+compare it against the P520 public-key material before creating the
+owner-private \`owner-public-keys.json\`. Do not trust a hash calculated
+solely from an unauthenticated remote endpoint. CI verifies the derivation
+against an independent Ed25519 public-key test vector.
