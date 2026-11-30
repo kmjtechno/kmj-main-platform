@@ -28,7 +28,8 @@ on:
       - 'apps/platform/database/migrations/*codebridge*'
       - 'apps/platform/bootstrap/app.php'
       - 'tests/codebridge/**'
-      - '.github/workflows/codebridge-contract.yml' 
+      - 'scripts/production/inspect-codebridge-license-elite.php'
+      - '.github/workflows/codebridge-contract.yml'
   workflow_dispatch:
 concurrency:
   # Replace obsolete runs for the same PR/ref without changing required checks.
