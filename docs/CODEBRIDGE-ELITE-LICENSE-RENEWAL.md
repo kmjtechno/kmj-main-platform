@@ -17,3 +17,7 @@ HTTP authentication input is forwarded over a fixed root-owned local Unix socket
 Rollback: turn off the broker feature gate via reviewed configuration procedure, stop the dedicated socket only, retain key and database sequence history, restore the previous protected release if necessary. Never reset lease sequence or delete/recreate the license.
 
 This source change does not itself generate a key, modify a production database, install units, activate a release, or grant Windows concurrency. Production activation requires actual end-to-end receipts.
+
+## Internal owner resource-only mode
+
+Optional root-only database.json property owner_unlimited_binding is an object with exactly tenant and license_id, matching the owner's existing active internal owner license. Omit it for all ordinary installations. The broker, not an HTTP caller, selects the identity. Legacy numeric device/job fields remain unchanged for older agents, while a new signed owner_unlimited claim removes the commercial slot cap on upgraded agents. CPU, memory, disk, queue, permission, revocation and lease validity checks remain mandatory. No commercial expiry is changed by this patch. Do not publish this binding in source, logs or the browser. Verify authentic signed renewal and live scheduler capacity before claiming unlimited mode is active.

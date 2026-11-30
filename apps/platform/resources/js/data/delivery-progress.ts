@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-owner-resource-only-20261130',
+        title: 'CodeBridge: owner-only resource-based execution',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Elite broker can grant a signed resource-only capability to one explicitly configured active owner license. Existing customers and older agents keep their current policy. No live unlimited grant is claimed.',
+        evidence:
+            'Root-only owner binding, signed renewal and updated agent acceptance pending.',
+    },
+    {
         id: 'codebridge-elite-license-renewal-20261130',
         title: 'CodeBridge: isolated Elite license renewal',
         state: 'active',
