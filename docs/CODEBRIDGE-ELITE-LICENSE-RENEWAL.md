@@ -110,3 +110,24 @@ compare it against the P520 public-key material before creating the
 owner-private \`owner-public-keys.json\`. Do not trust a hash calculated
 solely from an unauthenticated remote endpoint. CI verifies the derivation
 against an independent Ed25519 public-key test vector.
+
+## Exact owner-device database admission
+
+Before enabling P520 signed renewal, the root-only doctor additionally checks
+the fixed existing Studio device identity against the authoritative database,
+without reading or displaying its private gateway bearer credential.
+\`P520_ACTIVE_OWNER_CREDENTIAL=ACTIVE_DB_RECORD_PASS\` requires exactly
+one nonrevoked, nonexpired device credential with matching live activation,
+server identity and active, unexpired \`KMJ_CODEBRIDGE\` Owner license.
+\`P520_OWNER_DB_BINDING=EXACT_OWNER_RECORD_PASS\` further requires the
+root-private \`owner_unlimited_binding\` tenant/license tuple to match that
+record exactly. No tenant ID, license UUID, token hash or public key is printed.
+A duplicate/ambiguous record, mismatched owner binding, expired credential,
+revocation or missing DB privilege returns \`NOT_READY\`, never a new
+entitlement.
+
+This is a **DB-only preflight**. A positive result cannot prove the Windows
+device possesses the matching token, the live HTTP endpoint can renew,
+the signature verifies on P520, or the agent's effective concurrency changed.
+The signer, protected release and native Windows acceptance remain separate
+mandatory gates.
