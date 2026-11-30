@@ -364,7 +364,7 @@ final class CodeBridgeAdminHttpTest extends TestCase
     public function test_owner_policy_ceiling_matches_codebridge_signed_activation_contract(): void
     {
         self::assertSame(2147483647, PlanCatalog::CODEBRIDGE_OWNER_DEVICES);
-        self::assertSame(16, PlanCatalog::CODEBRIDGE_OWNER_CONCURRENCY);
+        self::assertSame(5, PlanCatalog::CODEBRIDGE_OWNER_CONCURRENCY);
     }
 
     public function test_platform_owner_cannot_enroll_a_device_for_another_organization(): void
@@ -595,6 +595,26 @@ final class CodeBridgeAdminHttpTest extends TestCase
         }
 
         return [$license, $activation];
+    }
+
+    public function test_owner_concurrency_migration_preserves_customer_plans_and_is_reversible(): void
+    {
+        $this->fixture((string) Str::uuid());
+        $this->ownerPlan();
+        $owner = DB::table('plans')->where('code', 'codebridge.owner');
+        $customer = DB::table('plans')->where('code', 'codebridge.professional');
+        $customerBefore = $customer->first();
+        $limits = json_decode((string) $owner->value('limits'), true, 32, JSON_THROW_ON_ERROR);
+        $limits['concurrent_jobs'] = 16;
+        $owner->update(['limits' => json_encode($limits, JSON_THROW_ON_ERROR)]);
+        $migration = require database_path('migrations/2026_11_30_040000_set_codebridge_owner_concurrency_five.php');
+        $migration->up();
+        $migration->up();
+        self::assertSame(5, json_decode((string) $owner->value('limits'), true)['concurrent_jobs']);
+        self::assertEquals($customerBefore, $customer->first());
+        $migration->down();
+        self::assertSame(16, json_decode((string) $owner->value('limits'), true)['concurrent_jobs']);
+        self::assertEquals($customerBefore, $customer->first());
     }
 
     private function ownerPlan(): void

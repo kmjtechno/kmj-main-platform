@@ -33,7 +33,14 @@ $second=decode($service->renew(str_repeat('a',48),$request,$now));
 check($first['sequence']===1 && $second['sequence']===2);
 check($first['features']===['read','execute']);check($first['exp']===$now+86400);check($first['grace_until']===$now+200000);
 check((int)$db->query('SELECT COUNT(*) FROM kslp_license_events')->fetchColumn()===2);
-$count=5;
+check($first['limits']['concurrent_jobs']===2);
+$ownerDb=database($now);
+$ownerDb->exec("UPDATE kslp_licenses SET plan='owner'");
+$q=$ownerDb->prepare('INSERT INTO plans VALUES (?, ?, ?, ?)');
+$q->execute(['codebridge.owner','{"read":true,"write":true,"execute":true}','{"devices":2147483647,"concurrent_jobs":5}','active']);
+$ownerLease=decode((new CodeBridgeRenewalService($ownerDb,$signer))->renew(str_repeat('a',48),$request,$now));
+check($ownerLease['limits']['concurrent_jobs']===5 && $ownerLease['features']===['read','write','execute']);
+$count=7;
 foreach (["UPDATE kslp_licenses SET product='KMJ_CLOUDOS'", "UPDATE kslp_licenses SET customer_id='other'", "UPDATE kslp_licenses SET status='suspended'", "UPDATE kslp_licenses SET revoked_at='2026-01-01'", "UPDATE kslp_licenses SET expires_at='2000-01-01'", "UPDATE kslp_licenses SET starts_at='2099-01-01'", "UPDATE kslp_activations SET deactivated_at='2026-01-01'", "UPDATE kslp_activations SET server_identity='different'", "UPDATE codebridge_device_credentials SET revoked_at='2026-01-01'", "UPDATE codebridge_device_credentials SET expires_at_epoch=1", "UPDATE plans SET status='inactive'", "UPDATE plans SET limits='{\"devices\":0,\"concurrent_jobs\":1}'", "UPDATE plans SET features='{\"admin\":true}'"] as $sql) {
     $db=database($now);$db->exec($sql);$service=new CodeBridgeRenewalService($db,$signer);
     try {$service->renew(str_repeat('a',48),$request,$now);throw new RuntimeException('Expected denial');}catch(DomainException){}
