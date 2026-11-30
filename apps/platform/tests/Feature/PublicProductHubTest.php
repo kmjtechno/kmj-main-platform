@@ -26,8 +26,8 @@ final class PublicProductHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('welcome')
-                ->where('portfolioCount', 14)
-                ->has('products', 14)
+                ->where('portfolioCount', 15)
+                ->has('products', 15)
                 ->where('products', function ($products): bool {
                     $bySlug = collect($products)->keyBy('slug');
 
@@ -37,6 +37,7 @@ final class PublicProductHubTest extends TestCase
                         && $bySlug->has('kmj-360-dome')
                         && $bySlug->has('kmj-omnidesk')
                         && $bySlug->has('kmj-codebridge')
+                        && $bySlug->has('kmj-autonomous-cloud-ide')
                         && $bySlug['kmj-cloudos']['lifecycle'] === 'available'
                         && $bySlug['kmj-codebridge']['lifecycle'] === 'research';
                 }));
@@ -80,7 +81,7 @@ final class PublicProductHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('products/index')
-                ->has('products', 14)
+                ->has('products', 15)
                 ->where('products', function ($products): bool {
                     $allowed = ['available', 'preview', 'research', 'planned', 'public-beta'];
 
@@ -133,6 +134,7 @@ final class PublicProductHubTest extends TestCase
             'kmj-forge' => 'research',
             'kmj-omnidesk' => 'research',
             'kmj-codebridge' => 'research',
+            'kmj-autonomous-cloud-ide' => 'research',
             'kmj-connect' => 'planned',
             'kmj-cloud-nexus' => 'research',
             'kmj-agent' => 'research',
