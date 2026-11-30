@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-owner-concurrency-five-20261130',
+        title: 'CodeBridge internal Owner Plan: five concurrent jobs',
+        state: 'active',
+        detail: 'SOURCE ONLY: the internal owner catalog and reversible migration set five signed concurrent jobs without changing free or customer plans.',
+        evidence:
+            'Owner-only migration and signed renewal regressions in PR #1306; exact-head CI, protected deployment and live lease renewal remain pending.',
+    },
+    {
         id: 'elite-release-shared-storage-preflight-20261128',
         title: 'Release preflight recognizes exact shared storage',
         state: 'active',
