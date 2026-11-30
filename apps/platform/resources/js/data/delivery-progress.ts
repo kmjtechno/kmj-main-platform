@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-elite-license-renewal-20261130',
+        title: 'CodeBridge: isolated Elite license renewal',
+        state: 'active',
+        detail: 'SOURCE ONLY: default-off Unix socket renewal broker uses the existing authenticated device transaction and a product-scoped signing key isolated from PHP-FPM. The Owner Plan is active, but P520 renewal returned HTTP 503 and its effective concurrency remains one.',
+        evidence:
+            'PR #1307; exact-head CI, dedicated Elite credential provisioning, staging renewal and Windows signed entitlement acceptance pending.',
+    },
+    {
         id: 'elite-release-shared-storage-preflight-20261128',
         title: 'Release preflight recognizes exact shared storage',
         state: 'active',
