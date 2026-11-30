@@ -10,6 +10,7 @@ Owner authorities: KMJ Licensing Hub (KSLP) and KMJ ModelFabric.
 
 - `KmjProductCatalog::syncAll()` registers the IDE as a **sandbox** product with licensing management enabled but public purchase disabled.
 - `ProductLicenseProfileRegistry` grants `ide.autonomous.access` **only** for an active, product-bound entitlement. Sandbox status is not production entitlement.
+- Public verification-key discovery is product-scoped: `GET /api/v1/licensing/autonomous-ide/keys`, `product_id=KMJ_AUTONOMOUS_CLOUD_IDE`, contract version `kmj.autonomous-ide.license.v1`. Generic KSLP or another KMJ product's signing keys do **not** authorize this IDE. Initially an empty keyset is an honest production block, not an implicit grant.
 - A Windows IDE must never trust a UI flag, an environment variable, GitHub account access, or an unsigned local file as licence proof. Production activation requires a Main Platform-issued KSLP lease, Ed25519 signature validation with product-scoped trust, device binding, expiry, revocation, and anti-replay protections.
 - Never reuse OmniDesk/CodeBridge entitlements or production signing keys to grant IDE access. Owner privileges must derive from an explicit KSLP owner entitlement, not a client-side "unlimited" toggle.
 - No new licence issuer, billing system, payment provider, or signing private key is added by this slice. No production key is generated automatically.
