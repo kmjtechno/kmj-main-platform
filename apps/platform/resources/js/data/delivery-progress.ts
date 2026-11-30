@@ -18,6 +18,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR #1310: product catalog, license profile and regressions. KSLP issuance/verifier, device activation, ModelFabric coding tokens, Windows packaging and production signer binding remain pending.',
     },
     {
+        id: 'codebridge-owner-resource-only-20261130',
+        title: 'CodeBridge: owner-only resource-based execution',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Elite broker can grant a signed resource-only capability to one explicitly configured active owner license. Existing customers and older agents keep their current policy. No live unlimited grant is claimed.',
+        evidence:
+            'Root-only owner binding, signed renewal and updated agent acceptance pending.',
+    },
+    {
         id: 'codebridge-elite-license-renewal-20261130',
         title: 'CodeBridge: isolated Elite license renewal',
         state: 'active',
