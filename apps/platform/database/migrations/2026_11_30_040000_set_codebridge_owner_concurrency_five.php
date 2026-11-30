@@ -32,7 +32,7 @@ return new class extends Migration
                 || ! is_array($limits) || count($limits) !== 2
                 || ($limits['devices'] ?? null) !== 2147483647
                 || ! in_array($limits['concurrent_jobs'] ?? null, [$from, $to], true)) {
-                throw new \RuntimeException('CODEBRIDGE_OWNER_POLICY_CONFLICT');
+                throw new RuntimeException('CODEBRIDGE_OWNER_POLICY_CONFLICT');
             }
             if ($limits['concurrent_jobs'] === $to) {
                 return;
