@@ -106,6 +106,6 @@ final class PublicSitemapTest extends TestCase
             '<loc>https://kmjtechno.example/products/kmj-codebridge/support</loc>',
             $xml,
         );
-        $this->assertSame(28, substr_count($xml, '<url>'));
+        $this->assertSame(29, substr_count($xml, '<url>'));
     }
 }

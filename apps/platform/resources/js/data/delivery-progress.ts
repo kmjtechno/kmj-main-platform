@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'autonomous-ide-licensing-platform-authority-20261130',
+        title: 'Autonomous Cloud IDE: Licensing Hub product registration',
+        state: 'active',
+        detail: 'SOURCE ONLY: Main Platform registers KMJ Autonomous Cloud IDE under its own developer product slug with purchase disabled and an active-only KSLP ide.autonomous.access capability. Model selection and strict cloud-only zero-cost routing belong to ModelFabric, not an IDE-owned billing or provider service.',
+        evidence:
+            'PR #1310: product catalog, license profile and regressions. KSLP issuance/verifier, device activation, ModelFabric coding tokens, Windows packaging and production signer binding remain pending.',
+    },
+    {
         id: 'codebridge-owner-resource-only-20261130',
         title: 'CodeBridge: owner-only resource-based execution',
         state: 'active',

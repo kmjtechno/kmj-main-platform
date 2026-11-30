@@ -56,6 +56,7 @@ final class PublicProductCatalog
             KmjProductCatalog::CONNECT_SLUG,
             KmjProductCatalog::OMNIDESK_SLUG,
             KmjProductCatalog::CODEBRIDGE_SLUG,
+            KmjProductCatalog::AUTONOMOUS_IDE_SLUG,
             KmjProductCatalog::CLOUD_NEXUS_SLUG,
             KmjProductCatalog::AGENT_SLUG,
             KmjProductCatalog::CREATIVE_STUDIO_SLUG,
