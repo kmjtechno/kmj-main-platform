@@ -51,3 +51,52 @@ staging test with test key; explicit owner-authorized root deployment of
 approved exact SHA; scoped DB role and active registry key; socket/HTTP renewal
 and Ed25519 verification; signed Windows activation and post-restart resource
 capacity. Do not set the feature gate if any precursor fails.
+
+## No-clobber product signing-key initialization (source-only)
+
+The reviewed CLI \`scripts/production/provision-codebridge-license-key.php\`
+addresses the initially missing \`KMJ_CODEBRIDGE\` license-signing key without
+sharing private keys with PHP-FPM or any browser. Run it **only** on KMJ-elite,
+from a root-owned immutable installation of the **exact reviewed** source
+with a separate owner-approved activation confirmation. In its default
+\`--inspect\` mode, it does not create or register a key. The only write mode
+is \`--apply OWNER_APPROVES_NEW_CODEBRIDGE_PRODUCT_SIGNING_KEY\` and it
+must not be invoked until the independent key, PostgreSQL privilege and
+production release preflights are accepted. Do not run this script from
+a mutable checkout, another VPS, a CI runner, or a web process.
+
+Provision the directory \`/etc/kmj-codebridge-license\` root-owned mode
+\`0700\`. The CLI requires a root-owned mode \`0600\` file
+\`publication.json\` containing exactly \`dsn\`, \`user\` and \`password\`
+for a **separate** local PostgreSQL publication identity. Its DSN must use
+a Unix socket: \`pgsql:host=/var/run/postgresql;dbname=<approved_db>\`.
+The publication role should have only the minimum SELECT/INSERT rights on
+the existing \`kslp_signing_keys\` table (and required schema usage), with
+NO SUPERUSER, DDL, license/activation updates, grant options, or access to
+private signing material. This is **not** the runtime renewal identity in
+\`database.json\`. Create both roles through the existing owner-approved
+Elite DB administration boundary; do not let a Laravel HTTP process perform
+key creation. The product-scope migration for \`product_id\` must have
+already run and must be verified before activation.
+
+The key initializer uses sodium Ed25519, an exclusive no-overwrite 0600
+private key file, a deterministic public-key-derived key ID, fsync, local
+sign-and-verify self-test, a product-scoped transaction and a fixed 400-day
+finite expiry. It refuses an unrelated active CodeBridge product key or any
+mismatched existing key record. It may safely resume a matching incomplete
+publication without overwriting the private key. A database failure after
+file creation leaves a root-private *unpublished* key for explicit review;
+it never deletes or replaces signing material automatically. Other KMJ
+products' keysets are never touched.
+
+A successful register operation does **not** install/start systemd units,
+enable the renewal route, issue a license, modify existing Owner Plan
+expiry, restart an agent, or prove P520 has an active signed entitlement.
+The required next gates remain: separate least-privilege **runtime**
+\`database.json\`; trusted immutable source and systemd socket/service
+installation; FPM-to-socket group identity verification; protected
+Main Platform deployment and feature gate; authenticated signed renewal;
+independently pinned Ed25519 public-key distribution; Windows native signed
+runtime and private ACL activation; resource-aware concurrent-job smoke.
+Every stage fails closed and preserves the existing production release
+until separate owner-authorized activation.
