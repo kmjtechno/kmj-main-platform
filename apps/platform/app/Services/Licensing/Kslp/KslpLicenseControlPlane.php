@@ -3,7 +3,6 @@
 namespace App\Services\Licensing\Kslp;
 
 use App\Services\Licensing\AutonomousIdeLicenseContract;
-
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Carbon;
