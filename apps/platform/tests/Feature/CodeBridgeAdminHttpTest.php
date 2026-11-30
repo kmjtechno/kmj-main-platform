@@ -601,20 +601,31 @@ final class CodeBridgeAdminHttpTest extends TestCase
     {
         $this->fixture((string) Str::uuid());
         $this->ownerPlan();
-        $owner = DB::table('plans')->where('code', 'codebridge.owner');
-        $customer = DB::table('plans')->where('code', 'codebridge.professional');
-        $customerBefore = $customer->first();
-        $limits = json_decode((string) $owner->value('limits'), true, 32, JSON_THROW_ON_ERROR);
+        // Fresh builders for each read avoid retaining mutation/query state.
+        $owner = static fn () => DB::table('plans')->where('code', 'codebridge.owner');
+        $customer = static fn () => DB::table('plans')->where('code', 'codebridge.professional');
+        $readLimits = static function () use ($owner): array {
+            $row = $owner()->first(['limits']);
+            self::assertNotNull($row);
+            $limits = json_decode((string) $row->limits, true, 32, JSON_THROW_ON_ERROR);
+            self::assertIsArray($limits);
+
+            return $limits;
+        };
+        $customerBefore = $customer()->first();
+        self::assertNotNull($customerBefore);
+        $limits = $readLimits();
         $limits['concurrent_jobs'] = 16;
-        $owner->update(['limits' => json_encode($limits, JSON_THROW_ON_ERROR)]);
+        $owner()->update(['limits' => json_encode($limits, JSON_THROW_ON_ERROR)]);
+        self::assertSame(16, $readLimits()['concurrent_jobs']);
         $migration = require database_path('migrations/2026_11_30_040000_set_codebridge_owner_concurrency_five.php');
         $migration->up();
         $migration->up();
-        self::assertSame(5, json_decode((string) $owner->value('limits'), true)['concurrent_jobs']);
-        self::assertEquals($customerBefore, $customer->first());
+        self::assertSame(5, $readLimits()['concurrent_jobs']);
+        self::assertEquals($customerBefore, $customer()->first());
         $migration->down();
-        self::assertSame(16, json_decode((string) $owner->value('limits'), true)['concurrent_jobs']);
-        self::assertEquals($customerBefore, $customer->first());
+        self::assertSame(16, $readLimits()['concurrent_jobs']);
+        self::assertEquals($customerBefore, $customer()->first());
     }
 
     private function ownerPlan(): void
