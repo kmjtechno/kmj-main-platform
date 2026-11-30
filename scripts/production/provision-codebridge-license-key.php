@@ -200,6 +200,11 @@ try {
         || ! checkedRootPath(__DIR__, true)) {
         failClosed('ROOT_OWNED_REVIEWED_INSTALL_REQUIRED');
     }
+    $spkiHelper = __DIR__.'/codebridge-issuer-public-spki.php';
+    if (! checkedRootPath($spkiHelper, false)) {
+        failClosed('REVIEWED_SPKI_HELPER_REQUIRED');
+    }
+    require_once $spkiHelper;
     $dir = '/etc/kmj-codebridge-license';
     if (! checkedRootPath($dir, true)
         || (((int) (lstat($dir)['mode'] ?? 0) & 0777) !== 0700)) {
@@ -238,6 +243,11 @@ try {
             exit(0);
         }
         [$kid, $public] = loadOrCreatePair($dir, $apply);
+        $rawPublic = base64_decode(strtr($public, '-_', '+/').'=', true);
+        if (! is_string($rawPublic) || strlen($rawPublic) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+            failClosed('PUBLIC_KEY_ENCODING_INVALID');
+        }
+        $publicSpkiHash = codebridgePublicSpkiSha256($rawPublic);
         $registered = verifyScopedRegistry($db, $kid, $public);
         if (! $registered && $apply) {
             $statement = $db->prepare("INSERT INTO kslp_signing_keys (kid, purpose, public_key, status, product_id, not_before, not_after, revoked_at, created_at, updated_at) VALUES (?, 'license', ?, 'active', 'KMJ_CODEBRIDGE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '400 days', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
@@ -258,6 +268,7 @@ try {
             $db->commit();
             echo "PRODUCT_KEY_REGISTRY=SCOPED_ACTIVE_PASS\n";
         }
+        echo "LICENSE_PUBLIC_SPKI_SHA256=".$publicSpkiHash."\n";
         echo "SIGNING_PRIVATE_KEY=ELITE_ROOT_ONLY\n";
         echo "KEY_EXPIRY=FINITE\n";
         echo "SIGNING_SERVICE=NOT_INSTALLED_OR_STARTED_BY_THIS_TOOL\n";
