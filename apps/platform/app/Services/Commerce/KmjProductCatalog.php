@@ -234,7 +234,11 @@ final class KmjProductCatalog
         if (
             (string) $product->getAttribute('slug') !== $slug
             || (string) $product->getAttribute('name') !== $name
-            || (string) $product->getAttribute('status') !== 'sandbox'
+            || ! in_array(
+                (string) $product->getAttribute('status'),
+                $slug === self::AUTONOMOUS_IDE_SLUG ? ['sandbox', 'active'] : ['sandbox'],
+                true,
+            )
         ) {
             throw new DomainException(
                 sprintf('%s slug is already bound to conflicting catalog facts.', $name),
