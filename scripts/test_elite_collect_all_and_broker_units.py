@@ -3,6 +3,8 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OPS = ROOT / "scripts" / "operations"
@@ -80,6 +82,49 @@ class CollectAllTests(unittest.TestCase):
         self.assertIn(("elite_collect_rollback_rehearsal_receipt.py", "--write"), calls)
         self.assertNotIn(("elite_prepare_rehearsal.py", "--cleanup"), calls)
         self.assertNotIn(("elite_derive_migration_storage_receipt.py", "--write"), calls)
+
+    def test_cli_refuses_live_predecessor_mismatch_before_any_step(self):
+        calls = []
+
+        @contextmanager
+        def trusted_lock():
+            yield lambda: True
+
+        with (patch.object(allc.os, "geteuid", return_value=0),
+              patch.object(allc.socket, "gethostname", return_value="KMJ-elite"),
+              patch.object(allc, "collection_lock", trusted_lock),
+              patch.object(allc.gate, "protected_json", return_value=APPROVAL),
+              patch.object(allc.gate, "live_release",
+                           return_value="platform-" + "c" * 12)):
+            self.assertEqual(allc.main(lambda *args: calls.append(args) or True), 2)
+        self.assertEqual(calls, [])
+
+    def test_cli_approval_drift_after_first_step_stops_next_operation(self):
+        calls = []
+
+        @contextmanager
+        def trusted_lock():
+            yield lambda: True
+
+        changed = dict(APPROVAL, approvedSha="c" * 40)
+        with (patch.object(allc.os, "geteuid", return_value=0),
+              patch.object(allc.socket, "gethostname", return_value="KMJ-elite"),
+              patch.object(allc, "collection_lock", trusted_lock),
+              patch.object(allc.gate, "protected_json",
+                           side_effect=[APPROVAL, APPROVAL, changed]),
+              patch.object(allc.gate, "live_release", return_value=PREV)):
+            self.assertEqual(allc.main(lambda *args: calls.append(args) or True), 2)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], allc.STEPS[0][1])
+
+    def test_cli_untrusted_receipt_lock_never_executes_steps(self):
+        calls = []
+        with (patch.object(allc.os, "geteuid", return_value=0),
+              patch.object(allc.socket, "gethostname", return_value="KMJ-elite"),
+              patch.object(allc, "collection_lock",
+                           side_effect=ValueError("BLOCKED_RECEIPT_DIRECTORY"))):
+            self.assertEqual(allc.main(lambda *args: calls.append(args) or True), 2)
+        self.assertEqual(calls, [])
 
     def test_bad_approval_runs_nothing(self):
         for bad in (None, {}, dict(APPROVAL, backupVerified=False),
