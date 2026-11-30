@@ -37,6 +37,15 @@ try {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
+    $ownerBinding = $dbConfig['owner_unlimited_binding'] ?? null;
+    if ($ownerBinding !== null && (! is_array($ownerBinding)
+        || count($ownerBinding) !== 2
+        || ! is_string($ownerBinding['tenant'] ?? null)
+        || ! preg_match('/\A[A-Za-z0-9_-]{1,64}\z/D', $ownerBinding['tenant'])
+        || ! is_string($ownerBinding['license_id'] ?? null)
+        || ! preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D', $ownerBinding['license_id']))) {
+        throw new RuntimeException('OWNER_BINDING_INVALID');
+    }
     unset($dbConfig);
     $db->exec("SET statement_timeout = '5s'");
     $db->exec("SET lock_timeout = '3s'");
@@ -87,7 +96,7 @@ try {
     if (! is_string($frame)) {
         throw new RuntimeException('FRAME_INVALID');
     }
-    $service = new CodeBridgeRenewalService($db, $signer);
+    $service = new CodeBridgeRenewalService($db, $signer, $ownerBinding);
     $reply = CodeBridgeRenewalBroker::handle($frame, fn (string $credential, array $request): string => $service->renew($credential, $request, time()));
     CodeBridgeRenewalBroker::writeFrame(STDOUT, $reply);
 } catch (Throwable) {
