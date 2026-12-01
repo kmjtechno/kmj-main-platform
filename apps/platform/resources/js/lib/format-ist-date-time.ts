@@ -1,6 +1,8 @@
+import { INDIA_DISPLAY_LOCALE, INDIA_DISPLAY_TIME_ZONE } from './india-region.mjs';
+
 /** UTC storage -> explicit IST operator display; never depends on browser timezone. */
-const indiaDateTime = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
+const indiaDateTime = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
+    timeZone: INDIA_DISPLAY_TIME_ZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -30,15 +32,15 @@ export function formatIstDateTime(
     return indiaDateTime.format(instant).replace(',', '') + ' IST';
 }
 
-const indiaDate = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
+const indiaDate = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
+    timeZone: INDIA_DISPLAY_TIME_ZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
 });
 
-const indiaClock = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
+const indiaClock = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
+    timeZone: INDIA_DISPLAY_TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -96,5 +98,16 @@ export function formatIstStamp(
 
     return instant
         ? `${indiaDate.format(instant)} ${indiaClock.format(instant)} IST`
+        : fallback;
+}
+
+/** Compact Indian calendar date DDMMYYYY for filenames and non-API labels. */
+export function formatIstCompactDate(
+    value: string | number | Date | null | undefined,
+    fallback = '\u2014',
+): string {
+    const date = formatIstDate(value, '');
+    return /^\d{2}\/\d{2}\/\d{4}$/.test(date)
+        ? date.replaceAll('/', '')
         : fallback;
 }
