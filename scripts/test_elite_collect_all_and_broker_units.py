@@ -117,6 +117,20 @@ class CollectAllTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][0], allc.STEPS[0][1])
 
+    def test_untrusted_writable_receipt_parent_blocks_before_collection(self):
+        # A writable parent permits replacement of a protected receipt
+        # directory. Fail closed without creating a lock file or any receipt.
+        with tempfile.TemporaryDirectory() as temp:
+            parent = pathlib.Path(temp)
+            receipts = parent / "receipts"
+            receipts.mkdir(mode=0o700)
+            parent.chmod(0o777)
+            before = tuple(receipts.iterdir())
+            with self.assertRaisesRegex(ValueError, "BLOCKED_RECEIPT_PARENT"):
+                with allc.collection_lock(receipts, uid=os.getuid()):
+                    self.fail("insecure parent must never acquire a collection lock")
+            self.assertEqual(tuple(receipts.iterdir()), before)
+
     def test_cli_untrusted_receipt_lock_never_executes_steps(self):
         calls = []
         with (patch.object(allc.os, "geteuid", return_value=0),
