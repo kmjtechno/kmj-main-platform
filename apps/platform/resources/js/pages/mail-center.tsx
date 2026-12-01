@@ -580,7 +580,9 @@ export default function MailCenter({
                             <div>
                                 <small>Unread</small>
                                 <strong>
-                                    {mailMetrics.unread.toLocaleString(INDIA_DISPLAY_LOCALE)}
+                                    {mailMetrics.unread.toLocaleString(
+                                        INDIA_DISPLAY_LOCALE,
+                                    )}
                                 </strong>
                             </div>
                         </div>
