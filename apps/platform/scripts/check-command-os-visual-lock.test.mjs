@@ -229,7 +229,7 @@ void test('guarded owner subpages share the locked shell without changing custom
     );
 });
 
-void test('owner dashboard greeting follows the local hour without SSR hydration mismatch', () => {
+void test('owner dashboard greeting follows IST rather than browser-local hour without SSR hydration mismatch', () => {
     assert.equal(ownerGreetingForHour(0), 'Good Morning,');
     assert.equal(ownerGreetingForHour(11), 'Good Morning,');
     assert.equal(ownerGreetingForHour(12), 'Good Afternoon,');
@@ -240,7 +240,8 @@ void test('owner dashboard greeting follows the local hour without SSR hydration
     assert.equal(ownerGreetingForHour(24), 'Welcome,');
     assert.equal(ownerGreetingForHour(Number.NaN), 'Welcome,');
     assert.match(command, /useState\('Welcome,'\)/);
-    assert.match(command, /new Date\(\)\.getHours\(\)/);
+    assert.match(command, /ownerGreetingForHour\(getIstHour\(\)\)/);
+    assert.doesNotMatch(command, /new Date\(\)\.getHours\(\)/);
     assert.match(command, /<p>\{greeting\}<\/p>/);
     assert.doesNotMatch(command, /<p>Good Evening,<\/p>/);
 });
