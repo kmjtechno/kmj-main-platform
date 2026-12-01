@@ -229,7 +229,7 @@ void test('guarded owner subpages share the locked shell without changing custom
     );
 });
 
-void test('owner dashboard greeting follows IST rather than browser-local hour without SSR hydration mismatch', () => {
+void test('owner dashboard greeting uses IST without SSR hydration mismatch', () => {
     assert.equal(ownerGreetingForHour(0), 'Good Morning,');
     assert.equal(ownerGreetingForHour(11), 'Good Morning,');
     assert.equal(ownerGreetingForHour(12), 'Good Afternoon,');
