@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
     formatIstCompactDate,
+    getIstHour,
+    getIstYear,
     formatIstClock,
     formatIstDate,
     formatIstDateTime,
@@ -93,4 +95,17 @@ void test('Laravel HTML and application presentation config declare Indian local
     assert.match(config, /'currency' => 'INR'/);
     // UTC is retained ONLY for canonical database/cryptographic/API instants.
     assert.match(config, /'timezone' => 'UTC'/);
+});
+
+void test('owner greeting and public copyright use India hour/year, not host timezone', () => {
+    assert.equal(getIstHour(new Date('2026-11-25T20:00:00Z')), 1);
+    assert.equal(getIstHour(new Date('2026-11-25T04:30:00Z')), 10);
+    assert.equal(getIstYear(new Date('2026-12-31T20:00:00Z')), 2027);
+
+    const owner = readFileSync(new URL('../resources/js/components/operator-command-os.tsx', import.meta.url), 'utf8');
+    const footer = readFileSync(new URL('../resources/js/components/public-site-footer.tsx', import.meta.url), 'utf8');
+    assert.match(owner, /ownerGreetingForHour\(getIstHour\(\)\)/);
+    assert.doesNotMatch(owner, /new Date\(\)\.getHours\(\)/);
+    assert.match(footer, /getIstYear\(\)/);
+    assert.doesNotMatch(footer, /new Date\(\)\.getFullYear\(\)/);
 });
