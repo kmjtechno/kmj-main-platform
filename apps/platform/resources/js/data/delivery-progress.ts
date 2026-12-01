@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'main-platform-india-region-ist-20261201',
+        title: 'India regional dates and time across Main Platform',
+        state: 'active',
+        detail: 'SOURCE ONLY: shared customer and owner date formatters use India locale en-IN, Asia/Kolkata IST and DD/MM/YYYY, with DDMMYYYY compact dates and INR grouping. A server presentation helper and HTML region markers are added. Canonical UTC timestamps in database, API, signing, accounting and backups remain unchanged for compatibility.',
+        evidence:
+            'PR #1316; exact-head CI, code review, authenticated UI acceptance and protected Elite release still required. No production change claimed.',
+    },
+    {
         id: 'autonomous-ide-licensing-platform-authority-20261130',
         title: 'Autonomous Cloud IDE: Licensing Hub product registration',
         state: 'active',
