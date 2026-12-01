@@ -14,6 +14,7 @@ import {
 import LockedBrand from '@/components/locked-brand';
 import KristiSupport from '@/components/public/kristi-support';
 import { useWebsite } from '@/lib/website';
+import { getIstYear } from '@/lib/format-ist-date-time';
 import '../../css/locked-landing.css';
 import '../../css/public-theme.css';
 
@@ -159,7 +160,7 @@ export default function PublicSiteFooter({
                 </div>
                 <div className="lock-copyright">
                     <span>
-                        © {new Date().getFullYear()} KMJ TECHNO. All rights
+                        © {getIstYear()} KMJ TECHNO. All rights
                         reserved.
                     </span>
                     <span>Engineered for a connected world.</span>
