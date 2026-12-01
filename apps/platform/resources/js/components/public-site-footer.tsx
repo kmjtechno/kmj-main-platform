@@ -160,8 +160,7 @@ export default function PublicSiteFooter({
                 </div>
                 <div className="lock-copyright">
                     <span>
-                        © {getIstYear()} KMJ TECHNO. All rights
-                        reserved.
+                        © {getIstYear()} KMJ TECHNO. All rights reserved.
                     </span>
                     <span>Engineered for a connected world.</span>
                 </div>
