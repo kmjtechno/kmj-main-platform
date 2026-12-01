@@ -66,7 +66,7 @@ class VaultSidecarTest(unittest.TestCase):
     def test_orphan_sidecar_blocks_even_when_other_pairs_match(self):
         self.pair("20261201T023315Z")
         (self.vault / "20261130T023315Z.sha256").write_text(
-            "0" * 64 + "  20261130T023315Z.tar.age\\n")
+            "0" * 64 + "  20261130T023315Z.tar.age\n")
         r = self.run_check("--inspect")
         self.assertEqual(r.returncode, 1)
         self.assertIn("orphan_sidecar=1", r.stdout)
@@ -74,7 +74,7 @@ class VaultSidecarTest(unittest.TestCase):
 
     def test_only_orphan_sidecar_is_not_a_backup(self):
         (self.vault / "20261201T023315Z.sha256").write_text(
-            "0" * 64 + "  20261201T023315Z.tar.age\\n")
+            "0" * 64 + "  20261201T023315Z.tar.age\n")
         r = self.run_check("--inspect")
         self.assertEqual(r.returncode, 1)
         self.assertIn("ciphers=0", r.stdout)
