@@ -83,6 +83,19 @@ class CollectAllTests(unittest.TestCase):
         self.assertNotIn(("elite_prepare_rehearsal.py", "--cleanup"), calls)
         self.assertNotIn(("elite_derive_migration_storage_receipt.py", "--write"), calls)
 
+    def test_final_step_identity_drift_never_reports_complete(self):
+        # Even when the last collector returned success, a concurrent
+        # protected-approval or live-pointer change must not publish PASS.
+        calls = []
+
+        def runner(script, mode, sha, expected):
+            calls.append((script, mode))
+            return True
+
+        stable = lambda: len(calls) < len(allc.STEPS)
+        self.assertEqual(allc.collect(runner, APPROVAL, stable), 2)
+        self.assertEqual(len(calls), len(allc.STEPS))
+
     def test_cli_refuses_live_predecessor_mismatch_before_any_step(self):
         calls = []
 
