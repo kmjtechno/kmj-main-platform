@@ -111,3 +111,21 @@ export function formatIstCompactDate(
         ? date.replaceAll('/', '')
         : fallback;
 }
+
+const indiaHourOfDay = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
+    timeZone: INDIA_DISPLAY_TIME_ZONE,
+    hour: '2-digit',
+    hourCycle: 'h23',
+});
+
+/** Current hour (0..23) in India, independent of browser/server locale. */
+export function getIstHour(value: Date = new Date()): number {
+    return Number(indiaHourOfDay.format(value));
+}
+
+/** Calendar year in India, including the +05:30 New Year's rollover. */
+export function getIstYear(value: Date = new Date()): number {
+    return Number(
+        indiaDate.formatToParts(value).find((part) => part.type === 'year')?.value,
+    );
+}
