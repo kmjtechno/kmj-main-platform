@@ -22,7 +22,7 @@ fail() { echo "VAULT_SIDECAR_CHECK=FAIL:$1" >&2; exit "${2:-1}"; }
 command -v sha256sum >/dev/null 2>&1 || fail MISSING_sha256sum 2
 [[ -d "$VAULT" && ! -L "$VAULT" ]] || fail VAULT_DIR_MISSING 4
 
-total=0; ok=0; mismatch=0; bad_format=0; missing_sidecar=0
+total=0; ok=0; mismatch=0; bad_format=0; missing_sidecar=0; orphan_sidecar=0
 for c in "$VAULT"/*.tar.age; do
   [[ -e "$c" ]] || continue
   [[ -f "$c" && ! -L "$c" ]] || { bad_format=$((bad_format+1)); continue; }
@@ -42,12 +42,22 @@ for c in "$VAULT"/*.tar.age; do
   if [[ "$have" == "$want" ]]; then ok=$((ok+1)); else mismatch=$((mismatch+1)); fi
 done
 
+# Every sidecar must have its own regular ciphertext. A stale/orphan sidecar
+# cannot be counted as a valid backup pair; unrelated vault files are ignored.
+for s in "$VAULT"/*.sha256; do
+  [[ -e "$s" || -L "$s" ]] || continue
+  c="${s%.sha256}.tar.age"
+  if [[ ! -f "$s" || -L "$s" || ! -f "$c" || -L "$c" ]]; then
+    orphan_sidecar=$((orphan_sidecar+1))
+  fi
+done
+
 verdict=PASS
-(( total > 0 && mismatch == 0 && bad_format == 0 && missing_sidecar == 0 )) || verdict=FAIL
+(( total > 0 && mismatch == 0 && bad_format == 0 && missing_sidecar == 0 && orphan_sidecar == 0 )) || verdict=FAIL
 if [[ "$mode" == --inspect ]]; then
   # Inspect mode intentionally does not create even an empty receipt directory.
   echo "VAULT_SIDECAR_CHECK=$verdict"
-  echo "COUNTS ciphers=$total match=$ok mismatch=$mismatch bad_format=$bad_format missing_sidecar=$missing_sidecar"
+  echo "COUNTS ciphers=$total match=$ok mismatch=$mismatch bad_format=$bad_format missing_sidecar=$missing_sidecar orphan_sidecar=$orphan_sidecar"
   echo 'MODE=READ_ONLY decrypted=no recipient_verified=no restore_proven=no'
   [[ "$verdict" == PASS ]]
   exit
@@ -57,11 +67,11 @@ receipt="$RECEIPT_DIR/vault-sidecar.$(date -u +%Y%m%dT%H%M%SZ).txt"
 {
   echo "schema=KMJ_VAULT_SIDECAR_CHECK_V1"
   echo "verdict=$verdict"
-  echo "ciphers=$total sidecar_match=$ok sidecar_mismatch=$mismatch bad_format=$bad_format missing_sidecar=$missing_sidecar"
+  echo "ciphers=$total sidecar_match=$ok sidecar_mismatch=$mismatch bad_format=$bad_format missing_sidecar=$missing_sidecar orphan_sidecar=$orphan_sidecar"
   echo "decrypted=no recipient_verified=no restore_proven=no names_recorded=no"
 } > "$receipt"
 chmod 644 "$receipt"
 echo "VAULT_SIDECAR_CHECK=$verdict"
-echo "COUNTS ciphers=$total match=$ok mismatch=$mismatch bad_format=$bad_format missing_sidecar=$missing_sidecar"
+echo "COUNTS ciphers=$total match=$ok mismatch=$mismatch bad_format=$bad_format missing_sidecar=$missing_sidecar orphan_sidecar=$orphan_sidecar"
 echo "RECEIPT=$receipt"
 [[ "$verdict" == PASS ]]
