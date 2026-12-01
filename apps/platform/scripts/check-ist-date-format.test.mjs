@@ -60,8 +60,10 @@ void test('pages never format dates with browser-local toLocale date/time calls'
                 if (/new Date\([^)]*\)\s*\.toLocaleString\(\)/.test(source))
                     offenders.push(path);
                 // Every product page must use the reviewed shared formatter.
-                if (!path.endsWith('format-ist-date-time.ts') &&
-                    /new Intl\.DateTimeFormat\(/.test(source))
+                if (
+                    !path.endsWith('format-ist-date-time.ts') &&
+                    /new Intl\.DateTimeFormat\(/.test(source)
+                )
                     offenders.push(path);
             }
         }
@@ -77,15 +79,24 @@ void test('every app surface uses India region defaults and DDMMYYYY compact dat
     assert.equal(INDIA_COMPACT_DATE_PATTERN, 'DDMMYYYY');
     assert.equal(INDIA_DISPLAY_CURRENCY, 'INR');
     assert.equal(formatIstCompactDate('2026-11-25T20:00:00Z'), '26112026');
-    assert.equal(formatIstCompactDate('2026-11-25T20:00:00Z', 'n/a'), '26112026');
+    assert.equal(
+        formatIstCompactDate('2026-11-25T20:00:00Z', 'n/a'),
+        '26112026',
+    );
     assert.equal(formatIstCompactDate('invalid', 'n/a'), 'n/a');
     assert.equal(formatIstDateTime('2026-11-25 20:00:00'), 'Time unavailable');
     assert.equal(formatIstDate('2026-12-31T20:00:00Z'), '01/01/2027');
 });
 
 void test('Laravel HTML and application presentation config declare Indian locale', () => {
-    const view = readFileSync(new URL('../resources/views/app.blade.php', import.meta.url), 'utf8');
-    const config = readFileSync(new URL('../config/app.php', import.meta.url), 'utf8');
+    const view = readFileSync(
+        new URL('../resources/views/app.blade.php', import.meta.url),
+        'utf8',
+    );
+    const config = readFileSync(
+        new URL('../config/app.php', import.meta.url),
+        'utf8',
+    );
     assert.match(view, /'en_IN'/);
     assert.match(view, /config\('app\.presentation\.timezone'\)/);
     assert.match(view, /config\('app\.presentation\.date_pattern'\)/);
@@ -102,8 +113,20 @@ void test('owner greeting and public copyright use India hour/year, not host tim
     assert.equal(getIstHour(new Date('2026-11-25T04:30:00Z')), 10);
     assert.equal(getIstYear(new Date('2026-12-31T20:00:00Z')), 2027);
 
-    const owner = readFileSync(new URL('../resources/js/components/operator-command-os.tsx', import.meta.url), 'utf8');
-    const footer = readFileSync(new URL('../resources/js/components/public-site-footer.tsx', import.meta.url), 'utf8');
+    const owner = readFileSync(
+        new URL(
+            '../resources/js/components/operator-command-os.tsx',
+            import.meta.url,
+        ),
+        'utf8',
+    );
+    const footer = readFileSync(
+        new URL(
+            '../resources/js/components/public-site-footer.tsx',
+            import.meta.url,
+        ),
+        'utf8',
+    );
     assert.match(owner, /ownerGreetingForHour\(getIstHour\(\)\)/);
     assert.doesNotMatch(owner, /new Date\(\)\.getHours\(\)/);
     assert.match(footer, /getIstYear\(\)/);
