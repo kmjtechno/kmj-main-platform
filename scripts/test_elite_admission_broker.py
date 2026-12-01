@@ -88,6 +88,20 @@ class BrokerTests(unittest.TestCase):
         self.assertNotIn("artifactSha256", json.dumps(result))
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.rec.iterdir()})
 
+    def test_already_live_prior_approval_is_observation_not_reauthorization(self):
+        # After the approved release succeeds, its old expected predecessor
+        # naturally differs from the new live pointer. Never 'repair' that
+        # approval or reuse it as authorization for another activation.
+        current = "platform-" + SHA[:12]
+        result = diagnostic.snapshot(
+            APPROVAL, current, self.rec, NOW, UID,
+            lambda: ("200", "HTTP/2 200\\r\\nx-kmj-deploy-sha: " + SHA + "\\r\\n\\r\\n"),
+        )
+        self.assertEqual(result["approvalStatus"], "APPROVED_RELEASE_ALREADY_LIVE")
+        self.assertEqual(result["liveRelease"], current)
+        self.assertFalse(result["activationAuthorized"])
+        self.assertEqual(result["ownerQa"], "SEPARATE_OWNER_STEP_REQUIRED")
+
     def test_readback_refuses_mixed_identity_stale_and_duplicate_headers(self):
         p = self.rec / ("public-qa-" + SHA[:12] + ".json")
         data = json.loads(p.read_text())
