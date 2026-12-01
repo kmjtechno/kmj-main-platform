@@ -63,6 +63,15 @@ class VaultSidecarTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("missing_sidecar=1", r.stdout)
 
+    def test_broken_cipher_symlink_cannot_be_hidden(self):
+        self.pair("20261201T023315Z")
+        (self.vault / "20261201T030000Z.tar.age").symlink_to(
+            self.vault / "absent-encrypted-file")
+        r = self.run_check("--inspect")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("bad_format=1", r.stdout)
+        self.assertFalse(self.receipts.exists())
+
     def test_orphan_sidecar_blocks_even_when_other_pairs_match(self):
         self.pair("20261201T023315Z")
         (self.vault / "20261130T023315Z.sha256").write_text(
