@@ -1,4 +1,7 @@
-import { INDIA_DISPLAY_LOCALE, INDIA_DISPLAY_TIME_ZONE } from './india-region.mjs';
+import {
+    INDIA_DISPLAY_LOCALE,
+    INDIA_DISPLAY_TIME_ZONE,
+} from './india-region.mjs';
 
 /** UTC storage -> explicit IST operator display; never depends on browser timezone. */
 const indiaDateTime = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
@@ -126,6 +129,7 @@ export function getIstHour(value: Date = new Date()): number {
 /** Calendar year in India, including the +05:30 New Year's rollover. */
 export function getIstYear(value: Date = new Date()): number {
     return Number(
-        indiaDate.formatToParts(value).find((part) => part.type === 'year')?.value,
+        indiaDate.formatToParts(value).find((part) => part.type === 'year')
+            ?.value,
     );
 }
