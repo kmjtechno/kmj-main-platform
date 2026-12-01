@@ -24,7 +24,7 @@ command -v sha256sum >/dev/null 2>&1 || fail MISSING_sha256sum 2
 
 total=0; ok=0; mismatch=0; bad_format=0; missing_sidecar=0; orphan_sidecar=0
 for c in "$VAULT"/*.tar.age; do
-  [[ -e "$c" ]] || continue
+  [[ -e "$c" || -L "$c" ]] || continue
   [[ -f "$c" && ! -L "$c" ]] || { bad_format=$((bad_format+1)); continue; }
   total=$((total+1))
   s="${c%.tar.age}.sha256"
