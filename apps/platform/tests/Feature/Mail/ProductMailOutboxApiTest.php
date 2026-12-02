@@ -52,12 +52,13 @@ final class ProductMailOutboxApiTest extends TestCase
         ];
     }
 
-    private function enableFor(string $productId): void
+    private function enableFor(string $productId, string $organizationId): void
     {
         config()->set('services.kmj_product_mail_service.enabled', true);
         config()->set('services.kmj_product_mail_service.client_id', self::CLIENT);
         config()->set('services.kmj_product_mail_service.secret_hex', self::SECRET);
         config()->set('services.kmj_product_mail_service.product_ids', [$productId]);
+        config()->set('services.kmj_product_mail_service.organization_ids', [$organizationId]);
         config()->set('services.kmj_transactional_mail.enabled', true);
         config()->set('services.kmj_transactional_mail.not_before', now()->subDay()->utc()->format('Y-m-d\TH:i:s\Z'));
         config()->set('mail.default', 'sendmail');
@@ -102,7 +103,7 @@ final class ProductMailOutboxApiTest extends TestCase
     {
         Notification::fake();
         $payload = $this->fixture();
-        $this->enableFor($payload['product_id']);
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
 
         $this->signedRequest($payload, badSignature: true)->assertUnauthorized();
         $this->signedRequest($payload, timestamp: now()->subMinutes(10)->getTimestamp())->assertUnauthorized();
@@ -121,7 +122,7 @@ final class ProductMailOutboxApiTest extends TestCase
     {
         Notification::fake();
         $payload = $this->fixture();
-        $this->enableFor($payload['product_id']);
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
 
         $this->signedRequest($payload)->assertStatus(202)
             ->assertJsonPath('state', 'outbox_published')
@@ -141,7 +142,7 @@ final class ProductMailOutboxApiTest extends TestCase
     {
         Notification::fake();
         $payload = $this->fixture();
-        $this->enableFor($payload['product_id']);
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
 
         foreach ([
             [...$payload, 'organization_id' => '54d68683-60da-42a3-985a-3139b8c73768'],
@@ -160,11 +161,53 @@ final class ProductMailOutboxApiTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_valid_signature_cannot_publish_another_organization_for_same_allowed_product(): void
+    {
+        Notification::fake();
+        $payload = $this->fixture();
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
+
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $otherOrg = app(OrganizationCreator::class)->create('Other Tenant Mail QA', $other->id);
+        $otherOrder = app(CommercialOrderService::class)->request(
+            $otherOrg->getKey(), $payload['product_id'], $other->id, 'other-tenant-same-product-request',
+        );
+        $otherEvent = DomainOutboxMessage::query()
+            ->where('event_type', 'commerce.order.requested')
+            ->where('aggregate_id', (string) $otherOrder->getKey())
+            ->firstOrFail();
+
+        $otherPayload = [
+            'outbox_id' => (string) $otherEvent->getKey(),
+            'organization_id' => (string) $otherOrg->getKey(),
+            'product_id' => $payload['product_id'],
+            'event_type' => 'commerce.order.requested',
+            'idempotency_key' => (string) $otherEvent->getAttribute('idempotency_key'),
+        ];
+
+        // Even a correctly signed request against a real saved order in the
+        // same product cannot cross the explicitly assigned tenant boundary.
+        $this->signedRequest($otherPayload)->assertForbidden();
+        $this->assertDatabaseHas('outbox_messages', [
+            'id' => $otherPayload['outbox_id'], 'published_at' => null,
+        ]);
+        Notification::assertNothingSent();
+
+        // Misconfiguration is not a reason to silently drop tenant scoping.
+        config()->set('services.kmj_product_mail_service.organization_ids', []);
+        $this->signedRequest($payload)->assertStatus(503);
+        config()->set('services.kmj_product_mail_service.organization_ids', ['*']);
+        $this->signedRequest($payload)->assertStatus(503);
+        $this->assertDatabaseHas('outbox_messages', [
+            'id' => $payload['outbox_id'], 'published_at' => null,
+        ]);
+    }
+
     public function test_mail_disabled_or_future_cutover_cannot_consume_outbox(): void
     {
         Notification::fake();
         $payload = $this->fixture();
-        $this->enableFor($payload['product_id']);
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
         config()->set('services.kmj_transactional_mail.enabled', false);
         $this->signedRequest($payload)->assertStatus(503);
         config()->set('services.kmj_transactional_mail.enabled', true);
@@ -180,7 +223,7 @@ final class ProductMailOutboxApiTest extends TestCase
     {
         Notification::fake();
         $payload = $this->fixture();
-        $this->enableFor($payload['product_id']);
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
 
         $this->signedRequest([...$payload, 'recipient_email' => 'attacker@example.com'])
             ->assertUnprocessable();
