@@ -78,6 +78,29 @@ final class BrandedCustomerEvents
                 return;
             }
 
+            // Only the authoritative commerce domain outbox can drive product
+            // mail. A cross-organization, tampered or incomplete event must
+            // never be allowed to trigger a notice to a real customer.
+            $orderOrganizationId = $order->getAttribute('organization_id');
+            $eventOrganizationId = $event->message->organization_id;
+            $payload = $event->message->payload;
+            if (! is_string($orderOrganizationId) || $orderOrganizationId === ''
+                || ! is_string($eventOrganizationId)
+                || ! hash_equals($orderOrganizationId, $eventOrganizationId)
+                || ! is_array($payload) || ($payload['status'] ?? null) !== $expectedState) {
+                return;
+            }
+            if ($kind === 'order_received'
+                && ($payload['product_id'] ?? null) !== $order->getAttribute('product_id')) {
+                return;
+            }
+            if ($kind === 'order_confirmed'
+                && (($payload['amount_minor'] ?? null) !== $order->getAttribute('amount_minor')
+                    || ($payload['currency'] ?? null) !== $order->getAttribute('currency')
+                    || ($payload['confirmation_reference'] ?? null) !== $order->getAttribute('confirmation_reference'))) {
+                return;
+            }
+
             $user = User::query()->whereKey((int) $order->getAttribute('requester_user_id'))->first();
             $product = Product::query()->whereKey((string) $order->getAttribute('product_id'))->first();
             if (! $user instanceof User || ! $user->hasVerifiedEmail() || ! $product instanceof Product) {
