@@ -739,9 +739,30 @@ export default function OperatorOps({
                         Candidate: current main{' '}
                         <code>{prepareSha ?? 'unverified'}</code>
                         {releasePrepare.status
-                            ? ` | broker status: ${releasePrepare.status.state} (${releasePrepare.status.detail})`
+                            ? ' | broker report below'
                             : ' | broker status: none reported'}
                     </p>
+                    {releasePrepare.status && (
+                        <p
+                            className="text-muted-foreground mt-2 text-xs break-all"
+                            data-test="release-prepare-broker-report"
+                        >
+                            Reported SHA:{' '}
+                            <code>{releasePrepare.status.approved_sha}</code>
+                            {' | '}
+                            {releasePrepare.status.approved_sha === prepareSha
+                                ? 'Matches current main'
+                                : 'Different candidate — historical report'}
+                            {' | '}
+                            {formatIstStamp(
+                                releasePrepare.status.updated_at_unix * 1000,
+                            )}
+                            {' | '}
+                            {releasePrepare.status.state} (
+                            {releasePrepare.status.detail}). Report only, not
+                            proof of deployment.
+                        </p>
+                    )}
                     <label className="mt-3 flex max-w-xl items-start gap-2 text-xs">
                         <input
                             type="checkbox"
