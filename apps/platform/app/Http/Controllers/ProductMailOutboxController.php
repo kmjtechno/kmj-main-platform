@@ -55,8 +55,7 @@ final class ProductMailOutboxController
             && is_array($allowedProducts) && $allowedProducts !== []
             && is_array($allowedOrganizations) && $allowedOrganizations !== []
             && count($allowedOrganizations) <= 100
-            && array_reduce($allowedOrganizations, static fn (bool $ok, mixed $id): bool =>
-                $ok && is_string($id) && Str::isUuid($id), true), 503);
+            && array_reduce($allowedOrganizations, static fn (bool $ok, mixed $id): bool => $ok && is_string($id) && Str::isUuid($id), true), 503);
 
         abort_unless($request->header('Content-Type') === 'application/json', 415);
         $raw = $request->getContent();
