@@ -159,6 +159,8 @@ final class EliteReleasePrepareIntentQueue
             || ! is_string($decoded['detail'])
             || strlen($decoded['detail']) > 120
             || ! is_int($decoded['updated_at_unix'])
+            || $decoded['updated_at_unix'] <= 0
+            || $decoded['updated_at_unix'] > (int) now()->timestamp + 30
         ) {
             return null;
         }
