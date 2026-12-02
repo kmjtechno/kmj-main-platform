@@ -147,7 +147,22 @@ tables="$("$pgbin/psql" -X -A -t -h "$tmp/socket" -p "$port" \
   status RECOVERED_APP_SCHEMA FAIL; exit 1;
 }
 [[ "$tables" == 1 ]] || { status RECOVERED_APP_SCHEMA FAIL; exit 1; }
-# Storage extraction occurs only after archive integrity and bounded-member verification.
+# Prevent compressed upload archives from exhausting the disposable scratch.
+# The existing strict verifier enumerates and hashes every member, rejects
+# ambiguous paths and special files, then budgets expanded bytes + 4 GiB.
+# Run it BEFORE GNU tar can write even the first restored upload.
+storage_free_kib="$(df -Pk "$tmp/restored-storage" | awk 'END {print $4}')" || {
+  status RECOVERED_STORAGE_CAPACITY FAIL; exit 1;
+}
+[[ "$storage_free_kib" =~ ^[0-9]+$ ]] || {
+  status RECOVERED_STORAGE_CAPACITY FAIL; exit 1;
+}
+if ! python3 "$repo/scripts/operations/verify-restored-storage-parity.py"   --capacity-check "$tmp/extracted/storage.tar.gz" "$((storage_free_kib * 1024))"   >/dev/null 2>&1; then
+  status RECOVERED_STORAGE_CAPACITY FAIL
+  exit 1
+fi
+status RECOVERED_STORAGE_CAPACITY PASS
+# Storage extraction occurs only after archive integrity, member and capacity preflights.
 if ! tar -xzf "$tmp/extracted/storage.tar.gz" -C "$tmp/restored-storage" >/dev/null 2>&1; then
   status RECOVERED_STORAGE FAIL; exit 1
 fi
