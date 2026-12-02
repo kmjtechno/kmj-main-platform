@@ -81,11 +81,12 @@ final class BrandedCustomerEvents
             // Only the authoritative commerce domain outbox can drive product
             // mail. A cross-organization, tampered or incomplete event must
             // never be allowed to trigger a notice to a real customer.
-            $orderOrganizationId = $order->getAttribute('organization_id');
-            $eventOrganizationId = $event->message->organization_id;
-            $payload = $event->message->payload;
-            if (! is_string($orderOrganizationId) || $orderOrganizationId === ''
-                || ! is_string($eventOrganizationId)
+            $orderOrganizationId = (string) $order->getAttribute('organization_id');
+            $eventOrganizationId = (string) $event->message->getAttribute('organization_id');
+            // Read the cast Eloquent attribute rather than its raw string
+            // representation; malformed or null payloads must fail closed.
+            $payload = $event->message->getAttribute('payload');
+            if ($orderOrganizationId === '' || $eventOrganizationId === ''
                 || ! hash_equals($orderOrganizationId, $eventOrganizationId)
                 || ! is_array($payload) || ($payload['status'] ?? null) !== $expectedState) {
                 return;
