@@ -107,6 +107,10 @@ final class NativeMailFlowTest extends TestCase
             ->get('/operator/mail')->assertForbidden();
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => 42])->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/operator/mail/ai/generate', [])->assertForbidden();
     }
 
     public function test_internal_send_creates_private_sent_and_inbox_copies_once_without_smtp(): void
