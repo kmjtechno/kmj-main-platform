@@ -44,6 +44,13 @@ class LauncherTest(unittest.TestCase):
                "KMJ_PIN_DRILL": pin_drill or sha(self.drill), "KMJ_PIN_STORAGE": pin_storage or sha(self.storage)}
         return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env)
 
+    def test_default_storage_pin_matches_exact_source_bytes(self):
+        import re
+        launcher = SCRIPT.read_text()
+        pin = re.search(r'PIN_STORAGE="\$\{KMJ_PIN_STORAGE:-([a-f0-9]{64})\}"', launcher)
+        self.assertIsNotNone(pin)
+        self.assertEqual(pin.group(1), hashlib.sha256(SCRIPT.with_name(STORAGE).read_bytes()).hexdigest())
+
     def test_runs_both_pinned_scripts_and_writes_readable_summary(self):
         r = self.run_launcher()
         self.assertEqual(r.returncode, 0, r.stderr)
