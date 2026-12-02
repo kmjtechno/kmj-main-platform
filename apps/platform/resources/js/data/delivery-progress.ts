@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-system-health-evidence-20261129',
+        title: 'Owner dashboard uses scoped health evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: local database query, backup marker freshness, mail prerequisites and payment policy replace hardcoded labels. External gateway, worker execution, mail delivery and independent recovery remain unverified without evidence.',
+        evidence:
+            'PR #1302 source-only; protected CI, independent review, live authenticated owner acceptance and deployment remain required.',
+    },
+    {
         id: 'autonomous-ide-kslp-first-party-lease-issuer-20261130',
         title: 'Autonomous IDE: KSLP first-party short-lease authority',
         state: 'active',
