@@ -1,3 +1,4 @@
+import { INDIA_DISPLAY_LOCALE } from '@/lib/india-region.mjs';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
@@ -579,7 +580,9 @@ export default function MailCenter({
                             <div>
                                 <small>Unread</small>
                                 <strong>
-                                    {mailMetrics.unread.toLocaleString()}
+                                    {mailMetrics.unread.toLocaleString(
+                                        INDIA_DISPLAY_LOCALE,
+                                    )}
                                 </strong>
                             </div>
                         </div>

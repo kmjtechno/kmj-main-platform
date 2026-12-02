@@ -29,6 +29,9 @@ readonly OLD_NAME="$(basename "$OLD")"
 [[ -d "$ROOT/releases/platform-$SHORT_SHA/.git" ]] || fail CANDIDATE_MISSING
 [[ "$(runuser -u kmjprod -- git -C "$ROOT/releases/platform-$SHORT_SHA" rev-parse HEAD)" == "$TARGET_SHA" ]] || fail WRONG_CANDIDATE_SHA
 [[ -f "$OLD/apps/platform/.env" && -f "$OLD/apps/platform/vendor/autoload.php" && -d "$OLD/apps/platform/storage/app" ]] || fail SOURCE_APP_MISSING
+# GNU tar archives a symlink as a LINK, not its customer upload contents.
+# A successful tar listing alone is never an upload backup proof.
+[[ ! -L "$OLD/apps/platform/storage/app" && ! -L "$OLD/apps/platform/.env" ]] || fail SOURCE_STORAGE_OR_ENV_LINK
 for cmd in git php8.4 pg_dump pg_restore tar sha256sum python3 runuser; do
   command -v "$cmd" >/dev/null 2>&1 || fail "MISSING_$cmd"
 done
@@ -120,7 +123,36 @@ try {
     if (!is_resource($process) || proc_close($process) !== 0 || !is_file($destination) || filesize($destination) <= 0) {
         throw new RuntimeException('PG_DUMP_FAILED');
     }
+    // Count only the three critical authority tables, from the same local
+    // production connection. This is a READ-ONLY transaction after pg_dump:
+    // concurrent writes may make the witness fail safely, never claim parity.
+    $connection = $app->make('db')->connection($name);
+    $connection->beginTransaction();
+    $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    $counts = [];
+    foreach (['users', 'organizations', 'entitlements'] as $table) {
+        $count = $connection->table('public.' . $table)->count();
+        if (!is_int($count) || $count < 0) {
+            throw new RuntimeException('PRODUCTION_ROWCOUNT_NOT_INTEGER');
+        }
+        $counts[$table] = $count;
+    }
+    $connection->commit();
+    $countsPath = dirname($destination) . '/source-counts.json';
+    $handle = @fopen($countsPath, 'x'); // exclusive private scratch create
+    if ($handle === false) {
+        throw new RuntimeException('ROWCOUNT_WITNESS_EXISTS');
+    }
+    $payload = json_encode($counts, JSON_THROW_ON_ERROR);
+    try {
+        if (fwrite($handle, $payload . "\n") !== strlen($payload) + 1 || !fflush($handle)) {
+            throw new RuntimeException('ROWCOUNT_WITNESS_WRITE_FAILED');
+        }
+    } finally {
+        fclose($handle);
+    }
     echo "PRODUCTION_DATABASE_DUMP=PASS\n";
+    echo "PRODUCTION_CRITICAL_ROWCOUNTS=RECORDED_PRIVATE_ONLY\n";
 } catch (Throwable $error) {
     fwrite(STDERR, "PRODUCTION_DATABASE_DUMP=FAIL\n");
     exit(2);
@@ -137,6 +169,189 @@ install -o root -g root -m 0600 "$scratch/restore/database.dump" "$scratch/datab
 "$pgdir/pg_restore" --list "$scratch/database.dump" >/dev/null || fail DUMP_UNREADABLE
 tar -czf "$scratch/storage.tar.gz" -C "$OLD/apps/platform" storage/app .env || fail STORAGE_BACKUP
 [[ -s "$scratch/storage.tar.gz" ]] || fail STORAGE_EMPTY
+# Full member+byte read of the actual archive; tar -tzf validates headers,
+# not the customer payload/type policy. This still is NOT independent restore.
+python3 - "$scratch/storage.tar.gz" <<'STORAGE_ARCHIVE_VERIFY'
+import hashlib
+import sys
+import tarfile
+
+MAX_MEMBERS = 100000
+MAX_BYTES = 256 * 1024 * 1024 * 1024
+
+def validated(path):
+    members = set()
+    directories = set()
+    bytes_read = 0
+    files = 0
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            name = member.name.rstrip("/")
+            if (not name or name.startswith("/") or "\\" in name or
+                any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or
+                name in members or len(members) >= MAX_MEMBERS or
+                member.size < 0 or member.sparse is not None or
+                not (member.isdir() or member.isfile())):
+                return False
+            parts = name.split("/")
+            if (name != ".env" and
+                (len(parts) < 2 or parts[:2] != ["storage", "app"] or
+                 any(part in ("", ".", "..") for part in parts))):
+                return False
+            if name == ".env" and not member.isfile():
+                return False
+            if name == "storage/app" and not member.isdir():
+                return False
+            members.add(name)
+            if member.isdir():
+                directories.add(name)
+                continue
+            payload = archive.extractfile(member)
+            if payload is None:
+                return False
+            read = 0
+            digest = hashlib.sha256()
+            with payload:
+                for block in iter(lambda: payload.read(1024 * 1024), b""):
+                    read += len(block)
+                    bytes_read += len(block)
+                    if read > member.size or bytes_read > MAX_BYTES:
+                        return False
+                    digest.update(block)
+            if read != member.size:
+                return False
+            files += 1
+    # Every published snapshot must carry the real storage/app directory
+    # and a regular private application .env (content never printed).
+    return "storage/app" in directories and ".env" in members and files >= 1
+
+try:
+    safe = validated(sys.argv[1])
+except (OSError, ValueError, tarfile.TarError, EOFError):
+    safe = False
+if not safe:
+    print("LOCAL_STORAGE_ARCHIVE=BLOCKED", file=sys.stderr)
+    sys.exit(2)
+print("LOCAL_STORAGE_ARCHIVE=BYTE_READ_PASS_RESTORE_NOT_VERIFIED")
+STORAGE_ARCHIVE_VERIFY
+
+# Restore the validated inner upload archive into a fresh PRIVATE scratch tree,
+# re-hash every extracted regular file, and require exact path/type parity.
+# No production path is written; offsite + independent host remain UNVERIFIED.
+python3 - "$scratch/storage.tar.gz" <<'STORAGE_SCRATCH_RESTORE_VERIFY'
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tarfile
+import tempfile
+
+MAX_MEMBERS = 100000
+MAX_BYTES = 256 * 1024 * 1024 * 1024
+MIN_FREE_RESERVE = 4 * 1024 * 1024 * 1024
+
+def proof(archive_path):
+    expected_files = {}
+    expected_dirs = set()
+    source_members = set()
+    total = 0
+    with tempfile.TemporaryDirectory(prefix="kmj-storage-scratch-", dir=str(archive_path.parent)) as temp:
+        root = Path(temp)
+        free_bytes = shutil.disk_usage(root).free
+        if free_bytes <= MIN_FREE_RESERVE:
+            return False, 0
+        usable_bytes = min(MAX_BYTES, free_bytes - MIN_FREE_RESERVE)
+        with tarfile.open(archive_path, "r:gz") as archive:
+            for member in archive:
+                name = member.name.rstrip("/")
+                if (not name or name.startswith("/") or "\\" in name or
+                    any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or
+                    name in source_members or len(source_members) >= MAX_MEMBERS or
+                    member.size < 0 or member.sparse is not None or
+                    not (member.isdir() or member.isfile())):
+                    return False, 0
+                parts = name.split("/")
+                if (name != ".env" and
+                    (len(parts) < 2 or parts[:2] != ["storage", "app"] or
+                     any(part in ("", ".", "..") for part in parts))):
+                    return False, 0
+                if (name == ".env" and not member.isfile()) or (
+                    name == "storage/app" and not member.isdir()
+                ):
+                    return False, 0
+                source_members.add(name)
+                for n in range(1, len(parts)):
+                    expected_dirs.add("/".join(parts[:n]))
+                target = root.joinpath(*parts)
+                if member.isdir():
+                    expected_dirs.add(name)
+                    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                # Check declared uncompressed size BEFORE writing. Highly
+                # compressible uploads must never exhaust the Elite filesystem.
+                if total + member.size > usable_bytes:
+                    return False, 0
+                source = archive.extractfile(member)
+                if source is None:
+                    return False, 0
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+                digest = hashlib.sha256()
+                count = 0
+                with source, os.fdopen(fd, "wb") as output:
+                    for block in iter(lambda: source.read(1024 * 1024), b""):
+                        count += len(block)
+                        total += len(block)
+                        if count > member.size or total > usable_bytes:
+                            return False, 0
+                        output.write(block)
+                        digest.update(block)
+                    output.flush()
+                    os.fsync(output.fileno())
+                if count != member.size:
+                    return False, 0
+                expected_files[name] = (member.size, digest.hexdigest())
+        if ("storage/app" not in expected_dirs or ".env" not in expected_files or
+            set(expected_files).intersection(expected_dirs)):
+            return False, 0
+        actual_files = {}
+        actual_dirs = set()
+        for parent, dirs, files in os.walk(root, followlinks=False):
+            parent_path = Path(parent)
+            for dirname in dirs:
+                item = parent_path / dirname
+                if not stat.S_ISDIR(item.lstat().st_mode):
+                    return False, 0
+                actual_dirs.add(item.relative_to(root).as_posix())
+            for filename in files:
+                item = parent_path / filename
+                info = item.lstat()
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    return False, 0
+                digest = hashlib.sha256()
+                with item.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                actual_files[item.relative_to(root).as_posix()] = (
+                    info.st_size, digest.hexdigest()
+                )
+        return expected_files == actual_files and expected_dirs == actual_dirs, len(actual_files)
+
+try:
+    verified, count = proof(Path(sys.argv[1]))
+except Exception:
+    verified, count = False, 0
+if not verified:
+    print("LOCAL_STORAGE_SCRATCH_RESTORE=BLOCKED", file=sys.stderr)
+    sys.exit(2)
+print("LOCAL_STORAGE_SCRATCH_RESTORE=PASS_PRIVATE_ONLY")
+print(f"LOCAL_STORAGE_SCRATCH_FILES_VERIFIED={count}")
+STORAGE_SCRATCH_RESTORE_VERIFY
+
+
 (
   cd "$scratch"
   printf 'current_release=%s\napproved_sha=%s\nbackup_kind=local_unencrypted_root_only\n' "$OLD_NAME" "$TARGET_SHA" >metadata.txt
@@ -170,6 +385,52 @@ schema="$(runuser -u kmjprod -- "$pgdir/psql" -X -A -t \
   "select (to_regclass('public.users') is not null and to_regclass('public.organizations') is not null and to_regclass('public.entitlements') is not null)::int" \
   2>/dev/null)" || fail SCHEMA_QUERY_FAILED
 [[ "$schema" == 1 ]] || fail RECOVERED_SCHEMA_INCOMPLETE
+# Read-only restored counts on the new private local socket (never production).
+# The source counts were taken AFTER pg_dump, so concurrent live writes can
+# cause an intentional BLOCKED rather than fabricated row-data equivalence.
+restored_counts="$(runuser -u kmjprod -- "$pgdir/psql" -X -A -t -F ',' \
+  -h "$scratch/restore/socket" -p 55479 -U kmj_restore_drill -d kmj_recovered \
+  -v ON_ERROR_STOP=1 -c \
+  "select (select count(*) from public.users), (select count(*) from public.organizations), (select count(*) from public.entitlements)" \
+  2>/dev/null)" || fail RECOVERED_ROWCOUNT_QUERY_FAILED
+python3 - "$scratch/restore/source-counts.json" "$restored_counts" <<'ROWCOUNT_VERIFY'
+import json
+import re
+import sys
+
+EXPECTED = ("users", "organizations", "entitlements")
+
+def unique_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError("duplicate key")
+        out[key] = value
+    return out
+
+def compare(source, recovered):
+    if len(source) > 512 or not re.fullmatch(r"[0-9]+,[0-9]+,[0-9]+", recovered):
+        return False
+    record = json.loads(source, object_pairs_hook=unique_pairs)
+    if type(record) is not dict or set(record) != set(EXPECTED):
+        return False
+    if any(type(record[name]) is not int or
+           not 0 <= record[name] <= 9223372036854775807 for name in EXPECTED):
+        return False
+    values = tuple(int(n) for n in recovered.split(","))
+    return values == tuple(record[name] for name in EXPECTED)
+
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as stream:
+        raw = stream.read(513)
+    safe = compare(raw, sys.argv[2])
+except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError):
+    safe = False
+if not safe:
+    print("LOCAL_CRITICAL_ROWCOUNT_PARITY=BLOCKED", file=sys.stderr)
+    sys.exit(2)
+print("LOCAL_CRITICAL_ROWCOUNT_PARITY=PASS_COUNTS_ONLY")
+ROWCOUNT_VERIFY
 tar -tzf "$scratch/storage.tar.gz" >/dev/null || fail STORAGE_ARCHIVE_UNREADABLE
 status LOCAL_DISPOSABLE_POSTGRES_RESTORE PASS
 status LOCAL_SCHEMA_VERIFICATION PASS

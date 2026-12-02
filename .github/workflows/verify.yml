@@ -60,6 +60,8 @@ jobs:
           grep -q 'No secret values were printed' scripts/backup_preflight.sh
           python3 scripts/test_backup_contract.py
           python3 scripts/test_restore_verification_contract.py
+          bash -n scripts/kmj-vault-sidecar-check.sh
+          python3 -B -m unittest discover -s scripts -p 'test_kmj_vault_sidecar_check.py' -v
           bash -n scripts/operations/diagnose-offsite-backup-unit-20261029.sh
           python3 -B -m unittest discover -s scripts -p 'test_diagnose_offsite_backup_unit.py' -v
           bash -n scripts/operations/install-offsite-diagnostic-owner-20261031.sh
@@ -96,6 +98,8 @@ jobs:
           python3 -B scripts/test_seal_main_platform_offsite_release_neutral_20261030.py
           bash -n scripts/operations/verify-real-offsite-recovery.sh
           python3 -B scripts/test_real_offsite_recovery_contract.py
+          bash -n scripts/verify_backup_bundle.sh
+          python3 -B scripts/test_backup_bundle_raw_storage_paths.py
           python3 -B -m py_compile scripts/operations/verify-restored-storage-parity.py
           python3 -B scripts/test_restored_storage_parity.py
           bash -n scripts/operations/audit-isolated-staging-continuity-20261027.sh

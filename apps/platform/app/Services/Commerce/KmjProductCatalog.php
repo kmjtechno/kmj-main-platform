@@ -32,6 +32,10 @@ final class KmjProductCatalog
 
     public const CODEBRIDGE_NAME = 'KMJ CodeBridge';
 
+    public const AUTONOMOUS_IDE_SLUG = 'kmj-autonomous-cloud-ide';
+
+    public const AUTONOMOUS_IDE_NAME = 'KMJ Autonomous Cloud IDE';
+
     public const CLOUD_NEXUS_SLUG = 'kmj-cloud-nexus';
 
     public const CLOUD_NEXUS_NAME = 'KMJ Cloud Nexus';
@@ -112,6 +116,7 @@ final class KmjProductCatalog
                 self::FORGE_SLUG => self::FORGE_NAME,
                 self::OMNIDESK_SLUG => self::OMNIDESK_NAME,
                 self::CODEBRIDGE_SLUG => self::CODEBRIDGE_NAME,
+                self::AUTONOMOUS_IDE_SLUG => self::AUTONOMOUS_IDE_NAME,
                 self::CONNECT_SLUG => self::CONNECT_NAME,
                 self::CLOUD_NEXUS_SLUG => self::CLOUD_NEXUS_NAME,
                 self::AGENT_SLUG => self::AGENT_NAME,
@@ -181,6 +186,8 @@ final class KmjProductCatalog
             self::FORGE_SLUG => ['research', 80, '/assets/products/kmj-forge.webp', false, false],
             self::OMNIDESK_SLUG => ['research', 85, null, false, true],
             self::CODEBRIDGE_SLUG => ['research', 87, null, false, true],
+            // Licensed by KSLP only after product activation; never auto-enable checkout.
+            self::AUTONOMOUS_IDE_SLUG => ['research', 88, null, false, true],
             self::CONNECT_SLUG => ['planned', 90, '/assets/products/kmj-connect.webp', false, false],
             self::CLOUD_NEXUS_SLUG => ['research', 100, '/assets/products/kmj-cloud-nexus.webp', false, false],
             self::AGENT_SLUG => ['research', 110, '/assets/products/kmj-agent.webp', false, false],
@@ -201,7 +208,7 @@ final class KmjProductCatalog
             self::CINEMA_PLATFORM_SLUG, self::DOME_SLUG,
             self::CINEMA_PLAYER_SLUG, self::IMMERSIVE_CINEMA_SUITE_SLUG => 'cinema',
             self::CALIBRATION_SLUG => 'industrial',
-            self::CODEBRIDGE_SLUG, self::FORGE_SLUG,
+            self::CODEBRIDGE_SLUG, self::AUTONOMOUS_IDE_SLUG, self::FORGE_SLUG,
             self::AGENT_SLUG => 'developer',
             self::OMNIDESK_SLUG, self::CONNECT_SLUG,
             self::LICENSING_HUB_SLUG, self::CREATIVE_STUDIO_SLUG => 'business',
@@ -227,7 +234,11 @@ final class KmjProductCatalog
         if (
             (string) $product->getAttribute('slug') !== $slug
             || (string) $product->getAttribute('name') !== $name
-            || (string) $product->getAttribute('status') !== 'sandbox'
+            || ! in_array(
+                (string) $product->getAttribute('status'),
+                $slug === self::AUTONOMOUS_IDE_SLUG ? ['sandbox', 'active'] : ['sandbox'],
+                true,
+            )
         ) {
             throw new DomainException(
                 sprintf('%s slug is already bound to conflicting catalog facts.', $name),

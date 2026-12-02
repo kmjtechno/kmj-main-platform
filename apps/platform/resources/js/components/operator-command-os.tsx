@@ -44,6 +44,7 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import ProductArtwork from '@/components/product-artwork';
 import KristiOwnerAssistant from '@/components/kristi-owner-assistant';
 import { ownerGreetingForHour } from '@/components/owner-greeting.mjs';
+import { getIstHour } from '@/lib/format-ist-date-time';
 import '../../css/owner-lock.css';
 
 type Product = {
@@ -280,7 +281,7 @@ export default function OperatorCommandOs({
     const [greeting, setGreeting] = useState('Welcome,');
     const track = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        setGreeting(ownerGreetingForHour(new Date().getHours()));
+        setGreeting(ownerGreetingForHour(getIstHour()));
     }, []);
     useEffect(() => {
         const listener = (e: KeyboardEvent) => {

@@ -1,3 +1,5 @@
+import { INDIA_DISPLAY_LOCALE } from './india-region.mjs';
+
 export type PricePlan = {
     name: string;
     unit: string;
@@ -11,7 +13,7 @@ export type ProductPrices = { plans: PricePlan[] };
 
 /** Rupees from paise, with Indian digit grouping. */
 export function rupees(minor: number): string {
-    return `₹${(minor / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    return `₹${(minor / 100).toLocaleString(INDIA_DISPLAY_LOCALE, { maximumFractionDigits: 2 })}`;
 }
 
 /** Every paid amount is shown as exclusive of GST, as the owner approved. */

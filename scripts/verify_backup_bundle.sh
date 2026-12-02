@@ -52,7 +52,7 @@ import re
 import shutil
 import sys
 import tarfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 source, destination = Path(sys.argv[1]), Path(sys.argv[2])
 expected = {"database.dump", "storage.tar.gz", "metadata.txt", "SHA256SUMS"}
@@ -107,27 +107,33 @@ try:
         for item in storage:
             storage_entries += 1
             storage_bytes += item.size
-            # Tar permits redundant slashes and dot components. Such entries
-            # can resolve to the same restore destination despite different
-            # raw header names, so the uniqueness key must be normalized.
-            name = PurePosixPath(item.name)
-            canonical_path = name.as_posix()
+            # Validate the ORIGINAL tar header spelling before any path
+            # normalization. PurePosixPath silently erases "." components
+            # and repeated separators, while the real offsite restore
+            # requires canonical bytes: inconsistent validators must not
+            # certify an archive that the later strict restore rejects.
+            raw = item.name.rstrip("/")
+            components = raw.split("/")
             if (
-                storage_entries > max_storage_entries
-                or item.size < 0
-                or storage_bytes > max_storage_bytes
-                or canonical_path in seen_storage_paths
-            ):
-                raise ValueError("storage archive limits or uniqueness violated")
-            seen_storage_paths.add(canonical_path)
-            if (
-                name.is_absolute()
-                or ".." in name.parts
-                or name.parts[:2] != ("storage", "app")
+                not raw
+                or item.name not in (raw, raw + "/")
+                or raw.startswith("/")
+                or "\\" in raw
+                or any(part in ("", ".", "..") for part in components)
+                or components[:2] != ["storage", "app"]
+                or (item.isfile() and (len(components) < 3 or item.name.endswith("/")))
                 or not (item.isfile() or item.isdir())
                 or item.sparse is not None
             ):
                 raise ValueError("unsafe storage archive member")
+            if (
+                storage_entries > max_storage_entries
+                or item.size < 0
+                or storage_bytes > max_storage_bytes
+                or raw in seen_storage_paths
+            ):
+                raise ValueError("storage archive limits or uniqueness violated")
+            seen_storage_paths.add(raw)
 except (OSError, ValueError, UnicodeError, tarfile.TarError) as exc:
     # Avoid printing archive member paths or private source details.
     print("ERROR: unsafe or invalid decrypted backup archive", file=sys.stderr)

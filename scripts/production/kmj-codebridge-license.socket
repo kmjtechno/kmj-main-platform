@@ -1,0 +1,15 @@
+[Unit]
+Description=KMJ CodeBridge authenticated local license renewal socket
+
+[Socket]
+ListenStream=/run/kmj-codebridge-license.sock
+SocketUser=root
+SocketGroup=kmjprod
+SocketMode=0660
+Accept=yes
+MaxConnections=16
+Backlog=32
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -3,6 +3,8 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OPS = ROOT / "scripts" / "operations"
@@ -58,6 +60,98 @@ class CollectAllTests(unittest.TestCase):
         self.assertEqual(allc.main(runner, APPROVAL), 1)
         self.assertIn(("elite_prepare_rehearsal.py", "--cleanup"), calls)
         self.assertNotIn(("elite_derive_migration_storage_receipt.py", "--write"), calls)
+
+    def test_identity_drift_before_first_step_blocks_every_operation(self):
+        calls = []
+        self.assertEqual(allc.collect(lambda *a: calls.append(a) or True,
+                                      APPROVAL, lambda: False), 2)
+        self.assertEqual(calls, [])
+
+    def test_drift_during_rehearsal_fences_cleanup_and_derivation(self):
+        calls = []
+        current = True
+
+        def runner(script, mode, sha, exp):
+            nonlocal current
+            calls.append((script, mode))
+            if script == "elite_collect_rollback_rehearsal_receipt.py":
+                current = False
+            return True
+
+        self.assertEqual(allc.collect(runner, APPROVAL, lambda: current), 2)
+        self.assertIn(("elite_collect_rollback_rehearsal_receipt.py", "--write"), calls)
+        self.assertNotIn(("elite_prepare_rehearsal.py", "--cleanup"), calls)
+        self.assertNotIn(("elite_derive_migration_storage_receipt.py", "--write"), calls)
+
+    def test_final_step_identity_drift_never_reports_complete(self):
+        # Even when the last collector returned success, a concurrent
+        # protected-approval or live-pointer change must not publish PASS.
+        calls = []
+
+        def runner(script, mode, sha, expected):
+            calls.append((script, mode))
+            return True
+
+        stable = lambda: len(calls) < len(allc.STEPS)
+        self.assertEqual(allc.collect(runner, APPROVAL, stable), 2)
+        self.assertEqual(len(calls), len(allc.STEPS))
+
+    def test_cli_refuses_live_predecessor_mismatch_before_any_step(self):
+        calls = []
+
+        @contextmanager
+        def trusted_lock():
+            yield lambda: True
+
+        with (patch.object(allc.os, "geteuid", return_value=0),
+              patch.object(allc.socket, "gethostname", return_value="KMJ-elite"),
+              patch.object(allc, "collection_lock", trusted_lock),
+              patch.object(allc.gate, "protected_json", return_value=APPROVAL),
+              patch.object(allc.gate, "live_release",
+                           return_value="platform-" + "c" * 12)):
+            self.assertEqual(allc.main(lambda *args: calls.append(args) or True), 2)
+        self.assertEqual(calls, [])
+
+    def test_cli_approval_drift_after_first_step_stops_next_operation(self):
+        calls = []
+
+        @contextmanager
+        def trusted_lock():
+            yield lambda: True
+
+        changed = dict(APPROVAL, approvedSha="c" * 40)
+        with (patch.object(allc.os, "geteuid", return_value=0),
+              patch.object(allc.socket, "gethostname", return_value="KMJ-elite"),
+              patch.object(allc, "collection_lock", trusted_lock),
+              patch.object(allc.gate, "protected_json",
+                           side_effect=[APPROVAL, APPROVAL, changed]),
+              patch.object(allc.gate, "live_release", return_value=PREV)):
+            self.assertEqual(allc.main(lambda *args: calls.append(args) or True), 2)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], allc.STEPS[0][1])
+
+    def test_untrusted_writable_receipt_parent_blocks_before_collection(self):
+        # A writable parent permits replacement of a protected receipt
+        # directory. Fail closed without creating a lock file or any receipt.
+        with tempfile.TemporaryDirectory() as temp:
+            parent = pathlib.Path(temp)
+            receipts = parent / "receipts"
+            receipts.mkdir(mode=0o700)
+            parent.chmod(0o777)
+            before = tuple(receipts.iterdir())
+            with self.assertRaisesRegex(ValueError, "BLOCKED_RECEIPT_PARENT"):
+                with allc.collection_lock(receipts, uid=os.getuid()):
+                    self.fail("insecure parent must never acquire a collection lock")
+            self.assertEqual(tuple(receipts.iterdir()), before)
+
+    def test_cli_untrusted_receipt_lock_never_executes_steps(self):
+        calls = []
+        with (patch.object(allc.os, "geteuid", return_value=0),
+              patch.object(allc.socket, "gethostname", return_value="KMJ-elite"),
+              patch.object(allc, "collection_lock",
+                           side_effect=ValueError("BLOCKED_RECEIPT_DIRECTORY"))):
+            self.assertEqual(allc.main(lambda *args: calls.append(args) or True), 2)
+        self.assertEqual(calls, [])
 
     def test_bad_approval_runs_nothing(self):
         for bad in (None, {}, dict(APPROVAL, backupVerified=False),
