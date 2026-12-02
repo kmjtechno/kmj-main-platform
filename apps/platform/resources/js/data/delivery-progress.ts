@@ -18,6 +18,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Feature branch feat/mail-transactional-scope-p1-20261202: BrandedCustomerEvents guards and negative outbox event tests. Independent PR review, exact-head CI, real delivery and mail core integration remain required.',
     },
     {
+        id: 'mail-engine-staff-only-boundary-20261202',
+        title: 'KMJ Mail Engine: internal staff and Super Admin access boundary',
+        state: 'active',
+        detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change.',
+        evidence:
+            'Draft PR #1334: policy, existing grant-ledger reuse, native mail customer-denial regressions and architecture contract. Exact-head CI, independent review, staff-provisioning UI, protocol integration and production acceptance remain pending.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',

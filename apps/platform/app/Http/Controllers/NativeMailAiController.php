@@ -35,6 +35,7 @@ final class NativeMailAiController extends Controller
         abort_unless($user instanceof User, 401);
         if ($portal === 'operator') {
             $this->owner->require($user);
+            abort_if($user->customerProfile()->exists(), 403);
         } else {
             abort_unless($this->mail->staffAllowed($user), 403);
         }
