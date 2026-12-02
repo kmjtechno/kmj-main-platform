@@ -35,15 +35,17 @@ class StorageCheckTest(unittest.TestCase):
         t = self.SNAP_EPOCH + (3600 if after_snapshot else -3600)
         os.utime(p, (t, t))
 
-    def run_check(self):
+    def run_check(self, extra_env=None):
         env = {**os.environ, "KMJ_ALLOW_NONROOT_FOR_TESTS": "1", "KMJ_DAILY_DIR": str(self.daily),
                "KMJ_LIVE_STORAGE": str(self.live), "KMJ_STORAGE_RECEIPT_DIR": str(self.receipts)}
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env)
 
     def test_identical_changed_and_live_only_pass_with_counts(self):
         s = self.snap / "platform-storage"
         self.put(s, "a.txt", b"one"); self.put(self.live, "a.txt", b"one")
-        self.put(s, "b.txt", b"old"); self.put(self.live, "b.txt", b"new")
+        self.put(s, "b.txt", b"old"); self.put(self.live, "b.txt", b"new", after_snapshot=True)
         self.put(self.live, "c.txt", b"fresh", after_snapshot=True)
         r = self.run_check()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -94,6 +96,69 @@ class StorageCheckTest(unittest.TestCase):
         r = self.run_check()
         self.assertEqual(r.returncode, 1)
         self.assertIn("missing_predating_snapshot=1", r.stdout)
+
+    def test_changed_live_content_with_old_mtime_is_a_coverage_gap(self):
+        s = self.snap / "platform-storage"
+        self.put(s, "a.txt", b"backed-up")
+        self.put(self.live, "a.txt", b"not-backed-up")
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("STORAGE_CHECK=FAIL", r.stdout)
+        self.assertIn("changed_predating_snapshot=1", r.stdout)
+        self.assertIn("verdict=FAIL", next(self.receipts.glob("storage-*.txt")).read_text())
+
+    def test_new_file_with_same_snapshot_second_is_not_proven_new(self):
+        self.put(self.snap / "platform-storage", "known.txt", b"one")
+        self.put(self.live, "known.txt", b"one")
+        p = self.live / "ambiguous-time.txt"
+        p.write_bytes(b"not in backup")
+        os.utime(p, (self.SNAP_EPOCH, self.SNAP_EPOCH))
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("missing_predating_snapshot=1", r.stdout)
+        self.assertIn("STORAGE_CHECK=FAIL", r.stdout)
+
+    def test_changed_file_with_same_snapshot_second_is_unverified(self):
+        self.put(self.snap / "platform-storage", "known.txt", b"backed-up")
+        p = self.live / "known.txt"
+        p.write_bytes(b"unbacked-content")
+        os.utime(p, (self.SNAP_EPOCH, self.SNAP_EPOCH))
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("changed_predating_snapshot=1", r.stdout)
+        self.assertIn("STORAGE_CHECK=FAIL", r.stdout)
+
+    def test_failed_stat_fails_closed_instead_of_claiming_new_file(self):
+        self.put(self.snap / "platform-storage", "a.txt", b"one")
+        self.put(self.live, "a.txt", b"one")
+        self.put(self.live, "unbacked.txt", b"x", after_snapshot=True)
+        bin_dir = self.tmp / "fakebin"
+        bin_dir.mkdir()
+        fake = bin_dir / "stat"
+        fake.write_text("#!/bin/sh\nexit 1\n")
+        fake.chmod(0o755)
+        r = self.run_check({"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("STORAGE_CHECK=FAIL:LIVE_STORAGE_METADATA_UNVERIFIED", r.stderr)
+        self.assertFalse(self.receipts.exists())
+
+    def test_symlinked_unbacked_storage_cannot_be_silently_skipped(self):
+        self.put(self.snap / "platform-storage", "a.txt", b"one")
+        self.put(self.live, "a.txt", b"one")
+        (self.live / "unbacked-link").symlink_to(self.snap / "platform.dump")
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("STORAGE_CHECK=FAIL:STORAGE_NONREGULAR_ENTRY", r.stderr)
+        self.assertFalse(self.receipts.exists())
+
+    def test_line_break_in_upload_name_is_rejected_before_manifest(self):
+        self.put(self.snap / "platform-storage", "a.txt", b"one")
+        self.put(self.live, "a.txt", b"one")
+        self.put(self.live, "unsafe\nname.txt", b"not backed up", after_snapshot=True)
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("STORAGE_CHECK=FAIL:STORAGE_NAME_UNSUPPORTED", r.stderr)
+        self.assertFalse(self.receipts.exists())
 
     def test_checksum_mismatch_blocks(self):
         (self.snap / "platform.dump").write_bytes(b"tampered")

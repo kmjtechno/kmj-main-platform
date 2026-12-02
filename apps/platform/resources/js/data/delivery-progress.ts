@@ -15,7 +15,15 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: a product-scoped Ed25519 five-minute IDE lease encoder verifies the registered active product, matching active plan feature, first-party license and activated device. CloudOS signer scope is unchanged; no signer key or active commercial entitlement is created automatically.',
         evidence:
-            'Draft PR #1315: signed-lease and rejected-revocation/device/delegated-vendor regression coverage. Exact-head CI, owner-approved product activation, KSLP signer binding, private host secrets and Windows acceptance still pending.',
+            'PR #1315: signed-lease and rejected-revocation/device/delegated-vendor regression coverage. Fresh exact-head CI, owner-approved product activation, KSLP signer binding, private host secrets and Windows acceptance remain required.',
+    },
+    {
+        id: 'main-platform-india-region-ist-20261201',
+        title: 'India regional dates and time across Main Platform',
+        state: 'active',
+        detail: 'SOURCE ONLY: shared customer and owner date formatters use India locale en-IN, Asia/Kolkata IST and DD/MM/YYYY, with DDMMYYYY compact dates and INR grouping. A server presentation helper and HTML region markers are added. Canonical UTC timestamps in database, API, signing, accounting and backups remain unchanged for compatibility.',
+        evidence:
+            'PR #1316; exact-head CI, code review, authenticated UI acceptance and protected Elite release still required. No production change claimed.',
     },
     {
         id: 'autonomous-ide-licensing-platform-authority-20261130',

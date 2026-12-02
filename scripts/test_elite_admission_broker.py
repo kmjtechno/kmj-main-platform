@@ -6,11 +6,13 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 import uuid
 
 OPS = pathlib.Path(__file__).resolve().parent / "operations"
 sys.path.insert(0, str(OPS))
 import elite_admission_broker as br  # noqa: E402
+import elite_release_receipt_readback as diagnostic  # noqa: E402
 import main_platform_autopublish_gate as gate  # noqa: E402
 import release_admission_receipts as ra  # noqa: E402
 
@@ -57,6 +59,61 @@ class BrokerTests(unittest.TestCase):
     def decide(self, it=None, approval=APPROVAL, live=PREV):
         it = it or intent()
         return br.decide(it, raw(it), approval, live, self.rec, NOW, UID)
+
+    def test_receipt_readback_fast_stage_probe_is_bounded_without_network(self):
+        output = "HTTP/2 200\\r\\nx-kmj-deploy-sha: " + SHA + "\\r\\n\\r\\nKMJ_HTTP_STATUS=200"
+        with patch.object(diagnostic.subprocess, "run",
+                          return_value=SimpleNamespace(stdout=output)) as mocked:
+            status, headers = diagnostic.fast_stage_probe()
+        self.assertEqual(status, "200")
+        self.assertIn("x-kmj-deploy-sha", headers)
+        argv = mocked.call_args.args[0]
+        options = mocked.call_args.kwargs
+        self.assertEqual(argv[0], "/usr/bin/curl")
+        self.assertEqual(argv[argv.index("--max-time") + 1], "1")
+        self.assertEqual(argv[argv.index("--connect-timeout") + 1], "1")
+        self.assertLessEqual(options["timeout"], 1.25)
+        self.assertEqual(options["env"], {"PATH": "/usr/bin:/bin", "LANG": "C"})
+
+    def test_readback_is_categorical_candidate_bound_and_never_authorizes(self):
+        fetch = lambda: ("200", "HTTP/2 200\r\nx-kmj-deploy-sha: " + SHA + "\r\n\r\n")
+        before = {p.name: p.read_bytes() for p in self.rec.iterdir()}
+        result = diagnostic.snapshot(APPROVAL, PREV, self.rec, NOW, UID, fetch)
+        self.assertEqual(result["stagingSha"], SHA)
+        self.assertEqual(result["approvalStatus"], "PREDECESSOR_MATCH")
+        self.assertEqual(len(result["receipts"]), 6)
+        self.assertTrue(all(r == {"status": "FRESH_PASS", "ageSeconds": 30}
+                            for r in result["receipts"].values()))
+        self.assertFalse(result["activationAuthorized"])
+        self.assertNotIn("artifactSha256", json.dumps(result))
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.rec.iterdir()})
+
+    def test_already_live_prior_approval_is_observation_not_reauthorization(self):
+        # After the approved release succeeds, its old expected predecessor
+        # naturally differs from the new live pointer. Never 'repair' that
+        # approval or reuse it as authorization for another activation.
+        current = "platform-" + SHA[:12]
+        result = diagnostic.snapshot(
+            APPROVAL, current, self.rec, NOW, UID,
+            lambda: ("200", "HTTP/2 200\\r\\nx-kmj-deploy-sha: " + SHA + "\\r\\n\\r\\n"),
+        )
+        self.assertEqual(result["approvalStatus"], "APPROVED_RELEASE_ALREADY_LIVE")
+        self.assertEqual(result["liveRelease"], current)
+        self.assertFalse(result["activationAuthorized"])
+        self.assertEqual(result["ownerQa"], "SEPARATE_OWNER_STEP_REQUIRED")
+
+    def test_readback_refuses_mixed_identity_stale_and_duplicate_headers(self):
+        p = self.rec / ("public-qa-" + SHA[:12] + ".json")
+        data = json.loads(p.read_text())
+        data["capturedAt"] = NOW - ra.MAX_AGE_SECONDS - 1
+        p.write_text(json.dumps(data))
+        fetch = lambda: ("200", "HTTP/2 200\r\nx-kmj-deploy-sha: " + SHA
+                         + "\r\nx-kmj-deploy-sha: " + SHA + "\r\n\r\n")
+        result = diagnostic.snapshot(APPROVAL, "platform-" + "d" * 12, self.rec, NOW, UID, fetch)
+        self.assertIsNone(result["stagingSha"])
+        self.assertEqual(result["approvalStatus"], "PREDECESSOR_MISMATCH")
+        self.assertEqual(result["receipts"]["public-qa"]["status"], "RECEIPT_STALE")
+        self.assertFalse(result["activationAuthorized"])
 
     def test_full_evidence_yields_admission_the_real_gate_accepts(self):
         adm, b = self.decide()
