@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\NativeInboundTextPilot;
+use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeMailService;
 use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Mail\WorkforceMailActions;
@@ -24,6 +25,7 @@ final class NativeMailController
         private readonly NativeMailService $mail,
         private readonly NativeExternalMailService $external,
         private readonly PlatformOwnerAccess $owner,
+        private readonly MailEngineAccessPolicy $mailEnginePolicy,
     ) {}
 
     public function index(Request $request, string $portal): Response
@@ -244,6 +246,9 @@ final class NativeMailController
         abort_unless($user instanceof User, 401);
         if ($portal === 'operator') {
             $this->owner->require($user);
+            // The exact configured owner is the ONLY Mail Engine administrator;
+            // the platform-owner flag alone must not unlock mailbox routes.
+            $this->mailEnginePolicy->require($user, 'mail.admin');
             // An external customer identity must never act as mail admin,
             // even if its platform-owner flag was set incorrectly.
             abort_if($user->customerProfile()->exists(), 403);

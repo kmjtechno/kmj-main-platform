@@ -29,9 +29,10 @@ final class NativeMailService
 
     public function allowed(User $user): bool
     {
-        // A customer profile is never a KMJ-internal mail identity.
-        return ! $user->customerProfile()->exists()
-            && ($this->ownerAccess->allows($user) || $this->staffAllowed($user));
+        // Mail Engine and Native Mail must share ONE principal authority.
+        // An owner flag and passkey alone are not sufficient when the signed
+        // configured owner email differs. Never fall back to a staff grant.
+        return $this->mailEnginePolicy->allows($user, 'mailbox.read');
     }
 
     /**
