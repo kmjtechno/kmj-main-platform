@@ -18,6 +18,8 @@ final class NativeMailService
     public function staffAllowed(User $user): bool
     {
         return $user->hasVerifiedEmail()
+            && ! (bool) $user->getAttribute('is_platform_owner')
+            && ! $user->customerProfile()->exists()
             && DB::table('kmj_mail_staff')
                 ->where('user_id', (int) $user->getKey())
                 ->whereNull('revoked_at')->exists();
@@ -25,7 +27,9 @@ final class NativeMailService
 
     public function allowed(User $user): bool
     {
-        return $this->ownerAccess->allows($user) || $this->staffAllowed($user);
+        // A customer profile is never a KMJ-internal mail identity.
+        return ! $user->customerProfile()->exists()
+            && ($this->ownerAccess->allows($user) || $this->staffAllowed($user));
     }
 
     /**
@@ -415,7 +419,11 @@ final class NativeMailService
     public function grantStaff(User $owner, int $targetId): void
     {
         abort_unless($this->ownerAccess->allows($owner), 403);
+        abort_if($owner->customerProfile()->exists(), 403);
         $target = User::query()->whereKey($targetId)->whereNotNull('email_verified_at')->firstOrFail();
+        // Customer accounts may receive regular emails but cannot be promoted
+        // into KMJ staff mail by the owner grant route.
+        abort_if($target->customerProfile()->exists(), 422);
         abort_if((int) $target->getKey() === (int) $owner->getKey()
             || (bool) $target->getAttribute('is_platform_owner'), 422);
 
@@ -431,6 +439,7 @@ final class NativeMailService
     public function revokeStaff(User $owner, int $targetId): void
     {
         abort_unless($this->ownerAccess->allows($owner), 403);
+        abort_if($owner->customerProfile()->exists(), 403);
         DB::transaction(function () use ($owner, $targetId): void {
             $count = DB::table('kmj_mail_staff')->where('user_id', $targetId)
                 ->whereNull('revoked_at')->update(['revoked_at' => now(), 'sender_alias' => null, 'updated_at' => now()]);

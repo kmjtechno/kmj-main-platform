@@ -57,6 +57,62 @@ final class NativeMailFlowTest extends TestCase
             ->get('/team/mail')->assertForbidden();
     }
 
+    public function test_external_customer_cannot_gain_native_mail_access_even_with_legacy_staff_grant(): void
+    {
+        $owner = $this->owner();
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $customer->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 9000000000',
+            'country' => 'India',
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $customer->id])
+            ->assertStatus(422);
+        $this->assertDatabaseMissing('kmj_mail_staff', ['user_id' => $customer->id]);
+
+        // Defense in depth: stale or accidentally inserted staff grants are
+        // NOT sufficient to turn a customer into an internal mail principal.
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $customer->id,
+            'granted_by_user_id' => $owner->id,
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($customer)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send', [
+                'recipient_id' => $customer->id,
+                'subject' => 'Not staff',
+                'body' => 'No internal mailbox may be created',
+                'client_key' => (string) Str::uuid(),
+            ])->assertStatus(422);
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+    }
+
+    public function test_customer_profile_overrides_accidental_owner_flag_for_mail_console(): void
+    {
+        $owner = $this->owner();
+        $owner->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 9000000001',
+            'country' => 'India',
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => 42])->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/operator/mail/ai/generate', [])->assertForbidden();
+    }
+
     public function test_internal_send_creates_private_sent_and_inbox_copies_once_without_smtp(): void
     {
         Mail::fake();

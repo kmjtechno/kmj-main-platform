@@ -244,6 +244,9 @@ final class NativeMailController
         abort_unless($user instanceof User, 401);
         if ($portal === 'operator') {
             $this->owner->require($user);
+            // An external customer identity must never act as mail admin,
+            // even if its platform-owner flag was set incorrectly.
+            abort_if($user->customerProfile()->exists(), 403);
         } else {
             abort_unless($this->mail->staffAllowed($user), 403);
         }
