@@ -25,6 +25,19 @@ class RealOffsiteRestoreDrillContract(unittest.TestCase):
         self.assertIn("BLOCKED", result.stdout)
         self.assertNotIn("OFFSITE_RETRIEVAL=PASS", result.stdout)
 
+    def test_independent_witness_is_required_before_remote_access(self) -> None:
+        source = DRILL.read_text(encoding="utf-8")
+        witness = "INDEPENDENT_CIPHER_SHA256_WITNESS_REQUIRED"
+        remote = 'rclone copyto "$BACKUP_REMOTE_OBJECT"'
+        hash_check = 'check-independent-offsite-cipher-sha.py'
+        retrieval = 'status OFFSITE_RETRIEVAL PASS'
+        decrypt = 'age -d -i "$BACKUP_AGE_IDENTITY"'
+        self.assertLess(source.index(witness), source.index("rclone listremotes"))
+        self.assertLess(source.index(hash_check), source.index(retrieval))
+        self.assertLess(source.index(hash_check), source.index(decrypt))
+        self.assertLess(source.index(remote), source.index(hash_check))
+        self.assertIn('status REMOTE_CIPHER_SHA256 FAIL', source)
+
     def test_persistent_private_scratch_for_large_backup(self) -> None:
         source = DRILL.read_text(encoding="utf-8")
         for required in (
@@ -51,6 +64,10 @@ class RealOffsiteRestoreDrillContract(unittest.TestCase):
             "KMJ_ACK_ISOLATED_RECOVERY",
             "rclone copyto",
             "verify_backup_bundle.sh",
+            "BACKUP_EXPECTED_CIPHER_SHA256",
+            "INDEPENDENT_CIPHER_SHA256_WITNESS_REQUIRED",
+            "check-independent-offsite-cipher-sha.py",
+            "REMOTE_CIPHER_SHA256 PASS",
             "--auth-host=reject",
             "listen_addresses=''",
             "unix_socket_permissions=0700",
