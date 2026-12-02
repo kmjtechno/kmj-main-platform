@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-staging-historical-pin-diagnostics-20261202',
+        title: 'P0: distinguish stale staging pins from current approval',
+        state: 'active',
+        detail: 'SOURCE ONLY: the read-only owner audit separately compares historical runner and unit pins when a valid prior approval is stale. Current approval and deployment remain blocked; protected files are opened nonblocking before inode validation.',
+        evidence: 'Offline diagnostic regression coverage; exact-head CI, independent review, approved root installation and actual staging and recovery evidence remain required.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
