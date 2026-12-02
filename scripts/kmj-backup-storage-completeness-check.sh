@@ -8,7 +8,7 @@
 #
 # Verdict rules (fail closed):
 #   PASS = every snapshot file is identical or the changed live copy has
-#          mtime after the snapshot, and no live file predating the snapshot
+#          mtime strictly after the snapshot, and no live file predating the snapshot
 #          was omitted. Unreadable metadata or ambiguous paths fail closed.
 # Files created after the snapshot are reported as live_only and are not a
 # failure ONLY if its mtime is newer than the snapshot stamp. A live file whose
@@ -90,7 +90,7 @@ while IFS= read -r rel; do
   [[ -f "$live_root/$rel" && ! -L "$live_root/$rel" ]] || fail LIVE_STORAGE_REPLACED 5
   m="$(stat -c %Y -- "$live_root/$rel" 2>/dev/null)" || fail LIVE_STORAGE_METADATA_UNVERIFIED 5
   [[ "$m" =~ ^[0-9]+$ ]] || fail LIVE_STORAGE_METADATA_UNVERIFIED 5
-  (( m < snap_epoch )) && predating=$((predating+1))
+  (( m <= snap_epoch )) && predating=$((predating+1))
 done < <(LC_ALL=C comm -13 "$tmp/snap.paths" "$tmp/live.paths")
 
 # A shared pathname whose bytes differ and mtime predates the snapshot
@@ -103,7 +103,7 @@ while IFS= read -r rel; do
   [[ -f "$live_root/$rel" && ! -L "$live_root/$rel" ]] || fail LIVE_STORAGE_REPLACED 5
   m="$(stat -c %Y -- "$live_root/$rel" 2>/dev/null)" || fail LIVE_STORAGE_METADATA_UNVERIFIED 5
   [[ "$m" =~ ^[0-9]+$ ]] || fail LIVE_STORAGE_METADATA_UNVERIFIED 5
-  (( m < snap_epoch )) && changed_predating=$((changed_predating+1))
+  (( m <= snap_epoch )) && changed_predating=$((changed_predating+1))
 done < "$tmp/changed.paths"
 
 verdict=PASS
