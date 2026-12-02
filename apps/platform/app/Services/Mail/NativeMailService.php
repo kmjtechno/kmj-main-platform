@@ -13,19 +13,18 @@ use Illuminate\Validation\ValidationException;
 
 final class NativeMailService
 {
-    public function __construct(private readonly PlatformOwnerAccess $ownerAccess) {}
+    public function __construct(
+        private readonly PlatformOwnerAccess $ownerAccess,
+        private readonly MailEngineAccessPolicy $mailEnginePolicy,
+    ) {}
 
     public function staffAllowed(User $user): bool
     {
-        // Keep legacy native mail, SMTP queue and AI routes aligned with the
-        // Mail Engine staff boundary: password-only staff grants are not mail identities.
-        return $user->hasVerifiedEmail()
-            && $user->passkeys()->exists()
-            && ! (bool) $user->getAttribute('is_platform_owner')
-            && ! $user->customerProfile()->exists()
-            && DB::table('kmj_mail_staff')
-                ->where('user_id', (int) $user->getKey())
-                ->whereNull('revoked_at')->exists();
+        // One canonical staff grant/passkey policy for legacy Native Mail,
+        // private Mail AI and the future Mail Engine protocol bridge.
+        // A platform-owner flag cannot fall back into delegated staff access.
+        return ! (bool) $user->getAttribute('is_platform_owner')
+            && $this->mailEnginePolicy->allows($user, 'mailbox.read');
     }
 
     public function allowed(User $user): bool
