@@ -123,7 +123,36 @@ try {
     if (!is_resource($process) || proc_close($process) !== 0 || !is_file($destination) || filesize($destination) <= 0) {
         throw new RuntimeException('PG_DUMP_FAILED');
     }
+    // Count only the three critical authority tables, from the same local
+    // production connection. This is a READ-ONLY transaction after pg_dump:
+    // concurrent writes may make the witness fail safely, never claim parity.
+    $connection = $app->make('db')->connection($name);
+    $connection->beginTransaction();
+    $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    $counts = [];
+    foreach (['users', 'organizations', 'entitlements'] as $table) {
+        $count = $connection->table('public.' . $table)->count();
+        if (!is_int($count) || $count < 0) {
+            throw new RuntimeException('PRODUCTION_ROWCOUNT_NOT_INTEGER');
+        }
+        $counts[$table] = $count;
+    }
+    $connection->commit();
+    $countsPath = dirname($destination) . '/source-counts.json';
+    $handle = @fopen($countsPath, 'x'); // exclusive private scratch create
+    if ($handle === false) {
+        throw new RuntimeException('ROWCOUNT_WITNESS_EXISTS');
+    }
+    $payload = json_encode($counts, JSON_THROW_ON_ERROR);
+    try {
+        if (fwrite($handle, $payload . "\n") !== strlen($payload) + 1 || !fflush($handle)) {
+            throw new RuntimeException('ROWCOUNT_WITNESS_WRITE_FAILED');
+        }
+    } finally {
+        fclose($handle);
+    }
     echo "PRODUCTION_DATABASE_DUMP=PASS\n";
+    echo "PRODUCTION_CRITICAL_ROWCOUNTS=RECORDED_PRIVATE_ONLY\n";
 } catch (Throwable $error) {
     fwrite(STDERR, "PRODUCTION_DATABASE_DUMP=FAIL\n");
     exit(2);
@@ -356,6 +385,52 @@ schema="$(runuser -u kmjprod -- "$pgdir/psql" -X -A -t \
   "select (to_regclass('public.users') is not null and to_regclass('public.organizations') is not null and to_regclass('public.entitlements') is not null)::int" \
   2>/dev/null)" || fail SCHEMA_QUERY_FAILED
 [[ "$schema" == 1 ]] || fail RECOVERED_SCHEMA_INCOMPLETE
+# Read-only restored counts on the new private local socket (never production).
+# The source counts were taken AFTER pg_dump, so concurrent live writes can
+# cause an intentional BLOCKED rather than fabricated row-data equivalence.
+restored_counts="$(runuser -u kmjprod -- "$pgdir/psql" -X -A -t -F ',' \
+  -h "$scratch/restore/socket" -p 55479 -U kmj_restore_drill -d kmj_recovered \
+  -v ON_ERROR_STOP=1 -c \
+  "select (select count(*) from public.users), (select count(*) from public.organizations), (select count(*) from public.entitlements)" \
+  2>/dev/null)" || fail RECOVERED_ROWCOUNT_QUERY_FAILED
+python3 - "$scratch/restore/source-counts.json" "$restored_counts" <<'ROWCOUNT_VERIFY'
+import json
+import re
+import sys
+
+EXPECTED = ("users", "organizations", "entitlements")
+
+def unique_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError("duplicate key")
+        out[key] = value
+    return out
+
+def compare(source, recovered):
+    if len(source) > 512 or not re.fullmatch(r"[0-9]+,[0-9]+,[0-9]+", recovered):
+        return False
+    record = json.loads(source, object_pairs_hook=unique_pairs)
+    if type(record) is not dict or set(record) != set(EXPECTED):
+        return False
+    if any(type(record[name]) is not int or
+           not 0 <= record[name] <= 9223372036854775807 for name in EXPECTED):
+        return False
+    values = tuple(int(n) for n in recovered.split(","))
+    return values == tuple(record[name] for name in EXPECTED)
+
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as stream:
+        raw = stream.read(513)
+    safe = compare(raw, sys.argv[2])
+except (OSError, ValueError, TypeError, UnicodeError, json.JSONDecodeError):
+    safe = False
+if not safe:
+    print("LOCAL_CRITICAL_ROWCOUNT_PARITY=BLOCKED", file=sys.stderr)
+    sys.exit(2)
+print("LOCAL_CRITICAL_ROWCOUNT_PARITY=PASS_COUNTS_ONLY")
+ROWCOUNT_VERIFY
 tar -tzf "$scratch/storage.tar.gz" >/dev/null || fail STORAGE_ARCHIVE_UNREADABLE
 status LOCAL_DISPOSABLE_POSTGRES_RESTORE PASS
 status LOCAL_SCHEMA_VERIFICATION PASS
