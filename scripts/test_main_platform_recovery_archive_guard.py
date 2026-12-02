@@ -18,6 +18,10 @@ END = "\nSTORAGE_ARCHIVE_VERIFY\n"
 SOURCE = SCRIPT.read_text()
 assert SOURCE.count(BEGIN) == 1
 VALIDATOR = SOURCE.split(BEGIN, 1)[1].split(END, 1)[0]
+RESTORE_BEGIN = "python3 - \"$scratch/storage.tar.gz\" <<'STORAGE_SCRATCH_RESTORE_VERIFY'\\n"
+RESTORE_END = "\\nSTORAGE_SCRATCH_RESTORE_VERIFY\\n"
+assert SOURCE.count(RESTORE_BEGIN) == 1
+RESTORER = SOURCE.split(RESTORE_BEGIN, 1)[1].split(RESTORE_END, 1)[0]
 
 
 def entry(archive, name, data=b"", kind=tarfile.REGTYPE, link=""):
@@ -47,18 +51,26 @@ class RecoveryArchiveGuardTests(unittest.TestCase):
 
     def check(self, create, okay):
         path = self.make_archive(create)
-        result = subprocess.run(
-            [sys.executable, "-", str(path)],
-            input=VALIDATOR, text=True, capture_output=True, timeout=10,
-            check=False,
-        )
-        self.assertEqual(result.returncode == 0, okay, result.stdout + result.stderr)
-        if okay:
-            self.assertIn("BYTE_READ_PASS_RESTORE_NOT_VERIFIED", result.stdout)
-        else:
-            self.assertIn("LOCAL_STORAGE_ARCHIVE=BLOCKED", result.stderr)
-            self.assertNotIn("BYTE_READ_PASS", result.stdout)
-        self.assertNotIn("PRIVATE-SYNTHETIC-SECRET", result.stdout + result.stderr)
+        for program, success_marker, failure_marker in (
+            (VALIDATOR, "BYTE_READ_PASS_RESTORE_NOT_VERIFIED", "LOCAL_STORAGE_ARCHIVE=BLOCKED"),
+            (RESTORER, "LOCAL_STORAGE_SCRATCH_RESTORE=PASS_PRIVATE_ONLY",
+             "LOCAL_STORAGE_SCRATCH_RESTORE=BLOCKED"),
+        ):
+            with self.subTest(program=success_marker):
+                result = subprocess.run(
+                    [sys.executable, "-", str(path)],
+                    input=program, text=True, capture_output=True, timeout=10,
+                    check=False,
+                )
+                self.assertEqual(result.returncode == 0, okay,
+                                 result.stdout + result.stderr)
+                if okay:
+                    self.assertIn(success_marker, result.stdout)
+                else:
+                    self.assertIn(failure_marker, result.stderr)
+                    self.assertNotIn(success_marker, result.stdout)
+                self.assertNotIn("PRIVATE-SYNTHETIC-SECRET",
+                                 result.stdout + result.stderr)
 
     def test_regular_content_passes_without_claiming_restore(self):
         self.check(default_members, True)
@@ -110,13 +122,18 @@ class RecoveryArchiveGuardTests(unittest.TestCase):
     def test_corrupt_archive_fails_without_exposing_data(self):
         path = self.make_archive(default_members)
         path.write_bytes(b"not a valid archive PRIVATE-SYNTHETIC-SECRET")
-        result = subprocess.run(
-            [sys.executable, "-", str(path)], input=VALIDATOR,
-            text=True, capture_output=True, check=False, timeout=10,
-        )
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("LOCAL_STORAGE_ARCHIVE=BLOCKED", result.stderr)
-        self.assertNotIn("PRIVATE-SYNTHETIC-SECRET", result.stderr)
+        for program, marker in (
+            (VALIDATOR, "LOCAL_STORAGE_ARCHIVE=BLOCKED"),
+            (RESTORER, "LOCAL_STORAGE_SCRATCH_RESTORE=BLOCKED"),
+        ):
+            with self.subTest(marker=marker):
+                result = subprocess.run(
+                    [sys.executable, "-", str(path)], input=program,
+                    text=True, capture_output=True, check=False, timeout=10,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(marker, result.stderr)
+                self.assertNotIn("PRIVATE-SYNTHETIC-SECRET", result.stderr)
 
 
 if __name__ == "__main__":
