@@ -37,21 +37,18 @@ final class MailEngineAccessPolicyTest extends TestCase
         self::assertFalse($this->policy()->allows($staff, 'mail.recover'));
     }
 
-    public function test_expired_revoked_or_unverified_grants_are_denied(): void
+    public function test_revoked_or_unverified_grants_are_denied(): void
     {
         $staff = $this->principal();
         $owner = $this->principal();
-        $this->grant($staff, $owner, now()->subSecond());
+        $this->grant($staff, $owner);
 
-        self::assertFalse($this->policy()->allows($staff, 'mailbox.read'));
-
-        DB::table('mail_staff_grants')->where('user_id', $staff->getKey())->update([
-            'expires_at' => now()->addHour(),
+        DB::table('kmj_mail_staff')->where('user_id', $staff->getKey())->update([
             'revoked_at' => now(),
         ]);
         self::assertFalse($this->policy()->allows($staff, 'mailbox.read'));
 
-        DB::table('mail_staff_grants')->where('user_id', $staff->getKey())->update([
+        DB::table('kmj_mail_staff')->where('user_id', $staff->getKey())->update([
             'revoked_at' => null,
         ]);
         $staff->forceFill(['email_verified_at' => null])->save();
@@ -116,13 +113,11 @@ final class MailEngineAccessPolicyTest extends TestCase
         return $user;
     }
 
-    private function grant(User $staff, User $owner, mixed $expiresAt = null): void
+    private function grant(User $staff, User $owner): void
     {
-        DB::table('mail_staff_grants')->insert([
+        DB::table('kmj_mail_staff')->insert([
             'user_id' => $staff->getKey(),
-            'role' => 'staff',
-            'granted_by' => $owner->getKey(),
-            'expires_at' => $expiresAt,
+            'granted_by_user_id' => $owner->getKey(),
             'revoked_at' => null,
             'created_at' => now(),
             'updated_at' => now(),
