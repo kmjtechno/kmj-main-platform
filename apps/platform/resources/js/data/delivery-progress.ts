@@ -18,6 +18,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Draft PR #1336: NativeMailService staffAllowed policy hardening, fail-closed native mail/passkey regression and staff fixtures for external mail and AI. Independent review, exact-head CI, Mail Engine protocol credentials and production acceptance remain separate.',
     },
     {
+        id: 'mail-engine-product-event-scope-20261202',
+        title: 'KMJ Mail Engine: cross-product transactional event integrity',
+        state: 'active',
+        detail: 'SOURCE ONLY: transactional commerce email events require a matching authoritative order organization, verified event status and product ID, and exact persisted payment facts for confirmation messages. External customers remain recipients only; no mail-engine login, SMTP/JMAP credentials, or new transport is enabled.',
+        evidence:
+            'Feature branch feat/mail-transactional-scope-p1-20261202: BrandedCustomerEvents guards and negative outbox event tests. Independent PR review, exact-head CI, real delivery and mail core integration remain required.',
+    },
+    {
         id: 'mail-engine-staff-only-boundary-20261202',
         title: 'KMJ Mail Engine: internal staff and Super Admin access boundary',
         state: 'active',
