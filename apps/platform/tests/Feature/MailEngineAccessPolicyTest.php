@@ -62,7 +62,7 @@ final class MailEngineAccessPolicyTest extends TestCase
     {
         $customer = $this->principal();
         $owner = $this->principal();
-        $customer->customerProfile()->create(['account_type' => 'individual']);
+        $customer->customerProfile()->create(['account_type' => 'individual', 'phone' => '9999990000', 'country' => 'IN']);
         $this->grant($customer, $owner);
 
         self::assertFalse($this->policy()->allows($customer, 'mailbox.read'));
