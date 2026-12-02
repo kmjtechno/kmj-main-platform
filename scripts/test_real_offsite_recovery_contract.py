@@ -25,6 +25,26 @@ class RealOffsiteRestoreDrillContract(unittest.TestCase):
         self.assertIn("BLOCKED", result.stdout)
         self.assertNotIn("OFFSITE_RETRIEVAL=PASS", result.stdout)
 
+    def test_zero_cost_attestation_blocks_all_remote_retrieval(self) -> None:
+        source = DRILL.read_text(encoding="utf-8")
+        self.assertIn("KMJ_ZERO_COST_RETRIEVAL_ATTESTED", source)
+        self.assertIn("ZERO_COST_RETRIEVAL_NOT_ATTESTED", source)
+        self.assertLess(source.index("ZERO_COST_RETRIEVAL_NOT_ATTESTED"),
+                        source.index("rclone listremotes"))
+        self.assertLess(source.index("ZERO_COST_RETRIEVAL_NOT_ATTESTED"),
+                        source.index('rclone copyto "$BACKUP_REMOTE_OBJECT"'))
+        # No attestation in CI: the operation must not reach any network path.
+        env = os.environ.copy()
+        env["KMJ_ACK_ISOLATED_RECOVERY"] = "YES"
+        env.pop("KMJ_ZERO_COST_RETRIEVAL_ATTESTED", None)
+        result = subprocess.run(
+            ["bash", str(DRILL)], env=env, text=True,
+            capture_output=True, check=False, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("ZERO_COST_RETRIEVAL_NOT_ATTESTED=BLOCKED", result.stdout)
+        self.assertNotIn("OFFSITE_RETRIEVAL=STARTED", result.stdout)
+
     def test_independent_witness_is_required_before_remote_access(self) -> None:
         source = DRILL.read_text(encoding="utf-8")
         witness = "INDEPENDENT_CIPHER_SHA256_WITNESS_REQUIRED"
