@@ -8,6 +8,7 @@ on:
       - 'scripts/operations/prepare-main-platform-local-recovery-kmj-elite.sh'
       - 'scripts/test_main_platform_local_recovery_contract.py'
       - 'scripts/test_main_platform_recovery_archive_guard.py'
+      - 'scripts/test_main_platform_recovery_rowcount_parity.py'
       - 'scripts/operations/prepare-main-platform-local-recovery-exact.sh'
       - 'scripts/operations/main-platform-release-readiness-doctor.py'
       - 'scripts/operations/materialize-main-platform-candidate-runtime.sh'
@@ -27,6 +28,7 @@ on:
       - 'scripts/operations/prepare-main-platform-local-recovery-kmj-elite.sh'
       - 'scripts/test_main_platform_local_recovery_contract.py'
       - 'scripts/test_main_platform_recovery_archive_guard.py'
+      - 'scripts/test_main_platform_recovery_rowcount_parity.py'
       - 'scripts/operations/prepare-main-platform-local-recovery-exact.sh'
       - 'scripts/operations/main-platform-release-readiness-doctor.py'
       - 'scripts/operations/materialize-main-platform-candidate-runtime.sh'
@@ -59,6 +61,7 @@ jobs:
           python3 -B scripts/test_main_platform_local_recovery_contract.py
           bash -n scripts/operations/prepare-main-platform-local-recovery-exact.sh
           python3 -B -m unittest scripts/test_main_platform_recovery_archive_guard.py
+          python3 -B -m unittest scripts/test_main_platform_recovery_rowcount_parity.py
           bash -n scripts/operations/prepare-main-platform-local-recovery-exact.sh
           bash -n scripts/operations/materialize-main-platform-candidate-runtime.sh
           python3 -B -m unittest scripts/test_main_platform_release_readiness_doctor.py
