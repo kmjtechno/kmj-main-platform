@@ -13,9 +13,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'mail-engine-product-service-outbox-20261202',
         title: 'KMJ Mail Engine: authenticated product-scoped outbox service admission',
         state: 'active',
-        detail: 'SOURCE ONLY: opt-in, HMAC-authenticated, scoped and throttled stateless internal endpoint accepts only an existing authoritative commerce outbox ID for an explicitly operator-allowed organization UUID and product. Durable idempotency and persisted order/payment checks deny forged messages; no browser-selected recipients or transport secrets and no enabled live API by default.',
+        detail: 'SOURCE ONLY: opt-in, HMAC-authenticated, scoped and throttled internal endpoint accepts only a persisted commerce outbox ID with explicit organization/product UUID grants. P0 configuration validation now rejects oversized or invalid product scopes and noncanonical calendar-invalid UTC cutover timestamps before publish. Durable idempotency and persisted order/payment evidence deny forged sends; customer-chosen recipients and live activation remain disabled.',
         evidence:
-            'PR #1337 merged P0 service ingress; follow-on scoped-tenant guard adds mandatory allowlist and cross-organization negative tests. kmj-product-mail-api, ProductMailOutboxController and negative feature tests. Exact-head CI, independent review, real Mail Engine protocol transport, delivery proof and owner-approved activation remain separate.',
+            'PR #1337 and PR #1338 merged source-only service and tenant isolation. PR #1339 adds invalid product scope, 100-entry bound and normalized cutover rejection with negative tests. Exact-head CI and independent review for #1339, separate Mail Engine protocol proof, delivery receipts and owner-approved activation remain required.',
     },
     {
         id: 'mail-engine-native-staff-passkey-20261202',
