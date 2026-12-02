@@ -43,6 +43,9 @@ final class NativeMailFlowTest extends TestCase
         ]);
 
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertForbidden();
+        $this->addStaffPasskey($staff);
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
             ->get('/team/mail')->assertOk();
 
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
@@ -231,6 +234,7 @@ final class NativeMailFlowTest extends TestCase
     {
         [$owner, $staff] = $this->ownerAndStaff();
         $other = User::factory()->create();
+        $this->addStaffPasskey($other);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $other->id]);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
@@ -509,16 +513,42 @@ final class NativeMailFlowTest extends TestCase
         Mail::assertNothingOutgoing();
     }
 
+    public function test_revoking_a_staff_passkey_immediately_denies_mail_access_even_with_grant(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertOk();
+        DB::table('passkeys')->where('user_id', $staff->getKey())->delete();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertForbidden();
+        $this->assertDatabaseHas('kmj_mail_staff', [
+            'user_id' => $staff->getKey(), 'revoked_at' => null,
+        ]);
+    }
+
     /** @return array{User, User} */
     private function ownerAndStaff(): array
     {
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $staff->id])
             ->assertRedirect('/operator/mail');
 
         return [$owner, $staff];
+    }
+
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function owner(): User

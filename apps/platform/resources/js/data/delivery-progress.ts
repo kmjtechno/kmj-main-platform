@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-engine-native-staff-passkey-20261202',
+        title: 'KMJ Mail Engine: legacy native staff mailbox passkey enforcement',
+        state: 'active',
+        detail: 'SOURCE ONLY: native staff mailbox, outgoing SMTP queue and private Mail AI now require a current passkey in addition to verified email, explicit unrevoked internal staff grant, and no customer profile. Staff grant alone never gives password-only access; passkey revocation is fail-closed. No new transport or live permission was activated.',
+        evidence:
+            'Draft PR #1336: NativeMailService staffAllowed policy hardening, fail-closed native mail/passkey regression and staff fixtures for external mail and AI. Independent review, exact-head CI, Mail Engine protocol credentials and production acceptance remain separate.',
+    },
+    {
         id: 'mail-engine-product-event-scope-20261202',
         title: 'KMJ Mail Engine: cross-product transactional event integrity',
         state: 'active',
