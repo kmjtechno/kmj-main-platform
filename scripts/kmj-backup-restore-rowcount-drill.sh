@@ -22,11 +22,23 @@ DAILY="${KMJ_DAILY_DIR:-/var/backups/kmj-elite-daily}"
 PG_RESTORE="${KMJ_DRILL_PG_RESTORE:-/usr/lib/postgresql/18/bin/pg_restore}"
 LIVE_DB="${KMJ_DRILL_LIVE_DB:-}"
 RECEIPT_DIR="${KMJ_DRILL_RECEIPT_DIR:-/var/lib/kmj-restore-drill}"
-TOL="${KMJ_DRILL_SHRINK_TOLERANCE:-0}"
+# Do not permit a runtime environment override to launder missing production
+# authority rows as a PASS. A true shrink is a real recovery/consistency gate.
+[[ "${KMJ_DRILL_SHRINK_TOLERANCE:-0}" == 0 ]] || {
+  echo "RESTORE_DRILL=FAIL:SHRINK_TOLERANCE_NOT_ALLOWED" >&2; exit 2;
+}
 # Tables whose rows expire by design (Laravel sessions/cache/queue). A smaller
 # live count there is expected and is reported, not failed. Every other table
 # stays strict.
-VOLATILE="${KMJ_DRILL_VOLATILE_TABLES:-sessions cache cache_locks jobs job_batches}"
+readonly APPROVED_VOLATILE="sessions cache cache_locks jobs job_batches"
+VOLATILE="${KMJ_DRILL_VOLATILE_TABLES:-$APPROVED_VOLATILE}"
+# These are ONLY ephemeral Laravel queue/cache/session tables. A caller may
+# exclude an ephemeral table but cannot exempt users, entitlements or orders.
+for v in $VOLATILE; do
+  [[ "$v" =~ ^[a-z_]{1,63}$ && " $APPROVED_VOLATILE " == *" $v "* ]] || {
+    echo "RESTORE_DRILL=FAIL:UNAPPROVED_VOLATILE_TABLE" >&2; exit 2;
+  }
+done
 RUNAS_PG="${KMJ_DRILL_PG_USER:-postgres}"
 
 fail() { echo "RESTORE_DRILL=FAIL:$1" >&2; exit "${2:-1}"; }
@@ -62,6 +74,11 @@ count_rows() { pg -d "$1" -c "select count(*) from public.\"$2\""; }
 mapfile -t snap_tables < <(list_tables "$scratch")
 mapfile -t live_tables < <(list_tables "$LIVE_DB")
 [[ "${#snap_tables[@]}" -gt 0 ]] || fail NO_TABLES_RESTORED 9
+# Validate before using table names as associative-array keys or SQL
+# identifiers. Untrusted names must never enter shell arithmetic/indexing.
+for t in "${snap_tables[@]}" "${live_tables[@]}"; do
+  [[ "$t" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] || fail TABLE_NAME_UNSAFE 9
+done
 
 verdict=PASS; missing_in_live=0; extra_in_live=0; shrunk=0; shrunk_volatile=0; drift_up=0; equal=0
 rows=""
@@ -71,11 +88,14 @@ declare -A snap_set=()
 for t in "${snap_tables[@]}"; do snap_set["$t"]=1; done
 for t in "${live_tables[@]}"; do [[ -n "${snap_set[$t]:-}" ]] || extra_in_live=$((extra_in_live+1)); done
 for t in "${snap_tables[@]}"; do
-  [[ "$t" =~ ^[A-Za-z0-9_]+$ ]] || fail TABLE_NAME_UNSAFE 9
   s="$(count_rows "$scratch" "$t")"
+  # psql -At is expected to emit one nonnegative canonical decimal count.
+  # Reject SQL/errors/multiple rows/leading zero before Bash arithmetic.
+  [[ "$s" =~ ^(0|[1-9][0-9]{0,17})$ ]] || fail RESTORED_ROWCOUNT_INVALID 9
   if [[ -z "${live_set[$t]:-}" ]]; then missing_in_live=$((missing_in_live+1)); rows+="$t snapshot=$s live=MISSING"$'\n'; continue; fi
   l="$(count_rows "$LIVE_DB" "$t")"
-  if (( s > l + TOL )); then
+  [[ "$l" =~ ^(0|[1-9][0-9]{0,17})$ ]] || fail LIVE_ROWCOUNT_INVALID 9
+  if (( s > l )); then
     if [[ " $VOLATILE " == *" $t "* ]]; then shrunk_volatile=$((shrunk_volatile+1)); rows+="$t snapshot=$s live=$l SHRUNK_VOLATILE_EXPECTED"$'\n'
     else shrunk=$((shrunk+1)); rows+="$t snapshot=$s live=$l SHRUNK"$'\n'; fi
   elif (( s == l )); then equal=$((equal+1))
