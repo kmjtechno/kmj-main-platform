@@ -65,17 +65,15 @@ final class MailEngineAccessPolicy
             return false;
         }
 
-        if (! Schema::hasTable('mail_staff_grants')) {
+        // Reuse the existing audited workforce-mail grant authority; never
+        // create a second source of truth for internal mail privileges.
+        if (! Schema::hasTable('kmj_mail_staff')) {
             return false;
         }
 
-        return DB::table('mail_staff_grants')
+        return DB::table('kmj_mail_staff')
             ->where('user_id', $user->getKey())
-            ->where('role', 'staff')
             ->whereNull('revoked_at')
-            ->where(function ($query): void {
-                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            })
             ->exists();
     }
 
