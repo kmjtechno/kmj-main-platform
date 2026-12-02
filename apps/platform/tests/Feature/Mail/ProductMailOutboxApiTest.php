@@ -204,6 +204,25 @@ final class ProductMailOutboxApiTest extends TestCase
         ]);
     }
 
+    public function test_invalid_product_scope_and_normalized_cutover_fail_closed(): void
+    {
+        Notification::fake();
+        $payload = $this->fixture();
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
+
+        config()->set('services.kmj_product_mail_service.product_ids', [$payload['product_id'], '*']);
+        $this->signedRequest($payload)->assertStatus(503);
+        config()->set('services.kmj_product_mail_service.product_ids', array_fill(0, 101, $payload['product_id']));
+        $this->signedRequest($payload)->assertStatus(503);
+        config()->set('services.kmj_product_mail_service.product_ids', [$payload['product_id']]);
+        config()->set('services.kmj_transactional_mail.not_before', '2020-02-30T00:00:00Z');
+        $this->signedRequest($payload)->assertStatus(503);
+        $this->assertDatabaseHas('outbox_messages', [
+            'id' => $payload['outbox_id'], 'published_at' => null,
+        ]);
+        Notification::assertNothingSent();
+    }
+
     public function test_mail_disabled_or_future_cutover_cannot_consume_outbox(): void
     {
         Notification::fake();
