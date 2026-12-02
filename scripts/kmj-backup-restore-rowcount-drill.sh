@@ -60,9 +60,10 @@ scratch="kmj_drill_$(date -u +%Y%m%d%H%M%S)_$$"
 [[ "$scratch" != "$LIVE_DB" ]] || fail SCRATCH_EQUALS_LIVE 6
 pg() { runuser -u "$RUNAS_PG" -- psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
 cleanup() { pg -d postgres -c "DROP DATABASE IF EXISTS \"$scratch\"" >/dev/null 2>&1 || true; }
-trap cleanup EXIT
-
+# Do not claim ownership of a database until CREATE has actually succeeded.
+# A name collision or ambiguous CREATE result must never drop another DB.
 pg -d postgres -c "CREATE DATABASE \"$scratch\"" >/dev/null || fail SCRATCH_CREATE 7
+trap cleanup EXIT
 
 "$PG_RESTORE" --no-owner --no-privileges -f - "$snap/platform.dump" \
   | sed '/^SET transaction_timeout = 0;$/d' \
@@ -71,8 +72,14 @@ pg -d postgres -c "CREATE DATABASE \"$scratch\"" >/dev/null || fail SCRATCH_CREA
 list_tables() { pg -d "$1" -c "select tablename from pg_tables where schemaname='public' order by 1"; }
 count_rows() { pg -d "$1" -c "select count(*) from public.\"$2\""; }
 
-mapfile -t snap_tables < <(list_tables "$scratch")
-mapfile -t live_tables < <(list_tables "$LIVE_DB")
+# Process substitution hides the psql exit status; partial table output
+# could otherwise be mistaken for a complete matching table set.
+snap_listing="$(list_tables "$scratch")" || fail RESTORED_TABLE_LIST_UNVERIFIED 9
+live_listing="$(list_tables "$LIVE_DB")" || fail LIVE_TABLE_LIST_UNVERIFIED 9
+[[ -n "$snap_listing" ]] || fail NO_TABLES_RESTORED 9
+[[ -n "$live_listing" ]] || fail LIVE_TABLE_LIST_EMPTY 9
+mapfile -t snap_tables <<< "$snap_listing"
+mapfile -t live_tables <<< "$live_listing"
 [[ "${#snap_tables[@]}" -gt 0 ]] || fail NO_TABLES_RESTORED 9
 # Validate before using table names as associative-array keys or SQL
 # identifiers. Untrusted names must never enter shell arithmetic/indexing.
@@ -83,9 +90,15 @@ done
 verdict=PASS; missing_in_live=0; extra_in_live=0; shrunk=0; shrunk_volatile=0; drift_up=0; equal=0
 rows=""
 declare -A live_set=()
-for t in "${live_tables[@]}"; do live_set["$t"]=1; done
+for t in "${live_tables[@]}"; do
+  [[ -z "${live_set[$t]:-}" ]] || fail LIVE_TABLE_LIST_DUPLICATE 9
+  live_set["$t"]=1
+done
 declare -A snap_set=()
-for t in "${snap_tables[@]}"; do snap_set["$t"]=1; done
+for t in "${snap_tables[@]}"; do
+  [[ -z "${snap_set[$t]:-}" ]] || fail RESTORED_TABLE_LIST_DUPLICATE 9
+  snap_set["$t"]=1
+done
 for t in "${live_tables[@]}"; do [[ -n "${snap_set[$t]:-}" ]] || extra_in_live=$((extra_in_live+1)); done
 for t in "${snap_tables[@]}"; do
   s="$(count_rows "$scratch" "$t")"

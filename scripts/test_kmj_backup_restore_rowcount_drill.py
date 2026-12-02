@@ -21,10 +21,10 @@ done
 [[ -z "$sql" ]] && { cat >/dev/null; exit 0; }
 case "$db" in kmj_drill_*) db=scratch;; esac
 case "$sql" in
-  "CREATE DATABASE"*) echo create >>"$FAKE/log"; ;;
+  "CREATE DATABASE"*) echo create >>"$FAKE/log"; [[ -z "$FAKE_CREATE_FAIL" ]] || exit 1; ;;
   "DROP DATABASE"*) echo drop >>"$FAKE/log"; ;;
   *"from pg_database"*) echo 0 ;;
-  *pg_tables*) cat "$FAKE/tables_$db" ;;
+  *pg_tables*) cat "$FAKE/tables_$db"; [[ "$FAKE_LIST_FAIL" != "$db" ]] || exit 7; ;;
   *"count(*) from public."*) t="${sql#*public.\"}"; t="${t%%\"*}"; cat "$FAKE/count_${db}_$t" ;;
 esac
 '''
@@ -99,6 +99,43 @@ class DrillTest(unittest.TestCase):
         self.assertIn("RESTORE_FAILED", r.stderr)
         self.assertEqual((self.fake / "log").read_text().split(), ["create", "drop"])
         self.assertFalse(self.receipts.exists())
+
+    def test_default_launcher_pin_matches_exact_drill_bytes(self):
+        import re
+        launcher = SCRIPT.with_name("kmj-owner-run-backup-checks.sh").read_text()
+        pin = re.search(r'PIN_DRILL="\$\{KMJ_PIN_DRILL:-([a-f0-9]{64})\}"', launcher)
+        self.assertIsNotNone(pin)
+        self.assertEqual(pin.group(1), hashlib.sha256(SCRIPT.read_bytes()).hexdigest())
+
+    def test_failed_create_does_not_drop_existing_database(self):
+        r = self.run_drill(FAKE_CREATE_FAIL="1")
+        self.assertEqual(r.returncode, 7, r.stderr)
+        self.assertIn("SCRATCH_CREATE", r.stderr)
+        self.assertEqual((self.fake / "log").read_text().split(), ["create"])
+        self.assertFalse(self.receipts.exists())
+
+    def test_partial_table_enumeration_failure_cannot_pass(self):
+        for db, reason in (("scratch", "RESTORED_TABLE_LIST_UNVERIFIED"),
+                           ("livedb", "LIVE_TABLE_LIST_UNVERIFIED")):
+            with self.subTest(db=db):
+                r = self.run_drill(FAKE_LIST_FAIL=db)
+                self.assertEqual(r.returncode, 9, r.stderr)
+                self.assertIn(reason, r.stderr)
+                self.assertNotIn("RESTORE_DRILL=PASS", r.stdout)
+                self.assertFalse(self.receipts.exists())
+
+    def test_duplicate_table_names_cannot_pass(self):
+        for db, reason in (("scratch", "RESTORED_TABLE_LIST_DUPLICATE"),
+                           ("livedb", "LIVE_TABLE_LIST_DUPLICATE")):
+            with self.subTest(db=db):
+                path = self.fake / f"tables_{db}"
+                original = path.read_text()
+                path.write_text(original + "users\n")
+                r = self.run_drill()
+                path.write_text(original)
+                self.assertEqual(r.returncode, 9, r.stderr)
+                self.assertIn(reason, r.stderr)
+                self.assertFalse(self.receipts.exists())
 
     def test_checksum_mismatch_blocks_before_scratch(self):
         (self.daily / "20261126T023521Z" / "platform.dump").write_bytes(b"tampered")
