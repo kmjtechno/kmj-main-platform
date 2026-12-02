@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-device-provisioning-identity-20261129',
+        title: 'ModelFabric: verified device identity for automatic provisioning',
+        state: 'active',
+        detail: 'SOURCE ONLY: validate the existing redeemed device pairing, active license, exact tenant and project, and read/write/execute permissions before future provisioning. The internal consent ledger binds explicit approval to the exact activation and source-policy digest, expiry and revocation. This does not issue or rotate tokens or authorize inference.',
+        evidence:
+            'PR #1303 source-only identity/consent tests; exact-head CI, review, owner UI/policy enforcement, secure credential delivery and real worker verification remain separate.',
+    },
+    {
         id: 'owner-system-health-evidence-20261129',
         title: 'Owner dashboard uses scoped health evidence',
         state: 'active',
