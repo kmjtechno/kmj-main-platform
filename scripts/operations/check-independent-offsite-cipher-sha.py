@@ -14,7 +14,7 @@ import re
 import stat
 import sys
 
-DIGEST = re.compile(r"[a-f0-9]{64}\\Z")
+DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 
 
 def fingerprint(info):
