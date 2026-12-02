@@ -107,6 +107,27 @@ class StorageCheckTest(unittest.TestCase):
         self.assertIn("changed_predating_snapshot=1", r.stdout)
         self.assertIn("verdict=FAIL", next(self.receipts.glob("storage-*.txt")).read_text())
 
+    def test_new_file_with_same_snapshot_second_is_not_proven_new(self):
+        self.put(self.snap / "platform-storage", "known.txt", b"one")
+        self.put(self.live, "known.txt", b"one")
+        p = self.live / "ambiguous-time.txt"
+        p.write_bytes(b"not in backup")
+        os.utime(p, (self.SNAP_EPOCH, self.SNAP_EPOCH))
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("missing_predating_snapshot=1", r.stdout)
+        self.assertIn("STORAGE_CHECK=FAIL", r.stdout)
+
+    def test_changed_file_with_same_snapshot_second_is_unverified(self):
+        self.put(self.snap / "platform-storage", "known.txt", b"backed-up")
+        p = self.live / "known.txt"
+        p.write_bytes(b"unbacked-content")
+        os.utime(p, (self.SNAP_EPOCH, self.SNAP_EPOCH))
+        r = self.run_check()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("changed_predating_snapshot=1", r.stdout)
+        self.assertIn("STORAGE_CHECK=FAIL", r.stdout)
+
     def test_failed_stat_fails_closed_instead_of_claiming_new_file(self):
         self.put(self.snap / "platform-storage", "a.txt", b"one")
         self.put(self.live, "a.txt", b"one")
