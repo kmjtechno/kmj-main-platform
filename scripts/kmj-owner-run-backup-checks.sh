@@ -54,7 +54,21 @@ rc_d=0; rc_s=0
   echo "--- storage completeness"
   KMJ_STORAGE_RECEIPT_DIR="$OUT" bash "$tmp/storage.sh" 2>&1 || rc_s=$?
   echo "storage_exit=$rc_s"
+  # A completed invocation is not a successful backup check.
+  if (( rc_d == 0 && rc_s == 0 )); then
+    echo "verdict=PASS"
+  else
+    echo "verdict=FAIL"
+  fi
 } > "$summary"
 chmod 644 "$summary" "$OUT"/*.txt 2>/dev/null || true
-echo "BACKUP_CHECKS=DONE drill_exit=$rc_d storage_exit=$rc_s"
+if (( rc_d != 0 || rc_s != 0 )); then
+  echo "BACKUP_CHECKS=FAIL drill_exit=$rc_d storage_exit=$rc_s"
+  echo "SUMMARY=$summary"
+  # Preserve the receipt and propagate the first failed gate, even when
+  # the other check succeeds. Do not let a summary write mask child failure.
+  if (( rc_d != 0 )); then exit "$rc_d"; fi
+  exit "$rc_s"
+fi
+echo "BACKUP_CHECKS=DONE drill_exit=0 storage_exit=0"
 echo "SUMMARY=$summary"
