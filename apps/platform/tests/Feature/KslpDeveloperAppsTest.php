@@ -12,6 +12,7 @@ use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -46,7 +47,7 @@ final class KslpDeveloperAppsTest extends TestCase
             ->subscribe($organizationId, 'professional', 3, 50);
     }
 
-    private function assertPrivateNoStore(\Illuminate\Testing\TestResponse $response): void
+    private function assertPrivateNoStore(TestResponse $response): void
     {
         $cache = strtolower((string) $response->headers->get('Cache-Control'));
         self::assertStringContainsString('private', $cache);
