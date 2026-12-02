@@ -14,7 +14,7 @@ umask 022
 
 REPO="${KMJ_REPO:-/srv/kmj-codebridge-projects/kmj-main-platform}"
 PIN_DRILL="${KMJ_PIN_DRILL:-aa0236cbb10b5a3da1eb7203dc256356daf67b4844f63a6b6d346c7f7c04b295}"
-PIN_STORAGE="${KMJ_PIN_STORAGE:-3f7370689b1a1f396fbe36d306dd5b97e894b8811727877a8f22dd66ef3c6e54}"
+PIN_STORAGE="${KMJ_PIN_STORAGE:-1e2c81ec6b4b502dc6253ffd330ce84be43b44e150c1092552d901d9d4b1ab86}"
 ENV_FILE="${KMJ_ENV_FILE:-/home/kmjprod/current/apps/platform/.env}"
 OUT="$REPO/work/qa/kmj-receipts"
 
