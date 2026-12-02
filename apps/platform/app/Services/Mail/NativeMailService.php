@@ -419,6 +419,7 @@ final class NativeMailService
     public function grantStaff(User $owner, int $targetId): void
     {
         abort_unless($this->ownerAccess->allows($owner), 403);
+        abort_if($owner->customerProfile()->exists(), 403);
         $target = User::query()->whereKey($targetId)->whereNotNull('email_verified_at')->firstOrFail();
         // Customer accounts may receive regular emails but cannot be promoted
         // into KMJ staff mail by the owner grant route.
@@ -438,6 +439,7 @@ final class NativeMailService
     public function revokeStaff(User $owner, int $targetId): void
     {
         abort_unless($this->ownerAccess->allows($owner), 403);
+        abort_if($owner->customerProfile()->exists(), 403);
         DB::transaction(function () use ($owner, $targetId): void {
             $count = DB::table('kmj_mail_staff')->where('user_id', $targetId)
                 ->whereNull('revoked_at')->update(['revoked_at' => now(), 'sender_alias' => null, 'updated_at' => now()]);
