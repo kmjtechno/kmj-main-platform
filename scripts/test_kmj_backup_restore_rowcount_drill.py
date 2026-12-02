@@ -106,6 +106,60 @@ class DrillTest(unittest.TestCase):
         self.assertIn("SNAPSHOT_CHECKSUM_MISMATCH", r.stderr)
         self.assertFalse((self.fake / "log").exists())
 
+    def test_root_cannot_override_nonvolatile_shrink_tolerance(self):
+        self.tables("livedb", {"users": 2, "orders": 2})
+        for tolerance in ("1", "999999999999", "-1", "abc", "00"):
+            with self.subTest(tolerance=tolerance):
+                r = self.run_drill(KMJ_DRILL_SHRINK_TOLERANCE=tolerance)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("SHRINK_TOLERANCE_NOT_ALLOWED", r.stderr)
+                self.assertFalse((self.fake / "log").exists())
+        self.assertNotEqual(self.run_drill(KMJ_DRILL_SHRINK_TOLERANCE="0").returncode, 0)
+
+    def test_critical_authority_table_cannot_be_marked_volatile(self):
+        self.tables("livedb", {"users": 1, "orders": 3})
+        for override in ("users", "sessions users", "entitlements", "jobs orders",
+                         "sessions $(touch /tmp/not-run)", "sessions;users"):
+            with self.subTest(override=override):
+                r = self.run_drill(KMJ_DRILL_VOLATILE_TABLES=override)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("UNAPPROVED_VOLATILE_TABLE", r.stderr)
+        self.assertFalse((self.fake / "log").exists())
+
+    def test_approved_subset_of_volatile_tables_is_valid(self):
+        self.tables("scratch", {"users": 5, "sessions": 30})
+        self.tables("livedb", {"users": 5, "sessions": 3})
+        r = self.run_drill(KMJ_DRILL_VOLATILE_TABLES="sessions")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("shrunk_volatile=1", next(self.receipts.glob("*.txt")).read_text())
+
+    def test_malformed_restored_rowcounts_fail_without_receipt(self):
+        for value in ("", "nan", "-1", "01", "1 2", "99999999999999999999999",
+                      "1; touch /tmp/not-run", "1\\n2"):
+            with self.subTest(value=value):
+                (self.fake / "count_scratch_users").write_text(value + "\\n")
+                r = self.run_drill()
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("RESTORED_ROWCOUNT_INVALID", r.stderr)
+                self.assertFalse(self.receipts.exists())
+
+    def test_malformed_live_rowcounts_fail_without_receipt(self):
+        for value in ("", "-1", "01", "NaN", "99999999999999999999999", "3\\n4"):
+            with self.subTest(value=value):
+                (self.fake / "count_livedb_users").write_text(value + "\\n")
+                r = self.run_drill()
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("LIVE_ROWCOUNT_INVALID", r.stderr)
+                self.assertFalse(self.receipts.exists())
+
+    def test_unsafe_table_names_rejected_before_assoc_array_or_query(self):
+        self.tables("scratch", {"users": 5, "evil name": 2})
+        self.tables("livedb", {"users": 5, "evil name": 2})
+        r = self.run_drill()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("TABLE_NAME_UNSAFE", r.stderr)
+        self.assertFalse(self.receipts.exists())
+
     def test_invalid_live_db_name_and_root_required(self):
         self.assertIn("LIVE_DB_NAME_INVALID", self.run_drill(live="a;b").stderr)
         env = {**os.environ, "KMJ_DRILL_LIVE_DB": "x"}
