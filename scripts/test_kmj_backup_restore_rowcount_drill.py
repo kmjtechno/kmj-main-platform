@@ -100,6 +100,13 @@ class DrillTest(unittest.TestCase):
         self.assertEqual((self.fake / "log").read_text().split(), ["create", "drop"])
         self.assertFalse(self.receipts.exists())
 
+    def test_default_launcher_pin_matches_exact_drill_bytes(self):
+        import re
+        launcher = SCRIPT.with_name("kmj-owner-run-backup-checks.sh").read_text()
+        pin = re.search(r'PIN_DRILL="\$\{KMJ_PIN_DRILL:-([a-f0-9]{64})\}"', launcher)
+        self.assertIsNotNone(pin)
+        self.assertEqual(pin.group(1), hashlib.sha256(SCRIPT.read_bytes()).hexdigest())
+
     def test_failed_create_does_not_drop_existing_database(self):
         r = self.run_drill(FAKE_CREATE_FAIL="1")
         self.assertEqual(r.returncode, 7, r.stderr)
