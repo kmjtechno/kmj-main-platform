@@ -134,7 +134,7 @@ jobs:
           {
             echo '## KMJ authenticated staging smoke'
             echo
-            echo "- approved commit: `${SMOKE_SHA:-unresolved}`"
+            printf -- '- approved commit: `%s`\n' "${SMOKE_SHA:-unresolved}"
             echo "- isolated authenticated route regression: ${{ job.status }}"
             echo '- surfaces: `/dashboard`, `/operator`, `/super-admin`, `/operator/ops`, `/purchase`'
             echo '- separate real HTTP feature suite: owner middleware + passkey/step-up + fail-closed CodeBridge public origin/readiness'

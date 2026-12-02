@@ -75,11 +75,7 @@ final class OperationalReadinessSnapshot
         $values = $this->parseStatusFile($path);
         $completedAt = $values['completed_at_utc'] ?? null;
 
-        try {
-            $completed = is_string($completedAt) ? CarbonImmutable::parse($completedAt)->utc() : null;
-        } catch (Throwable) {
-            $completed = null;
-        }
+        $completed = self::parseEvidenceTimestamp($completedAt);
 
         if ($completed === null) {
             return [
@@ -91,16 +87,37 @@ final class OperationalReadinessSnapshot
             ];
         }
 
-        $ageHours = max(0, round($completed->diffInSeconds(now()->utc(), true) / 3600, 1));
+        $ageSeconds = now()->utc()->getTimestamp() - $completed->getTimestamp();
+        $ageHours = round($ageSeconds / 3600, 1);
         $success = ($values['status'] ?? null) === 'success';
 
         return [
-            'status' => $success && $ageHours <= $maxAgeHours ? 'fresh' : 'stale',
+            'status' => $success && $ageSeconds >= 0 && $ageSeconds <= $maxAgeHours * 3600 ? 'fresh' : 'stale',
             'completed_at' => $completed->toIso8601String(),
             'age_hours' => $ageHours,
             'max_age_hours' => $maxAgeHours,
             'git_sha' => $this->safeSha($values['git_sha'] ?? null),
         ];
+    }
+
+    /** Reject relative, timezone-free and normalized invalid evidence timestamps. */
+    public static function parseEvidenceTimestamp(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || preg_match('/\\A\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})\\z/D', $value) !== 1) {
+            return null;
+        }
+
+        try {
+            $parsed = new \DateTimeImmutable($value);
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
+                return null;
+            }
+
+            return CarbonImmutable::instance($parsed)->utc();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /** @return array<string, string> */

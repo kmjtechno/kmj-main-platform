@@ -3,7 +3,11 @@ on:
   pull_request:
     paths:
       - 'scripts/operations/verify-real-offsite-recovery.sh'
+      - 'scripts/operations/check-independent-offsite-cipher-sha.py'
+      - 'scripts/test_independent_offsite_cipher_sha.py'
       - 'scripts/test_real_offsite_recovery_contract.py'
+      - 'scripts/verify_backup_bundle.sh'
+      - 'scripts/test_backup_bundle_raw_storage_paths.py'
       - 'scripts/test_restored_storage_parity.py'
       - 'scripts/operations/verify-restored-storage-parity.py'
       - 'docs/operations/REAL_OFFSITE_RECOVERY_DRILL.md'
@@ -12,7 +16,11 @@ on:
     branches: [main]
     paths:
       - 'scripts/operations/verify-real-offsite-recovery.sh'
+      - 'scripts/operations/check-independent-offsite-cipher-sha.py'
+      - 'scripts/test_independent_offsite_cipher_sha.py'
       - 'scripts/test_real_offsite_recovery_contract.py'
+      - 'scripts/verify_backup_bundle.sh'
+      - 'scripts/test_backup_bundle_raw_storage_paths.py'
       - 'scripts/test_restored_storage_parity.py'
       - 'scripts/operations/verify-restored-storage-parity.py'
       - '.github/workflows/kmj-offsite-recovery-scratch-safety.yml'
@@ -32,6 +40,8 @@ jobs:
           set -euo pipefail
           bash -n scripts/operations/verify-real-offsite-recovery.sh
           python3 -B scripts/test_real_offsite_recovery_contract.py
+          python3 -B scripts/test_backup_bundle_raw_storage_paths.py
+          python3 -B scripts/test_independent_offsite_cipher_sha.py
           python3 -B scripts/test_restored_storage_parity.py
           echo 'PERSISTENT_SCRATCH_AND_NESTED_VERIFIER=PASS'
           echo 'PRODUCTION_MODIFICATION=NOT_ATTEMPTED'

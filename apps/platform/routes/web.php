@@ -20,6 +20,7 @@ use App\Services\Licensing\CodeBridge\CodeBridgeDevicePairingService;
 use App\Services\Licensing\Kslp\KslpCustomerWorkspaceQuery;
 use App\Services\Licensing\LicenseAuditRecorder;
 use App\Services\Licensing\SandboxLicenseLifecycle;
+use App\Services\Operations\OwnerSystemHealthSnapshot;
 use App\Services\PlatformOwnerAccess;
 use App\Services\Releases\CustomerReleaseAccess;
 use App\Services\Releases\ReleaseArtifactDelivery;
@@ -857,6 +858,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return Inertia::render('operator', [
             'ownerView' => $request->routeIs('super-admin.index') ? 'dashboard' : 'command-center',
+            'systemHealth' => $request->routeIs('super-admin.index')
+                ? app(OwnerSystemHealthSnapshot::class)->capture()
+                : null,
             'missingCanonicalSlugs' => $missingCanonicalSlugs,
             'canonicalProductCount' => count($publicProducts->slugs()),
             'metrics' => [

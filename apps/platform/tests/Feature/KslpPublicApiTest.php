@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Licensing\AutonomousIdeLicenseContract;
 use App\Services\Licensing\Kslp\KslpKeyRegistry;
 use App\Services\Licensing\OmniDeskLicenseContract;
 use DomainException;
@@ -44,6 +45,58 @@ final class KslpPublicApiTest extends TestCase
         self::assertSame($encoded, $response['keys'][0]['public_key']);
         self::assertSame($rawPublic, $registry->publicKey('lic-public-1', 'license'));
         self::assertArrayNotHasKey('private_key', $response['keys'][0]);
+    }
+
+    public function test_autonomous_ide_exposes_only_finite_product_bound_keys(): void
+    {
+        [$rawIde, $encodedIde] = $this->key('autonomous-ide-active');
+        [, $generic] = $this->key('autonomous-ide-legacy-generic');
+        [, $other] = $this->key('autonomous-ide-omnidesk');
+        [, $revoked] = $this->key('autonomous-ide-revoked');
+        [, $future] = $this->key('autonomous-ide-future');
+
+        $registry = app(KslpKeyRegistry::class);
+        $registry->publish('ide-active', 'license', $encodedIde, 'active',
+            AutonomousIdeLicenseContract::PRODUCT_ID, now()->addDay());
+        $registry->publish('ide-legacy-generic', 'license', $generic);
+        $registry->publish('ide-omnidesk', 'license', $other, 'active',
+            'KMJ_OMNIDESK', now()->addDay());
+        $registry->publish('ide-revoked', 'license', $revoked, 'active',
+            AutonomousIdeLicenseContract::PRODUCT_ID, now()->addDay());
+        $registry->revoke('ide-revoked');
+        $registry->publish('ide-future', 'license', $future, 'active',
+            AutonomousIdeLicenseContract::PRODUCT_ID, now()->addDay());
+        DB::table('kslp_signing_keys')->where('kid', 'ide-future')
+            ->update(['not_before' => now()->addHour()]);
+
+        $response = $this->getJson(AutonomousIdeLicenseContract::KEYS_ENDPOINT)
+            ->assertOk()
+            ->assertHeader('Access-Control-Allow-Origin', '*')
+            ->assertJsonPath('protocol_version', 'KSLP-v1')
+            ->assertJsonPath('contract_version', 'kmj.autonomous-ide.license.v1')
+            ->assertJsonPath('product_id', 'KMJ_AUTONOMOUS_CLOUD_IDE')
+            ->assertJsonPath('algorithm', 'Ed25519')
+            ->json();
+
+        self::assertCount(1, $response['keys']);
+        self::assertSame('ide-active', $response['keys'][0]['kid']);
+        self::assertSame(base64_encode($rawIde), $response['keys'][0]['public_key_base64']);
+        self::assertSame('ACTIVE', $response['keys'][0]['status']);
+        self::assertIsInt($response['keys'][0]['not_after']);
+        self::assertArrayNotHasKey('private_key', $response['keys'][0]);
+
+        // Generic keys and keys for other products cannot confer IDE rights.
+        $genericKeys = $this->getJson('/api/v1/kslp/keys/license')
+            ->assertOk()->json('keys');
+        self::assertCount(1, $genericKeys);
+        self::assertSame('ide-legacy-generic', $genericKeys[0]['kid']);
+
+        try {
+            $registry->publicKey('ide-active', 'license', 'KMJ_OMNIDESK');
+            self::fail('Another product must not resolve the IDE signing key.');
+        } catch (DomainException $error) {
+            self::assertSame('KSLP_UNKNOWN_KID', $error->getMessage());
+        }
     }
 
     public function test_omnidesk_key_endpoint_emits_only_bounded_current_ed25519_keys(): void

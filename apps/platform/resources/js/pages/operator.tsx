@@ -8,7 +8,9 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import OperatorCommandOs from '@/components/operator-command-os';
+import OperatorCommandOs, {
+    type OwnerHealthSnapshot,
+} from '@/components/operator-command-os';
 import OperatorControlOverview from '@/components/operator-control-overview';
 
 type FulfillmentState =
@@ -45,6 +47,7 @@ type CatalogProduct = {
 };
 
 type OperatorProps = {
+    systemHealth?: OwnerHealthSnapshot | null;
     ownerView: 'dashboard' | 'command-center';
     metrics: {
         users: number;
@@ -412,6 +415,7 @@ export default function Operator({
     canonicalProductCount,
     missingCanonicalSlugs,
     recentOrders,
+    systemHealth,
 }: OperatorProps) {
     return (
         <>
@@ -426,6 +430,7 @@ export default function Operator({
                 {ownerView === 'dashboard' ? (
                     <>
                         <OperatorCommandOs
+                            systemHealth={systemHealth}
                             metrics={metrics}
                             catalogProducts={catalogProducts}
                             recentOrders={recentOrders}

@@ -664,8 +664,11 @@ class ExactRecoveryContractTest(unittest.TestCase):
                           "git reset", "backupVerified", "rollbackVerified",
                           "/etc/kmj-codebridge/main-platform-production-release.json"):
             self.assertNotIn(forbidden, self.source)
+        # Scratch-only upload restores may create O_EXCL files *before* the
+        # PostgreSQL drill; the immutable backup WITNESS must publish later.
         self.assertLess(self.source.index("LOCAL_DISPOSABLE_POSTGRES_RESTORE PASS"),
-                        self.source.index("os.O_WRONLY | os.O_CREAT | os.O_EXCL"))
+                        self.source.index("fd = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL"))
+        self.assertIn("LOCAL_STORAGE_SCRATCH_RESTORE=PASS_PRIVATE_ONLY", self.source)
 
 
 

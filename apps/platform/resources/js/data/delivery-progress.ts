@@ -15,7 +15,55 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: validate the existing redeemed device pairing, active license, exact tenant and project, and read/write/execute permissions before future provisioning. The internal consent ledger binds explicit approval to the exact activation and source-policy digest, expiry and revocation. This does not issue or rotate tokens or authorize inference.',
         evidence:
-            'PR #1303 identity and consent regressions; owner UI, policy enforcement, secure token delivery, independent admission and live worker verification pending.',
+            'PR #1303 source-only identity/consent tests; exact-head CI, review, owner UI/policy enforcement, secure credential delivery and real worker verification remain separate.',
+    },
+    {
+        id: 'owner-system-health-evidence-20261129',
+        title: 'Owner dashboard uses scoped health evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: local database query, backup marker freshness, mail prerequisites and payment policy replace hardcoded labels. External gateway, worker execution, mail delivery and independent recovery remain unverified without evidence.',
+        evidence:
+            'PR #1302 source-only; protected CI, independent review, live authenticated owner acceptance and deployment remain required.',
+    },
+    {
+        id: 'autonomous-ide-kslp-first-party-lease-issuer-20261130',
+        title: 'Autonomous IDE: KSLP first-party short-lease authority',
+        state: 'active',
+        detail: 'SOURCE ONLY: a product-scoped Ed25519 five-minute IDE lease encoder verifies the registered active product, matching active plan feature, first-party license and activated device. CloudOS signer scope is unchanged; no signer key or active commercial entitlement is created automatically.',
+        evidence:
+            'PR #1315: signed-lease and rejected-revocation/device/delegated-vendor regression coverage. Fresh exact-head CI, owner-approved product activation, KSLP signer binding, private host secrets and Windows acceptance remain required.',
+    },
+    {
+        id: 'main-platform-india-region-ist-20261201',
+        title: 'India regional dates and time across Main Platform',
+        state: 'active',
+        detail: 'SOURCE ONLY: shared customer and owner date formatters use India locale en-IN, Asia/Kolkata IST and DD/MM/YYYY, with DDMMYYYY compact dates and INR grouping. A server presentation helper and HTML region markers are added. Canonical UTC timestamps in database, API, signing, accounting and backups remain unchanged for compatibility.',
+        evidence:
+            'PR #1316; exact-head CI, code review, authenticated UI acceptance and protected Elite release still required. No production change claimed.',
+    },
+    {
+        id: 'autonomous-ide-licensing-platform-authority-20261130',
+        title: 'Autonomous Cloud IDE: Licensing Hub product registration',
+        state: 'active',
+        detail: 'SOURCE ONLY: Main Platform registers KMJ Autonomous Cloud IDE under its own developer product slug with purchase disabled and an active-only KSLP ide.autonomous.access capability. Model selection and strict cloud-only zero-cost routing belong to ModelFabric, not an IDE-owned billing or provider service.',
+        evidence:
+            'PR #1310: product catalog, license profile and regressions. KSLP issuance/verifier, device activation, ModelFabric coding tokens, Windows packaging and production signer binding remain pending.',
+    },
+    {
+        id: 'codebridge-owner-resource-only-20261130',
+        title: 'CodeBridge: owner-only resource-based execution',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Elite broker can grant a signed resource-only capability to one explicitly configured active owner license. Existing customers and older agents keep their current policy. No live unlimited grant is claimed.',
+        evidence:
+            'Root-only owner binding, signed renewal and updated agent acceptance pending.',
+    },
+    {
+        id: 'codebridge-elite-license-renewal-20261130',
+        title: 'CodeBridge: isolated Elite license renewal',
+        state: 'active',
+        detail: 'SOURCE ONLY: default-off Unix socket renewal broker uses the existing authenticated device transaction and a product-scoped signing key isolated from PHP-FPM. The Owner Plan is active, but P520 renewal returned HTTP 503 and its effective concurrency remains one.',
+        evidence:
+            'PR #1307; exact-head CI, dedicated Elite credential provisioning, staging renewal and Windows signed entitlement acceptance pending.',
     },
     {
         id: 'elite-release-shared-storage-preflight-20261128',

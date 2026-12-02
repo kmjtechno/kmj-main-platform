@@ -1,0 +1,42 @@
+name: Main Platform Staging Runner Read-Only Inspection Contract
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/operations/upgrade-elite-staging-runner-relative-link-20261128.py'
+      - 'scripts/test_staging_runner_readonly_inspect.py'
+      - '.github/workflows/staging-runner-readonly-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/operations/upgrade-elite-staging-runner-relative-link-20261128.py'
+      - 'scripts/test_staging_runner_readonly_inspect.py'
+      - '.github/workflows/staging-runner-readonly-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-runner-readonly-inspect:
+    name: Root inspector is non-mutating, owner apply stays gated
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact source head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact checkout and run only synthetic offline tests
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          python3 -B scripts/test_staging_runner_readonly_inspect.py -v
+          echo STAGING_RUNNER_INSPECT_READONLY=PASS
+          echo ELITE_ROOT_RUNNER_INSTALLED=NOT_ATTEMPTED
+          echo STAGING_RUNNER_ATTESTATION=NOT_VERIFIED
+          echo PRODUCTION_POINTER_CHANGED=NO
