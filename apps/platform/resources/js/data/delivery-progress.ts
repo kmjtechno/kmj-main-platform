@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-restored-storage-inventory-bounds-20261202',
+        title: 'P0: enforce complete recovery inventory bounds',
+        state: 'active',
+        detail: 'SOURCE ONLY: bound both explicit and implicit archive directories and restored entries before hashing, and reject foreign-device entries in disposable scratch. Directory-only trees can no longer evade inventory limits.',
+        evidence:
+            'Synthetic parity regression coverage; exact-head CI, independent review and actual authorized recovery remain required. No production restore claim.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
