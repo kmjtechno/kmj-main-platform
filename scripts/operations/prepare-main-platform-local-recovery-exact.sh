@@ -213,6 +213,7 @@ python3 - "$scratch/storage.tar.gz" <<'STORAGE_SCRATCH_RESTORE_VERIFY'
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import stat
 import sys
 import tarfile
@@ -220,6 +221,7 @@ import tempfile
 
 MAX_MEMBERS = 100000
 MAX_BYTES = 256 * 1024 * 1024 * 1024
+MIN_FREE_RESERVE = 4 * 1024 * 1024 * 1024
 
 def proof(archive_path):
     expected_files = {}
@@ -228,6 +230,10 @@ def proof(archive_path):
     total = 0
     with tempfile.TemporaryDirectory(prefix="kmj-storage-scratch-", dir=str(archive_path.parent)) as temp:
         root = Path(temp)
+        free_bytes = shutil.disk_usage(root).free
+        if free_bytes <= MIN_FREE_RESERVE:
+            return False, 0
+        usable_bytes = min(MAX_BYTES, free_bytes - MIN_FREE_RESERVE)
         with tarfile.open(archive_path, "r:gz") as archive:
             for member in archive:
                 name = member.name.rstrip("/")
@@ -255,6 +261,10 @@ def proof(archive_path):
                     target.mkdir(mode=0o700, parents=True, exist_ok=True)
                     continue
                 target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                # Check declared uncompressed size BEFORE writing. Highly
+                # compressible uploads must never exhaust the Elite filesystem.
+                if total + member.size > usable_bytes:
+                    return False, 0
                 source = archive.extractfile(member)
                 if source is None:
                     return False, 0
@@ -262,20 +272,16 @@ def proof(archive_path):
                              os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
                 digest = hashlib.sha256()
                 count = 0
-                try:
-                    with source, os.fdopen(fd, "wb") as output:
-                        for block in iter(lambda: source.read(1024 * 1024), b""):
-                            count += len(block)
-                            total += len(block)
-                            if count > member.size or total > MAX_BYTES:
-                                return False, 0
-                            output.write(block)
-                            digest.update(block)
-                        output.flush()
-                        os.fsync(output.fileno())
-                finally:
-                    # The fd is owned by fdopen above after successful creation.
-                    pass
+                with source, os.fdopen(fd, "wb") as output:
+                    for block in iter(lambda: source.read(1024 * 1024), b""):
+                        count += len(block)
+                        total += len(block)
+                        if count > member.size or total > usable_bytes:
+                            return False, 0
+                        output.write(block)
+                        digest.update(block)
+                    output.flush()
+                    os.fsync(output.fileno())
                 if count != member.size:
                     return False, 0
                 expected_files[name] = (member.size, digest.hexdigest())
