@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-recovery-stop-before-cleanup-20261202',
+        title: 'P0: disposable recovery cleanup fails closed',
+        state: 'active',
+        detail: 'SOURCE ONLY: retain private recovery scratch if PostgreSQL shutdown or stopped-state verification is ambiguous; a failed startup is also tracked. The drill never deletes data from a possibly running disposable cluster.',
+        evidence:
+            'Offline synthetic cleanup regression tests; exact-head CI, independent review and actual authorized independent recovery are still required.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
