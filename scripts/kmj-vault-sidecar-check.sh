@@ -26,6 +26,14 @@ total=0; ok=0; mismatch=0; bad_format=0; missing_sidecar=0; orphan_sidecar=0
 for c in "$VAULT"/*.tar.age; do
   [[ -e "$c" || -L "$c" ]] || continue
   [[ -f "$c" && ! -L "$c" ]] || { bad_format=$((bad_format+1)); continue; }
+  # A matching sidecar alone is not enough: require a canonical, real UTC stamp.
+  filename="$(basename -- "$c")"
+  stamp="${filename%.tar.age}"
+  if [[ ! "$stamp" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] ||
+     [[ "$(date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2}" +%Y%m%dT%H%M%SZ 2>/dev/null || true)" != "$stamp" ]]; then
+    bad_format=$((bad_format+1))
+    continue
+  fi
   total=$((total+1))
   s="${c%.tar.age}.sha256"
   if [[ ! -f "$s" || -L "$s" ]]; then missing_sidecar=$((missing_sidecar+1)); continue; fi
