@@ -114,7 +114,7 @@ class StorageCheckTest(unittest.TestCase):
         bin_dir = self.tmp / "fakebin"
         bin_dir.mkdir()
         fake = bin_dir / "stat"
-        fake.write_text("#!/bin/sh\\nexit 1\\n")
+        fake.write_text("#!/bin/sh\nexit 1\n")
         fake.chmod(0o755)
         r = self.run_check({"PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]})
         self.assertNotEqual(r.returncode, 0)
@@ -133,7 +133,7 @@ class StorageCheckTest(unittest.TestCase):
     def test_line_break_in_upload_name_is_rejected_before_manifest(self):
         self.put(self.snap / "platform-storage", "a.txt", b"one")
         self.put(self.live, "a.txt", b"one")
-        self.put(self.live, "unsafe\\nname.txt", b"not backed up", after_snapshot=True)
+        self.put(self.live, "unsafe\nname.txt", b"not backed up", after_snapshot=True)
         r = self.run_check()
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("STORAGE_CHECK=FAIL:STORAGE_NAME_UNSUPPORTED", r.stderr)
