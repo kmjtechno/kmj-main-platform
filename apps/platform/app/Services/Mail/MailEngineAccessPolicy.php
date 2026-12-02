@@ -40,7 +40,7 @@ final class MailEngineAccessPolicy
 
         // Verified email and registered passkey are required for both roles.
         // A customer profile is an explicit hard deny, even if someone adds
-        // an erroneous row to the separate staff-grants table.
+        // an erroneous row to the existing workforce mail grants table.
         if (! $user->hasVerifiedEmail()
             || ! $user->passkeys()->exists()
             || $user->customerProfile()->exists()) {
