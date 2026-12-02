@@ -157,7 +157,7 @@ Route::get('operator/kslp', function (Request $request, PlatformOwnerAccess $acc
         }
     }
 
-    return Inertia::render('operator-kslp', [
+    $response = Inertia::render('operator-kslp', [
         'metrics' => [
             'licenses' => DB::table('kslp_licenses')->count(),
             'active' => DB::table('kslp_licenses')->where('status', 'active')->count(),
@@ -203,7 +203,11 @@ Route::get('operator/kslp', function (Request $request, PlatformOwnerAccess $acc
             ])
             ->all(),
         'events' => DB::table('kslp_license_events')->latest('created_at')->limit(50)->get(),
-    ]);
+    ])->toResponse($request);
+    // The embedded developer workspace can carry one-time key flashes.
+    $response->headers->set('Cache-Control', 'private, no-store');
+
+    return $response;
 })->name('operator.kslp')->middleware('password.confirm');
 
 Route::post('operator/kslp/reseller-review/grants', function (
