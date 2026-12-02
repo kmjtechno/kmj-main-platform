@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\BrandedCustomerNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
 use KMJ\MainPlatform\Catalog\Models\Product;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
@@ -64,10 +65,10 @@ final class ProductMailOutboxApiTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $data
-     * @param array<string, mixed>|null $signedData
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>|null  $signedData
      */
-    private function signedRequest(array $data, ?array $signedData = null, ?int $timestamp = null, bool $badSignature = false): \Illuminate\Testing\TestResponse
+    private function signedRequest(array $data, ?array $signedData = null, ?int $timestamp = null, bool $badSignature = false): TestResponse
     {
         $raw = json_encode($data, JSON_THROW_ON_ERROR);
         $signedRaw = json_encode($signedData ?? $data, JSON_THROW_ON_ERROR);
