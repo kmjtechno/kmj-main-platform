@@ -57,6 +57,8 @@ return [
         'client_id' => env('KMJ_PRODUCT_MAIL_SERVICE_CLIENT_ID', ''),
         'secret_hex' => env('KMJ_PRODUCT_MAIL_SERVICE_SECRET_HEX', ''),
         'product_ids' => array_filter(explode(',', (string) env('KMJ_PRODUCT_MAIL_ALLOWED_PRODUCT_IDS', ''))),
+        // Explicit tenant scope, never inferred from a signed user-chosen UUID.
+        'organization_ids' => array_filter(explode(',', (string) env('KMJ_PRODUCT_MAIL_ALLOWED_ORGANIZATION_IDS', ''))),
     ],
 
     // Self-addressed workforce mail samples only; Gmail OAuth and mass-send are not configured.

@@ -47,11 +47,15 @@ final class ProductMailOutboxController
         $client = config('services.kmj_product_mail_service.client_id');
         $secretHex = config('services.kmj_product_mail_service.secret_hex');
         $allowedProducts = config('services.kmj_product_mail_service.product_ids');
+        $allowedOrganizations = config('services.kmj_product_mail_service.organization_ids');
         abort_unless(is_string($client)
             && preg_match('/\A[a-z0-9][a-z0-9._-]{2,63}\z/D', $client) === 1
             && is_string($secretHex)
             && preg_match('/\A[a-f0-9]{64}\z/D', $secretHex) === 1
-            && is_array($allowedProducts) && $allowedProducts !== [], 503);
+            && is_array($allowedProducts) && $allowedProducts !== []
+            && is_array($allowedOrganizations) && $allowedOrganizations !== []
+            && count($allowedOrganizations) <= 100
+            && array_reduce($allowedOrganizations, static fn (bool $ok, mixed $id): bool => $ok && is_string($id) && Str::isUuid($id), true), 503);
 
         abort_unless($request->header('Content-Type') === 'application/json', 415);
         $raw = $request->getContent();
@@ -91,7 +95,11 @@ final class ProductMailOutboxController
                 'outbox_id', 'organization_id', 'product_id', 'event_type', 'idempotency_key',
             ])) === 0, 422);
 
-        abort_unless(in_array($data['product_id'], $allowedProducts, true), 403);
+        // A valid product-worker HMAC is not carte blanche to act for every
+        // customer organization using that product. The exact tenant must be
+        // provisioned to this service identity independently of signed input.
+        abort_unless(in_array($data['product_id'], $allowedProducts, true)
+            && in_array($data['organization_id'], $allowedOrganizations, true), 403);
 
         // Protect against a signed but prematurely activated service. A pending
         // outbox event must not be marked published while mail is disabled.
