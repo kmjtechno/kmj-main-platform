@@ -17,7 +17,10 @@ final class NativeMailService
 
     public function staffAllowed(User $user): bool
     {
+        // Keep legacy native mail, SMTP queue and AI routes aligned with the
+        // Mail Engine staff boundary: password-only staff grants are not mail identities.
         return $user->hasVerifiedEmail()
+            && $user->passkeys()->exists()
             && ! (bool) $user->getAttribute('is_platform_owner')
             && ! $user->customerProfile()->exists()
             && DB::table('kmj_mail_staff')

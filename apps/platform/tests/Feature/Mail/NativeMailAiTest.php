@@ -21,6 +21,18 @@ final class NativeMailAiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     private function owner(): User
     {
         $owner = User::factory()->create([
@@ -169,6 +181,7 @@ final class NativeMailAiTest extends TestCase
         Mail::fake();
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $this->authenticated($owner)->post('/operator/mail/staff', [
             'target_user_id' => $staff->id,
         ])->assertRedirect();

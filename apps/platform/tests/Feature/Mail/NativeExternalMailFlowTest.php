@@ -450,6 +450,7 @@ final class NativeExternalMailFlowTest extends TestCase
     {
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $outsider = User::factory()->create();
         $this->activateOutbound();
 
@@ -492,6 +493,7 @@ final class NativeExternalMailFlowTest extends TestCase
     {
         $owner = $this->owner();
         $staff = User::factory()->create();
+        $this->addStaffPasskey($staff);
         $this->activateOutbound();
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $staff->id]);
@@ -584,6 +586,18 @@ final class NativeExternalMailFlowTest extends TestCase
         $queued = Queue::pushed(SubmitNativeExternalMail::class);
         self::assertCount(1, $queued);
         $queued[0]->handle(app(NativeExternalMailService::class));
+    }
+
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function owner(): User
