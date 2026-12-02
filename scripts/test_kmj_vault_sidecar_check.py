@@ -140,8 +140,8 @@ class VaultSidecarTest(unittest.TestCase):
         self.pair("20261201T023315Z")
         sidecar = self.vault / "20261201T023315Z.sha256"
         canonical = sidecar.read_bytes()
-        self.assertTrue(canonical.endswith(b"\\n"))
-        sidecar.write_bytes(canonical[:-1] + b"\\x00")
+        self.assertTrue(canonical.endswith(b"\n"))
+        sidecar.write_bytes(canonical[:-1] + b"\x00")
         r = self.run_check("--inspect")
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertIn("VAULT_SIDECAR_CHECK=FAIL", r.stdout)
