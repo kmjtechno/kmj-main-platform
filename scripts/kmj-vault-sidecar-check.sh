@@ -20,6 +20,7 @@ RECEIPT_DIR="${KMJ_VAULT_RECEIPT_DIR:-/var/lib/kmj-restore-drill}"
 fail() { echo "VAULT_SIDECAR_CHECK=FAIL:$1" >&2; exit "${2:-1}"; }
 [[ "$(id -u)" == 0 || "${KMJ_ALLOW_NONROOT_FOR_TESTS:-}" == 1 ]] || fail ROOT_REQUIRED 2
 command -v sha256sum >/dev/null 2>&1 || fail MISSING_sha256sum 2
+command -v cmp >/dev/null 2>&1 || fail MISSING_cmp 2
 [[ -d "$VAULT" && ! -L "$VAULT" ]] || fail VAULT_DIR_MISSING 4
 
 total=0; ok=0; mismatch=0; bad_format=0; missing_sidecar=0; orphan_sidecar=0
@@ -46,6 +47,10 @@ for c in "$VAULT"/*.tar.age; do
   want="${line%% *}"
   named="${line#*  }"
   if [[ ! "$want" =~ ^[a-f0-9]{64}$ || "$named" != "$filename" ]]; then bad_format=$((bad_format+1)); continue; fi
+  # Command substitution silently removes NUL bytes. Compare the exact raw
+  # sidecar bytes with their canonical form to reject NUL-for-newline and
+  # any other noncanonical byte sequence before trusting a matching digest.
+  cmp -s -- "$s" <(printf '%s  %s\n' "$want" "$filename") || { bad_format=$((bad_format+1)); continue; }
   have="$(sha256sum "$c" | cut -d' ' -f1)"
   if [[ "$have" == "$want" ]]; then ok=$((ok+1)); else mismatch=$((mismatch+1)); fi
 done
