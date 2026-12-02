@@ -210,12 +210,18 @@ final class ProductMailOutboxApiTest extends TestCase
         $payload = $this->fixture();
         $this->enableFor($payload['product_id'], $payload['organization_id']);
 
+        config()->set('services.kmj_product_mail_service.product_ids', []);
+        $this->signedRequest($payload)->assertStatus(503);
         config()->set('services.kmj_product_mail_service.product_ids', [$payload['product_id'], '*']);
+        $this->signedRequest($payload)->assertStatus(503);
+        config()->set('services.kmj_product_mail_service.product_ids', ['not-a-product-uuid']);
         $this->signedRequest($payload)->assertStatus(503);
         config()->set('services.kmj_product_mail_service.product_ids', array_fill(0, 101, $payload['product_id']));
         $this->signedRequest($payload)->assertStatus(503);
         config()->set('services.kmj_product_mail_service.product_ids', [$payload['product_id']]);
         config()->set('services.kmj_transactional_mail.not_before', '2020-02-30T00:00:00Z');
+        $this->signedRequest($payload)->assertStatus(503);
+        config()->set('services.kmj_transactional_mail.not_before', '2026-02-29T00:00:00Z');
         $this->signedRequest($payload)->assertStatus(503);
         $this->assertDatabaseHas('outbox_messages', [
             'id' => $payload['outbox_id'], 'published_at' => null,
