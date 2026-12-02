@@ -29,6 +29,9 @@ readonly OLD_NAME="$(basename "$OLD")"
 [[ -d "$ROOT/releases/platform-$SHORT_SHA/.git" ]] || fail CANDIDATE_MISSING
 [[ "$(runuser -u kmjprod -- git -C "$ROOT/releases/platform-$SHORT_SHA" rev-parse HEAD)" == "$TARGET_SHA" ]] || fail WRONG_CANDIDATE_SHA
 [[ -f "$OLD/apps/platform/.env" && -f "$OLD/apps/platform/vendor/autoload.php" && -d "$OLD/apps/platform/storage/app" ]] || fail SOURCE_APP_MISSING
+# GNU tar archives a symlink as a LINK, not its customer upload contents.
+# A successful tar listing alone is never an upload backup proof.
+[[ ! -L "$OLD/apps/platform/storage/app" && ! -L "$OLD/apps/platform/.env" ]] || fail SOURCE_STORAGE_OR_ENV_LINK
 for cmd in git php8.4 pg_dump pg_restore tar sha256sum python3 runuser; do
   command -v "$cmd" >/dev/null 2>&1 || fail "MISSING_$cmd"
 done
@@ -137,6 +140,72 @@ install -o root -g root -m 0600 "$scratch/restore/database.dump" "$scratch/datab
 "$pgdir/pg_restore" --list "$scratch/database.dump" >/dev/null || fail DUMP_UNREADABLE
 tar -czf "$scratch/storage.tar.gz" -C "$OLD/apps/platform" storage/app .env || fail STORAGE_BACKUP
 [[ -s "$scratch/storage.tar.gz" ]] || fail STORAGE_EMPTY
+# Full member+byte read of the actual archive; tar -tzf validates headers,
+# not the customer payload/type policy. This still is NOT independent restore.
+python3 - "$scratch/storage.tar.gz" <<'STORAGE_ARCHIVE_VERIFY'
+import hashlib
+import sys
+import tarfile
+
+MAX_MEMBERS = 100000
+MAX_BYTES = 256 * 1024 * 1024 * 1024
+
+def validated(path):
+    members = set()
+    directories = set()
+    bytes_read = 0
+    files = 0
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            name = member.name.rstrip("/")
+            if (not name or name.startswith("/") or "\\" in name or
+                any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or
+                name in members or len(members) >= MAX_MEMBERS or
+                member.size < 0 or member.sparse is not None or
+                not (member.isdir() or member.isfile())):
+                return False
+            parts = name.split("/")
+            if (name != ".env" and
+                (len(parts) < 2 or parts[:2] != ["storage", "app"] or
+                 any(part in ("", ".", "..") for part in parts))):
+                return False
+            if name == ".env" and not member.isfile():
+                return False
+            if name == "storage/app" and not member.isdir():
+                return False
+            members.add(name)
+            if member.isdir():
+                directories.add(name)
+                continue
+            payload = archive.extractfile(member)
+            if payload is None:
+                return False
+            read = 0
+            digest = hashlib.sha256()
+            with payload:
+                for block in iter(lambda: payload.read(1024 * 1024), b""):
+                    read += len(block)
+                    bytes_read += len(block)
+                    if read > member.size or bytes_read > MAX_BYTES:
+                        return False
+                    digest.update(block)
+            if read != member.size:
+                return False
+            files += 1
+    # Every published snapshot must carry the real storage/app directory
+    # and a regular private application .env (content never printed).
+    return "storage/app" in directories and ".env" in members and files >= 1
+
+try:
+    safe = validated(sys.argv[1])
+except (OSError, ValueError, tarfile.TarError, EOFError):
+    safe = False
+if not safe:
+    print("LOCAL_STORAGE_ARCHIVE=BLOCKED", file=sys.stderr)
+    sys.exit(2)
+print("LOCAL_STORAGE_ARCHIVE=BYTE_READ_PASS_RESTORE_NOT_VERIFIED")
+STORAGE_ARCHIVE_VERIFY
+
 (
   cd "$scratch"
   printf 'current_release=%s\napproved_sha=%s\nbackup_kind=local_unencrypted_root_only\n' "$OLD_NAME" "$TARGET_SHA" >metadata.txt
