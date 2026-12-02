@@ -1,0 +1,123 @@
+"""Offline regression cases for the owner recovery storage-archive guard.
+
+No production paths, database, root, network, or real customer files.
+"""
+from __future__ import annotations
+
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).resolve().parent / "operations/prepare-main-platform-local-recovery-exact.sh"
+BEGIN = "python3 - \"$scratch/storage.tar.gz\" <<'STORAGE_ARCHIVE_VERIFY'\n"
+END = "\nSTORAGE_ARCHIVE_VERIFY\n"
+SOURCE = SCRIPT.read_text()
+assert SOURCE.count(BEGIN) == 1
+VALIDATOR = SOURCE.split(BEGIN, 1)[1].split(END, 1)[0]
+
+
+def entry(archive, name, data=b"", kind=tarfile.REGTYPE, link=""):
+    item = tarfile.TarInfo(name)
+    item.type = kind
+    item.size = len(data) if kind == tarfile.REGTYPE else 0
+    if kind in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+        item.linkname = link
+    archive.addfile(item, io.BytesIO(data) if item.size else None)
+
+
+def default_members(archive):
+    entry(archive, "storage/app", kind=tarfile.DIRTYPE)
+    entry(archive, "storage/app/public", kind=tarfile.DIRTYPE)
+    entry(archive, "storage/app/public/customer-upload.bin", b"contents")
+    entry(archive, ".env", b"PRIVATE-SYNTHETIC-SECRET")
+
+
+class RecoveryArchiveGuardTests(unittest.TestCase):
+    def make_archive(self, create):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "storage.tar.gz"
+        with tarfile.open(path, "w:gz") as archive:
+            create(archive)
+        return path
+
+    def check(self, create, okay):
+        path = self.make_archive(create)
+        result = subprocess.run(
+            [sys.executable, "-", str(path)],
+            input=VALIDATOR, text=True, capture_output=True, timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode == 0, okay, result.stdout + result.stderr)
+        if okay:
+            self.assertIn("BYTE_READ_PASS_RESTORE_NOT_VERIFIED", result.stdout)
+        else:
+            self.assertIn("LOCAL_STORAGE_ARCHIVE=BLOCKED", result.stderr)
+            self.assertNotIn("BYTE_READ_PASS", result.stdout)
+        self.assertNotIn("PRIVATE-SYNTHETIC-SECRET", result.stdout + result.stderr)
+
+    def test_regular_content_passes_without_claiming_restore(self):
+        self.check(default_members, True)
+
+    def test_root_storage_symlink_is_not_backed_up_as_customer_bytes(self):
+        def create(archive):
+            entry(archive, "storage/app", kind=tarfile.SYMTYPE,
+                  link="../../outside/customer")
+            entry(archive, ".env", b"PRIVATE-SYNTHETIC-SECRET")
+        self.check(create, False)
+
+    def test_nested_symlink_is_never_counted_as_upload(self):
+        def create(archive):
+            default_members(archive)
+            entry(archive, "storage/app/public/linked", kind=tarfile.SYMTYPE,
+                  link="/private/missing")
+        self.check(create, False)
+
+    def test_hardlink_does_not_prove_independent_upload_bytes(self):
+        def create(archive):
+            default_members(archive)
+            entry(archive, "storage/app/public/hard", kind=tarfile.LNKTYPE,
+                  link="storage/app/public/customer-upload.bin")
+        self.check(create, False)
+
+    def test_duplicate_member_is_rejected(self):
+        def create(archive):
+            default_members(archive)
+            entry(archive, "storage/app/public/customer-upload.bin", b"other")
+        self.check(create, False)
+
+    def test_path_traversal_is_rejected(self):
+        def create(archive):
+            default_members(archive)
+            entry(archive, "storage/app/../private", b"unauthorized")
+        self.check(create, False)
+
+    def test_env_is_required_as_regular_file(self):
+        def create(archive):
+            entry(archive, "storage/app", kind=tarfile.DIRTYPE)
+            entry(archive, ".env", kind=tarfile.DIRTYPE)
+        self.check(create, False)
+
+    def test_missing_storage_directory_fails(self):
+        def create(archive):
+            entry(archive, ".env", b"PRIVATE-SYNTHETIC-SECRET")
+        self.check(create, False)
+
+    def test_corrupt_archive_fails_without_exposing_data(self):
+        path = self.make_archive(default_members)
+        path.write_bytes(b"not a valid archive PRIVATE-SYNTHETIC-SECRET")
+        result = subprocess.run(
+            [sys.executable, "-", str(path)], input=VALIDATOR,
+            text=True, capture_output=True, check=False, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("LOCAL_STORAGE_ARCHIVE=BLOCKED", result.stderr)
+        self.assertNotIn("PRIVATE-SYNTHETIC-SECRET", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
