@@ -119,6 +119,24 @@ class RecoveryArchiveGuardTests(unittest.TestCase):
             entry(archive, ".env", b"PRIVATE-SYNTHETIC-SECRET")
         self.check(create, False)
 
+    def test_private_restore_has_strict_uncompressed_disk_reserve(self):
+        path = self.make_archive(default_members)
+        self.assertIn("MIN_FREE_RESERVE = 4 * 1024 * 1024 * 1024", RESTORER)
+        # Change only the executed synthetic source, not a production path
+        # or caller-controlled environment, to prove the fail-closed branch.
+        low_capacity = RESTORER.replace(
+            "MIN_FREE_RESERVE = 4 * 1024 * 1024 * 1024",
+            "MIN_FREE_RESERVE = 1 << 62",
+        )
+        result = subprocess.run(
+            [sys.executable, "-", str(path)], input=low_capacity,
+            text=True, capture_output=True, check=False, timeout=10,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("LOCAL_STORAGE_SCRATCH_RESTORE=BLOCKED", result.stderr)
+        self.assertNotIn("PRIVATE-SYNTHETIC-SECRET", result.stdout + result.stderr)
+        self.assertEqual(list(path.parent.glob("kmj-storage-scratch-*")), [])
+
     def test_corrupt_archive_fails_without_exposing_data(self):
         path = self.make_archive(default_members)
         path.write_bytes(b"not a valid archive PRIVATE-SYNTHETIC-SECRET")
