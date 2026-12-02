@@ -206,6 +206,117 @@ if not safe:
 print("LOCAL_STORAGE_ARCHIVE=BYTE_READ_PASS_RESTORE_NOT_VERIFIED")
 STORAGE_ARCHIVE_VERIFY
 
+# Restore the validated inner upload archive into a fresh PRIVATE scratch tree,
+# re-hash every extracted regular file, and require exact path/type parity.
+# No production path is written; offsite + independent host remain UNVERIFIED.
+python3 - "$scratch/storage.tar.gz" <<'STORAGE_SCRATCH_RESTORE_VERIFY'
+import hashlib
+import os
+from pathlib import Path
+import stat
+import sys
+import tarfile
+import tempfile
+
+MAX_MEMBERS = 100000
+MAX_BYTES = 256 * 1024 * 1024 * 1024
+
+def proof(archive_path):
+    expected_files = {}
+    expected_dirs = set()
+    source_members = set()
+    total = 0
+    with tempfile.TemporaryDirectory(prefix="kmj-storage-scratch-", dir=str(archive_path.parent)) as temp:
+        root = Path(temp)
+        with tarfile.open(archive_path, "r:gz") as archive:
+            for member in archive:
+                name = member.name.rstrip("/")
+                if (not name or name.startswith("/") or "\\" in name or
+                    any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or
+                    name in source_members or len(source_members) >= MAX_MEMBERS or
+                    member.size < 0 or member.sparse is not None or
+                    not (member.isdir() or member.isfile())):
+                    return False, 0
+                parts = name.split("/")
+                if (name != ".env" and
+                    (len(parts) < 2 or parts[:2] != ["storage", "app"] or
+                     any(part in ("", ".", "..") for part in parts))):
+                    return False, 0
+                if (name == ".env" and not member.isfile()) or (
+                    name == "storage/app" and not member.isdir()
+                ):
+                    return False, 0
+                source_members.add(name)
+                for n in range(1, len(parts)):
+                    expected_dirs.add("/".join(parts[:n]))
+                target = root.joinpath(*parts)
+                if member.isdir():
+                    expected_dirs.add(name)
+                    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                source = archive.extractfile(member)
+                if source is None:
+                    return False, 0
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+                digest = hashlib.sha256()
+                count = 0
+                try:
+                    with source, os.fdopen(fd, "wb") as output:
+                        for block in iter(lambda: source.read(1024 * 1024), b""):
+                            count += len(block)
+                            total += len(block)
+                            if count > member.size or total > MAX_BYTES:
+                                return False, 0
+                            output.write(block)
+                            digest.update(block)
+                        output.flush()
+                        os.fsync(output.fileno())
+                finally:
+                    # The fd is owned by fdopen above after successful creation.
+                    pass
+                if count != member.size:
+                    return False, 0
+                expected_files[name] = (member.size, digest.hexdigest())
+        if ("storage/app" not in expected_dirs or ".env" not in expected_files or
+            set(expected_files).intersection(expected_dirs)):
+            return False, 0
+        actual_files = {}
+        actual_dirs = set()
+        for parent, dirs, files in os.walk(root, followlinks=False):
+            parent_path = Path(parent)
+            for dirname in dirs:
+                item = parent_path / dirname
+                if not stat.S_ISDIR(item.lstat().st_mode):
+                    return False, 0
+                actual_dirs.add(item.relative_to(root).as_posix())
+            for filename in files:
+                item = parent_path / filename
+                info = item.lstat()
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    return False, 0
+                digest = hashlib.sha256()
+                with item.open("rb") as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                actual_files[item.relative_to(root).as_posix()] = (
+                    info.st_size, digest.hexdigest()
+                )
+        return expected_files == actual_files and expected_dirs == actual_dirs, len(actual_files)
+
+try:
+    verified, count = proof(Path(sys.argv[1]))
+except Exception:
+    verified, count = False, 0
+if not verified:
+    print("LOCAL_STORAGE_SCRATCH_RESTORE=BLOCKED", file=sys.stderr)
+    sys.exit(2)
+print("LOCAL_STORAGE_SCRATCH_RESTORE=PASS_PRIVATE_ONLY")
+print(f"LOCAL_STORAGE_SCRATCH_FILES_VERIFIED={count}")
+STORAGE_SCRATCH_RESTORE_VERIFY
+
+
 (
   cd "$scratch"
   printf 'current_release=%s\napproved_sha=%s\nbackup_kind=local_unencrypted_root_only\n' "$OLD_NAME" "$TARGET_SHA" >metadata.txt
