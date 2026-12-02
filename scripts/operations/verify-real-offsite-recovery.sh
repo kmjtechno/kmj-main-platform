@@ -10,6 +10,10 @@ block() { status "$1" BLOCKED; exit 2; }
 [[ "${KMJ_ACK_ISOLATED_RECOVERY:-}" == YES ]] || block OPERATOR_CONSENT
 [[ -n "${BACKUP_REMOTE_OBJECT:-}" ]] || block REMOTE_OBJECT_SELECTION
 [[ -n "${BACKUP_AGE_IDENTITY:-}" ]] || block AGE_IDENTITY
+# A previously locally attested ciphertext SHA-256 is mandatory. A hash
+# computed from the remote download itself is not an independent witness.
+[[ "${BACKUP_EXPECTED_CIPHER_SHA256:-}" =~ ^[a-f0-9]{64}$ ]] ||
+  block INDEPENDENT_CIPHER_SHA256_WITNESS_REQUIRED
 remote_name="${BACKUP_REMOTE_OBJECT%%:*}"
 remote_path="${BACKUP_REMOTE_OBJECT#*:}"
 [[ "$BACKUP_REMOTE_OBJECT" == *:* && "$remote_name" =~ ^[A-Za-z][A-Za-z0-9_-]*$ && -n "$remote_path" ]] || block REMOTE_OBJECT_SELECTION
@@ -72,6 +76,15 @@ if ! rclone copyto "$BACKUP_REMOTE_OBJECT" "$tmp/encrypted.age" \
   status OFFSITE_RETRIEVAL FAIL; exit 1
 fi
 [[ -s "$tmp/encrypted.age" ]] || { status OFFSITE_RETRIEVAL FAIL; exit 1; }
+# Bind downloaded bytes to the independent pre-retrieval local digest BEFORE
+# claiming retrieval success, decrypting or touching a disposable database.
+# The SHA and remote object path are not printed or recorded in CI logs.
+if ! python3 "$repo/scripts/operations/check-independent-offsite-cipher-sha.py" \
+  "$tmp/encrypted.age" "$BACKUP_EXPECTED_CIPHER_SHA256" >/dev/null 2>&1; then
+  status REMOTE_CIPHER_SHA256 FAIL
+  exit 1
+fi
+status REMOTE_CIPHER_SHA256 PASS
 status OFFSITE_RETRIEVAL PASS
 if ! BACKUP_AGE_IDENTITY="$BACKUP_AGE_IDENTITY" \
     bash "$repo/scripts/verify_backup_bundle.sh" "$tmp/encrypted.age" >/dev/null 2>&1; then
