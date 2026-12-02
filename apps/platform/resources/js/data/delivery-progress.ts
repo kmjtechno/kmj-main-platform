@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'elite-prepare-report-identity-20261202',
+        title: 'Elite release: exact broker report identity',
+        state: 'active',
+        detail: 'SOURCE ONLY: the owner Ops page separates the current main candidate from the reported broker SHA and IST timestamp. Impossible report timestamps are rejected. Busy-job protection and protected release authority remain unchanged.',
+        evidence:
+            'Issue #945: historical report and timestamp regressions; exact-head CI, independent review and real installed release acceptance pending.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
