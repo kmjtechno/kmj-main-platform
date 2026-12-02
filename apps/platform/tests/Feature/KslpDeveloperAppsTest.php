@@ -46,6 +46,13 @@ final class KslpDeveloperAppsTest extends TestCase
             ->subscribe($organizationId, 'professional', 3, 50);
     }
 
+    private function assertPrivateNoStore(\Illuminate\Testing\TestResponse $response): void
+    {
+        $cache = strtolower((string) $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('private', $cache);
+        self::assertStringContainsString('no-store', $cache);
+    }
+
     public function test_guest_cannot_open_developer_console(): void
     {
         $this->get('/developer/apps')->assertRedirect(route('login'));
@@ -93,8 +100,9 @@ final class KslpDeveloperAppsTest extends TestCase
             app(KslpDeveloperKeys::class)->resolve($plain)['product_code'],
         );
 
-        $this->get('/developer/apps')
-            ->assertOk()
+        $keyPage = $this->get('/developer/apps');
+        $this->assertPrivateNoStore($keyPage);
+        $keyPage->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('developer-apps')
                 ->has('applications', 1)
@@ -229,8 +237,9 @@ final class KslpDeveloperAppsTest extends TestCase
         self::assertStringNotContainsString($issued[0]['key'], $audit);
         self::assertStringNotContainsString('batch-customer-01', $audit);
 
-        $this->get('/developer/apps')
-            ->assertOk()
+        $batchPage = $this->get('/developer/apps');
+        $this->assertPrivateNoStore($batchPage);
+        $batchPage->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('developer-apps')
                 ->has('newKeys', 3)
@@ -466,6 +475,12 @@ final class KslpDeveloperAppsTest extends TestCase
 
         $this->actingAs($platformOwner)->get('/developer/apps')
             ->assertRedirect('/operator/kslp#developer-workspace');
+
+        $ownerPage = $this->actingAs($platformOwner)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/kslp');
+        $ownerPage->assertOk();
+        $this->assertPrivateNoStore($ownerPage);
     }
 
     public function test_expired_issuer_does_not_appear_active_in_developer_workspace(): void
