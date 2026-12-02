@@ -58,6 +58,19 @@ final class NativeMailAiTest extends TestCase
         return $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
     }
 
+    public function test_owner_flag_with_wrong_configured_identity_cannot_use_mail_ai(): void
+    {
+        Mail::fake();
+        $owner = $this->owner();
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+
+        $this->authenticated($owner)->postJson('/operator/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Do not generate a private mail draft for a mismatched owner.',
+        ])->assertForbidden();
+        Mail::assertNothingOutgoing();
+    }
+
     public function test_verified_private_free_model_generates_editable_draft_without_sending_mail(): void
     {
         Mail::fake();

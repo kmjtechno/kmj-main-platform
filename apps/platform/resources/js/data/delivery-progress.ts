@@ -39,7 +39,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change.',
         evidence:
-            'PRs #1334 and #1336 merged staff policy/passkey grants. Follow-on P0 review aligns the legacy owner mailbox gate with canonical exact configured owner email using negative owner-flag tests; owner-only real protocol authorization and production acceptance remain separate.',
+            'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration and direct sender-alias grants, with negative wrong-owner tests. Real mail protocol authorization and production acceptance remain separate.',
     },
     {
         id: 'modelfabric-device-provisioning-identity-20261129',
