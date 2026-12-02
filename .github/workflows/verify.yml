@@ -98,6 +98,8 @@ jobs:
           python3 -B scripts/test_seal_main_platform_offsite_release_neutral_20261030.py
           bash -n scripts/operations/verify-real-offsite-recovery.sh
           python3 -B scripts/test_real_offsite_recovery_contract.py
+          bash -n scripts/verify_backup_bundle.sh
+          python3 -B scripts/test_backup_bundle_raw_storage_paths.py
           python3 -B -m py_compile scripts/operations/verify-restored-storage-parity.py
           python3 -B scripts/test_restored_storage_parity.py
           bash -n scripts/operations/audit-isolated-staging-continuity-20261027.sh
