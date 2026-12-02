@@ -54,6 +54,23 @@ class IndependentCipherWitnessTests(unittest.TestCase):
         p.symlink_to(self.cipher)
         self.check(p, self.digest, False)
 
+
+    def test_symlinked_ancestor_cannot_reuse_local_cipher(self):
+        # The final basename is a normal file, but its parent is a symlink.
+        # O_NOFOLLOW on only the basename previously accepted this path.
+        alias = self.root / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        self.check(alias / self.cipher.name, self.digest, False)
+
+    def test_relative_path_cannot_avoid_parent_anchor(self):
+        relative = Path(os.path.relpath(self.cipher, Path.cwd()))
+        self.check(relative, self.digest, False)
+
+    def test_dotdot_path_is_rejected_even_when_target_bytes_match(self):
+        (self.root / "intermediate").mkdir()
+        indirect = self.root / "intermediate" / ".." / self.cipher.name
+        self.check(indirect, self.digest, False)
+
     def test_hardlink_to_matching_cipher_never_passes(self):
         p = self.root / "hardlink.age"
         os.link(self.cipher, p)
