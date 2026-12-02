@@ -51,8 +51,12 @@ Still not proven: row-level data equality with production, restore of the encryp
 
 `scripts/kmj-backup-restore-rowcount-drill.sh` (PR #1199, volatile-table fix PR #1200, merge `97685ab`) restores the newest checksum-verified daily snapshot into a disposable scratch database, compares per-table row counts with the live database (read-only), drops the scratch database and writes a counts-only receipt to `/var/lib/kmj-restore-drill/`.
 
-- Owner root run on KMJ-elite, snapshot `20261126T023521Z`, script SHA-256 `0d812e0f947b83dd7d47084269683dcd6f64bff752d1388627fae3011ec0524f`: `RESTORE_DRILL=PASS`.
+- Owner root run on KMJ-elite, snapshot `20261126T023521Z`, script SHA-256 `aa0236cbb10b5a3da1eb7203dc256356daf67b4844f63a6b6d346c7f7c04b295`: `RESTORE_DRILL=PASS`.
 - First run with the earlier script (before PR #1200) gave FAIL only because `sessions` shrank 125 -> 103 (expected expiry). Same restore, 76 of 76 tables on both sides, 65 equal, 10 with higher live counts (new rows since the snapshot), none missing or extra.
 - Rule: fail on any missing or extra table and on any non-volatile table where the snapshot has more rows than live. Volatile tables (sessions, cache, cache_locks, jobs, job_batches) are reported, not failed.
 
 Not proven by this drill: row-by-row data equality (counts only, snapshot is older than live), `platform-storage/` file completeness, any other snapshot, retention, a restore on a different host, and mail delivery.
+
+### Row-count drill safety update (02/12/2026)
+
+Source-only change: register scratch cleanup only after successful CREATE; reject failed/partial and duplicate table lists before comparing counts. A failed or ambiguous CREATE leaves any existing database untouched. The launcher pin above binds the revised drill bytes; independently review the exact source and CI before installing or executing. This is not actual backup or restore evidence.
