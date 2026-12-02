@@ -56,6 +56,20 @@ class RealOffsiteRestoreDrillContract(unittest.TestCase):
         self.assertLess(source.index("RECOVERY_SCRATCH_MODE_700"), source.index("rclone copyto"))
         self.assertLess(source.index("export TMPDIR="), source.index("verify_backup_bundle.sh\" \"$tmp/encrypted.age\""))
 
+    def test_expanded_storage_is_bounded_before_any_tar_extraction(self) -> None:
+        source = DRILL.read_text(encoding="utf-8")
+        capacity = 'status RECOVERED_STORAGE_CAPACITY PASS'
+        extractor = 'tar -xzf "$tmp/extracted/storage.tar.gz"'
+        parity = '"$tmp/extracted/storage.tar.gz" "$tmp/restored-storage"'
+        self.assertIn("--capacity-check", source)
+        self.assertIn('df -Pk "$tmp/restored-storage"', source)
+        self.assertIn('storage_free_kib * 1024', source)
+        self.assertIn('status RECOVERED_STORAGE_CAPACITY FAIL', source)
+        self.assertLess(source.index("--capacity-check"), source.index(capacity))
+        self.assertLess(source.index(capacity), source.index(extractor))
+        self.assertLess(source.index(extractor), source.index(parity))
+        self.assertNotIn('tar -xzf "$tmp/extracted/storage.tar.gz" --skip-old-files', source)
+
     def test_disposable_restore_and_release_evidence_boundaries(self) -> None:
         source = DRILL.read_text(encoding="utf-8")
         for required in (
