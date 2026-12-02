@@ -177,6 +177,111 @@ final class BrandedTransactionalSuiteTest extends TestCase
         self::assertSame(1, $message->fresh()->attempts);
     }
 
+    public function test_product_mail_rejects_cross_organization_or_mismatched_commerce_events(): void
+    {
+        $this->enableTestDelivery();
+        Notification::fake();
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Mail Boundary QA', $user->id);
+        $product = Product::query()->create([
+            'slug' => 'mail-boundary-product',
+            'name' => 'KMJ Mail Boundary Product',
+            'status' => 'preview',
+        ]);
+        $order = app(CommercialOrderService::class)->request(
+            $organization->getKey(), $product->getKey(), $user->id, 'mail-product-boundary-request',
+        );
+
+        $base = [
+            'event_type' => 'commerce.order.requested',
+            'aggregate_type' => 'commercial_order',
+            'aggregate_id' => (string) $order->getKey(),
+            'organization_id' => (string) $organization->getKey(),
+            'occurred_at' => now(),
+            'payload' => [
+                'product_id' => (string) $product->getKey(),
+                'status' => 'requested',
+            ],
+        ];
+
+        foreach ([
+            ['organization_id' => 'a-different-organization'],
+            ['organization_id' => null],
+            ['payload' => ['product_id' => (string) $product->getKey(), 'status' => 'confirmed']],
+            ['payload' => ['product_id' => 'other-product', 'status' => 'requested']],
+            ['payload' => null],
+        ] as $invalid) {
+            Event::dispatch(new DomainOutboxPublished(new DomainOutboxMessage([
+                ...$base, ...$invalid,
+            ])));
+            Notification::assertNothingSent();
+        }
+
+        Event::dispatch(new DomainOutboxPublished(new DomainOutboxMessage($base)));
+
+        Notification::assertSentTo(
+            $user,
+            BrandedCustomerNotification::class,
+            fn (BrandedCustomerNotification $notice): bool => $notice->kind === 'order_received'
+                && $notice->context['product'] === 'KMJ Mail Boundary Product',
+        );
+    }
+
+    public function test_confirmed_product_mail_rejects_mismatched_payment_event_evidence(): void
+    {
+        $this->enableTestDelivery();
+        Notification::fake();
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Mail Payment QA', $user->id);
+        $product = Product::query()->create([
+            'slug' => 'mail-evidence-product',
+            'name' => 'KMJ Mail Evidence Product',
+            'status' => 'preview',
+        ]);
+        $service = app(CommercialOrderService::class);
+        $order = $service->request(
+            $organization->getKey(), $product->getKey(), $user->id, 'mail-payment-evidence-request',
+        );
+        $order = $service->confirm((string) $order->getKey(), $user->id, 'INR', 129900, 'mail-evidence-ref');
+
+        $base = [
+            'event_type' => 'commerce.order.confirmed',
+            'aggregate_type' => 'commercial_order',
+            'aggregate_id' => (string) $order->getKey(),
+            'organization_id' => (string) $organization->getKey(),
+            'occurred_at' => now(),
+            'payload' => [
+                'status' => 'confirmed',
+                'currency' => 'INR',
+                'amount_minor' => 129900,
+                'confirmation_reference' => 'mail-evidence-ref',
+            ],
+        ];
+
+        foreach ([
+            ['amount_minor' => 999999],
+            ['currency' => 'USD'],
+            ['confirmation_reference' => 'forged-reference'],
+        ] as $invalid) {
+            Event::dispatch(new DomainOutboxPublished(new DomainOutboxMessage([
+                ...$base,
+                'payload' => [...$base['payload'], ...$invalid],
+            ])));
+            Notification::assertNothingSent();
+        }
+
+        Event::dispatch(new DomainOutboxPublished(new DomainOutboxMessage($base)));
+
+        Notification::assertSentTo(
+            $user,
+            BrandedCustomerNotification::class,
+            fn (BrandedCustomerNotification $notice): bool => $notice->kind === 'order_confirmed'
+                && $notice->context['state'] === 'confirmed',
+        );
+    }
+
     private function enableTestDelivery(): void
     {
         // Notification::fake prevents a real send. Config is test-only.
