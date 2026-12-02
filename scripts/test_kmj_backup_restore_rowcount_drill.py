@@ -135,18 +135,18 @@ class DrillTest(unittest.TestCase):
 
     def test_malformed_restored_rowcounts_fail_without_receipt(self):
         for value in ("", "nan", "-1", "01", "1 2", "99999999999999999999999",
-                      "1; touch /tmp/not-run", "1\\n2"):
+                      "1; touch /tmp/not-run", "1\n2"):
             with self.subTest(value=value):
-                (self.fake / "count_scratch_users").write_text(value + "\\n")
+                (self.fake / "count_scratch_users").write_text(value + "\n")
                 r = self.run_drill()
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("RESTORED_ROWCOUNT_INVALID", r.stderr)
                 self.assertFalse(self.receipts.exists())
 
     def test_malformed_live_rowcounts_fail_without_receipt(self):
-        for value in ("", "-1", "01", "NaN", "99999999999999999999999", "3\\n4"):
+        for value in ("", "-1", "01", "NaN", "99999999999999999999999", "3\n4"):
             with self.subTest(value=value):
-                (self.fake / "count_livedb_users").write_text(value + "\\n")
+                (self.fake / "count_livedb_users").write_text(value + "\n")
                 r = self.run_drill()
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("LIVE_ROWCOUNT_INVALID", r.stderr)
