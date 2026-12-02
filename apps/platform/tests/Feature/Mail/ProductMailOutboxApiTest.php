@@ -151,7 +151,8 @@ final class ProductMailOutboxApiTest extends TestCase
             [...$payload, 'idempotency_key' => 'forged-unique-message-key'],
         ] as $modified) {
             $this->signedRequest($modified)->assertStatus(
-                $modified['product_id'] === $payload['product_id'] ? 404 : 403,
+                $modified['product_id'] === $payload['product_id']
+                    && $modified['organization_id'] === $payload['organization_id'] ? 404 : 403,
             );
         }
 
