@@ -8,6 +8,10 @@ block() { status "$1" BLOCKED; exit 2; }
 
 [[ "$(id -u)" != 0 ]] || block UNPRIVILEGED_OPERATOR
 [[ "${KMJ_ACK_ISOLATED_RECOVERY:-}" == YES ]] || block OPERATOR_CONSENT
+# Operator attests the selected existing remote has independently verified
+# zero additional retrieval/egress charges. A plain remote name, or the fact
+# that rclone is installed, proves nothing about billing. No transfer until YES.
+[[ "${KMJ_ZERO_COST_RETRIEVAL_ATTESTED:-}" == YES ]] || block ZERO_COST_RETRIEVAL_NOT_ATTESTED
 [[ -n "${BACKUP_REMOTE_OBJECT:-}" ]] || block REMOTE_OBJECT_SELECTION
 [[ -n "${BACKUP_AGE_IDENTITY:-}" ]] || block AGE_IDENTITY
 # A previously locally attested ciphertext SHA-256 is mandatory. A hash
