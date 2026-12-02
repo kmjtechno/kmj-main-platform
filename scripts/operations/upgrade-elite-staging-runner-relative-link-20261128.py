@@ -80,6 +80,34 @@ def replace(path, raw, mode, gid):
             os.unlink(name)
 
 
+def verified_runner_source():
+    """Inspect installed source/unit identity and pinned remote bytes, no writes."""
+    quiet()
+    old, mode, gid = protected(RUNNER)
+    check(blob(old) in (OLD, NEW), "INSTALLED_UNKNOWN_PIN")
+    check(mode & 0o100 and not mode & 0o7022, "RUNNER_MODE")
+    with urllib.request.urlopen("https://raw.githubusercontent.com/kmjtechno/kmj-main-platform/"
+                                + SOURCE + "/" + SOURCE_PATH, timeout=30) as response:
+        new = response.read(100001)
+    check(len(new) <= 100000 and blob(new) == NEW, "SOURCE_PIN")
+    subprocess.run(["/bin/bash", "-n"], input=new, env=ENV, check=True,
+                   capture_output=True, timeout=15)
+    return old, mode, gid, new
+
+
+def inspect_runner():
+    """No lock creation, backup or replacement: preflight is truly read-only.
+
+    A concurrent owner apply can change bytes during inspection; compare
+    exactly the installed runner and quiescent unit again before reporting.
+    INSPECT_PASS is a source-only proposal, NEVER staging approval.
+    """
+    old, mode, gid, _ = verified_runner_source()
+    quiet()
+    check(protected(RUNNER) == (old, mode, gid), "INSPECTION_DRIFT")
+    return "ALREADY_PINNED" if blob(old) == NEW else "INSPECT_PASS"
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     g = p.add_mutually_exclusive_group(required=True)
@@ -91,11 +119,18 @@ def main():
         check(os.geteuid() == 0 and socket.gethostname().split(".")[0] == "KMJ-elite", "HOST")
         check(not a.apply or a.confirm == "OWNER_APPROVES_STAGING_RUNNER_RELATIVE_LINK_UPGRADE",
               "CONFIRMATION")
-        # Use a root-only persistent lock, not the staging RuntimeDirectory
-        # (which systemd creates only while the existing unit runs).
+        # Root owner identity always checked. INSPECT MUST NOT create a
+        # persistent lock, change the on-host source or touch the stage tree.
         root = Path("/root")
         s = root.lstat()
         check(stat.S_ISDIR(s.st_mode) and s.st_uid == 0 and not s.st_mode & 0o077, "ROOT_DIR")
+        if a.inspect:
+            print("STAGING_RUNNER_UPGRADE=" + inspect_runner())
+            return 0
+
+        # APPLY only: persistent root-owned lock protects the fixed writes.
+        # Never use the staging RuntimeDirectory, which exists only while
+        # the existing service is active.
         lock = os.open(root / ".kmj-staging-runner-upgrade.lock",
                        os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
         with os.fdopen(lock, "r+b") as f:
@@ -103,21 +138,9 @@ def main():
             check(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and s.st_nlink == 1
                   and stat.S_IMODE(s.st_mode) == 0o600, "LOCK_IDENTITY")
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            quiet()
-            old, mode, gid = protected(RUNNER)
-            check(blob(old) in (OLD, NEW), "INSTALLED_UNKNOWN_PIN")
-            check(mode & 0o100 and not mode & 0o7022, "RUNNER_MODE")
-            with urllib.request.urlopen("https://raw.githubusercontent.com/kmjtechno/kmj-main-platform/"
-                                        + SOURCE + "/" + SOURCE_PATH, timeout=30) as response:
-                new = response.read(100001)
-            check(len(new) <= 100000 and blob(new) == NEW, "SOURCE_PIN")
-            subprocess.run(["/bin/bash", "-n"], input=new, env=ENV, check=True,
-                           capture_output=True, timeout=15)
+            old, mode, gid, new = verified_runner_source()
             if blob(old) == NEW:
                 print("STAGING_RUNNER_UPGRADE=ALREADY_PINNED")
-                return 0
-            if a.inspect:
-                print("STAGING_RUNNER_UPGRADE=INSPECT_PASS")
                 return 0
             backup = Path(tempfile.mkdtemp(prefix="kmj-stage-runner-backup-", dir=root))
             replace(backup / "original", old, 0o400, 0)
