@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-engine-product-event-scope-20261202',
+        title: 'KMJ Mail Engine: cross-product transactional event integrity',
+        state: 'active',
+        detail: 'SOURCE ONLY: transactional commerce email events require a matching authoritative order organization, verified event status and product ID, and exact persisted payment facts for confirmation messages. External customers remain recipients only; no mail-engine login, SMTP/JMAP credentials, or new transport is enabled.',
+        evidence: 'Feature branch feat/mail-transactional-scope-p1-20261202: BrandedCustomerEvents guards and negative outbox event tests. Independent PR review, exact-head CI, real delivery and mail core integration remain required.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
