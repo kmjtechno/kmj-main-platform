@@ -49,6 +49,16 @@ return [
         'not_before' => env('KMJ_TRANSACTIONAL_NOT_BEFORE', ''),
     ],
 
+    // Internal product-scoped service-to-service admission; strictly OFF until
+    // separate independent review, sender acceptance and owner activation.
+    // No implicit default client, product scope or secret derived from APP_KEY.
+    'kmj_product_mail_service' => [
+        'enabled' => (bool) env('KMJ_PRODUCT_MAIL_SERVICE_ENABLED', false),
+        'client_id' => env('KMJ_PRODUCT_MAIL_SERVICE_CLIENT_ID', ''),
+        'secret_hex' => env('KMJ_PRODUCT_MAIL_SERVICE_SECRET_HEX', ''),
+        'product_ids' => array_filter(explode(',', (string) env('KMJ_PRODUCT_MAIL_ALLOWED_PRODUCT_IDS', ''))),
+    ],
+
     // Self-addressed workforce mail samples only; Gmail OAuth and mass-send are not configured.
     // Native KMJ external correspondence requires independent owner activation.
     // DO NOT switch on until the current Elite Postfix, sender DNS/DKIM and

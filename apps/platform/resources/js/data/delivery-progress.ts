@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-engine-product-service-outbox-20261202',
+        title: 'KMJ Mail Engine: authenticated product-scoped outbox service admission',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in, HMAC-authenticated, scoped and throttled stateless internal endpoint accepts only an existing authoritative commerce outbox ID for its exact organization and product. Durable idempotency and persisted order/payment checks deny forged messages; no browser-selected recipients or transport secrets and no enabled live API by default.',
+        evidence:
+            'Feature PR source: kmj-product-mail-api, ProductMailOutboxController and negative feature tests. Exact-head CI, independent review, real Mail Engine protocol transport, delivery proof and owner-approved activation remain separate.',
+    },
+    {
         id: 'mail-engine-native-staff-passkey-20261202',
         title: 'KMJ Mail Engine: legacy native staff mailbox passkey enforcement',
         state: 'active',
