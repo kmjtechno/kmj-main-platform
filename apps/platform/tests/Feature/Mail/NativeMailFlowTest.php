@@ -234,6 +234,7 @@ final class NativeMailFlowTest extends TestCase
     {
         [$owner, $staff] = $this->ownerAndStaff();
         $other = User::factory()->create();
+        $this->addStaffPasskey($other);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $other->id]);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
