@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\User;
+use App\Services\Mail\NativeMailService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class NativeMailFlowTest extends TestCase
@@ -21,6 +23,54 @@ final class NativeMailFlowTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
+    }
+
+    public function test_owner_flag_does_not_bypass_exact_configured_mail_admin_identity(): void
+    {
+        $owner = $this->owner();
+        self::assertTrue(app(NativeMailService::class)->allowed($owner));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk();
+
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        self::assertFalse(app(NativeMailService::class)->allowed($owner));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $owner->getKey()])
+            ->assertForbidden();
+
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
+        self::assertTrue(app(NativeMailService::class)->allowed($owner));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk();
+    }
+
+    public function test_mismatched_owner_cannot_use_direct_service_staff_grant(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
+
+        $this->expectException(HttpException::class);
+        app(NativeMailService::class)->grantStaff($owner, $staff->getKey());
+    }
+
+    public function test_mismatched_owner_cannot_use_direct_service_staff_revocation(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $staff->getKey(),
+            'granted_by_user_id' => $owner->getKey(),
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
+
+        $this->expectException(HttpException::class);
+        app(NativeMailService::class)->revokeStaff($owner, $staff->getKey());
     }
 
     public function test_owner_can_grant_and_revoke_verified_staff_without_customer_membership(): void
@@ -558,6 +608,7 @@ final class NativeMailFlowTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Native Mail test owner passkey',

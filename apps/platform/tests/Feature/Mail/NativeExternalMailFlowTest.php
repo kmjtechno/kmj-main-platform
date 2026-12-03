@@ -34,6 +34,19 @@ final class NativeExternalMailFlowTest extends TestCase
         Mail::fake();
     }
 
+    public function test_wrong_configured_owner_identity_cannot_administer_smtp_profile(): void
+    {
+        $owner = $this->owner();
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $this->get('/operator/mail/smtp')->assertForbidden();
+        $this->post('/operator/mail/smtp/pause')->assertForbidden();
+        $this->post('/operator/mail/smtp/activate', ['profile' => 'loopback'])->assertForbidden();
+        Mail::assertNothingOutgoing();
+        Queue::assertNothingPushed();
+    }
+
     public function test_external_address_compose_is_visible_without_google_oauth_but_sending_is_default_off(): void
     {
         $owner = $this->owner();
@@ -607,6 +620,7 @@ final class NativeExternalMailFlowTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Native external test owner',

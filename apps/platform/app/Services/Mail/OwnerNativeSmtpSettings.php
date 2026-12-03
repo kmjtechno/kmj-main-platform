@@ -7,7 +7,6 @@ namespace App\Services\Mail;
 use App\Mail\NativeExternalMailMessage;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
-use App\Services\PlatformOwnerAccess;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Crypt;
@@ -25,7 +24,7 @@ use Throwable;
 final class OwnerNativeSmtpSettings
 {
     public function __construct(
-        private readonly PlatformOwnerAccess $owner,
+        private readonly MailEngineAccessPolicy $mailEnginePolicy,
         private readonly RegistrationMailReadiness $readiness,
     ) {}
 
@@ -107,7 +106,7 @@ final class OwnerNativeSmtpSettings
     /** @return array<string, mixed> */
     public function snapshot(User $actor): array
     {
-        $this->owner->require($actor);
+        $this->mailEnginePolicy->require($actor, 'mail.admin');
         // Customer profiles never control the internal mail transport.
         abort_if($actor->customerProfile()->exists(), 403);
         $row = $this->installed() ? DB::table('kmj_native_smtp_settings')->where('id', 1)->first() : null;
@@ -130,7 +129,7 @@ final class OwnerNativeSmtpSettings
 
     public function saveTheme(User $actor, string $theme): void
     {
-        $this->owner->require($actor);
+        $this->mailEnginePolicy->require($actor, 'mail.admin');
         // Customer profiles never control the internal mail transport.
         abort_if($actor->customerProfile()->exists(), 403);
         abort_unless(EnterpriseMailTheme::installed(), 503);
@@ -146,7 +145,7 @@ final class OwnerNativeSmtpSettings
 
     public function test(User $actor, string $profile): void
     {
-        $this->owner->require($actor);
+        $this->mailEnginePolicy->require($actor, 'mail.admin');
         // Customer profiles never control the internal mail transport.
         abort_if($actor->customerProfile()->exists(), 403);
         abort_unless($this->installed(), 503);
@@ -188,7 +187,7 @@ final class OwnerNativeSmtpSettings
 
     public function activate(User $actor, string $profile): void
     {
-        $this->owner->require($actor);
+        $this->mailEnginePolicy->require($actor, 'mail.admin');
         // Customer profiles never control the internal mail transport.
         abort_if($actor->customerProfile()->exists(), 403);
         abort_unless($this->installed(), 503);
@@ -220,7 +219,7 @@ final class OwnerNativeSmtpSettings
 
     public function pause(User $actor): void
     {
-        $this->owner->require($actor);
+        $this->mailEnginePolicy->require($actor, 'mail.admin');
         // Customer profiles never control the internal mail transport.
         abort_if($actor->customerProfile()->exists(), 403);
         abort_unless($this->installed(), 503);
@@ -239,7 +238,7 @@ final class OwnerNativeSmtpSettings
 
     public function saveBrevoCredentials(User $actor, mixed $login, mixed $password): void
     {
-        $this->owner->require($actor);
+        $this->mailEnginePolicy->require($actor, 'mail.admin');
         // Customer profiles never control the internal mail transport.
         abort_if($actor->customerProfile()->exists(), 403);
         abort_unless($this->installed(), 503);
