@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'laravel-wildcard-validation-security-20261203',
+        title: 'Main Platform: patched Laravel empty-key wildcard validation',
+        state: 'active',
+        detail: 'SOURCE ONLY: Laravel framework dependency and lock require patched v13.43.0 or newer in the current major line to remediate GHSA-cq3g-fj94-c8p3. Negative validator regressions cover empty array keys; security audits and production deployment remain separately gated.',
+        evidence:
+            'Source-only security PR: vendor-published advisory, pinned official v13.43.0 commit, updated Composer lock/constraint and fail-closed wildcard validator tests. Exact-head CI, independent approval, staging and signed release still required.',
+    },
+    {
         id: 'mail-engine-product-service-outbox-20261202',
         title: 'KMJ Mail Engine: authenticated product-scoped outbox service admission',
         state: 'active',
