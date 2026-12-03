@@ -53,6 +53,8 @@ final class ProductMailOutboxController
             && is_string($secretHex)
             && preg_match('/\A[a-f0-9]{64}\z/D', $secretHex) === 1
             && is_array($allowedProducts) && $allowedProducts !== []
+            && count($allowedProducts) <= 100
+            && array_reduce($allowedProducts, static fn (bool $ok, mixed $id): bool => $ok && is_string($id) && Str::isUuid($id), true)
             && is_array($allowedOrganizations) && $allowedOrganizations !== []
             && count($allowedOrganizations) <= 100
             && array_reduce($allowedOrganizations, static fn (bool $ok, mixed $id): bool => $ok && is_string($id) && Str::isUuid($id), true), 503);
@@ -113,7 +115,8 @@ final class ProductMailOutboxController
         } catch (Throwable) {
             abort(503);
         }
-        abort_unless(now()->greaterThanOrEqualTo($notBefore), 503);
+        abort_unless($notBefore->format('Y-m-d\\TH:i:s\\Z') === $cutover
+            && now()->greaterThanOrEqualTo($notBefore), 503);
 
         $event = DomainOutboxMessage::query()->whereKey($data['outbox_id'])->first();
         abort_unless($event instanceof DomainOutboxMessage
