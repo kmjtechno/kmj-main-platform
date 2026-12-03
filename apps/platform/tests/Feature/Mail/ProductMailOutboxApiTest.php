@@ -88,6 +88,35 @@ final class ProductMailOutboxApiTest extends TestCase
         ], $raw);
     }
 
+    public function test_duplicate_signed_json_members_are_rejected_before_publish(): void
+    {
+        Notification::fake();
+        $payload = $this->fixture();
+        $this->enableFor($payload['product_id'], $payload['organization_id']);
+        $canonical = json_encode($payload, JSON_THROW_ON_ERROR);
+        foreach (['"organization_id":"wrong",', '"organization\u005fid":"wrong",',
+            '"extra":{"recipient_email":"invalid@example.test"},"extra":null,'] as $prefix) {
+            $raw = '{'.$prefix.substr($canonical, 1);
+            $time = (string) now()->getTimestamp();
+            $signature = hash_hmac('sha256', implode("\n", [
+                'kmj-product-mail-outbox-v1', 'POST', self::URI,
+                self::CLIENT, $time, hash('sha256', $raw),
+            ]), hex2bin(self::SECRET));
+            $this->call('POST', self::URI, [], [], [], [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_KMJ_MAIL_SERVICE_CLIENT' => self::CLIENT,
+                'HTTP_X_KMJ_MAIL_SERVICE_TIMESTAMP' => $time,
+                'HTTP_X_KMJ_MAIL_SERVICE_SIGNATURE' => $signature,
+            ], $raw)->assertUnprocessable();
+        }
+        $this->assertDatabaseHas('outbox_messages', [
+            'id' => $payload['outbox_id'], 'published_at' => null,
+        ]);
+        Notification::assertNothingSent();
+        $this->signedRequest($payload)->assertStatus(202);
+        Notification::assertCount(1);
+    }
+
     public function test_product_service_defaults_off_and_cannot_publish_event(): void
     {
         Notification::fake();
