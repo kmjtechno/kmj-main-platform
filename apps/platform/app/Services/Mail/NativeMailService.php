@@ -6,7 +6,6 @@ namespace App\Services\Mail;
 
 use App\Models\OperatorActionAudit;
 use App\Models\User;
-use App\Services\PlatformOwnerAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -14,7 +13,6 @@ use Illuminate\Validation\ValidationException;
 final class NativeMailService
 {
     public function __construct(
-        private readonly PlatformOwnerAccess $ownerAccess,
         private readonly MailEngineAccessPolicy $mailEnginePolicy,
     ) {}
 
@@ -56,7 +54,7 @@ final class NativeMailService
             ->map(fn (User $user): array => [
                 'id' => (int) $user->getKey(),
                 'name' => (string) $user->name,
-                'role' => $this->ownerAccess->allows($user) ? 'owner' : 'staff',
+                'role' => $this->mailEnginePolicy->allows($user, 'mail.admin') ? 'owner' : 'staff',
             ])->values()->all());
     }
 
@@ -421,7 +419,7 @@ final class NativeMailService
 
     public function grantStaff(User $owner, int $targetId): void
     {
-        abort_unless($this->ownerAccess->allows($owner), 403);
+        $this->mailEnginePolicy->require($owner, 'mail.admin');
         abort_if($owner->customerProfile()->exists(), 403);
         $target = User::query()->whereKey($targetId)->whereNotNull('email_verified_at')->firstOrFail();
         // Customer accounts may receive regular emails but cannot be promoted
@@ -441,7 +439,7 @@ final class NativeMailService
 
     public function revokeStaff(User $owner, int $targetId): void
     {
-        abort_unless($this->ownerAccess->allows($owner), 403);
+        $this->mailEnginePolicy->require($owner, 'mail.admin');
         abort_if($owner->customerProfile()->exists(), 403);
         DB::transaction(function () use ($owner, $targetId): void {
             $count = DB::table('kmj_mail_staff')->where('user_id', $targetId)

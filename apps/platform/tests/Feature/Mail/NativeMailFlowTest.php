@@ -45,6 +45,33 @@ final class NativeMailFlowTest extends TestCase
             ->get('/operator/mail')->assertOk();
     }
 
+    public function test_mismatched_owner_cannot_use_direct_service_staff_grant(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(NativeMailService::class)->grantStaff($owner, $staff->getKey());
+    }
+
+    public function test_mismatched_owner_cannot_use_direct_service_staff_revocation(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $staff->getKey(),
+            'granted_by_user_id' => $owner->getKey(),
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(NativeMailService::class)->revokeStaff($owner, $staff->getKey());
+    }
+
     public function test_owner_can_grant_and_revoke_verified_staff_without_customer_membership(): void
     {
         $owner = $this->owner();
