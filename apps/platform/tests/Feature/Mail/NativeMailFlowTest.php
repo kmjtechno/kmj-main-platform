@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class NativeMailFlowTest extends TestCase
@@ -51,7 +52,7 @@ final class NativeMailFlowTest extends TestCase
         $staff = User::factory()->create(['email_verified_at' => now()]);
         config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
 
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->expectException(HttpException::class);
         app(NativeMailService::class)->grantStaff($owner, $staff->getKey());
     }
 
@@ -68,7 +69,7 @@ final class NativeMailFlowTest extends TestCase
         ]);
         config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
 
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->expectException(HttpException::class);
         app(NativeMailService::class)->revokeStaff($owner, $staff->getKey());
     }
 
