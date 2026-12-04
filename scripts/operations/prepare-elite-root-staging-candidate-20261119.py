@@ -7,9 +7,10 @@ Reviewed root-only KMJ-elite operation:
 
 PREPARE locks the existing stage parent directory identities (with scoped,
 reversible ACL metadata), builds the approved source as unprivileged kmjstage
-in a private scratch directory, precompiles Blade views, freezes the entire
-executable tree as root-owned, publishes no-clobber, and writes an immutable
-tree digest using the INSTALLED guarded runner's exact digest algorithm.
+in a private scratch directory, freezes the entire executable tree as
+root-owned and publishes no-clobber. It then compiles final-path Blade views
+as the stage user, installs a frozen cache and proves HTML rendering before
+writing the INSTALLED guarded runner's immutable tree digest.
 
 It does NOT write protected staging/production approval, move either active
 pointer, contact production DB, start units, or certify rollback/storage.
@@ -462,6 +463,158 @@ def seal_sha(app: Path) -> str:
     return output[3:]
 
 
+def file_stamp(st: os.stat_result) -> tuple:
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid,
+            st.st_nlink, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def copy_compiled_views(source: Path, destination: Path, producer_uid: int) -> int:
+    """Copy a revoked producer's bounded snapshot, never following generated links.
+
+    The caller owns both parent directories. Production calls this as root;
+    tests can exercise the same descriptor checks in private temporary files.
+    """
+    require(lstat_real_dir(source).st_uid == producer_uid,
+            "COMPILED_SOURCE_OWNER")
+    target = lstat_real_dir(destination)
+    require(target.st_uid == os.geteuid() and not target.st_mode & 0o077
+            and not list(destination.iterdir()), "COMPILED_TARGET_UNSAFE")
+    names = sorted(os.listdir(source))
+    require(1 <= len(names) <= 1000, "COMPILED_VIEW_COUNT")
+    total = 0
+    for name in names:
+        require(re.fullmatch(r"[a-f0-9]{32}\.php", name) is not None,
+                "COMPILED_VIEW_NAME")
+        path = source / name
+        before = os.lstat(path)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            require(stat.S_ISREG(opened.st_mode) and opened.st_uid == producer_uid
+                    and opened.st_nlink == 1 and not opened.st_mode & 0o022
+                    and 0 < opened.st_size <= 4 * 1024 * 1024,
+                    "COMPILED_VIEW_METADATA")
+            data = stream.read(4 * 1024 * 1024 + 1)
+            require(len(data) == opened.st_size
+                    and file_stamp(before) == file_stamp(opened)
+                    == file_stamp(os.fstat(stream.fileno())) == file_stamp(os.lstat(path)),
+                    "COMPILED_VIEW_DRIFT")
+        total += len(data)
+        require(total <= 64 * 1024 * 1024, "COMPILED_VIEW_BYTES")
+        out_fd = os.open(destination / name,
+                         os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                         0o400)
+        with os.fdopen(out_fd, "wb") as output:
+            output.write(data)
+            output.flush()
+            os.fchmod(output.fileno(), 0o444)
+            # Equal or older cache mtimes cause Laravel to attempt a runtime write.
+            os.utime(output.fileno(), ns=(opened.st_mtime_ns, opened.st_mtime_ns))
+            os.fsync(output.fileno())
+    require(sorted(os.listdir(source)) == names, "COMPILED_VIEW_LIST_DRIFT")
+    return len(names)
+
+
+def exchange_view_directories(first: Path, second: Path) -> None:
+    for path in (first, second):
+        st = lstat_real_dir(path)
+        require(st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o755,
+                "VIEW_EXCHANGE_DIRECTORY_UNTRUSTED")
+    libc = ctypes.CDLL(None, use_errno=True)
+    exchange = getattr(libc, "renameat2", None)
+    require(exchange is not None, "ATOMIC_EXCHANGE_UNAVAILABLE")
+    exchange.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                         ctypes.c_char_p, ctypes.c_uint]
+    exchange.restype = ctypes.c_int
+    require(exchange(-100, os.fsencode(first), -100, os.fsencode(second), 2) == 0,
+            "VIEW_EXCHANGE_FAILED")
+
+
+def copy_view_marker(views: Path, destination: Path) -> None:
+    """Preserve the tracked cache marker, not arbitrary producer-generated names."""
+    source = views / ".gitignore"
+    require(os.path.lexists(source), "VIEW_MARKER_MISSING")
+    before = os.lstat(source)
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        require(stat.S_ISREG(opened.st_mode) and opened.st_uid == 0
+                and opened.st_nlink == 1 and stat.S_IMODE(opened.st_mode) == 0o444
+                and opened.st_size == 14, "VIEW_MARKER_NOT_FROZEN")
+        data = stream.read(15)
+        require(data == b"*\n!.gitignore\n" and file_stamp(before) == file_stamp(opened)
+                == file_stamp(os.fstat(stream.fileno())) == file_stamp(os.lstat(source)),
+                "VIEW_MARKER_DRIFT")
+    fd = os.open(destination / ".gitignore",
+                 os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o400)
+    with os.fdopen(fd, "wb") as output:
+        output.write(data)
+        output.flush()
+        os.fchmod(output.fileno(), 0o444)
+        os.utime(output.fileno(), ns=(opened.st_mtime_ns, opened.st_mtime_ns))
+        os.fsync(output.fileno())
+
+
+def finalize_view_cache(candidate: Path, stage_uid: int, stage_gid: int,
+                        original_digest: str) -> str:
+    """Keep the published candidate unsealed until its final-path HTML works."""
+    app = candidate / "apps/platform"
+    helper = candidate / "scripts/operations/prepare-staging-blade-cache.php"
+    helper_stat = os.lstat(helper)
+    require(stat.S_ISREG(helper_stat.st_mode) and helper_stat.st_uid == 0
+            and helper_stat.st_nlink == 1 and not helper_stat.st_mode & 0o022,
+            "BLADE_HELPER_NOT_FROZEN")
+    views = app / "storage/framework/views"
+    scratch = Path(tempfile.mkdtemp(prefix=".kmj-stage-views-", dir=RELEASES))
+    swapped = False
+    complete = False
+    original = None
+    try:
+        os.chown(scratch, 0, stage_gid, follow_symlinks=False)
+        os.chmod(scratch, 0o710, follow_symlinks=False)
+        compiled = scratch / "compiled"
+        compiled.mkdir(mode=0o700)
+        os.chown(compiled, stage_uid, stage_gid, follow_symlinks=False)
+        command = ("/usr/bin/env", "-u", "VIEW_COMPILED_PATH",
+                   "/usr/bin/php8.4", "-d", "display_errors=0", "-d", "log_errors=0",
+                   str(helper))
+        require(stage_run(*command, "compile", str(app), str(compiled), timeout=240)
+                == "STAGING_BLADE_COMPILE=PASS", "FINAL_PATH_VIEW_COMPILE_FAILED")
+        # Revoke traversal before privileged reads; the producer never owns its parent.
+        os.chmod(scratch, 0o700, follow_symlinks=False)
+        original = scratch / "frozen"
+        original.mkdir(mode=0o700)
+        copy_compiled_views(compiled, original, stage_uid)
+        copy_view_marker(views, original)
+        os.chmod(original, 0o755, follow_symlinks=False)
+        # Compilation must not alter any other immutable executable or configuration.
+        require(seal_sha(app) == original_digest, "SOURCE_CHANGED_DURING_VIEW_COMPILE")
+        exchange_view_directories(views, original)
+        swapped = True
+        installed_digest = seal_sha(app)
+        expected = "\n".join("STAGING_BLADE_" + kind + "=PASS"
+                             for kind in ("HEALTH", "FIXTURE", "ERROR"))
+        require(stage_run(*command, "probe", str(app), "all", timeout=90) == expected,
+                "FINAL_PATH_HTML_PROBE_FAILED")
+        require(seal_sha(app) == installed_digest, "SOURCE_CHANGED_DURING_HTML_PROBE")
+        print("STAGING_FINAL_PATH_HTML=PASS")
+        complete = True
+        return installed_digest
+    except BaseException:
+        if swapped:
+            exchange_view_directories(views, original)
+            require(seal_sha(app) == original_digest, "VIEW_CACHE_ROLLBACK_UNVERIFIED")
+            swapped = False
+        raise
+    finally:
+        # Only this invocation's private generated views; never customer storage.
+        if (complete or not swapped) and scratch.is_dir() and not scratch.is_symlink():
+            os.chmod(scratch, 0o700, follow_symlinks=False)
+            shutil.rmtree(scratch)
+        elif swapped:
+            print("STAGING_VIEW_CACHE_RECOVERY=RETAINED_NO_SEAL")
+
+
 def publish_noclobber(source: Path, destination: Path) -> None:
     libc = ctypes.CDLL(None, use_errno=True)
     f = getattr(libc, "renameat2", None)
@@ -549,6 +702,11 @@ def run(argv: list[str]) -> int:
                  "-r", str(candidate / "apps/platform/.env")],
                 env=ENV, timeout=10, capture_output=True, check=False)
             require(readable.returncode == 1, "WEB_ENV_EXPOSED")
+            digest = finalize_view_cache(candidate, stage_uid, stage_gid, digest)
+            require(exact_link(SITE, old) and exact_link(
+                    LIVE, Path("/home/kmjprod/releases") / a.live_release),
+                    "POINTER_DRIFT_DURING_HTML_PROBE")
+            require(approved_ref_sha() == a.sha, "APPROVED_REF_DRIFT_AFTER_HTML_PROBE")
             seal_path = SEAL_DIR / (
                 "main-platform-staging-seal-" + a.sha + ".sha256")
             fd = os.open(seal_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |

@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'staging-final-path-blade-cache-20261204',
+        title: 'Main Platform: final-path staging startup readiness',
+        state: 'active',
+        detail: 'SOURCE ONLY: the staging candidate builder compiles Blade at its final release path, freezes the generated cache and requires real HTML health, ordinary view and error-page rendering before sealing. Failed probes restore the prior cache; uncertain recovery remains unsealed.',
+        evidence:
+            'Draft PR #1346: 32 offline boundary and recovery regressions passed; a dedicated PHP 8.4 job compares old-path failures with final-path rendering using the locked Laravel dependency. Exact-head runtime CI, independent approval and live staging acceptance remain separate requirements.',
+    },
+    {
         id: 'laravel-numeric-validation-security-20261204',
         title: 'Main Platform: patched Laravel numeric validation',
         state: 'active',
