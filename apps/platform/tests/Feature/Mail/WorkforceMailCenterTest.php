@@ -60,6 +60,7 @@ final class WorkforceMailCenterTest extends TestCase
     {
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $outsider = User::factory()->create(['email_verified_at' => now()]);
 
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
@@ -144,6 +145,7 @@ final class WorkforceMailCenterTest extends TestCase
     {
         Notification::fake();
         $member = User::factory()->create();
+        $this->addStaffPasskey($member);
         $owner = $this->owner();
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $member->id])
@@ -186,6 +188,18 @@ final class WorkforceMailCenterTest extends TestCase
         config()->set('mail.from.address', 'info@kmjtechno.com');
     }
 
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     private function owner(): User
     {
         $owner = User::factory()->create([
@@ -193,6 +207,7 @@ final class WorkforceMailCenterTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Mail Center test owner passkey',

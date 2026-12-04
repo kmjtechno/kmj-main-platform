@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\User;
+use App\Services\Mail\NativeMailService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class NativeMailFlowTest extends TestCase
@@ -21,6 +23,86 @@ final class NativeMailFlowTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
+    }
+
+    public function test_directory_keeps_configured_owner_and_excludes_ineligible_staff(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($customer);
+        $customer->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 9000000002',
+            'country' => 'India',
+        ]);
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $customer->id,
+            'granted_by_user_id' => $owner->id,
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $directory = collect(app(NativeMailService::class)->directory())->keyBy('id');
+        self::assertSame('owner', $directory[$owner->id]['role']);
+        self::assertSame('staff', $directory[$staff->id]['role']);
+        self::assertFalse($directory->has($customer->id));
+        self::assertArrayNotHasKey('email', $directory[$owner->id]);
+
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        DB::table('kmj_mail_staff')->where('user_id', $staff->id)->update(['revoked_at' => now()]);
+        $directory = collect(app(NativeMailService::class)->directory())->keyBy('id');
+        self::assertFalse($directory->has($owner->id));
+        self::assertFalse($directory->has($staff->id));
+        self::assertFalse($directory->has($customer->id));
+    }
+
+    public function test_owner_flag_does_not_bypass_exact_configured_mail_admin_identity(): void
+    {
+        $owner = $this->owner();
+        self::assertTrue(app(NativeMailService::class)->allowed($owner));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk();
+
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        self::assertFalse(app(NativeMailService::class)->allowed($owner));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $owner->getKey()])
+            ->assertForbidden();
+
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
+        self::assertTrue(app(NativeMailService::class)->allowed($owner));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk();
+    }
+
+    public function test_mismatched_owner_cannot_use_direct_service_staff_grant(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
+
+        $this->expectException(HttpException::class);
+        app(NativeMailService::class)->grantStaff($owner, $staff->getKey());
+    }
+
+    public function test_mismatched_owner_cannot_use_direct_service_staff_revocation(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $staff->getKey(),
+            'granted_by_user_id' => $owner->getKey(),
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        config()->set('kmj-super-admin.owner_email', 'other-owner@example.invalid');
+
+        $this->expectException(HttpException::class);
+        app(NativeMailService::class)->revokeStaff($owner, $staff->getKey());
     }
 
     public function test_owner_can_grant_and_revoke_verified_staff_without_customer_membership(): void
@@ -43,6 +125,9 @@ final class NativeMailFlowTest extends TestCase
         ]);
 
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertForbidden();
+        $this->addStaffPasskey($staff);
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
             ->get('/team/mail')->assertOk();
 
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
@@ -55,6 +140,62 @@ final class NativeMailFlowTest extends TestCase
 
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
             ->get('/team/mail')->assertForbidden();
+    }
+
+    public function test_external_customer_cannot_gain_native_mail_access_even_with_legacy_staff_grant(): void
+    {
+        $owner = $this->owner();
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $customer->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 9000000000',
+            'country' => 'India',
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $customer->id])
+            ->assertStatus(422);
+        $this->assertDatabaseMissing('kmj_mail_staff', ['user_id' => $customer->id]);
+
+        // Defense in depth: stale or accidentally inserted staff grants are
+        // NOT sufficient to turn a customer into an internal mail principal.
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $customer->id,
+            'granted_by_user_id' => $owner->id,
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($customer)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send', [
+                'recipient_id' => $customer->id,
+                'subject' => 'Not staff',
+                'body' => 'No internal mailbox may be created',
+                'client_key' => (string) Str::uuid(),
+            ])->assertStatus(422);
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+    }
+
+    public function test_customer_profile_overrides_accidental_owner_flag_for_mail_console(): void
+    {
+        $owner = $this->owner();
+        $owner->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 9000000001',
+            'country' => 'India',
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => 42])->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertForbidden();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/operator/mail/ai/generate', [])->assertForbidden();
     }
 
     public function test_internal_send_creates_private_sent_and_inbox_copies_once_without_smtp(): void
@@ -175,6 +316,7 @@ final class NativeMailFlowTest extends TestCase
     {
         [$owner, $staff] = $this->ownerAndStaff();
         $other = User::factory()->create();
+        $this->addStaffPasskey($other);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $other->id]);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
@@ -453,16 +595,42 @@ final class NativeMailFlowTest extends TestCase
         Mail::assertNothingOutgoing();
     }
 
+    public function test_revoking_a_staff_passkey_immediately_denies_mail_access_even_with_grant(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertOk();
+        DB::table('passkeys')->where('user_id', $staff->getKey())->delete();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertForbidden();
+        $this->assertDatabaseHas('kmj_mail_staff', [
+            'user_id' => $staff->getKey(), 'revoked_at' => null,
+        ]);
+    }
+
     /** @return array{User, User} */
     private function ownerAndStaff(): array
     {
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $staff->id])
             ->assertRedirect('/operator/mail');
 
         return [$owner, $staff];
+    }
+
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function owner(): User
@@ -472,6 +640,7 @@ final class NativeMailFlowTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Native Mail test owner passkey',

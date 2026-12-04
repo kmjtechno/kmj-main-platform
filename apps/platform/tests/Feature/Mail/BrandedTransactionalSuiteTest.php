@@ -177,6 +177,133 @@ final class BrandedTransactionalSuiteTest extends TestCase
         self::assertSame(1, $message->fresh()->attempts);
     }
 
+    public function test_product_mail_rejects_cross_organization_or_mismatched_commerce_events(): void
+    {
+        $this->enableTestDelivery();
+        Notification::fake();
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Mail Boundary QA', $user->id);
+        $product = Product::query()->create([
+            'slug' => 'mail-boundary-product',
+            'name' => 'KMJ Mail Boundary Product',
+            'status' => 'preview',
+        ]);
+        $order = app(CommercialOrderService::class)->request(
+            $organization->getKey(), $product->getKey(), $user->id, 'mail-product-boundary-request',
+        );
+        $stored = DomainOutboxMessage::query()
+            ->where('event_type', 'commerce.order.requested')
+            ->where('aggregate_id', (string) $order->getKey())
+            ->firstOrFail();
+        $base = [
+            'id' => (string) $stored->getKey(),
+            'event_type' => $stored->event_type,
+            'aggregate_type' => $stored->aggregate_type,
+            'aggregate_id' => $stored->aggregate_id,
+            'organization_id' => $stored->organization_id,
+            'idempotency_key' => $stored->getAttribute('idempotency_key'),
+            'occurred_at' => $stored->occurred_at,
+            'payload' => $stored->getAttribute('payload'),
+        ];
+
+        // Even an otherwise correct in-memory event cannot publish mail.
+        Event::dispatch(new DomainOutboxPublished(new DomainOutboxMessage($base)));
+        Notification::assertNothingSent();
+
+        foreach ([
+            ['organization_id' => 'a-different-organization'],
+            ['organization_id' => null],
+            ['payload' => ['product_id' => (string) $product->getKey(), 'status' => 'confirmed']],
+            ['payload' => ['product_id' => 'other-product', 'status' => 'requested']],
+            ['payload' => null],
+            ['idempotency_key' => 'forged-idempotency-key'],
+            ['occurred_at' => now()->addHour()],
+        ] as $invalid) {
+            $forged = new DomainOutboxMessage([...$base, ...$invalid]);
+            $forged->exists = true; // Pretend the mutated object was saved; DB still differs.
+            Event::dispatch(new DomainOutboxPublished($forged));
+            Notification::assertNothingSent();
+        }
+
+        $dispatcher = app(OutboxDispatcher::class);
+        self::assertTrue($dispatcher->publishOne((string) $stored->getKey(), app(LaravelEventOutboxPublisher::class)));
+        Notification::assertSentTo(
+            $user,
+            BrandedCustomerNotification::class,
+            fn (BrandedCustomerNotification $notice): bool => $notice->kind === 'order_received'
+                && $notice->context['product'] === 'KMJ Mail Boundary Product',
+        );
+        Notification::assertCount(1);
+
+        // A published event replay cannot queue a duplicate notice.
+        Event::dispatch(new DomainOutboxPublished($stored->fresh()));
+        Notification::assertCount(1);
+    }
+
+    public function test_confirmed_product_mail_rejects_mismatched_payment_event_evidence(): void
+    {
+        $this->enableTestDelivery();
+        Notification::fake();
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Mail Payment QA', $user->id);
+        $product = Product::query()->create([
+            'slug' => 'mail-evidence-product',
+            'name' => 'KMJ Mail Evidence Product',
+            'status' => 'preview',
+        ]);
+        $service = app(CommercialOrderService::class);
+        $order = $service->request(
+            $organization->getKey(), $product->getKey(), $user->id, 'mail-payment-evidence-request',
+        );
+        $order = $service->confirm((string) $order->getKey(), $user->id, 'INR', 129900, 'mail-evidence-ref');
+        $stored = DomainOutboxMessage::query()
+            ->where('event_type', 'commerce.order.confirmed')
+            ->where('aggregate_id', (string) $order->getKey())
+            ->firstOrFail();
+        $base = [
+            'id' => (string) $stored->getKey(),
+            'event_type' => $stored->event_type,
+            'aggregate_type' => $stored->aggregate_type,
+            'aggregate_id' => $stored->aggregate_id,
+            'organization_id' => $stored->organization_id,
+            'idempotency_key' => $stored->getAttribute('idempotency_key'),
+            'occurred_at' => $stored->occurred_at,
+            'payload' => $stored->getAttribute('payload'),
+        ];
+        self::assertIsArray($base['payload']);
+        Event::dispatch(new DomainOutboxPublished(new DomainOutboxMessage($base)));
+        Notification::assertNothingSent();
+
+        foreach ([
+            ['amount_minor' => 999999],
+            ['currency' => 'USD'],
+            ['confirmation_reference' => 'forged-reference'],
+        ] as $invalid) {
+            $forged = new DomainOutboxMessage([
+                ...$base,
+                'payload' => [...$base['payload'], ...$invalid],
+            ]);
+            $forged->exists = true;
+            Event::dispatch(new DomainOutboxPublished($forged));
+            Notification::assertNothingSent();
+        }
+
+        self::assertTrue(app(OutboxDispatcher::class)->publishOne(
+            (string) $stored->getKey(), app(LaravelEventOutboxPublisher::class),
+        ));
+        Notification::assertSentTo(
+            $user,
+            BrandedCustomerNotification::class,
+            fn (BrandedCustomerNotification $notice): bool => $notice->kind === 'order_confirmed'
+                && $notice->context['state'] === 'confirmed',
+        );
+        Notification::assertCount(1);
+        Event::dispatch(new DomainOutboxPublished($stored->fresh()));
+        Notification::assertCount(1);
+    }
+
     private function enableTestDelivery(): void
     {
         // Notification::fake prevents a real send. Config is test-only.
