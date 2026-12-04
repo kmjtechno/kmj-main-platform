@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'laravel-numeric-validation-security-20261204',
+        title: 'Main Platform: patched Laravel numeric validation',
+        state: 'active',
+        detail: 'SOURCE ONLY: Composer-generated Laravel v13.44.1 dependency update addresses GHSA-c25c-x5r7-2v5m and raises the framework minimum to ^13.44.1. Other package versions and application policy remain unchanged; deployment remains separately gated.',
+        evidence:
+            'Draft PR #1346: exact-head resolver run 47381796492 passed strict lock validation, production platform requirements and production security audit. Downloaded artifact and original/result file hashes verified before import. Imported-head application CI, independent approval, staging and signed release remain required.',
+    },
+    {
         id: 'laravel-wildcard-validation-security-20261203',
         title: 'Main Platform: patched Laravel empty-key wildcard validation',
         state: 'active',
