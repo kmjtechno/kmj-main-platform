@@ -45,9 +45,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'mail-engine-staff-only-boundary-20261202',
         title: 'KMJ Mail Engine: internal staff and Super Admin access boundary',
         state: 'active',
-        detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change.',
+        detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change. The directory query now includes the owner email needed by the canonical identity check without returning email to clients; passkey and customer eligibility are checked before the bounded result limit.',
         evidence:
-            'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate.',
+            'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending.',
     },
     {
         id: 'modelfabric-device-provisioning-identity-20261129',

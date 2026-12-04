@@ -25,6 +25,38 @@ final class NativeMailFlowTest extends TestCase
         $this->withoutVite();
     }
 
+    public function test_directory_keeps_configured_owner_and_excludes_ineligible_staff(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($customer);
+        $customer->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 9000000002',
+            'country' => 'India',
+        ]);
+        DB::table('kmj_mail_staff')->insert([
+            'user_id' => $customer->id,
+            'granted_by_user_id' => $owner->id,
+            'revoked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $directory = collect(app(NativeMailService::class)->directory())->keyBy('id');
+        self::assertSame('owner', $directory[$owner->id]['role']);
+        self::assertSame('staff', $directory[$staff->id]['role']);
+        self::assertFalse($directory->has($customer->id));
+        self::assertArrayNotHasKey('email', $directory[$owner->id]);
+
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        DB::table('kmj_mail_staff')->where('user_id', $staff->id)->update(['revoked_at' => now()]);
+        $directory = collect(app(NativeMailService::class)->directory())->keyBy('id');
+        self::assertFalse($directory->has($owner->id));
+        self::assertFalse($directory->has($staff->id));
+        self::assertFalse($directory->has($customer->id));
+    }
+
     public function test_owner_flag_does_not_bypass_exact_configured_mail_admin_identity(): void
     {
         $owner = $this->owner();

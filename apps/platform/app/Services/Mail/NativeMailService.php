@@ -41,14 +41,18 @@ final class NativeMailService
      */
     public function directory(): array
     {
+        // Filter ineligible principals before the directory limit. The policy
+        // still rechecks each row, including exact configured owner identity.
         $users = User::query()->whereNotNull('email_verified_at')
+            ->whereHas('passkeys')
+            ->whereDoesntHave('customerProfile')
             ->where(function ($query): void {
-                $query->whereHas('passkeys', static fn ($sub) => $sub->whereNotNull('id'))
-                    ->where('is_platform_owner', true)
+                $query->where('is_platform_owner', true)
                     ->orWhereIn('id', DB::table('kmj_mail_staff')
                         ->select('user_id')->whereNull('revoked_at'));
             })
-            ->orderBy('name')->limit(100)->get(['id', 'name', 'email_verified_at', 'is_platform_owner']);
+            ->orderBy('name')->orderBy('id')->limit(100)
+            ->get(['id', 'name', 'email', 'email_verified_at', 'is_platform_owner']);
 
         return array_values($users->filter(fn (User $user): bool => $this->allowed($user))
             ->map(fn (User $user): array => [
