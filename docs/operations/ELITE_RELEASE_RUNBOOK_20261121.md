@@ -32,14 +32,16 @@ An agent never passes the attestation flags itself, never edits a protected appr
 
 ## 2. Pinned scripts
 
-The release chain downloads each script at the candidate SHA and refuses to continue if the hash differs. Pins as of main `97da757c` through `57c2fc77` (unchanged):
+The release chain downloads each script at the candidate SHA and refuses to continue if the hash differs.
+The recovery pin below includes the hardening merged in PR #1319. Verify every pin against the exact candidate;
+this table does not update any installed release helper or broker.
 
 | Script | SHA-256 |
 |---|---|
 | `scripts/operations/stage-fast-main-candidate-no-activation.sh` | `ebdb77fa56e8e48c32e21d7d1c53a28c56666dd0cc7c002d200706478e1e9a24` |
 | `scripts/operations/main_platform_storage_switch.py` | `281893b277fb4dfabf174b7baaa49801f6b0a4c2dc83c2c711115f45225ea8ef` |
 | `scripts/operations/materialize-main-platform-candidate-runtime.sh` | `fd29c4ebcf224c45786f8cedd0e0d42bbfd414d706678fe820e0ead4eea3984f` |
-| `scripts/operations/prepare-main-platform-local-recovery-exact.sh` | `d3f977dbd68bd986e888c720c2bcc49e1c02e884878bfc4e4c0903f53bdf3212` |
+| `scripts/operations/prepare-main-platform-local-recovery-exact.sh` | `03b5a744005e9c2bbe27052f355a122002bda3ad2d9ba7c67b52a37f1574d006` |
 | `owner_main_platform_production_approval.py` (kmj-codebridge commit `51ef2734`, `scripts/production`) | `45b28a2d912c5e5b748ee4ec7c9df76e4b28e0ef32a23cc831169fe315136200` |
 
 Verify before handing the command over:
@@ -67,7 +69,7 @@ get(){ curl -fsSL "$1/$2" -o "$2"; echo "$3  $2" | sha256sum -c - >/dev/null || 
 get $MP stage-fast-main-candidate-no-activation.sh ebdb77fa56e8e48c32e21d7d1c53a28c56666dd0cc7c002d200706478e1e9a24
 get $MP main_platform_storage_switch.py 281893b277fb4dfabf174b7baaa49801f6b0a4c2dc83c2c711115f45225ea8ef
 get $MP materialize-main-platform-candidate-runtime.sh fd29c4ebcf224c45786f8cedd0e0d42bbfd414d706678fe820e0ead4eea3984f
-get $MP prepare-main-platform-local-recovery-exact.sh d3f977dbd68bd986e888c720c2bcc49e1c02e884878bfc4e4c0903f53bdf3212
+get $MP prepare-main-platform-local-recovery-exact.sh 03b5a744005e9c2bbe27052f355a122002bda3ad2d9ba7c67b52a37f1574d006
 get $CB owner_main_platform_production_approval.py 45b28a2d912c5e5b748ee4ec7c9df76e4b28e0ef32a23cc831169fe315136200
 bash stage-fast-main-candidate-no-activation.sh $SHA
 APP=/home/kmjprod/releases/platform-$S12/apps/platform; SH=/home/kmjprod/shared/storage
