@@ -259,7 +259,7 @@ final class KslpLifecycleTest extends TestCase
             $control,
             $licenseId,
             $activationId,
-            Carbon::parse('2026-12-04 10:00:00', 'UTC'),
+            Carbon::parse('2026-12-04 10:00:00', 'UTC')->setTimezone('Asia/Kolkata'),
         );
     }
 
