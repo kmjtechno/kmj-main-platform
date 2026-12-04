@@ -39,12 +39,22 @@ final class ProductLicenseProfileTest extends TestCase
         self::assertNotSame(ProductLicenseProfileRegistry::GENERIC_PRODUCT_CAPABILITY, $profile->capability);
     }
 
+    public function test_autonomous_ide_is_a_separate_active_only_license_capability(): void
+    {
+        $profiles = new ProductLicenseProfileRegistry;
+        $ide = $profiles->forSlug(KmjProductCatalog::AUTONOMOUS_IDE_SLUG);
+
+        self::assertNotNull($ide);
+        self::assertSame(ProductLicenseProfileRegistry::AUTONOMOUS_IDE_CAPABILITY, $ide->capability);
+        self::assertTrue($ide->allowsStatus('active'));
+        self::assertFalse($ide->allowsStatus('sandbox'));
+    }
+
     public function test_all_canonical_roadmap_products_have_active_only_main_platform_license_profiles(): void
     {
         $profiles = new ProductLicenseProfileRegistry;
 
         foreach ([
-            KmjProductCatalog::DESKTOP_COMMANDER_SLUG,
             KmjProductCatalog::FORGE_SLUG,
             KmjProductCatalog::CONNECT_SLUG,
             KmjProductCatalog::CLOUD_NEXUS_SLUG,

@@ -90,7 +90,11 @@ export default function PaymentGatewayOnboarding({
         selected?.client_id_stored &&
         selected?.client_secret_stored,
     );
-    const webhookSecretSaved = selected?.webhook_secret_stored === true;
+    // Cashfree signs webhooks with the client secret (no separate webhook secret).
+    const webhookSecretSaved =
+        provider === 'cashfree'
+            ? keysSaved
+            : selected?.webhook_secret_stored === true;
     const savedCount = Number(keysSaved) + Number(webhookSecretSaved);
     // Server-level form errors may include fields not submitted by useForm.
     // Narrow the dynamic key safely without adding an unwanted request field.
@@ -182,7 +186,11 @@ export default function PaymentGatewayOnboarding({
                 <SetupStage
                     done={webhookSecretSaved}
                     label="3. Store sandbox webhook secret"
-                    detail="A stored secret does NOT mean a webhook endpoint or payment-event reconciliation is configured."
+                    detail={
+                        provider === 'razorpay'
+                            ? 'KMJ generates this secret in the Webhook setup card below (shown once, stored encrypted). Paste it into the Razorpay webhook. A stored secret alone does not prove webhook delivery: a provider-signed event must reach the KMJ webhook URL shown below.'
+                            : 'Cashfree signs webhooks with your client secret, so no separate secret is needed. A stored secret alone does not prove webhook delivery: a provider-signed event must reach the KMJ webhook URL shown below.'
+                    }
                 />
                 <SetupStage
                     done={false}
@@ -207,6 +215,16 @@ export default function PaymentGatewayOnboarding({
                 >
                     <KeyRound className="size-4" />
                     Save keys in KMJ
+                    <ArrowRight className="size-4" />
+                </a>
+                <a
+                    href="#webhook-setup"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10"
+                >
+                    <KeyRound className="size-4" />
+                    {provider === 'razorpay'
+                        ? 'Generate webhook secret & URL'
+                        : 'Webhook URL setup'}
                     <ArrowRight className="size-4" />
                 </a>
                 <a
@@ -302,9 +320,10 @@ export default function PaymentGatewayOnboarding({
             <div className="mt-6 grid gap-4 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-4 text-xs leading-6 text-amber-100 sm:grid-cols-2">
                 <p className="flex gap-2">
                     <LockKeyhole className="mt-1 size-4 shrink-0" />
-                    Do not configure a public webhook URL before KMJ has
-                    deployed and verified a dedicated provider-specific HTTPS
-                    receiver. Never substitute an arbitrary URL.
+                    Use only the KMJ webhook URL shown on this page, the
+                    dedicated provider-specific HTTPS receiver. Never substitute
+                    an arbitrary URL. Delivery counts as proven only after a
+                    provider-signed event appears below.
                 </p>
                 <p className="flex gap-2">
                     <ShieldCheck className="mt-1 size-4 shrink-0" />

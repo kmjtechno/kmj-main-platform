@@ -1,0 +1,543 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+    ArrowRight,
+    BookOpenText,
+    CheckCircle2,
+    Copy,
+    Languages,
+    LoaderCircle,
+    MessageSquareReply,
+    ShieldCheck,
+    SlidersHorizontal,
+    FilePenLine,
+    MessageCircle,
+    ClipboardList,
+    Sparkles,
+    WandSparkles,
+} from 'lucide-react';
+
+export type MailAiMode = 'compose' | 'explain' | 'reply';
+type AiResponse = {
+    mode: MailAiMode;
+    subject: string | null;
+    text: string;
+    needs_review: true;
+};
+
+type Props = {
+    base: string;
+    selectedMessageId: number | null;
+    onUseCompose: (subject: string, body: string) => void;
+    onUseReply: (body: string) => void;
+};
+
+const actions: {
+    id: MailAiMode;
+    label: string;
+    icon: typeof Sparkles;
+}[] = [
+    { id: 'compose', label: 'Email AI', icon: WandSparkles },
+    { id: 'explain', label: 'Summarize', icon: Languages },
+    { id: 'reply', label: 'Reply', icon: MessageSquareReply },
+];
+
+export default function MailAiCopilot({
+    base,
+    selectedMessageId,
+    onUseCompose,
+    onUseReply,
+}: Props) {
+    const [mode, setMode] = useState<MailAiMode>('compose');
+    const [instruction, setInstruction] = useState('');
+    const [tone, setTone] = useState('professional');
+    const [language, setLanguage] = useState('english');
+    const [consent, setConsent] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [results, setResults] = useState<
+        Partial<Record<MailAiMode, AiResponse>>
+    >({});
+    const [showTools, setShowTools] = useState(false);
+    const [expanded, setExpanded] = useState(false);
+    const result = results[mode] ?? null;
+    const selectedRef = useRef(selectedMessageId);
+    selectedRef.current = selectedMessageId;
+
+    // A summary or reply must never leak into a different selected thread.
+    useEffect(() => {
+        setResults({});
+        setError(null);
+        setConsent(false);
+    }, [selectedMessageId]);
+
+    useEffect(() => {
+        const openFromHash = () => {
+            if (window.location.hash === '#kmj-ai-copilot') setExpanded(true);
+        };
+        const openFromLink = (event: MouseEvent) => {
+            if (
+                event.target instanceof Element &&
+                event.target.closest('a[href="#kmj-ai-copilot"]')
+            ) {
+                setExpanded(true);
+            }
+        };
+        openFromHash();
+        window.addEventListener('hashchange', openFromHash);
+        document.addEventListener('click', openFromLink);
+        return () => {
+            window.removeEventListener('hashchange', openFromHash);
+            document.removeEventListener('click', openFromLink);
+        };
+    }, []);
+
+    const selectMode = (next: MailAiMode) => {
+        setMode(next);
+        setError(null);
+        setConsent(false);
+    };
+
+    const generate = async () => {
+        if (busy || !consent || (mode === 'compose' && !instruction.trim())) {
+            return;
+        }
+        if (mode !== 'compose' && selectedMessageId === null) {
+            setError('Select one of your messages first.');
+            return;
+        }
+        const selectedAtRequest = selectedMessageId;
+        setBusy(true);
+        setError(null);
+        setResults((current) => ({ ...current, [mode]: undefined }));
+        try {
+            // Same-origin Laravel session + CSRF cookie. No API keys in browser.
+            const xsrf = document.cookie
+                .split('; ')
+                .find((value) => value.startsWith('XSRF-TOKEN='))
+                ?.slice('XSRF-TOKEN='.length);
+            const response = await fetch(base + '/ai/generate', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(xsrf
+                        ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) }
+                        : {}),
+                },
+                body: JSON.stringify({
+                    mode,
+                    instruction,
+                    tone,
+                    language,
+                    ...(mode !== 'compose'
+                        ? { message_id: selectedMessageId }
+                        : {}),
+                    consent_to_ai_processing: consent,
+                }),
+            });
+            const data: unknown = await response.json();
+            if (selectedAtRequest !== selectedRef.current) {
+                return;
+            }
+            if (!response.ok) {
+                const code =
+                    typeof data === 'object' &&
+                    data !== null &&
+                    'error' in data &&
+                    typeof data.error === 'string'
+                        ? data.error
+                        : 'AI_REQUEST_FAILED';
+                setError(
+                    code === 'NO_PRIVATE_AI_ROUTE_AVAILABLE'
+                        ? 'No verified private free AI model is connected. Configure one in ModelFabric with no-training evidence.'
+                        : code === 'AI_REQUEST_FAILED'
+                          ? 'AI is unavailable. Please check your connection or sign-in.'
+                          : code.replaceAll('_', ' '),
+                );
+                return;
+            }
+            if (
+                typeof data !== 'object' ||
+                data === null ||
+                !('text' in data) ||
+                typeof data.text !== 'string' ||
+                !('mode' in data) ||
+                data.mode !== mode
+            ) {
+                setError(
+                    'AI returned an unexpected response. No draft was used.',
+                );
+                return;
+            }
+            const parsed = data as AiResponse;
+            setResults((current) => ({ ...current, [mode]: parsed }));
+        } catch {
+            setError('AI request failed. No email was sent or saved.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <aside
+            id="kmj-ai-copilot"
+            aria-label="KMJ Mail AI Assistant"
+            data-expanded={expanded}
+            className="kmj-mail-copilot min-w-0 rounded-2xl border border-fuchsia-400/25 bg-gradient-to-b from-[#171729] via-[#101626] to-[#111927] p-4 text-slate-100 shadow-[0_20px_40px_-28px_rgba(193,56,157,0.55)]"
+        >
+            <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls="kmj-mail-ai-content"
+                aria-label={
+                    expanded ? 'Collapse AI Assistant' : 'Open AI Assistant'
+                }
+                title={expanded ? 'Collapse AI Assistant' : 'Open AI Assistant'}
+                onClick={() => setExpanded((current) => !current)}
+                className="kmj-mail-ai-toggle flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-fuchsia-400/25 px-2 text-xs font-semibold text-fuchsia-200 hover:bg-fuchsia-500/10"
+            >
+                <Sparkles className="size-5 shrink-0" />
+                <span>{expanded ? 'Collapse AI' : 'AI Assist'}</span>
+            </button>
+            <div id="kmj-mail-ai-content" hidden={!expanded} className="mt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <div className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/10 p-2">
+                            <Sparkles className="size-5 text-fuchsia-300" />
+                        </div>
+                        <div>
+                            <h2 className="text-sm font-extrabold">
+                                KMJ AI Assistant
+                            </h2>
+                            <p className="text-[11px] text-slate-400">
+                                Hinglish → professional mail
+                            </p>
+                        </div>
+                    </div>
+                    <span className="rounded-full border border-fuchsia-500/30 px-2 py-1 text-[10px] font-bold text-fuchsia-200">
+                        Beta · Review-first
+                    </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-4 gap-1.5">
+                    {actions.map((action) => {
+                        const Icon = action.icon;
+                        return (
+                            <button
+                                key={action.id}
+                                type="button"
+                                aria-pressed={mode === action.id}
+                                onClick={() => selectMode(action.id)}
+                                className={
+                                    'flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border p-1 text-center text-[11px] font-semibold transition ' +
+                                    (mode === action.id
+                                        ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white'
+                                        : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]')
+                                }
+                            >
+                                <Icon className="size-4" />
+                                {action.label}
+                            </button>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        aria-expanded={showTools}
+                        onClick={() => setShowTools((value) => !value)}
+                        className={
+                            'flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border p-1 text-center text-[11px] font-semibold transition ' +
+                            (showTools
+                                ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white'
+                                : 'border-white/10 bg-white/[0.04] text-slate-300')
+                        }
+                    >
+                        <SlidersHorizontal className="size-4" />
+                        Tools
+                    </button>
+                </div>
+                {showTools && (
+                    <div className="kmj-mail-ai-card mt-3 space-y-2 rounded-xl border p-3 text-xs">
+                        <p className="font-semibold text-fuchsia-100">
+                            Writing tools
+                        </p>
+                        <label className="flex items-center justify-between gap-2">
+                            Tone
+                            <select
+                                value={tone}
+                                onChange={(event) =>
+                                    setTone(event.target.value)
+                                }
+                                className="rounded-lg border border-white/15 bg-[#111827] px-2 py-1.5"
+                            >
+                                <option value="professional">
+                                    Professional
+                                </option>
+                                <option value="formal">Formal</option>
+                                <option value="friendly">Friendly</option>
+                                <option value="firm">Firm</option>
+                            </select>
+                        </label>
+                        <label className="flex items-center justify-between gap-2">
+                            Output language
+                            <select
+                                value={language}
+                                onChange={(event) =>
+                                    setLanguage(event.target.value)
+                                }
+                                className="rounded-lg border border-white/15 bg-[#111827] px-2 py-1.5"
+                            >
+                                <option value="english">English</option>
+                                <option value="hindi">Hindi</option>
+                                <option value="hinglish">Hinglish</option>
+                            </select>
+                        </label>
+                    </div>
+                )}
+                <div className="mt-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <label
+                            htmlFor="kmj-mail-ai-instruction"
+                            className="text-xs font-bold text-slate-200"
+                        >
+                            {mode === 'compose'
+                                ? 'AI से क्या करवाना है?'
+                                : mode === 'explain'
+                                  ? 'Hindi explanation'
+                                  : 'Reply kaise dena hai?'}
+                        </label>
+                        {mode === 'explain' && (
+                            <BookOpenText className="size-4 text-fuchsia-300" />
+                        )}
+                    </div>
+                    <textarea
+                        id="kmj-mail-ai-instruction"
+                        rows={4}
+                        maxLength={2000}
+                        value={instruction}
+                        onChange={(event) => setInstruction(event.target.value)}
+                        placeholder={
+                            mode === 'compose'
+                                ? 'Client ko politely batao project ready hai aur payment approval chahiye...'
+                                : mode === 'explain'
+                                  ? 'Is email mein kya kaha hai, deadline aur action Hindi mein batao.'
+                                  : 'Thank you bolo, kal update denge, tone professional rakho...'
+                        }
+                        className="w-full resize-y rounded-xl border border-fuchsia-500/25 bg-[#0a1020] p-3 text-sm leading-6 text-white placeholder:text-slate-500 focus:border-fuchsia-400 focus:outline-none"
+                    />
+                    {mode !== 'explain' && !showTools && (
+                        <div className="grid grid-cols-2 gap-2">
+                            <label className="text-[11px] font-semibold text-slate-300">
+                                Tone
+                                <select
+                                    value={tone}
+                                    onChange={(event) =>
+                                        setTone(event.target.value)
+                                    }
+                                    className="mt-1 w-full rounded-lg border border-white/15 bg-[#111827] p-2 text-xs"
+                                >
+                                    <option value="professional">
+                                        Professional
+                                    </option>
+                                    <option value="formal">Formal</option>
+                                    <option value="friendly">Friendly</option>
+                                    <option value="firm">Firm</option>
+                                </select>
+                            </label>
+                            <label className="text-[11px] font-semibold text-slate-300">
+                                Output
+                                <select
+                                    value={language}
+                                    onChange={(event) =>
+                                        setLanguage(event.target.value)
+                                    }
+                                    className="mt-1 w-full rounded-lg border border-white/15 bg-[#111827] p-2 text-xs"
+                                >
+                                    <option value="english">English</option>
+                                    <option value="hindi">Hindi</option>
+                                    <option value="hinglish">Hinglish</option>
+                                </select>
+                            </label>
+                        </div>
+                    )}
+                    {mode !== 'compose' && selectedMessageId === null && (
+                        <p role="status" className="text-xs text-amber-300">
+                            Select a private message in the reading pane first.
+                        </p>
+                    )}
+                    <label className="flex items-start gap-2 rounded-xl border border-fuchsia-500/15 bg-white/[0.03] p-3 text-[11px] leading-5 text-slate-300">
+                        <input
+                            type="checkbox"
+                            checked={consent}
+                            onChange={(event) =>
+                                setConsent(event.target.checked)
+                            }
+                            className="mt-1 size-4 shrink-0 accent-fuchsia-500"
+                        />
+                        I consent to sending my instructions
+                        {mode !== 'compose'
+                            ? ' and selected email content'
+                            : ''}{' '}
+                        to a verified private AI provider for this request.
+                    </label>
+                    <button
+                        type="button"
+                        onClick={generate}
+                        disabled={
+                            busy ||
+                            !consent ||
+                            (mode === 'compose' && !instruction.trim()) ||
+                            (mode !== 'compose' && selectedMessageId === null)
+                        }
+                        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-rose-600 px-4 text-sm font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {busy ? (
+                            <LoaderCircle className="size-4 animate-spin" />
+                        ) : (
+                            <Sparkles className="size-4" />
+                        )}
+                        {busy
+                            ? 'AI is preparing...'
+                            : mode === 'compose'
+                              ? 'Generate email draft'
+                              : mode === 'explain'
+                                ? 'Explain in Hindi'
+                                : 'Suggest a reply'}
+                    </button>
+                    {error && (
+                        <p
+                            role="alert"
+                            className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200"
+                        >
+                            {error}
+                        </p>
+                    )}
+                </div>
+
+                <section
+                    className="kmj-mail-ai-actions mt-5"
+                    aria-label="KMJ AI quick actions"
+                >
+                    <h3 className="mb-2 text-xs font-bold text-white">
+                        Quick Actions
+                    </h3>
+                    <div className="space-y-1.5">
+                        <button
+                            type="button"
+                            onClick={() => selectMode('compose')}
+                        >
+                            <FilePenLine size={15} /> नई ईमेल लिखें (AI Compose)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => selectMode('explain')}
+                            disabled={selectedMessageId === null}
+                        >
+                            <ClipboardList size={15} /> ईमेल का हिंदी सार
+                            (Summarize)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => selectMode('reply')}
+                            disabled={selectedMessageId === null}
+                        >
+                            <MessageCircle size={15} /> Reply सुझाव (Smart Reply)
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowTools(true)}
+                        >
+                            <SlidersHorizontal size={15} /> Professional /
+                            Formal / Friendly
+                        </button>
+                        <a
+                            href="/operator/modelfabric"
+                            className="flex min-h-9 items-center gap-2 rounded-lg border border-white/20 px-3 text-[11px] text-slate-300 hover:bg-white/10"
+                        >
+                            <Sparkles size={15} /> Verified ModelFabric provider
+                            settings
+                        </a>
+                    </div>
+                </section>
+
+                {!result && selectedMessageId === null && (
+                    <p className="mt-4 rounded-lg border border-white/10 p-3 text-xs leading-5 text-slate-300">
+                        Select a private email to use Summarize or Smart Reply.
+                        AI Compose is available without a selected message.
+                    </p>
+                )}
+                {result && (
+                    <div
+                        aria-live="polite"
+                        className="kmj-mail-ai-result mt-5 rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/[0.07] p-3"
+                    >
+                        <p className="flex items-center gap-2 text-xs font-bold text-fuchsia-200">
+                            <CheckCircle2 className="size-4" />
+                            {mode === 'explain'
+                                ? 'Hindi explanation'
+                                : 'Editable AI suggestion'}
+                        </p>
+                        {result.subject && (
+                            <h3 className="mt-3 text-sm font-semibold">
+                                {result.subject}
+                            </h3>
+                        )}
+                        <p className="mt-3 max-h-72 overflow-y-auto text-[13px] leading-6 whitespace-pre-wrap text-slate-100">
+                            {result.text}
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {mode === 'compose' && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onUseCompose(
+                                            result.subject ?? '',
+                                            result.text,
+                                        )
+                                    }
+                                    className="flex min-h-9 items-center gap-1.5 rounded-lg bg-fuchsia-600 px-3 text-xs font-bold"
+                                >
+                                    Use in Compose
+                                    <ArrowRight className="size-3.5" />
+                                </button>
+                            )}
+                            {mode === 'reply' && (
+                                <button
+                                    type="button"
+                                    onClick={() => onUseReply(result.text)}
+                                    className="flex min-h-9 items-center gap-1.5 rounded-lg bg-fuchsia-600 px-3 text-xs font-bold"
+                                >
+                                    Use in Reply
+                                    <ArrowRight className="size-3.5" />
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    void navigator.clipboard.writeText(
+                                        result.text,
+                                    )
+                                }
+                                className="flex min-h-9 items-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs"
+                            >
+                                <Copy className="size-3.5" />
+                                Copy
+                            </button>
+                        </div>
+                        <p className="mt-3 flex gap-2 text-[11px] leading-5 text-slate-400">
+                            <ShieldCheck className="size-4 shrink-0" />
+                            AI can make mistakes. Check facts, recipients and
+                            tone. AI cannot send your email.
+                        </p>
+                    </div>
+                )}
+                <p className="mt-5 text-[11px] leading-5 text-slate-400">
+                    ModelFabric only: verified free routes with documented
+                    no-training handling. No fallback to unknown or paid
+                    providers.
+                </p>
+            </div>
+        </aside>
+    );
+}

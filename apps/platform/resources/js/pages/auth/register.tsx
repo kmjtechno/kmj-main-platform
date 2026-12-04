@@ -1,5 +1,7 @@
+import { passwordRequirements } from '@/lib/password-rules-hint';
 import { Form, Head } from '@inertiajs/react';
 import { useState } from 'react';
+import GoogleSignInButton from '@/components/google-signin-button';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
@@ -13,19 +15,42 @@ import { store } from '@/routes/register';
 type Props = {
     passwordRules: string;
     registrationAvailable: boolean;
+    formToken: string;
+    signupProduct?: {
+        name: string;
+        kind: 'trial' | 'request' | 'preregister';
+    } | null;
 };
 
 export default function Register({
     passwordRules,
     registrationAvailable,
+    formToken,
+    signupProduct,
 }: Props) {
     const [accountType, setAccountType] = useState<'individual' | 'business'>(
         'individual',
     );
+    const [password, setPassword] = useState('');
+    const requirements = passwordRequirements(passwordRules);
 
     return (
         <>
             <Head title="Register" />
+            {signupProduct && (
+                <p
+                    className="rounded-lg border p-3 text-sm"
+                    data-testid="signup-product"
+                >
+                    {signupProduct.kind === 'trial' &&
+                        `Signing up for ${signupProduct.name}: a 30-day free trial starts after your email is verified. No payment.`}
+                    {signupProduct.kind === 'preregister' &&
+                        `Pre-registering for ${signupProduct.name}. The product is not ready yet, so no access is switched on now.`}
+                    {signupProduct.kind === 'request' &&
+                        `Signing up for ${signupProduct.name}: after verifying your email, send a request from the Purchase Center.`}
+                </p>
+            )}
+            <GoogleSignInButton label="Sign up with Google" />
             <Form
                 {...store.form()}
                 resetOnSuccess={['password', 'password_confirmation']}
@@ -48,6 +73,31 @@ export default function Register({
                                 . Never send passwords or verification codes.
                             </p>
                         )}
+                        <input
+                            type="hidden"
+                            name="kmj_form_token"
+                            value={formToken}
+                        />
+                        {/* Honeypot: invisible to people and assistive tech, bots tend to fill it. */}
+                        <div
+                            aria-hidden="true"
+                            style={{
+                                position: 'absolute',
+                                left: '-10000px',
+                                width: '1px',
+                                height: '1px',
+                                overflow: 'hidden',
+                            }}
+                        >
+                            <input
+                                type="text"
+                                name="website_url"
+                                tabIndex={-1}
+                                autoComplete="off"
+                                defaultValue=""
+                            />
+                        </div>
+                        <InputError message={errors.registration} />
                         <div className="grid gap-6">
                             <div className="grid gap-2">
                                 <Label htmlFor="name">Name</Label>
@@ -138,6 +188,9 @@ export default function Register({
                                     autoComplete="tel"
                                     placeholder="+91 98765 43210"
                                 />
+                                <p className="text-muted-foreground text-xs">
+                                    Include your country code, for example +91.
+                                </p>
                                 <InputError message={errors.phone} />
                             </div>
 
@@ -202,7 +255,30 @@ export default function Register({
                                     name="password"
                                     placeholder="Password"
                                     passwordrules={passwordRules}
+                                    value={password}
+                                    onChange={(event) =>
+                                        setPassword(event.target.value)
+                                    }
+                                    aria-describedby="password-requirements"
                                 />
+                                <ul
+                                    id="password-requirements"
+                                    className="text-muted-foreground grid gap-1 text-xs"
+                                >
+                                    {requirements.map((item) => (
+                                        <li
+                                            key={item.id}
+                                            className={
+                                                item.test(password)
+                                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                                    : undefined
+                                            }
+                                        >
+                                            {item.test(password) ? '✓' : '○'}{' '}
+                                            {item.label}
+                                        </li>
+                                    ))}
+                                </ul>
                                 <InputError message={errors.password} />
                             </div>
 
@@ -234,6 +310,12 @@ export default function Register({
                                 </TextLink>
                                 .
                             </div>
+
+                            <p className="text-muted-foreground text-xs leading-5">
+                                What happens next: we email you a verification
+                                link, you confirm your email, and your dashboard
+                                opens with the steps to request a product.
+                            </p>
 
                             <Button
                                 type="submit"

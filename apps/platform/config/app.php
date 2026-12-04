@@ -70,6 +70,23 @@ return [
     'timezone' => 'UTC',
 
     /*
+    | Indian customer/operator presentation. Keep canonical instants and
+    | cryptographic/API timestamps in UTC to avoid changing existing
+    | payment, token expiry, queue, signed-receipt and database contracts.
+    | All human-facing dates and business calendar rules use Asia/Kolkata.
+    */
+    'presentation' => [
+        'locale' => 'en-IN',
+        'timezone' => 'Asia/Kolkata',
+        'date_pattern' => 'DD/MM/YYYY',
+        'date_format' => 'd/m/Y',
+        'compact_date_pattern' => 'DDMMYYYY',
+        'compact_date_format' => 'dmY',
+        'datetime_format' => 'd/m/Y H:i:s',
+        'currency' => 'INR',
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

@@ -17,6 +17,8 @@ final class ProductLicenseProfileRegistry
 
     public const OMNIDESK_CAPABILITY = 'omnidesk.remote_access';
 
+    public const AUTONOMOUS_IDE_CAPABILITY = 'ide.autonomous.access';
+
     public function forSlug(string $slug): ?ProductLicenseProfile
     {
         return match ($slug) {
@@ -35,7 +37,11 @@ final class ProductLicenseProfileRegistry
                 self::OMNIDESK_CAPABILITY,
                 ['active'],
             ),
-            KmjProductCatalog::DESKTOP_COMMANDER_SLUG,
+            KmjProductCatalog::AUTONOMOUS_IDE_SLUG => new ProductLicenseProfile(
+                KmjProductCatalog::AUTONOMOUS_IDE_SLUG,
+                self::AUTONOMOUS_IDE_CAPABILITY,
+                ['active'],
+            ),
             KmjProductCatalog::FORGE_SLUG,
             KmjProductCatalog::CONNECT_SLUG,
             KmjProductCatalog::CLOUD_NEXUS_SLUG,

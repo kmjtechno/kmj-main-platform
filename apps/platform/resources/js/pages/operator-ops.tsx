@@ -1,5 +1,7 @@
+import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { Head, router } from '@inertiajs/react';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
+import CodeBridgeStageControl from '@/components/codebridge/codebridge-stage-control';
 import {
     Activity,
     ArchiveRestore,
@@ -129,8 +131,38 @@ type OutboxHealth = {
     }>;
 };
 
+type EliteRelease = {
+    status: string;
+    reason: string;
+    captured_at_unix?: number | null;
+    current_release?: string | null;
+    approved_sha?: string | null;
+    expected_current_release?: string | null;
+    promoted_sha?: string | null;
+    staging_origin_verified?: boolean;
+    independent_dr_verified?: boolean;
+    deploy_triggered?: boolean;
+};
+
+type ReleasePrepare = {
+    main_head: string | null;
+    status: {
+        state: string;
+        approved_sha: string;
+        detail: string;
+        updated_at_unix: number;
+    } | null;
+};
+
 type Props = {
+    releasePrepare: ReleasePrepare;
+    codebridgeStage: {
+        status: string;
+        configured: boolean;
+        workflow_url: string;
+    };
     snapshot: OpsSnapshot;
+    eliteRelease: EliteRelease;
     readiness: OperationalReadiness;
     outbox: OutboxHealth;
     recentActions: ActionAudit[];
@@ -268,18 +300,34 @@ function backupDetail(backup: BackupStatus): string {
 }
 
 export default function OperatorOps({
+    codebridgeStage,
     snapshot,
     readiness,
     recentActions,
     outbox,
+    eliteRelease,
+    releasePrepare,
 }: Props) {
     const [refreshing, setRefreshing] = useState(false);
     const [restarting, setRestarting] = useState(false);
+    const [activationRequesting, setActivationRequesting] = useState(false);
+    const [admissionRequesting, setAdmissionRequesting] = useState(false);
+    const [qaAttested, setQaAttested] = useState(false);
+    const [prepareRequesting, setPrepareRequesting] = useState(false);
+    const [backupRollbackAttested, setBackupRollbackAttested] = useState(false);
+    const [migrateAccepted, setMigrateAccepted] = useState(false);
 
     const refresh = () => {
         setRefreshing(true);
         router.reload({
-            only: ['snapshot', 'readiness', 'outbox', 'recentActions'],
+            only: [
+                'snapshot',
+                'readiness',
+                'eliteRelease',
+                'releasePrepare',
+                'outbox',
+                'recentActions',
+            ],
             onFinish: () => setRefreshing(false),
         });
     };
@@ -291,7 +339,14 @@ export default function OperatorOps({
             if (document.visibilityState !== 'visible') return;
 
             router.reload({
-                only: ['snapshot', 'readiness', 'outbox', 'recentActions'],
+                only: [
+                    'snapshot',
+                    'readiness',
+                    'eliteRelease',
+                    'releasePrepare',
+                    'outbox',
+                    'recentActions',
+                ],
             });
         };
         const resumeWhenVisible = () => {
@@ -326,15 +381,149 @@ export default function OperatorOps({
         );
     };
 
+    const canRequestActivation =
+        eliteRelease.status === 'preflight_ready_only' &&
+        eliteRelease.reason === 'READY_APPROVED_RELEASE' &&
+        typeof eliteRelease.approved_sha === 'string' &&
+        /^[a-f0-9]{40}$/.test(eliteRelease.approved_sha) &&
+        typeof eliteRelease.current_release === 'string' &&
+        /^platform-[a-f0-9]{12}$/.test(eliteRelease.current_release) &&
+        eliteRelease.expected_current_release ===
+            eliteRelease.current_release &&
+        eliteRelease.promoted_sha === eliteRelease.approved_sha &&
+        eliteRelease.deploy_triggered === false;
+
+    const requestActivation = () => {
+        if (
+            !canRequestActivation ||
+            !eliteRelease.approved_sha ||
+            !eliteRelease.current_release
+        ) {
+            return;
+        }
+
+        if (
+            !window.confirm(
+                `Request the existing protected production-release unit for exact SHA ${eliteRelease.approved_sha} from ${eliteRelease.current_release}? This records an owner intent, not a successful deployment. All independent protected gates must still pass.`,
+            )
+        ) {
+            return;
+        }
+
+        setActivationRequesting(true);
+        router.post(
+            '/operator/ops/actions/release-activation-intent',
+            {
+                approved_sha: eliteRelease.approved_sha,
+                expected_current_release: eliteRelease.current_release,
+                confirmation: 'REQUEST_APPROVED_PRODUCTION_RELEASE',
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setActivationRequesting(false),
+            },
+        );
+    };
+
+    const canRequestAdmission =
+        eliteRelease.status === 'blocked' &&
+        eliteRelease.reason === 'BLOCKED_ACCEPTANCE_SCHEMA' &&
+        typeof eliteRelease.approved_sha === 'string' &&
+        /^[a-f0-9]{40}$/.test(eliteRelease.approved_sha) &&
+        typeof eliteRelease.current_release === 'string' &&
+        /^platform-[a-f0-9]{12}$/.test(eliteRelease.current_release) &&
+        eliteRelease.expected_current_release ===
+            eliteRelease.current_release &&
+        eliteRelease.deploy_triggered === false;
+
+    const requestAdmission = () => {
+        if (
+            !canRequestAdmission ||
+            !qaAttested ||
+            !eliteRelease.approved_sha ||
+            !eliteRelease.current_release
+        ) {
+            return;
+        }
+
+        if (
+            !window.confirm(
+                `Ask the root broker to verify all evidence receipts and write the release admission for exact SHA ${eliteRelease.approved_sha}? This records an owner intent and your authenticated-QA attestation. It does not deploy anything.`,
+            )
+        ) {
+            return;
+        }
+
+        setAdmissionRequesting(true);
+        router.post(
+            '/operator/ops/actions/release-admission-intent',
+            {
+                approved_sha: eliteRelease.approved_sha,
+                expected_current_release: eliteRelease.current_release,
+                confirmation: 'REQUEST_RELEASE_ADMISSION',
+                owner_authenticated_qa_attested: true,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setAdmissionRequesting(false),
+            },
+        );
+    };
+
+    const prepareSha = releasePrepare.main_head;
+    const prepareBusy =
+        releasePrepare.status?.state === 'preparing' ||
+        releasePrepare.status?.state === 'migrating';
+    const canRequestPrepare =
+        typeof prepareSha === 'string' &&
+        /^[a-f0-9]{40}$/.test(prepareSha) &&
+        eliteRelease.current_release !==
+            `platform-${prepareSha.slice(0, 12)}` &&
+        !prepareBusy;
+
+    const requestPrepare = () => {
+        if (
+            !canRequestPrepare ||
+            !backupRollbackAttested ||
+            !migrateAccepted ||
+            !prepareSha
+        ) {
+            return;
+        }
+
+        if (
+            !window.confirm(
+                `Ask the root broker to stage and approve exact main SHA ${prepareSha}? It re-checks main head, every CI check and the pinned helper, never activates, and runs migrations only after this SHA is live.`,
+            )
+        ) {
+            return;
+        }
+
+        setPrepareRequesting(true);
+        router.post(
+            '/operator/ops/actions/release-prepare-intent',
+            {
+                approved_sha: prepareSha,
+                confirmation: 'REQUEST_RELEASE_PREPARE',
+                owner_backup_rollback_attested: true,
+                migrate_after_activation_accepted: true,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setPrepareRequesting(false),
+            },
+        );
+    };
+
     const databaseHealthy = snapshot.database.status === 'healthy';
     const providers = readiness.free_ai_router.configured_providers;
 
     return (
         <>
             <Head title="Ops Command Center" />
-            <div className="kmj-admin-shell flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-4 sm:p-6 lg:p-8">
+            <div className="owner-admin-page kmj-admin-shell flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-4 sm:p-6 lg:p-8">
                 <OperatorModuleNavigation active="operations" />
-                <section className="kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8 lg:p-10">
+                <section className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8 lg:p-10">
                     <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
                         <div className="max-w-3xl">
                             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/5 px-3 py-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
@@ -352,6 +541,12 @@ export default function OperatorOps({
                                 being guessed.
                             </p>
                         </div>
+                        <a
+                            href="/operator/release-center"
+                            className="hover:bg-muted inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition"
+                        >
+                            Release Center
+                        </a>
                         <button
                             type="button"
                             onClick={refresh}
@@ -364,6 +559,254 @@ export default function OperatorOps({
                             Refresh now
                         </button>
                     </div>
+                </section>
+
+                <section
+                    id="elite-release-control"
+                    className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                    aria-label="KMJ Elite release preflight"
+                >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <ShieldCheck className="h-4 w-4 text-red-500" />
+                                <h2 className="font-bold">
+                                    Elite-only release control
+                                </h2>
+                            </div>
+                            <p className="text-muted-foreground mt-2 max-w-2xl text-xs leading-5">
+                                One server: KMJ-elite. Staging, restore and
+                                production each require independently verified
+                                evidence. This read-only receipt is not a deploy
+                                authorization.
+                            </p>
+                        </div>
+                        <StatusPill status={eliteRelease.status} />
+                    </div>
+                    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                        {[
+                            {
+                                label: '1 · Stage',
+                                value: 'Requires exact staged-origin SHA',
+                            },
+                            {
+                                label: '2 · Verify',
+                                value: 'Owner QA, local restore, rollback and protected SHA',
+                            },
+                            {
+                                label: '3 · Deploy',
+                                value: 'Fixed privileged broker not connected to this page',
+                            },
+                        ].map((step) => (
+                            <div
+                                key={step.label}
+                                className="bg-muted/20 rounded-xl border p-4"
+                            >
+                                <div className="text-xs font-black">
+                                    {step.label}
+                                </div>
+                                <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                    {step.value}
+                                </p>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+                        <div className="rounded-xl border p-3">
+                            <div className="text-muted-foreground font-semibold">
+                                Trusted root preflight
+                            </div>
+                            <div className="mt-1 font-mono break-all">
+                                {eliteRelease.reason}
+                            </div>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <div className="text-muted-foreground font-semibold">
+                                Current release / approved SHA
+                            </div>
+                            <div className="mt-1 font-mono break-all">
+                                {eliteRelease.current_release ??
+                                    'Not independently observed'}
+                            </div>
+                            <div className="text-muted-foreground mt-1 font-mono break-all">
+                                {eliteRelease.approved_sha ??
+                                    'No trusted approval receipt'}
+                            </div>
+                        </div>
+                    </div>
+                    <p className="text-muted-foreground mt-3 text-[11px]">
+                        {eliteRelease.captured_at_unix
+                            ? `Root snapshot: ${formatIstStamp(eliteRelease.captured_at_unix * 1000)} · `
+                            : 'No fresh root receipt · '}
+                        Deployment not triggered. Independent disaster recovery
+                        not verified. Google VPS is not a Main Platform
+                        dependency.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={refresh}
+                        disabled={refreshing}
+                        className="hover:bg-muted mt-4 inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold disabled:opacity-50"
+                    >
+                        <RefreshCw
+                            className={`size-4 ${refreshing ? 'animate-spin' : ''}`}
+                        />
+                        Check release readiness
+                    </button>
+                    <button
+                        type="button"
+                        onClick={requestActivation}
+                        disabled={!canRequestActivation || activationRequesting}
+                        className="mt-4 ml-2 inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        <ShieldCheck className="size-4" aria-hidden="true" />
+                        {activationRequesting
+                            ? 'Submitting owner request...'
+                            : 'Request approved activation'}
+                    </button>
+                    {!canRequestActivation && (
+                        <p
+                            className="text-muted-foreground mt-2 text-[11px]"
+                            data-testid="activation-disabled-reason"
+                        >
+                            Disabled: this enables only when the release state
+                            is preflight_ready_only with READY_APPROVED_RELEASE
+                            for the approved SHA. Current state:{' '}
+                            {String(eliteRelease.status)} /{' '}
+                            {String(eliteRelease.reason)}.
+                        </p>
+                    )}
+                    <label className="mt-4 flex max-w-xl items-start gap-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={qaAttested}
+                            onChange={(event) =>
+                                setQaAttested(event.target.checked)
+                            }
+                            className="mt-0.5"
+                        />
+                        <span>
+                            I personally signed in on staging and completed
+                            authenticated QA for this exact SHA.
+                        </span>
+                    </label>
+                    <button
+                        type="button"
+                        onClick={requestAdmission}
+                        disabled={
+                            !canRequestAdmission ||
+                            !qaAttested ||
+                            admissionRequesting
+                        }
+                        className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        <ShieldCheck className="size-4" aria-hidden="true" />
+                        {admissionRequesting
+                            ? 'Submitting admission request...'
+                            : 'Request release admission'}
+                    </button>
+                    {(!canRequestAdmission || !qaAttested) && (
+                        <p
+                            className="text-muted-foreground mt-2 text-[11px]"
+                            data-testid="admission-disabled-reason"
+                        >
+                            Disabled:{' '}
+                            {!canRequestAdmission
+                                ? 'this enables only while the release state is blocked with BLOCKED_ACCEPTANCE_SCHEMA.'
+                                : 'tick the staging QA confirmation above first.'}
+                        </p>
+                    )}
+                    <p className="text-muted-foreground mt-2 text-[11px]">
+                        Enabled only while the fixed root preflight is waiting
+                        for admission evidence. The root broker independently
+                        re-verifies every receipt; this never writes the
+                        admission itself and never deploys.
+                    </p>
+                    <p className="text-muted-foreground mt-2 text-[11px]">
+                        Enabled only for a fresh exact-SHA trusted preflight.
+                        Requesting never supplies backup or rollback approvals,
+                        never overwrites a pending request, and never proves a
+                        production switch. The fixed root broker must be
+                        independently installed and verify every protected gate.
+                    </p>
+                </section>
+
+                <section className="rounded-2xl border p-4">
+                    <h2 className="text-sm font-bold">
+                        Prepare release (stage and approve)
+                    </h2>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        Candidate: current main{' '}
+                        <code>{prepareSha ?? 'unverified'}</code>
+                        {releasePrepare.status
+                            ? ` | broker status: ${releasePrepare.status.state} (${releasePrepare.status.detail})`
+                            : ' | broker status: none reported'}
+                    </p>
+                    <label className="mt-3 flex max-w-xl items-start gap-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={backupRollbackAttested}
+                            onChange={(event) =>
+                                setBackupRollbackAttested(event.target.checked)
+                            }
+                            className="mt-0.5"
+                        />
+                        <span>
+                            I attest the backup and rollback checks the release
+                            helper performs are my approval for this exact SHA.
+                        </span>
+                    </label>
+                    <label className="mt-2 flex max-w-xl items-start gap-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={migrateAccepted}
+                            onChange={(event) =>
+                                setMigrateAccepted(event.target.checked)
+                            }
+                            className="mt-0.5"
+                        />
+                        <span>
+                            Run database migrations automatically once this SHA
+                            is live.
+                        </span>
+                    </label>
+                    <button
+                        type="button"
+                        onClick={requestPrepare}
+                        disabled={
+                            !canRequestPrepare ||
+                            !backupRollbackAttested ||
+                            !migrateAccepted ||
+                            prepareRequesting
+                        }
+                        className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <ShieldCheck className="size-4" aria-hidden="true" />
+                        {prepareRequesting
+                            ? 'Submitting prepare request...'
+                            : 'Request release prepare'}
+                    </button>
+                    {(!canRequestPrepare ||
+                        !backupRollbackAttested ||
+                        !migrateAccepted) && (
+                        <p
+                            className="text-muted-foreground mt-2 text-[11px]"
+                            data-testid="prepare-disabled-reason"
+                        >
+                            Disabled:{' '}
+                            {prepareBusy
+                                ? 'a prepare is already running.'
+                                : !canRequestPrepare
+                                  ? 'the main head is unknown or is already the current release.'
+                                  : 'tick both confirmations above first.'}
+                        </p>
+                    )}
+                    <p className="text-muted-foreground mt-2 text-[11px]">
+                        This only queues an intent. The root broker re-verifies
+                        main head, exact-head CI and the pinned helper, never
+                        activates production, and a status here is a report, not
+                        proof of a release.
+                    </p>
                 </section>
 
                 <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -540,6 +983,8 @@ export default function OperatorOps({
                     ) : null}
                 </section>
 
+                <CodeBridgeStageControl stage={codebridgeStage} />
+
                 <section
                     id="owner-backup-freshness"
                     className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
@@ -578,9 +1023,9 @@ export default function OperatorOps({
                                         </p>
                                         {backup.completed_at ? (
                                             <p className="text-muted-foreground mt-1 text-[10px]">
-                                                {new Date(
+                                                {formatIstStamp(
                                                     backup.completed_at,
-                                                ).toLocaleString()}
+                                                )}
                                             </p>
                                         ) : null}
                                     </div>
@@ -632,8 +1077,7 @@ export default function OperatorOps({
                             </div>
                         </div>
                         <div className="text-muted-foreground mt-4 text-[11px]">
-                            Snapshot{' '}
-                            {new Date(snapshot.captured_at).toLocaleString()} ·
+                            Snapshot {formatIstStamp(snapshot.captured_at)} ·
                             auto-refresh every 15 seconds
                         </div>
                     </div>
@@ -733,9 +1177,7 @@ export default function OperatorOps({
                                     </div>
                                     <div className="text-muted-foreground">
                                         {event.created_at
-                                            ? new Date(
-                                                  event.created_at,
-                                              ).toLocaleString()
+                                            ? formatIstStamp(event.created_at)
                                             : 'Unknown time'}
                                     </div>
                                 </div>

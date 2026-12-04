@@ -85,15 +85,42 @@ async function inspectPage(page, path, viewport, { requireIcon = false } = {}) {
         `got ${response?.status()}`,
     );
 
-    // Lazy images only load once scrolled into view.
+    // A 40-ms wheel sweep did not guarantee first-visit lazy images had
+    // intersected a painted frame on a fresh 390px browser context.
+    // Visit every actual image (including below-the-fold sections), let
+    // IntersectionObserver run on two frames, and wait for real decoding.
+    // Failure stays strict below: an image that cannot load or decode still
+    // has naturalWidth=0 and FAILS the existing assertion.
     await page.evaluate(async () => {
-        for (let y = 0; y < document.body.scrollHeight; y += 600) {
-            window.scrollTo(0, y);
-            await new Promise((resolve) => setTimeout(resolve, 40));
+        const frame = () =>
+            new Promise((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            );
+        for (const image of document.images) {
+            image.scrollIntoView({ block: 'center', inline: 'nearest' });
+            await frame();
         }
+        await Promise.all(
+            [...document.images].map((image) =>
+                Promise.race([
+                    image.decode().catch(() => undefined),
+                    new Promise((resolve) => setTimeout(resolve, 6000)),
+                ]),
+            ),
+        );
         window.scrollTo(0, 0);
     });
     await page.waitForLoadState('networkidle');
+    try {
+        await page.waitForFunction(
+            () => [...document.images].every((image) => image.complete),
+            undefined,
+            { timeout: 8000 },
+        );
+    } catch (error) {
+        if (error.name !== 'TimeoutError') throw error;
+        // Preserve the per-image failure details in metrics.brokenImages.
+    }
 
     const metrics = await page.evaluate(() => ({
         title: document.title,

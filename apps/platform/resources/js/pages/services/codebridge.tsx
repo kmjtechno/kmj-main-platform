@@ -1,11 +1,15 @@
+import { formatIstDate, formatIstStamp } from '@/lib/format-ist-date-time';
 import { Head, Link, router } from '@inertiajs/react';
 import '../../../css/codebridge-premium.css';
 import { useEffect, useRef, useState } from 'react';
 import CodeBridgeControlCenterHub, {
     type CodeBridgeSection,
+    type HostedPilotUsage,
+    type HostedUsagePreview,
 } from '@/components/codebridge/control-center-hub';
 import DeviceControlCenter, {
     type CodeBridgeDevice,
+    type PresenceSnapshot,
 } from '@/components/codebridge/device-control-center';
 import { codeBridgeDeviceQuotaDisplay } from '@/components/codebridge/device-policy-display';
 import {
@@ -61,6 +65,9 @@ type Service = {
     device_limit: number | null;
     managed_devices: number;
     devices: RegisteredDevice[];
+    presence_snapshot?: PresenceSnapshot | null;
+    hosted_usage_preview?: HostedUsagePreview | null;
+    hosted_pilot_usage?: HostedPilotUsage | null;
     pending_pairings: number;
     connected_clients: ConnectedClient[];
     access_token_ttl_seconds: number;
@@ -182,7 +189,7 @@ export default function CodeBridgeService({
         <>
             <Head title="KMJ CodeBridge" />
 
-            <div className="kmj-codebridge-premium flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-hidden p-4 sm:p-6">
+            <div className="kmj-codebridge-premium owner-admin-surface flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-hidden p-4 sm:p-6">
                 <section className="border-sidebar-border/70 from-background via-background dark:border-sidebar-border overflow-hidden rounded-2xl border bg-gradient-to-br to-red-950/10 p-6 sm:p-8">
                     <Link
                         href="/dashboard"
@@ -230,9 +237,9 @@ export default function CodeBridgeService({
                             className="grid min-w-0 gap-3"
                         >
                             <div className="grid gap-2 sm:grid-cols-2">
-                                <a
-                                    href="/install-codebridge-windows.cmd"
-                                    download="KMJ-CodeBridge-Connect-Windows.cmd"
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveSection('devices')}
                                     className="focus-visible:ring-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-red-500 focus-visible:ring-2 focus-visible:outline-none"
                                 >
                                     <Laptop2
@@ -240,7 +247,7 @@ export default function CodeBridgeService({
                                         aria-hidden="true"
                                     />
                                     Connect Windows PC
-                                </a>
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => setActiveSection('devices')}
@@ -277,6 +284,18 @@ export default function CodeBridgeService({
                                     />
                                     AI Providers
                                 </Link>
+                                {canManageOwnerPlan && (
+                                    <Link
+                                        href="/operator/modelfabric?tab=tokens"
+                                        className="focus-visible:ring-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:border-red-500/40 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none"
+                                    >
+                                        <KeyRound
+                                            className="h-4 w-4 shrink-0"
+                                            aria-hidden="true"
+                                        />
+                                        AI API tokens
+                                    </Link>
+                                )}
                                 <a
                                     href={vscodeInstallUrl(service.endpoint)}
                                     className="focus-visible:ring-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:border-red-500/40 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none"
@@ -323,6 +342,9 @@ export default function CodeBridgeService({
                     pendingPairings={service.pending_pairings}
                     authorizedClientGrants={service.connected_clients.length}
                     oauthReady={service.oauth_ready}
+                    presenceSnapshot={service.presence_snapshot}
+                    hostedUsagePreview={service.hosted_usage_preview}
+                    hostedPilotUsage={service.hosted_pilot_usage}
                     canManageOwnerPlan={canManageOwnerPlan}
                     activeSection={activeSection}
                     onSectionChange={setActiveSection}
@@ -375,7 +397,8 @@ export default function CodeBridgeService({
                                 </div>
                                 <p className="text-muted-foreground mt-1 text-xs">
                                     Use this endpoint when connecting KMJ
-                                    CodeBridge as an MCP service.
+                                    CodeBridge as an MCP service. Missing AI
+                                    credentials do not prevent core MCP access.
                                 </p>
 
                                 <div className="mt-5 rounded-xl border bg-black/5 p-4 dark:bg-white/[0.02]">
@@ -391,16 +414,44 @@ export default function CodeBridgeService({
                                     </div>
                                 </div>
 
+                                <div className="mt-5 rounded-xl border p-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <div className="flex items-center gap-2 text-xs font-black">
+                                                <Laptop2 className="h-3.5 w-3.5" />
+                                                Connect a Windows device
+                                            </div>
+                                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                                Run on the target PC. Choose an
+                                                existing private enrollment or
+                                                select a local project and
+                                                approve a new pairing on KMJ.
+                                                Git and Node.js 24 are required.
+                                            </p>
+                                        </div>
+                                        <a
+                                            href="/install-codebridge-windows-generic.cmd"
+                                            download="KMJ-CodeBridge-Connect-Any-Windows.cmd"
+                                            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-black"
+                                        >
+                                            <Laptop2 className="h-3.5 w-3.5" />
+                                            Download Windows connector
+                                        </a>
+                                    </div>
+                                </div>
+
                                 <div className="mt-5 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-4">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div>
                                             <div className="flex items-center gap-2 text-xs font-black">
                                                 <Laptop2 className="h-3.5 w-3.5 text-red-500" />
-                                                Windows PC / workstation
+                                                P520 Calibration Pro workstation
                                             </div>
                                             <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                                Download from this dashboard,
-                                                then double-click on that PC.
+                                                This connector is only for the
+                                                approved P520 Calibration Pro
+                                                enrollment, not other projects.
+                                                Download and run it on that PC.
                                                 Already enrolled? Choose YES to
                                                 reuse its private config. First
                                                 connection? Choose NO and
@@ -417,7 +468,7 @@ export default function CodeBridgeService({
                                             className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-black text-white hover:bg-red-500"
                                         >
                                             <Laptop2 className="h-3.5 w-3.5" />
-                                            Download Windows connector
+                                            Download Calibration Pro connector
                                         </a>
                                     </div>
                                 </div>
@@ -582,7 +633,11 @@ export default function CodeBridgeService({
                         <DeviceControlCenter
                             tenantId={organization.id}
                             plan={service.plan}
+                            licenseStatus={service.license_status}
+                            licenseExpiresAt={service.license_expires_at}
+                            permissions={service.permissions}
                             devices={service.devices}
+                            presenceSnapshot={service.presence_snapshot}
                             managedCount={service.managed_devices}
                             deviceLimit={service.device_limit}
                             canManage={canManageDevices}
@@ -964,24 +1019,10 @@ function clientSummary(client: ConnectedClient): string {
 
 function formatDateTime(value?: string | null): string {
     if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return new Intl.DateTimeFormat('en', {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(date);
+    return formatIstStamp(value, value);
 }
 
 function formatDate(value?: string | null): string {
     if (!value) return '—';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return value;
-    return new Intl.DateTimeFormat('en', {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-    }).format(date);
+    return formatIstDate(value, value);
 }

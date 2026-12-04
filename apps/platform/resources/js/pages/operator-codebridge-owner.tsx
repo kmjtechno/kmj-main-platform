@@ -63,10 +63,10 @@ export default function OperatorCodeBridgeOwner({
     return (
         <>
             <Head title="KMJ CodeBridge Control Center" />
-            <main className="kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <main className="owner-admin-page kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <OperatorModuleNavigation active="codebridge" />
-                <section className="kmj-admin-hero rounded-xl p-4">
-                    <h1 className="text-2xl font-bold">
+                <section className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8">
+                    <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
                         CodeBridge Control Center
                     </h1>
                     <p className="text-muted-foreground mt-2 text-sm">
@@ -95,7 +95,7 @@ export default function OperatorCodeBridgeOwner({
                     </div>
                 </section>
                 {organizations.length === 0 && (
-                    <section className="bg-card rounded-xl border p-4">
+                    <section className="bg-card rounded-2xl border p-5 sm:p-6">
                         <h2 className="font-bold">
                             No managed organization yet
                         </h2>
@@ -111,7 +111,7 @@ export default function OperatorCodeBridgeOwner({
                 {organizations.map((organization) => (
                     <section
                         key={organization.id}
-                        className="bg-card min-w-0 space-y-3 rounded-xl border p-4"
+                        className="bg-card min-w-0 space-y-3 rounded-2xl border p-5 sm:p-6"
                         aria-label={`${organization.name} device summary`}
                     >
                         <h2 className="text-lg font-bold">
@@ -189,23 +189,29 @@ export default function OperatorCodeBridgeOwner({
                             <div className="mt-5 flex flex-wrap gap-3 text-sm">
                                 <span className="rounded-lg border px-3 py-2">
                                     <Server className="mr-2 inline h-4 w-4" />
-                                    Owner-tier device policy
+                                    Owner commercial device quota: unlimited
                                 </span>
                                 <span className="rounded-lg border px-3 py-2">
-                                    Up to {limits.concurrent_jobs} concurrent
-                                    jobs
+                                    Unlimited commercial job quota with signed
+                                    Owner entitlement
                                 </span>
                                 <span className="rounded-lg border px-3 py-2">
                                     Read, write and approved execution
                                 </span>
                             </div>
                             <p className="text-muted-foreground mt-4 text-sm">
-                                Resource-aware execution, approved project
-                                roots, audit records and existing license expiry
-                                remain enforced. Actual job capacity also
-                                requires signed entitlement renewal on the
-                                connected device. No unrestricted shell or
-                                automatic payment is enabled.
+                                Commercial quota is uncapped for the verified
+                                internal Owner entitlement only. The legacy
+                                signed-token compatibility limit remains{' '}
+                                {limits.concurrent_jobs} jobs; newer agents
+                                honor an independently verified Owner unlimited
+                                claim and schedule work according to CPU, RAM,
+                                disk and approved project permissions. An active
+                                dashboard plan does not prove the device has
+                                renewed its signed Owner lease. Audit records,
+                                revocation and existing license expiry remain
+                                enforced. No unrestricted shell or automatic
+                                payment is enabled.
                             </p>
                         </section>
 

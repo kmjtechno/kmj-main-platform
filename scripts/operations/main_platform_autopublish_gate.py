@@ -68,7 +68,11 @@ def decision(approval, admission, current_release, approved_remote_sha, candidat
         return "BLOCKED_PROTECTED_APPROVAL"
     if current_release != expected and current_release != "platform-" + sha[:12]:
         return "BLOCKED_CURRENT_RELEASE_DRIFT"
-    if approved_remote_sha != sha:
+    already_live = current_release == "platform-" + sha[:12]
+    # Staging promotion is required for a prospective activation, not for
+    # proving a previously admitted release that is already serving traffic.
+    # All historical admission, exact Git and fresh public HTTP checks remain.
+    if not already_live and approved_remote_sha != sha:
         return "BLOCKED_STAGING_APPROVAL_DRIFT"
     if candidate_sha != sha:
         return "BLOCKED_CANDIDATE_IDENTITY"
@@ -95,7 +99,7 @@ def decision(approval, admission, current_release, approved_remote_sha, candidat
         return "BLOCKED_OWNER_AUTHORIZATION"
     if any(admission.get(key) is not True for key in required):
         return "BLOCKED_ACCEPTANCE_EVIDENCE"
-    if current_release == "platform-" + sha[:12]:
+    if already_live:
         return "ALREADY_LIVE"
     return "READY_APPROVED_RELEASE"
 
@@ -147,10 +151,35 @@ def protected_json(path):
     except (OSError, ValueError, UnicodeError):
         return None
 
+def candidate_git_execution_argv(argv):
+    """Systemd starts only the existing fixed, unprivileged local Git check.
+
+    Hardened service sandboxes can prohibit a root process from changing UID
+    (EPERM). Do not relax their restrictions or run repository Git as root.
+    A failed transient check remains a failed check; never retry as root.
+    """
+    if (argv[:5] != ["/usr/sbin/runuser", "-u", "kmjprod", "--", "/usr/bin/git"]
+            or not os.environ.get("INVOCATION_ID")):
+        return argv
+    return [
+        "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+        "--uid=kmjprod", "--gid=kmjprod", "--working-directory=/",
+        "--property=ProtectSystem=strict", "--property=ProtectHome=read-only",
+        "--property=NoNewPrivileges=true", "--property=RestrictSUIDSGID=true",
+        "--property=CapabilityBoundingSet=", "--property=PrivateTmp=true",
+        "--property=RuntimeMaxSec=12s",
+        "--setenv=HOME=/home/kmjprod", "--setenv=LANG=C",
+        "--setenv=GIT_TERMINAL_PROMPT=0", "--setenv=GIT_CONFIG_NOSYSTEM=1",
+        "--setenv=GIT_CONFIG_GLOBAL=/dev/null",
+        "--setenv=GIT_NO_REPLACE_OBJECTS=1", "--",
+        *argv[4:],
+    ]
+
+
 def fixed_run(argv, timeout=15, return_success=False):
     try:
         p = subprocess.run(
-            argv, cwd="/", env={
+            candidate_git_execution_argv(argv), cwd="/", env={
                 "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
                 "HOME": "/root", "LANG": "C", "GIT_TERMINAL_PROMPT": "0",
             },
@@ -180,23 +209,56 @@ def remote_sha():
     parts = output.split()
     return parts[0] if len(parts) == 2 and parts[1] == "refs/heads/staging-approved" and SHA_RE.fullmatch(parts[0]) else ""
 
+def exact_shared_storage(folder):
+    """Only the canonical materializer-managed storage link is exceptional."""
+    shared = RELEASES.parent / "shared/storage"
+    app = folder / "apps/platform"
+    storage = app / "storage"
+    try:
+        return (folder.resolve(strict=True) == folder
+                and app.resolve(strict=True) == app and app.is_dir()
+                and storage.is_symlink()
+                and shared.is_dir() and not shared.is_symlink()
+                and shared.resolve(strict=True) == shared
+                and storage.resolve(strict=True) == shared)
+    except (OSError, RuntimeError):
+        return False
+
+
 def candidate_sha(target):
+    if not isinstance(target, str) or not SHA_RE.fullmatch(target):
+        return ""
     folder = RELEASES / ("platform-" + target[:12])
     if folder.is_symlink() or not folder.is_dir():
         return ""
-    result = fixed_run(["/usr/sbin/runuser", "-u", "kmjprod", "--",
-                        "/usr/bin/git", "-C", str(folder), "rev-parse", "--verify", "HEAD"])
-    if result != target:
+    git = ["/usr/sbin/runuser", "-u", "kmjprod", "--", "/usr/bin/git",
+           "--no-optional-locks", "-c", "core.fsmonitor=false",
+           "-c", "core.untrackedCache=false", "-C", str(folder)]
+    head = ["rev-parse", "--verify", "HEAD"]
+    if fixed_run(git + head) != target:
         return ""
-    # HEAD identity alone cannot attest a candidate whose tracked files were
-    # edited after checkout. Check both index and worktree against exact HEAD.
-    # This is a read-only preflight, not a substitute for the privileged unit's
-    # final artifact/rollback verification or a race-free filesystem seal.
-    clean = fixed_run(["/usr/sbin/runuser", "-u", "kmjprod", "--",
-                       "/usr/bin/git", "-C", str(folder), "diff",
-                       "--no-ext-diff", "--quiet", "HEAD", "--"],
-                      return_success=True)
-    return result if clean else ""
+    diff = ["diff", "--no-ext-diff", "--no-textconv", "--quiet"]
+    # Never mask staged changes, including tracked storage entries.
+    if not fixed_run(git + diff + ["--cached", "HEAD", "--"],
+                     return_success=True):
+        return ""
+    storage = folder / "apps/platform/storage"
+    shared_layout = exact_shared_storage(folder)
+    if storage.is_symlink() and not shared_layout:
+        return ""
+    paths = [".", ":(literal,exclude)apps/platform/storage"] if shared_layout else []
+    # Match the materializer's exact shared-runtime exception, not an
+    # arbitrary ignored directory. All other tracked changes still block.
+    # Read-only preflight; final privileged unit retains artifact checks.
+    if not fixed_run(git + diff + ["HEAD", "--"] + paths,
+                     return_success=True):
+        return ""
+    if shared_layout and not exact_shared_storage(folder):
+        return ""
+    if not shared_layout and storage.is_symlink():
+        return ""
+    return target if fixed_run(git + head) == target else ""
+
 
 def exact_https_sha_ok(response, target):
     """Require one HTTP 200 response and one matching public deploy SHA."""
@@ -248,12 +310,12 @@ def run(mode):
             return 2
         approval = protected_json(APPROVAL)
         target = approval.get("approvedSha", "") if isinstance(approval, dict) else ""
-        admissible = bool(SHA_RE.fullmatch(target))
+        admissible = isinstance(target, str) and bool(SHA_RE.fullmatch(target))
         admission = protected_json(
             ADMISSION_DIR / ("main-platform-autopublish-" + target[:12] + ".json")
         ) if admissible else None
         current = live_release()
-        remote = remote_sha() if admissible else ""
+        remote = remote_sha() if admissible and current != "platform-" + target[:12] else ""
         candidate = candidate_sha(target) if admissible else ""
         result = decision(approval, admission, current, remote, candidate)
         print("KMJ_AUTOPUBLISH=" + result)

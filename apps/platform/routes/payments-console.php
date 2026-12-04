@@ -45,9 +45,9 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 'environment' => ['required', 'in:sandbox'],
                 'merchant_status' => ['required', 'in:not_verified,verification_pending,owner_reports_approved'],
                 'international_requested' => ['required', 'boolean'],
-                'client_id' => ['nullable', 'string', 'max:255'],
-                'client_secret' => ['nullable', 'string', 'max:1024'],
-                'webhook_secret' => ['nullable', 'string', 'max:1024'],
+                'client_id' => ['nullable', 'string', 'max:255', 'not_regex:/[\x00-\x1F\x7F]/'],
+                'client_secret' => ['nullable', 'string', 'max:1024', 'not_regex:/[\x00-\x1F\x7F]/'],
+                'webhook_secret' => ['nullable', 'string', 'max:1024', 'not_regex:/[\x00-\x1F\x7F]/'],
             ]);
             if ($provider === 'razorpay'
                 && isset($input['client_id'])
@@ -61,6 +61,24 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             return redirect()->route('operator.payments.index')
                 ->with('success', 'Sandbox settings stored. Provider connection and checkout remain unverified.');
         })->name('payments.settings.update')->middleware('throttle:10,1');
+
+        Route::post('payments/gateways/{provider}/webhook-secret', function (
+            Request $request,
+            string $provider,
+            PlatformOwnerAccess $access,
+            OwnerPaymentGatewaySettings $settings,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+            abort_unless($provider === 'razorpay', 404);
+            abort_unless(Schema::hasTable('payment_gateway_settings'), 503, 'Gateway settings storage is not ready.');
+
+            // Shown once in the console and held only in page memory: JSON, never the session.
+            return response()
+                ->json(['webhook_secret' => $settings->generateWebhookSecret($user, $provider)])
+                ->header('Cache-Control', 'no-store, private');
+        })->name('payments.webhook-secret.generate')->middleware('throttle:5,1');
 
         Route::post('payments/gateways/{provider}/test-connection', function (
             Request $request,

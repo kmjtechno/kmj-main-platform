@@ -5,13 +5,13 @@ import {
     Crown,
     CreditCard,
     Code2,
-    FlaskConical,
     KeyRound,
     LayoutGrid,
     PackageOpen,
     ShieldCheck,
     ShoppingCart,
     Users,
+    Globe,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
@@ -32,7 +32,7 @@ import type { NavItem } from '@/types';
 
 const baseNavItems: NavItem[] = [
     {
-        title: 'Dashboard',
+        title: 'My Services',
         href: dashboard(),
         icon: LayoutGrid,
     },
@@ -42,14 +42,9 @@ const baseNavItems: NavItem[] = [
         icon: ShoppingCart,
     },
     {
-        title: 'Developer Apps & Keys',
-        href: '/developer/apps',
+        title: 'Licensing Hub',
+        href: '/licensing',
         icon: Code2,
-    },
-    {
-        title: 'Sandbox Token Lab',
-        href: '/sandbox-licenses',
-        icon: FlaskConical,
     },
     {
         title: 'Security',
@@ -82,6 +77,11 @@ export function AppSidebar() {
                   title: 'Products',
                   href: '/operator/products',
                   icon: PackageOpen,
+              },
+              {
+                  title: 'Website & Team',
+                  href: '/operator/website',
+                  icon: Globe,
               },
               {
                   title: 'Customers & Organizations',
@@ -143,7 +143,16 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={baseNavItems} label="My workspace" />
+                <NavMain
+                    items={
+                        operator?.enabled
+                            ? baseNavItems.filter(
+                                  (item) => item.href !== '/licensing',
+                              )
+                            : baseNavItems
+                    }
+                    label="My workspace"
+                />
                 {operator?.enabled && (
                     <>
                         <NavMain

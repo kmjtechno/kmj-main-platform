@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fail-closed, nonroot SHA256 sidecar verifier. No backup mutation or release approval."""
 import argparse
+import datetime as dt
 import hashlib
 import os
 import re
@@ -62,9 +63,17 @@ def verify(cipher_path, sidecar_path):
             cp, sp = os.fstat(cparent), os.fstat(sparent)
             if (cp.st_dev, cp.st_ino) != (sp.st_dev, sp.st_ino):
                 raise Rejected("cipher and sidecar must share a directory")
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.age", cname):
+            # Use the V3 producer's real UTC 20xx stamp and separate sidecar suffix.
+            if not re.fullmatch(r"20[0-9]{6}T[0-9]{6}Z\.tar\.age", cname):
                 raise Rejected("unsafe ciphertext basename")
-            if sname != cname + ".sha256":
+            stamp = cname[:-8]
+            try:
+                parsed = dt.datetime.strptime(stamp, "%Y%m%dT%H%M%SZ")
+            except ValueError:
+                raise Rejected("invalid ciphertext timestamp") from None
+            if parsed.strftime("%Y%m%dT%H%M%SZ") != stamp:
+                raise Rejected("invalid ciphertext timestamp")
+            if sname != stamp + ".sha256":
                 raise Rejected("sidecar path must match ciphertext basename")
             cfd, cst = open_regular(cparent, cname)
             try:

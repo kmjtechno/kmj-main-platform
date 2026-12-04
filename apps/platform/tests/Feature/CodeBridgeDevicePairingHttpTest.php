@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\AiProviders\ModelFabricDeviceConsent;
+use App\Services\AiProviders\ModelFabricDeviceIdentity;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +104,60 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         self::assertNull(DB::table('codebridge_device_pairings')->value('credential_ciphertext'));
         self::assertDatabaseHas('codebridge_device_pairings', ['status' => 'consumed']);
         self::assertDatabaseHas('codebridge_device_credentials', ['tenant_id' => $tenant, 'device_id' => 'vps1']);
+
+        // Automatic coding provisioning may only narrow an existing verified
+        // pairing. This read-only prerequisite cannot create a ModelFabric token.
+        $identity = app(ModelFabricDeviceIdentity::class);
+        $credential = $redeemed['agent']['token'];
+        self::assertTrue($identity->matches($credential, $tenant, 'vps1', 'project1'));
+        self::assertFalse($identity->matches($credential, (string) Str::uuid(), 'vps1', 'project1'));
+        self::assertFalse($identity->matches($credential, $tenant, 'other-device', 'project1'));
+        self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'other-project'));
+        self::assertFalse($identity->matches(Str::random(64), $tenant, 'vps1', 'project1'));
+        DB::table('codebridge_device_pairings')->update(['requested_permissions' => json_encode(['read', 'write'])]);
+        self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'project1'));
+        DB::table('codebridge_device_pairings')->update(['requested_permissions' => json_encode(['read', 'write', 'execute'])]);
+        DB::table('codebridge_device_credentials')->update(['revoked_at' => now()]);
+        self::assertFalse($identity->matches($credential, $tenant, 'vps1', 'project1'));
+        DB::table('codebridge_device_credentials')->update(['revoked_at' => null]);
+        $consents = app(ModelFabricDeviceConsent::class);
+        $digest = hash('sha256', 'reviewed exact source policy');
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        foreach ([[$user, false], [User::factory()->create(), true]] as [$actor, $confirmed]) {
+            try {
+                $consents->approve($actor, $tenant, 'vps1', 'project1', $digest, 30, $confirmed);
+                self::fail('Unconfirmed or foreign consent must be denied.');
+            } catch (\DomainException $e) {
+                self::assertSame('MODELFABRIC_CONSENT_DENIED', $e->getMessage());
+            }
+        }
+        self::assertDatabaseCount('ai_model_device_consents', 0);
+        $grant = $consents->approve($user, $tenant, 'vps1', 'project1', $digest, 30, true);
+        try {
+            $consents->approve($user, $tenant, 'vps1', 'project1', $digest, 30, true);
+            self::fail('An active grant must not be silently replaced.');
+        } catch (\DomainException $e) {
+            self::assertSame('MODELFABRIC_CONSENT_ALREADY_ACTIVE', $e->getMessage());
+        }
+        self::assertDatabaseCount('ai_model_device_consents', 1);
+        DB::table('ai_model_device_consents')->where('id', $grant)->update(['expires_at' => now()->subSecond()]);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        DB::table('ai_model_device_consents')->where('id', $grant)->update(['expires_at' => now()->addDays(30)]);
+        self::assertTrue($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        $verifiedAt = $user->email_verified_at;
+        DB::table('users')->where('id', $user->id)->update(['email_verified_at' => null]);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        DB::table('users')->where('id', $user->id)->update(['email_verified_at' => $verifiedAt]);
+        self::assertTrue($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', hash('sha256', 'other policy')));
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'other-project', $digest));
+        self::assertFalse($consents->matches(Str::random(64), $tenant, 'vps1', 'project1', $digest));
+        DB::table('kslp_activations')->update(['deactivated_at' => now()]);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        DB::table('kslp_activations')->update(['deactivated_at' => null]);
+        $consents->revoke($user, $tenant, $grant);
+        self::assertFalse($consents->matches($credential, $tenant, 'vps1', 'project1', $digest));
+        self::assertDatabaseCount('ai_model_tokens', 0);
 
         // The customer dashboard may show only this tenant's registered
         // devices, and must never imply a live heartbeat from enrollment.

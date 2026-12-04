@@ -7,7 +7,6 @@ import {
     ChartNoAxesCombined,
     ChevronRight,
     Cloud,
-    Code2,
     CreditCard,
     Database,
     FileText,
@@ -18,7 +17,10 @@ import {
     Mail,
     Menu,
     Package,
+    Rocket,
     Search,
+    HelpCircle,
+    Sparkles,
     Settings,
     ShieldCheck,
     ShoppingCart,
@@ -27,6 +29,12 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import LockedBrand from '@/components/locked-brand';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { UserMenuContent } from '@/components/user-menu-content';
 import '../../css/owner-lock.css';
 import '../../css/owner-module-shell.css';
 
@@ -48,6 +56,11 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Package,
             },
             {
+                label: 'Website & Team',
+                href: '/operator/website',
+                icon: Globe2,
+            },
+            {
                 label: 'Customers & Orgs',
                 href: '/operator/directory',
                 icon: Users,
@@ -63,18 +76,13 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: CreditCard,
             },
             {
-                label: 'Licensing & Entitlements',
+                label: 'KMJ Licensing Hub',
                 href: '/operator/kslp',
                 icon: KeyRound,
             },
             {
-                label: 'Subscriptions & Plans',
-                href: '/operator/kslp',
-                icon: FileText,
-            },
-            {
                 label: 'Revenue & Analytics',
-                href: '/operator#owner-revenue',
+                href: '/super-admin#owner-revenue',
                 icon: ChartNoAxesCombined,
             },
         ],
@@ -83,16 +91,15 @@ const groups: { title: string; items: Workspace[] }[] = [
         title: 'PLATFORM',
         items: [
             {
-                label: 'Developer Apps & Keys',
-                href: '/developer/apps',
-                icon: Code2,
-            },
-            {
                 label: 'CodeBridge & Devices',
                 href: '/services/kmj-codebridge#codebridge-device-control',
                 icon: Boxes,
             },
-            { label: 'ModelFabric & AI', href: '/operator/ops', icon: Gauge },
+            {
+                label: 'ModelFabric & AI',
+                href: '/operator/modelfabric',
+                icon: Gauge,
+            },
             {
                 label: 'CloudOS & Infrastructure',
                 href: '/operator/ops',
@@ -100,12 +107,12 @@ const groups: { title: string; items: Workspace[] }[] = [
             },
             {
                 label: 'OmniDesk Remote Access',
-                href: '/operator/products',
+                href: '/operator/products?product=kmj-omnidesk',
                 icon: Globe2,
             },
             {
                 label: 'CineCore & Calibration',
-                href: '/operator/products',
+                href: '/operator/products?product=kmj-cinema-platform',
                 icon: Gauge,
             },
             {
@@ -114,8 +121,8 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: FileText,
             },
             {
-                label: 'Communication (Mail/SMS)',
-                href: '/operator/ops',
+                label: 'Communication (Mail)',
+                href: '/operator/mail',
                 icon: Mail,
             },
         ],
@@ -150,6 +157,11 @@ const groups: { title: string; items: Workspace[] }[] = [
             },
             { label: 'Task Automation', href: '/operator/ops', icon: Zap },
             {
+                label: 'Release Center',
+                href: '/operator/release-center',
+                icon: Rocket,
+            },
+            {
                 label: 'Settings & Configuration',
                 href: '/settings/profile',
                 icon: Settings,
@@ -164,7 +176,13 @@ export default function OwnerModuleShell({
     children: ReactNode;
 }) {
     const { auth } = usePage().props;
-    const url = usePage().url.split('?')[0];
+    const pageUrl = usePage().url;
+    const url = pageUrl.split('?')[0];
+    const isMailPage = url === '/operator/mail';
+    const [mailSearch, setMailSearch] = useState(
+        new URLSearchParams(pageUrl.split('?')[1] ?? '').get('q') ?? '',
+    );
+    const searchRef = useRef<HTMLInputElement>(null);
     const name = auth.user?.name?.trim() || 'Platform Owner';
     const parts = name.split(/\s+/);
     const initials = (
@@ -182,6 +200,27 @@ export default function OwnerModuleShell({
     }, [url]);
 
     useEffect(() => {
+        if (!isMailPage) return;
+        const shortcut = (event: KeyboardEvent) => {
+            if (
+                (event.ctrlKey || event.metaKey) &&
+                event.key.toLowerCase() === 'k'
+            ) {
+                event.preventDefault();
+                searchRef.current?.focus();
+            }
+            if (
+                event.key === 'Escape' &&
+                document.activeElement === searchRef.current
+            ) {
+                searchRef.current?.blur();
+            }
+        };
+        window.addEventListener('keydown', shortcut);
+        return () => window.removeEventListener('keydown', shortcut);
+    }, [isMailPage]);
+
+    useEffect(() => {
         if (!navOpen) return;
 
         const closeOnEscape = (event: KeyboardEvent) => {
@@ -194,7 +233,11 @@ export default function OwnerModuleShell({
     }, [navOpen]);
 
     return (
-        <div className="owner-lock owner-module-shell">
+        <div
+            className="owner-lock owner-module-shell kmj-panel dark"
+            data-owner-design="command-center-v1"
+            data-owner-mail={isMailPage ? 'true' : undefined}
+        >
             <a className="owner-skip" href="#owner-main">
                 Skip to owner module
             </a>
@@ -221,30 +264,100 @@ export default function OwnerModuleShell({
                 >
                     <Menu aria-hidden="true" />
                 </button>
-                <Link
-                    href="/operator"
-                    className="owner-search"
-                    aria-label="Open Command Center search"
-                >
-                    <Search size={17} aria-hidden="true" />
-                    <span>Search in Command Center</span>
-                </Link>
-                <Link
-                    href="/operator/ops"
-                    className="owner-status"
-                    aria-current={url === '/operator/ops' ? 'page' : undefined}
-                >
-                    <span />
-                    System Status
-                </Link>
-                <div className="owner-identity">
-                    <span className="owner-initials">{initials}</span>
-                    <div>
-                        <strong>{name}</strong>
-                        <small>Platform Owner / Super Admin</small>
-                    </div>
-                    <ChevronRight size={13} aria-hidden="true" />
-                </div>
+                {isMailPage ? (
+                    <>
+                        <form
+                            action="/operator/mail"
+                            method="get"
+                            role="search"
+                            className="owner-mail-global-search"
+                        >
+                            <Search size={18} aria-hidden="true" />
+                            <input
+                                ref={searchRef}
+                                type="search"
+                                name="q"
+                                maxLength={80}
+                                value={mailSearch}
+                                onChange={(event) =>
+                                    setMailSearch(event.target.value)
+                                }
+                                placeholder="Search mail, people or subject"
+                                aria-label="Search your private KMJ mailbox"
+                            />
+                            <kbd>Ctrl + K</kbd>
+                        </form>
+                        <a
+                            href="#kmj-ai-copilot"
+                            className="owner-mail-ai-link"
+                            aria-label="Open KMJ Mail AI Copilot"
+                        >
+                            <Sparkles size={15} aria-hidden="true" /> KMJ AI
+                        </a>
+                        <Link
+                            href="/operator/ops#owner-guardrail-signals"
+                            aria-label="Open notification and monitoring alerts"
+                            className="owner-mail-header-icon"
+                        >
+                            <Bell size={19} aria-hidden="true" />
+                        </Link>
+                        <Link
+                            href="/operator/modelfabric"
+                            aria-label="Configure KMJ AI providers"
+                            className="owner-mail-header-icon"
+                        >
+                            <Settings size={19} aria-hidden="true" />
+                        </Link>
+                        <a
+                            href="#kmj-mail-help"
+                            aria-label="KMJ Mail help and limitations"
+                            className="owner-mail-header-icon"
+                        >
+                            <HelpCircle size={19} aria-hidden="true" />
+                        </a>
+                    </>
+                ) : (
+                    <>
+                        <Link
+                            href="/operator"
+                            className="owner-search"
+                            aria-label="Open Command Center search"
+                        >
+                            <Search size={17} aria-hidden="true" />
+                            <span>Search in Command Center</span>
+                        </Link>
+                        <Link
+                            href="/operator/ops"
+                            className="owner-status"
+                            aria-current={
+                                url === '/operator/ops' ? 'page' : undefined
+                            }
+                        >
+                            <span />
+                            System Status
+                        </Link>
+                    </>
+                )}
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <button
+                            type="button"
+                            className="owner-identity"
+                            aria-label="Open profile and logout menu"
+                            data-test="owner-profile-menu-trigger"
+                        >
+                            <span className="owner-initials">{initials}</span>
+                            <span className="owner-identity-details">
+                                <strong>{name}</strong>
+                                <small>Platform Owner / Super Admin</small>
+                            </span>
+                            <ChevronRight size={13} aria-hidden="true" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="z-[150] w-64">
+                        {auth.user && <UserMenuContent user={auth.user} />}
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </header>
             <aside
                 id="owner-module-navigation"

@@ -107,10 +107,45 @@ class AutoPublishSafetyTest(unittest.TestCase):
         self.assertEqual(verdict(evidence=dict(BASE_EVIDENCE,
                                              standingOwnerAuthorization=False),
                                  live=live), "BLOCKED_OWNER_AUTHORIZATION")
-        self.assertEqual(verdict(remote="c" * 40, live=live),
-                         "BLOCKED_STAGING_APPROVAL_DRIFT")
+        self.assertEqual(verdict(remote="c" * 40, live=live), "ALREADY_LIVE")
+        self.assertEqual(verdict(remote="", live=live), "ALREADY_LIVE")
+        self.assertEqual(verdict(remote=""), "BLOCKED_STAGING_APPROVAL_DRIFT")
+        self.assertEqual(verdict(evidence=dict(ELITE_EVIDENCE, stagingSha="c" * 40),
+                                 remote="c" * 40, live=live), "BLOCKED_ACCEPTANCE_IDENTITY")
         self.assertEqual(verdict(candidate="c" * 40, live=live),
                          "BLOCKED_CANDIDATE_IDENTITY")
+
+    def test_already_live_run_never_queries_staging_or_starts_release_unit(self):
+        import tempfile
+        from contextlib import ExitStack
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as stack:
+            patches = (
+                ("LOCK", Path(temp) / "gate.lock"),
+                ("live_release", lambda: "platform-" + SHA[:12]),
+                ("protected_json", lambda p: BASE_APPROVAL if p == mod.APPROVAL else ELITE_EVIDENCE),
+                ("candidate_sha", lambda target: SHA),
+                ("public_https_response", lambda: "HTTP/2 200\r\nx-kmj-deploy-sha: " + SHA + "\r\n\r\nKMJ_HTTP_STATUS=200"),
+            )
+            for name, value in patches:
+                stack.enter_context(patch.object(mod, name, value))
+            stack.enter_context(patch.object(mod.os, "geteuid", return_value=0))
+            stack.enter_context(patch.object(mod.socket, "gethostname", return_value="KMJ-elite"))
+            # CI need not run as root: only emulate the ownership returned for the private test lock.
+            original_fstat = mod.os.fstat
+            def root_fstat(fd):
+                s = original_fstat(fd)
+                return SimpleNamespace(st_mode=s.st_mode, st_uid=0, st_nlink=s.st_nlink)
+            stack.enter_context(patch.object(mod.os, "fstat", side_effect=root_fstat))
+            remote = stack.enter_context(patch.object(mod, "remote_sha", side_effect=AssertionError("network promotion unnecessary")))
+            command = stack.enter_context(patch.object(mod, "fixed_run", side_effect=AssertionError("no release start")))
+            self.assertEqual(mod.run("check"), 0)
+            self.assertEqual(mod.run("activate"), 0)
+            with patch.object(mod, "public_https_response", return_value=""):
+                self.assertEqual(mod.run("activate"), 2)
+            remote.assert_not_called()
+            command.assert_not_called()
 
     def test_already_live_requires_fresh_exact_public_https(self):
         source = SOURCE.read_text()
@@ -183,22 +218,102 @@ class AutoPublishSafetyTest(unittest.TestCase):
             folder = Path(temp) / ("platform-" + SHA[:12])
             folder.mkdir()
             with patch.object(mod, "RELEASES", Path(temp)), patch.object(
-                    mod, "fixed_run", side_effect=[SHA, False]) as runner:
+                    mod, "fixed_run", side_effect=[SHA, True, False]) as runner:
                 self.assertEqual(mod.candidate_sha(SHA), "")
-                self.assertEqual(runner.call_count, 2)
+                self.assertEqual(runner.call_count, 3)
                 args = runner.call_args.args[0]
                 self.assertIn("diff", args)
                 self.assertIn("--no-ext-diff", args)
                 self.assertIn("--quiet", args)
                 self.assertIn("HEAD", args)
+                self.assertNotIn(":(literal,exclude)apps/platform/storage", args)
                 self.assertTrue(runner.call_args.kwargs["return_success"])
             with patch.object(mod, "RELEASES", Path(temp)), patch.object(
-                    mod, "fixed_run", side_effect=[SHA, True]):
+                    mod, "fixed_run", side_effect=[SHA, True, True, SHA]):
                 self.assertEqual(mod.candidate_sha(SHA), SHA)
             with patch.object(mod, "RELEASES", Path(temp)), patch.object(
                     mod, "fixed_run", return_value="c" * 40) as runner:
                 self.assertEqual(mod.candidate_sha(SHA), "")
                 runner.assert_called_once()
+
+    def test_shared_storage_requires_exact_link_and_clean_index(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            releases = root / "releases"
+            folder = releases / ("platform-" + SHA[:12])
+            app = folder / "apps/platform"
+            app.mkdir(parents=True)
+            shared = root / "shared/storage"
+            shared.mkdir(parents=True)
+            storage = app / "storage"
+            storage.symlink_to(shared, target_is_directory=True)
+            with patch.object(mod, "RELEASES", releases):
+                with patch.object(mod, "fixed_run", side_effect=[SHA, True, True, SHA]) as runner:
+                    self.assertEqual(mod.candidate_sha(SHA), SHA)
+                    self.assertIn("--cached", runner.call_args_list[1].args[0])
+                    self.assertIn(":(literal,exclude)apps/platform/storage",
+                                  runner.call_args_list[2].args[0])
+                with patch.object(mod, "fixed_run", side_effect=[SHA, False]) as runner:
+                    self.assertEqual(mod.candidate_sha(SHA), "")
+                    self.assertEqual(runner.call_count, 2)
+                with patch.object(mod, "fixed_run", side_effect=[SHA, True, False]):
+                    self.assertEqual(mod.candidate_sha(SHA), "")
+                with patch.object(mod, "fixed_run", side_effect=[SHA, True, True, "c" * 40]):
+                    self.assertEqual(mod.candidate_sha(SHA), "")
+                storage.unlink()
+                storage.symlink_to(app, target_is_directory=True)
+                with patch.object(mod, "fixed_run", side_effect=[SHA, True]):
+                    self.assertEqual(mod.candidate_sha(SHA), "")
+
+    def test_real_git_shared_storage_exception_does_not_hide_source_or_index(self):
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            releases = root / "releases"
+            releases.mkdir()
+            folder = releases / "fixture"
+            app = folder / "apps/platform"
+            storage = app / "storage"
+            storage.mkdir(parents=True)
+            shared = root / "shared/storage"
+            shared.mkdir(parents=True)
+            (storage / ".gitignore").write_text("*\\n!.gitignore\\n")
+            (app / "source.php").write_text("original\\n")
+
+            def git(*args):
+                return subprocess.run(["git", "-C", str(folder), *args],
+                                      capture_output=True, check=True).stdout
+
+            git("init", "-q")
+            git("add", ".")
+            git("-c", "user.name=CI", "-c", "user.email=ci@example.invalid",
+                "commit", "-qm", "fixture")
+            sha = git("rev-parse", "HEAD").decode().strip()
+            pinned = releases / ("platform-" + sha[:12])
+            folder.rename(pinned)
+            folder = pinned
+            app = folder / "apps/platform"
+            storage = app / "storage"
+            (storage / ".gitignore").unlink()
+            storage.rmdir()
+            storage.symlink_to(shared, target_is_directory=True)
+
+            def runner(argv, timeout=15, return_success=False):
+                p = subprocess.run(argv[4:], capture_output=True, check=False)
+                return (p.returncode == 0 if return_success else
+                        p.stdout.decode().strip() if p.returncode == 0 else "")
+
+            with patch.object(mod, "RELEASES", releases), patch.object(mod, "fixed_run", side_effect=runner):
+                self.assertEqual(mod.candidate_sha(sha), sha)
+                (app / "source.php").write_text("tampered\\n")
+                self.assertEqual(mod.candidate_sha(sha), "")
+                (app / "source.php").write_text("original\\n")
+                git("add", "-A", "apps/platform/storage")
+                self.assertEqual(mod.candidate_sha(sha), "")
 
     def test_git_diff_command_detects_real_tracked_mutations(self):
         import subprocess
@@ -268,6 +383,8 @@ class AutoPublishSafetyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "approval.json"
             path.write_text("{}")
+            # Explicitly insecure parent regardless of the test runner UID.
+            path.parent.chmod(0o777)
             with patch.object(mod.os, "open", side_effect=AssertionError(
                     "untrusted parent must be rejected before opening")):
                 self.assertIsNone(mod.protected_json(path))
@@ -276,6 +393,46 @@ class AutoPublishSafetyTest(unittest.TestCase):
         self.assertIn("os.fstat(fd)", source)
         self.assertIn("os.read(fd, 4097)", source)
         self.assertNotIn("path.read_bytes()", source)
+
+    def test_hardened_systemd_only_translates_fixed_nonroot_git(self):
+        from unittest.mock import patch
+        git = ["/usr/sbin/runuser", "-u", "kmjprod", "--", "/usr/bin/git",
+               "--no-optional-locks", "-C", "/home/kmjprod/releases/platform-" + SHA[:12],
+               "rev-parse", "--verify", "HEAD"]
+        with patch.dict(mod.os.environ, {}, clear=True):
+            self.assertEqual(mod.candidate_git_execution_argv(git), git)
+        with patch.dict(mod.os.environ, {"INVOCATION_ID": "fixture"}, clear=True):
+            args = mod.candidate_git_execution_argv(git)
+            self.assertEqual(args[0], "/usr/bin/systemd-run")
+            for option in (
+                "--uid=kmjprod", "--gid=kmjprod", "--wait", "--pipe", "--collect",
+                "--property=ProtectSystem=strict", "--property=ProtectHome=read-only",
+                "--property=NoNewPrivileges=true", "--property=RestrictSUIDSGID=true",
+                "--property=CapabilityBoundingSet=", "--property=RuntimeMaxSec=12s",
+            ):
+                self.assertIn(option, args)
+            self.assertEqual(args[args.index("--") + 1:], git[4:])
+            for other in (
+                ["/usr/bin/git", "ls-remote", mod.REMOTE],
+                ["/usr/bin/systemctl", "start", mod.UNIT],
+                ["/usr/sbin/runuser", "-u", "kmjprod", "--", "/bin/sh"],
+            ):
+                self.assertEqual(mod.candidate_git_execution_argv(other), other)
+
+    def test_transient_git_failure_never_retries_or_passes(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        git = ["/usr/sbin/runuser", "-u", "kmjprod", "--", "/usr/bin/git",
+               "rev-parse", "--verify", "HEAD"]
+        with patch.dict(mod.os.environ, {"INVOCATION_ID": "fixture"}, clear=True):
+            with patch.object(mod.subprocess, "run", return_value=SimpleNamespace(
+                    returncode=1, stdout=SHA)) as run:
+                self.assertEqual(mod.fixed_run(git), "")
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0][0], "/usr/bin/systemd-run")
+            with patch.object(mod.subprocess, "run", side_effect=OSError) as run:
+                self.assertFalse(mod.fixed_run(git, return_success=True))
+                run.assert_called_once()
 
     def test_systemctl_exit_code_cannot_be_ignored(self):
         from types import SimpleNamespace

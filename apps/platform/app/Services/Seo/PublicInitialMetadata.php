@@ -12,7 +12,7 @@ final class PublicInitialMetadata
 {
     /**
      * @param  array<string, mixed>  $page
-     * @return array<string, string>|null
+     * @return array<string, mixed>|null
      */
     public function forPage(array $page, string $origin): ?array
     {
@@ -23,7 +23,7 @@ final class PublicInitialMetadata
 
         $known = [
             'welcome' => ['/', 'KMJ TECHNO — Software, Mobile Apps, Cloud & AI Engineering', 'KMJ TECHNO builds software platforms, cloud systems, AI and immersive experiences.'],
-            'products/index' => ['/products', 'Products — KMJ TECHNO', 'Explore the KMJ TECHNO product portfolio with evidence-backed lifecycle, availability and product status.'],
+            'products/index' => ['/products', 'Software, Cloud & Immersive Products — KMJ TECHNO', 'KMJ TECHNO products: cloud platform, developer tools, remote access, projector calibration and cinema systems, with current status and prices.'],
             'company' => ['/company', 'Company — KMJ TECHNO', 'Learn how KMJ TECHNO approaches software, cloud systems, intelligent automation, immersive technology and governed digital products.'],
             'capabilities' => ['/capabilities', 'Capabilities — KMJ TECHNO', 'Explore KMJ TECHNO focus areas across cloud platforms, AI automation, immersive calibration, security, licensing and connected digital products.'],
             'trust' => ['/trust', 'Trust Center — KMJ TECHNO', 'KMJ TECHNO Trust Center: evidence-backed product lifecycle, governed access, licensing boundaries and release integrity.'],
@@ -55,7 +55,7 @@ final class PublicInitialMetadata
             }
 
             $path = '/products/'.$slug;
-            $title = $name.' — KMJ TECHNO';
+            $title = self::productTitle($name, $product['eyebrow'] ?? null);
             $description = $summary;
             $image = [
                 'kmj-cloudos' => '/assets/products/kmj-cloudos.webp',
@@ -107,10 +107,22 @@ final class PublicInitialMetadata
         } else {
             $schema = [
                 '@context' => 'https://schema.org',
-                '@type' => $component === 'company' ? 'AboutPage' : 'WebPage',
+                '@type' => match ($component) {
+                    'company' => 'AboutPage',
+                    'products/index' => 'CollectionPage',
+                    default => 'WebPage',
+                },
                 'name' => $title,
                 'url' => $canonical,
             ];
+        }
+
+        if ($component === 'products/index') {
+            $schema = [$schema, [
+                '@context' => 'https://schema.org',
+                '@type' => 'ItemList',
+                'itemListElement' => $this->listItems($page['props']['products'] ?? null, $base),
+            ]];
         }
 
         if ($component === 'products/show') {
@@ -119,18 +131,31 @@ final class PublicInitialMetadata
                 $schema['provider'] = ['@type' => 'Organization', 'name' => 'KMJ TECHNO'];
             }
             $questions = [];
-            $faqs = $product['content']['faqs'] ?? [];
+            // The route's visible answers win; they already include owner FAQs.
+            $faqs = $page['props']['answers'] ?? $product['content']['faqs'] ?? [];
             if (is_array($faqs)) {
-                foreach (array_slice($faqs, 0, 8) as $faq) {
+                foreach (array_slice($faqs, 0, 12) as $faq) {
                     if (is_array($faq) && is_string($faq['question'] ?? null) && is_string($faq['answer'] ?? null)
                         && trim($faq['question']) !== '' && trim($faq['answer']) !== '') {
                         $questions[] = ['@type' => 'Question', 'name' => $faq['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq['answer']]];
                     }
                 }
             }
+            $nodes = [$schema];
             if ($questions !== []) {
-                $schema = [$schema, ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'url' => $canonical, 'mainEntity' => $questions]];
+                $nodes[] = ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'url' => $canonical, 'mainEntity' => $questions];
             }
+            $crumbs = [['Home', $base.'/'], ['Products', $base.'/products'], [$name, $canonical]];
+            $nodes[] = [
+                '@context' => 'https://schema.org',
+                '@type' => 'BreadcrumbList',
+                'itemListElement' => array_map(
+                    fn (int $index, array $crumb): array => ['@type' => 'ListItem', 'position' => $index + 1, 'name' => $crumb[0], 'item' => $crumb[1]],
+                    array_keys($crumbs),
+                    $crumbs,
+                ),
+            ];
+            $schema = $nodes;
         }
 
         $json = json_encode(
@@ -143,6 +168,7 @@ final class PublicInitialMetadata
         }
 
         return [
+            'fallback' => $this->fallback($component, $page['props'] ?? []),
             'json_ld' => $json,
             'title' => $title,
             'description' => $description,
@@ -151,5 +177,70 @@ final class PublicInitialMetadata
             'type' => str_starts_with($component, 'legal/') || str_starts_with($component, 'products/codebridge/')
                 ? 'article' : 'website',
         ];
+    }
+
+    /** The category phrase helps a title say what the product is. */
+    private static function productTitle(string $name, mixed $eyebrow): string
+    {
+        return is_string($eyebrow) && trim($eyebrow) !== '' && $eyebrow !== 'KMJ TECHNO product catalog'
+            ? $name.': '.trim($eyebrow).' — KMJ TECHNO'
+            : $name.' — KMJ TECHNO';
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function listItems(mixed $products, string $base): array
+    {
+        $items = [];
+        foreach (is_array($products) ? $products : [] as $product) {
+            if (is_array($product) && is_string($product['slug'] ?? null) && is_string($product['name'] ?? null)) {
+                $items[] = [
+                    '@type' => 'ListItem',
+                    'position' => count($items) + 1,
+                    'name' => $product['name'],
+                    'url' => $base.'/products/'.rawurlencode($product['slug']),
+                ];
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Readable copy of facts already visible on the page, for crawlers that do
+     * not run JavaScript.
+     *
+     * @return array{heading: string, summary: string, answers: array<mixed>, links: list<array{href: string, label: string, text: string}>}|null
+     */
+    private function fallback(string $component, mixed $props): ?array
+    {
+        if (! is_array($props)) {
+            return null;
+        }
+
+        if ($component === 'products/show') {
+            return [
+                'heading' => (string) $props['product']['name'],
+                'summary' => (string) $props['product']['summary'],
+                'answers' => array_values(is_array($props['answers'] ?? null) ? $props['answers'] : []),
+                'links' => [['href' => '/products', 'label' => 'All products', 'text' => '']],
+            ];
+        }
+
+        if ($component !== 'products/index' || ! is_array($props['products'] ?? null)) {
+            return null;
+        }
+
+        $links = [];
+        foreach ($props['products'] as $product) {
+            if (is_array($product) && is_string($product['slug'] ?? null) && is_string($product['name'] ?? null)) {
+                $links[] = [
+                    'href' => '/products/'.rawurlencode($product['slug']),
+                    'label' => $product['name'],
+                    'text' => trim(($product['lifecycle_label'] ?? '').'. '.($product['summary'] ?? '')),
+                ];
+            }
+        }
+
+        return ['heading' => 'KMJ TECHNO products', 'summary' => '', 'answers' => [], 'links' => $links];
     }
 }

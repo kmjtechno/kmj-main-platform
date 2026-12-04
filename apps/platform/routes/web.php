@@ -1,21 +1,32 @@
 <?php
 
 use App\Http\Controllers\CodeBridgeOAuthLinkController;
+use App\Http\Controllers\HuggingFaceConnectController;
+use App\Http\Controllers\OrderRefundRecordController;
+use App\Http\Controllers\OrderRefundRevokeAccessController;
 use App\Models\LicenseAuditEvent;
 use App\Models\User;
 use App\Services\AuthorityBootstrapper;
+use App\Services\CodeBridge\DashboardPresence;
+use App\Services\CodeBridge\HostedPilotUsageSnapshot;
+use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
-use App\Services\Commerce\DesktopCommanderCommercialPolicy;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\ProductSignups;
 use App\Services\Commerce\PublicProductCatalog;
+use App\Services\Commerce\PublishedPriceList;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use App\Services\Licensing\CodeBridge\CodeBridgeDevicePairingService;
+use App\Services\Licensing\Kslp\KslpCustomerWorkspaceQuery;
 use App\Services\Licensing\LicenseAuditRecorder;
 use App\Services\Licensing\SandboxLicenseLifecycle;
+use App\Services\Operations\OwnerSystemHealthSnapshot;
 use App\Services\PlatformOwnerAccess;
 use App\Services\Releases\CustomerReleaseAccess;
 use App\Services\Releases\ReleaseArtifactDelivery;
+use App\Services\Seo\ProductAnswers;
 use App\Services\SuperAdminDevelopmentPolicy;
+use App\Services\Website\WebsiteSettings;
 use DateTimeImmutable as ImmutableDateTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,13 +44,6 @@ use KMJ\MainPlatform\Organizations\Services\OrganizationDirectory;
 use KMJ\MainPlatform\Releases\Models\ReleaseArtifact;
 
 require __DIR__.'/codebridge-windows-installer.php';
-
-Route::get('api/public/commander/bootstrap', function (DesktopCommanderCommercialPolicy $policy) {
-    return response()
-        ->json($policy->publicBootstrap())
-        ->header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
-        ->header('Access-Control-Allow-Origin', '*');
-})->name('commander.bootstrap');
 
 Route::get('install', function () {
     $script = <<<'BASH'
@@ -207,13 +211,16 @@ Route::get('/', function (PublicProductCatalog $products) {
     ]);
 })->name('home');
 
-Route::get('products', function (PublicProductCatalog $products) {
+Route::get('products', function (PublicProductCatalog $products, PublishedPriceList $prices) {
     return Inertia::render('products/index', [
         'products' => $products->all(),
+        'pricing' => collect($products->slugs())
+            ->mapWithKeys(fn (string $slug): array => [$slug => $prices->forProduct($slug)])
+            ->all(),
     ]);
 })->name('products.index');
 
-Route::get('products/{slug}', function (string $slug, PublicProductCatalog $products) {
+Route::get('products/{slug}', function (string $slug, PublicProductCatalog $products, PublishedPriceList $prices, ProductAnswers $answers) {
     if (in_array($slug, KmjProductCatalog::LEGACY_CINEMA_VARIANT_SLUGS, true)) {
         return redirect()->route('products.show', [
             'slug' => KmjProductCatalog::CINEMA_PLATFORM_SLUG,
@@ -223,8 +230,13 @@ Route::get('products/{slug}', function (string $slug, PublicProductCatalog $prod
     $product = $products->find($slug);
     abort_if($product === null, 404);
 
+    $pricing = $prices->forProduct($slug);
+
     return Inertia::render('products/show', [
         'product' => $product,
+        'pricing' => $pricing,
+        'access' => $answers->access($product),
+        'answers' => $answers->forProduct($product, $pricing),
     ]);
 })->name('products.show');
 
@@ -236,14 +248,14 @@ Route::get('company', fn () => Inertia::render('company'))->name('company');
 
 Route::get('capabilities', fn () => Inertia::render('capabilities'))->name('capabilities');
 
-Route::get('llms.txt', function (PublicProductCatalog $products) {
+Route::get('llms.txt', function (PublicProductCatalog $products, PublishedPriceList $prices, ProductAnswers $answers) {
     $items = collect($products->all())
-        ->map(function (array $product): string {
+        ->map(function (array $product) use ($prices, $answers): string {
             $variants = isset($product['variants']) && is_array($product['variants'])
                 ? ' | Configurations: '.implode(', ', $product['variants'])
                 : '';
 
-            return sprintf(
+            $line = sprintf(
                 '- %s | %s | %s%s | https://kmjtechno.com/products/%s',
                 $product['name'],
                 $product['category'],
@@ -251,6 +263,19 @@ Route::get('llms.txt', function (PublicProductCatalog $products) {
                 $variants,
                 $product['slug'],
             );
+
+            $summary = trim((string) preg_replace('/\s+/u', ' ', (string) ($product['summary'] ?? '')));
+            if ($summary !== '') {
+                $line .= "\n  Summary: ".$summary;
+            }
+
+            $plans = $answers->planSentences($prices->forProduct((string) $product['slug']));
+            if ($plans !== []) {
+                $label = $product['purchase_enabled'] === true ? 'Prices' : 'Planned prices (not on sale)';
+                $line .= "\n  {$label}, GST extra: ".implode('; ', $plans);
+            }
+
+            return $line;
         })
         ->implode("\n");
 
@@ -293,6 +318,7 @@ Route::get('sitemap.xml', function (PublicProductCatalog $products) {
         '/',
         '/company',
         '/capabilities',
+        ...(app(WebsiteSettings::class)->shared()['team_published'] ? ['/team'] : []),
         '/products',
         '/trust',
         '/legal',
@@ -339,7 +365,12 @@ Route::get('refund-policy', fn () => Inertia::render('legal/refund-policy'))->na
 Route::get('acceptable-use', fn () => Inertia::render('legal/acceptable-use'))->name('legal.acceptable-use');
 Route::get('cookie-policy', fn () => Inertia::render('legal/cookie-policy'))->name('legal.cookies');
 
+// Public client metadata for Hugging Face's documented CIMD OAuth flow (a normal path: nginx refuses dot-paths such as /.well-known here) (no secret).
+Route::get('oauth/clients/huggingface.json', [HuggingFaceConnectController::class, 'metadata'])
+    ->middleware('throttle:60,1')->name('ai-providers.huggingface.metadata');
+
 Route::middleware(['auth', 'verified'])->group(function () {
+    require __DIR__.'/kslp-customer.php';
     require __DIR__.'/ai-providers.php';
     require __DIR__.'/codebridge-workspace.php';
 
@@ -387,6 +418,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         EntitlementReader $entitlements,
         CustomerReleaseAccess $releaseAccess,
         PublicProductCatalog $publicProducts,
+        KslpCustomerWorkspaceQuery $licensing,
+        ProductSignups $signups,
     ) {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -495,7 +528,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->values()
             ->all();
 
+        // License records and product access are separate tables. Show both.
+        $licenseRecords = $licensing->licensesForUser($user);
+
         return Inertia::render('dashboard', [
+            'licenses' => $licenseRecords['licenses'],
+            'licenseCount' => $licenseRecords['total'],
+            'signupsAvailable' => $signups->available(),
+            'productSignups' => (object) $signups->forUser((int) $user->id),
+            'trialEnabled' => (bool) config('services.kmj_signup_trial.enabled'),
             'discoverableProducts' => $discoverableProducts,
             'organizations' => $items,
             'hasPasskey' => $user->passkeys()->exists(),
@@ -599,7 +640,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->values()
             ->all();
 
-        return Inertia::render('services/codebridge', [
+        $devices = $deviceDirectory->forTenant((string) $organization['id'], time());
+        $presence = $organizations->userCanManage((int) $user->id, $organization['id'])
+            && in_array('read', $permissions, true)
+            ? app(DashboardPresence::class)->snapshot((string) $organization['id'], $devices)
+            : null;
+
+        $response = Inertia::render('services/codebridge', [
             'organization' => $organization,
             'entitlement' => $entitlement,
             'canManageOwnerPlan' => $canManageOwnerPlan,
@@ -618,7 +665,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->whereNull('revoked_at')
                     ->where('expires_at_epoch', '>', time())
                     ->count(),
-                'devices' => $deviceDirectory->forTenant((string) $organization['id'], time()),
+                'devices' => $devices,
+                'presence_snapshot' => $presence,
+                'hosted_usage_preview' => app(HostedUsagePreview::class)->catalog(),
+                'hosted_pilot_usage' => app(HostedPilotUsageSnapshot::class)->forOwner($user, (string) $organization['id']),
                 // Before approval a pairing has no tenant; show only this
                 // organization's approved pairings awaiting device redemption.
                 'pending_pairings' => DB::table('codebridge_device_pairings')
@@ -629,7 +679,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 'connected_clients' => $connectedClients,
                 'access_token_ttl_seconds' => (int) config('codebridge_oauth.access_token_ttl', 900),
             ],
-        ]);
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     })->name('services.codebridge');
 
     Route::post('services/kmj-codebridge/oauth-clients/{clientId}/revoke', function (
@@ -721,6 +774,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->where('organization_id', $organizationId)
                     ->where('product_id', $productId)
                     ->where('status', 'active')
+                    // Time-limited trial access is not paid fulfilment.
+                    ->whereNull('ends_at')
                     ->oldest('created_at')
                     ->oldest('id')
                     ->first();
@@ -745,6 +800,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'created_at' => $order->getAttribute('created_at')?->toISOString(),
                     'fulfillment_state' => $fulfillmentState,
                     'entitlement_id' => $activeEntitlement?->getKey(),
+                    'refunded_minor' => (int) DB::table('commerce_order_refund_records')
+                        ->where('order_id', $order->getKey())
+                        ->sum('amount_minor'),
                     'can_manage_license' => $activeEntitlement instanceof Entitlement
                         && $capabilities->allows($user->id, $organizationId, 'license.manage'),
                 ];
@@ -800,6 +858,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return Inertia::render('operator', [
             'ownerView' => $request->routeIs('super-admin.index') ? 'dashboard' : 'command-center',
+            'systemHealth' => $request->routeIs('super-admin.index')
+                ? app(OwnerSystemHealthSnapshot::class)->capture()
+                : null,
             'missingCanonicalSlugs' => $missingCanonicalSlugs,
             'canonicalProductCount' => count($publicProducts->slugs()),
             'metrics' => [
@@ -863,6 +924,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->where('organization_id', $organizationId)
                 ->where('product_id', $productId)
                 ->where('status', 'active')
+                // A trial must never block the paid activation.
+                ->whereNull('ends_at')
                 ->exists(),
             409,
             'An active entitlement already exists for this organization and product.',
@@ -879,6 +942,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return redirect()->route('operator.index');
     })->name('operator.orders.fulfill')->middleware('password.confirm');
+
+    Route::post('operator/orders/{order}/refund-record', OrderRefundRecordController::class)
+        ->name('operator.orders.refund-record')->middleware('password.confirm');
+    Route::post('operator/orders/{order}/refund-revoke-access', OrderRefundRevokeAccessController::class)
+        ->name('operator.orders.refund-revoke-access')->middleware('password.confirm');
 
     Route::post('operator/orders/{order}/sandbox-license', function (
         Request $request,
@@ -905,6 +973,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->where('organization_id', $organizationId)
             ->where('product_id', $productId)
             ->where('status', 'active')
+            ->whereNull('ends_at')
             ->oldest('created_at')
             ->oldest('id')
             ->firstOrFail();
@@ -1139,4 +1208,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 require __DIR__.'/developer-licenses.php';
 require __DIR__.'/payments-console.php';
+require __DIR__.'/workforce-mail.php';
 require __DIR__.'/settings.php';
+require __DIR__.'/google-auth.php';
+require __DIR__.'/product-signups.php';
+require __DIR__.'/website.php';

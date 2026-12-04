@@ -31,8 +31,8 @@ void test('green entitlement badge and owner plan ceiling cannot imply device on
 void test('dashboard never invents online device presence from registration', () => {
     assert.match(directory, /'connection_status' => 'not_verified'/);
     assert.match(deviceCenter, /Online status: Not verified/);
-    assert.match(deviceCenter, /Live connection has not been verified/);
-    assert.match(deviceCenter, /Registered · Live status unknown/);
+    assert.match(deviceCenter, /Live connection not verified/);
+    assert.match(deviceCenter, /Registration saved/);
     assert.doesNotMatch(deviceUi, /connection_status === 'online'/);
     assert.doesNotMatch(deviceUi, />\s*Online\s*</);
 });
@@ -116,7 +116,7 @@ void test('offline recovery stays inside the KMJ-hosted device dashboard', () =>
         /Registration ·\{' '\}\s*\{device\.id\.slice\(-8\)\}/,
     );
     assert.match(deviceCenter, /Registration\s+alone is not an/);
-    assert.match(deviceCenter, /Live connection has not been verified/);
+    assert.match(deviceCenter, /Live connection not verified/);
     assert.doesNotMatch(deviceCenter, /github\.com\/kmjtechno\/kmj-codebridge/);
     assert.doesNotMatch(
         ui,
@@ -150,7 +150,10 @@ void test('control center provides working sections and scoped device onboarding
 });
 
 void test('usage billing and device state never invent measurements or connectivity', () => {
-    assert.match(hub, /No authoritative metering feed connected/);
+    assert.match(
+        hub,
+        /does not yet receive\s+verified job, token, model or monthly call\s+metering/,
+    );
     assert.match(hub, /Registration does not establish live presence/);
     assert.match(hub, /Refresh grants, not live app sessions/);
     assert.match(hub, /Invoices and paid consumption must be obtained/);
@@ -307,7 +310,7 @@ void test('one-click routing never sends normal Linux or project-specific Window
             { ...windows, platform: 'darwin' },
             'kmj-codebridge',
         )?.href,
-        '/codebridge-connect.html',
+        '/codebridge/pair',
     );
     const calibration = {
         id: 'kmj-homeoffice-desktop-5fvjmet',
@@ -319,6 +322,16 @@ void test('one-click routing never sends normal Linux or project-specific Window
     assert.equal(
         deviceProjectConnectPlan(calibration, 'kmj-calibration-pro')?.href,
         '/install-codebridge-windows.cmd',
+    );
+    assert.equal(
+        deviceProjectConnectPlan(
+            {
+                ...calibration,
+                projects: [{ id: 'kmj-codebridge', name: 'CodeBridge' }],
+            },
+            'kmj-codebridge',
+        )?.href,
+        '/codebridge/pair',
     );
     assert.equal(
         deviceProjectConnectPlan(
@@ -383,4 +396,47 @@ void test('CodeBridge owner quick actions are grouped responsively without losin
     assert.match(ui, /href=\{vscodeInstallUrl\(service\.endpoint\)\}/);
     assert.match(ui, /download="KMJ-CodeBridge-Connect-Windows\.cmd"/);
     assert.match(ui, /onClick=\{\(\) => setActiveSection\('devices'\)\}/);
+});
+
+void test('generic Windows action opens scoped device selection, not a Calibration installer', () => {
+    assert.match(
+        ui,
+        /<button[^>]*onClick=\{\(\) => setActiveSection\('devices'\)\}[^>]*>[\s\S]*?Connect Windows PC\s*<\/button>/,
+    );
+    assert.match(ui, /Download Calibration Pro connector/);
+    assert.match(deviceCenter, /P520 Calibration setup/);
+});
+
+void test('redeemed project opens exact authorized workspace in one click; pending and stale pairings cannot', () => {
+    const device = {
+        id: 'kmj-elite',
+        platform: 'linux',
+        projects: [{ id: 'kmj-codebridge', name: 'CodeBridge' }],
+        pairing_state: 'redeemed',
+    };
+    assert.equal(
+        deviceProjectConnectPlan(device, 'kmj-codebridge')?.workspaceHref,
+        '/services/kmj-codebridge/workspace?device=kmj-elite&project=kmj-codebridge',
+    );
+    assert.equal(deviceProjectConnectPlan(device, 'other'), null);
+    for (const pairing_state of [
+        'approved_unredeemed',
+        'approval_expired',
+        'unknown',
+        undefined,
+    ]) {
+        assert.equal(
+            deviceProjectConnectPlan(
+                { ...device, pairing_state },
+                'kmj-codebridge',
+            )?.workspaceHref,
+            null,
+        );
+    }
+    assert.match(deviceCenter, /href=\{connectPlan\.workspaceHref\}/);
+    assert.match(deviceCenter, /Open device \+ project/);
+    assert.match(deviceCenter, /Current plan/);
+    assert.match(deviceCenter, /License valid until/);
+    assert.match(deviceCenter, /Account permissions/);
+    assert.match(deviceCenter, /Monthly usage: Not reported/);
 });

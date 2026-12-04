@@ -26,6 +26,24 @@ void test('OpenRouter account click starts real protected PKCE route once', () =
     assert.match(oauth, /CURLOPT_RESOLVE/);
 });
 
+void test('OVHcloud discovery is visible but never auto-approved or mislabeled OAuth', () => {
+    const config = read('config/ai_providers.php');
+    assert.match(config, /'ovhcloud'.*'free_tier' => 'none'/);
+    assert.match(
+        config,
+        /https:\/\/oai\.endpoints\.kepler\.ai\.cloud\.ovh\.net\/v1/,
+    );
+    assert.match(hub, /key: 'ovhcloud'/);
+    assert.match(
+        hub,
+        /Production pricing and terms are unverified; inference blocked/,
+    );
+    assert.doesNotMatch(
+        hub,
+        /new Set\(\['openrouter', 'huggingface', 'ovhcloud'\]\)/,
+    );
+});
+
 void test('other providers use only exact official key pages, no fake OAuth', () => {
     assert.match(hub, /https:\/\/console\.groq\.com\/keys/);
     assert.match(hub, /https:\/\/aistudio\.google\.com\/apikey/);
@@ -79,7 +97,7 @@ void test('owner enterprise styles are scoped and inputs remain accessible', () 
         page,
         /import '\.\.\/\.\.\/\.\.\/css\/ai-provider-connect\.css'/,
     );
-    assert.match(page, /className="kmj-ai-providers flex/);
+    assert.match(page, /className="kmj-ai-providers owner-admin-surface flex/);
     assert.match(css, /\.owner-module-shell \.kmj-ai-providers/);
     assert.match(css, /focus-visible/);
     assert.match(css, /prefers-reduced-motion/);
@@ -130,11 +148,19 @@ void test('configured providers use honest summary and deliberate advanced contr
     assert.match(page, /const \[expanded, setExpanded\] = useState\(false\)/);
     assert.match(page, /aria-expanded=\{expanded\}/);
     assert.match(page, /\{expanded && \(/);
-    assert.match(page, /\{canManage && replaceVisible && \(/);
+    assert.match(page, /\{canManage && !keyless && replaceVisible && \(/);
+    assert.match(page, /\{canManage && !keyless && \(/);
+    assert.match(
+        page,
+        /\['kilo-free', 'horde-anonymous'\]\.includes\(provider\.preset\)/,
+    );
     assert.match(page, /window\.confirm/);
     assert.match(page, /data: \{ confirm: 'DELETE' \}/);
     assert.match(page, /fallback_models: next/);
-    assert.match(page, /\{ api_key: newKey \}/);
+    assert.match(
+        page,
+        /\{\s*api_key: newKey,\s*verify_connection: true,?\s*\}/,
+    );
     assert.match(page, /onSuccess:\s*\(\)\s*=>\s*\{\s*setNewKey\(''\);/);
     assert.match(page, /setReplaceVisible\(\s*false,\s*\);/);
 });
@@ -151,7 +177,7 @@ void test('API-key setup is progressive instead of a permanently open form', () 
         page,
         /setShowKeyForm\(false\);\s*setPreferredPreset\(null\);/,
     );
-    assert.match(page, /Connect another provider using an API key/);
+    assert.match(page, /Connect another provider using an API\s+key/);
     assert.match(page, /<AddProvider/);
 });
 
@@ -171,4 +197,53 @@ void test('empty provider view remains cloud-only with strict zero-spend policy'
     assert.match(page, /No cloud AI providers connected/);
     assert.match(page, /inference stays blocked/);
     assert.doesNotMatch(page, /Local Ollama|local LLM/i);
+});
+
+void test('embedded ModelFabric exposes a searchable discover-first directory and filtered connection list', () => {
+    assert.match(
+        page,
+        /const \[showConnect, setShowConnect\] = useState\(true\)/,
+    );
+    assert.match(page, /compact=\{embedded\}/);
+    assert.match(hub, /Search provider directory/);
+    assert.match(hub, /Hide connected providers/);
+    assert.match(hub, /Select provider/);
+    assert.match(hub, /visible\.map\(\(preset\) =>/);
+    assert.match(hub, /One-click OAuth/);
+    assert.match(hub, /onChooseKeyProvider\(selected\.key\)/);
+    assert.match(hub, /onClick=\{onConnectOpenRouter\}/);
+    assert.match(hub, /onClick=\{onConnectHuggingFace\}/);
+    assert.match(page, /Search connected providers/);
+    assert.match(page, /Needs attention/);
+    assert.match(page, /Model eligibility &amp; routing/);
+    assert.match(hub, /Discovery does not prove free inference eligibility/);
+});
+
+void test('ModelFabric has one workspace and honest auth labels', () => {
+    const workspace = read('resources/js/pages/operator-modelfabric.tsx');
+    assert.match(workspace, /initialTab === 'start' \? 'providers'/);
+    assert.match(workspace, /key: 'providers', label: 'AI workspace'/);
+    assert.doesNotMatch(workspace, /key: 'start', label: 'Overview'/);
+    assert.match(workspace, /Setup checklist and advanced readiness/);
+    assert.match(hub, /new Set\(\['openrouter', 'huggingface'\]\)/);
+    assert.match(hub, /Use account authorization/);
+    assert.match(hub, /Other providers use official API\s+keys/);
+});
+
+void test('anonymous provider setup requires explicit consent and no pasted key', () => {
+    assert.match(hub, /keylessKeys\.has\(selected\.key\)/);
+    assert.match(hub, /onClick=\{onConnectHordeAnonymous\}/);
+    assert.match(hub, /disabled=\{hordeDisabled\}/);
+    assert.match(page, /BASE \+ '\/connect\/horde-anonymous'/);
+    assert.match(page, /community_terms_confirmed: true/);
+    assert.match(page, /\{canManage && !keyless && replaceVisible && \(/);
+});
+
+void test('connection method filters and inference receipts distinguish eligibility from usage', () => {
+    assert.match(hub, /Connection methods/);
+    assert.match(hub, /methodOf\(preset.key\) === method/);
+    assert.match(page, /No successful inference recorded/);
+    assert.match(page, /last_successful_inference_at/);
+    assert.match(manager, /where\('outcome', 'ok'\)/);
+    assert.match(css, /grid-template-columns: repeat\(auto-fit/);
 });

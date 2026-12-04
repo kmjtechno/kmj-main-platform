@@ -17,11 +17,52 @@ use InvalidArgumentException;
  */
 final class OpenAiCompatibleAdapter
 {
+    private const KILO_BASE = 'https://ai-gateway.kilo.ai/api/v1';
+
     private const MAX_MODELS = 200;
+
+    public static function kiloPublicModel(string $model): bool
+    {
+        $id = strtolower($model);
+
+        return (str_ends_with($model, ':free') || $model === 'reflection/beam-free')
+            && ! str_starts_with($id, 'nvidia/') && ! str_contains($id, 'nemotron')
+            && ! str_starts_with($id, 'kilo-auto/');
+    }
+
+    /** @param array<string, mixed> $entry */
+    private static function kiloCatalogFree(array $entry, string $id): bool
+    {
+        if (! self::kiloPublicModel($id) || ($entry['isFree'] ?? false) !== true
+            || ! is_array($entry['pricing'] ?? null)
+            || ! in_array('text', (array) ($entry['architecture']['input_modalities'] ?? []), true)
+            || ! in_array('text', (array) ($entry['architecture']['output_modalities'] ?? []), true)) {
+            return false;
+        }
+        $pricing = $entry['pricing'];
+        if (! isset($pricing['prompt'], $pricing['completion'])) {
+            return false;
+        }
+        foreach ($pricing as $price) {
+            if (! is_numeric($price) || (float) $price !== 0.0) {
+                return false;
+            }
+        }
+        $description = strtolower((string) ($entry['description'] ?? ''));
+        $providers = array_map('strtolower', array_filter((array) ($entry['inference_provider_ids'] ?? []), 'is_string'));
+
+        return ! str_contains($description, 'not suitable for production')
+            && ! str_contains($description, 'trial use only')
+            && ! in_array('nvidia', $providers, true);
+    }
 
     private const MAX_BODY = 2_000_000;
 
     private const MAX_COMPLETION_TOKENS = 1024;
+
+    private const MAX_CODING_TOKENS = 4096;
+
+    private const MAX_CODING_CHARS = 32768;
 
     public function __construct(private readonly EndpointGuard $guard) {}
 
@@ -45,16 +86,26 @@ final class OpenAiCompatibleAdapter
         // OpenRouter's documented server-side filter reduces the catalog sent
         // to this fixed 2 MB / 200-ID reader. A zero prompt-price result is NOT
         // authorization for inference: only the existing :free rule admits it.
+        $keyless = $target['base'] === self::KILO_BASE && $apiKey === '';
         $catalogUrl = $target['base'].'/models';
         if ($target['host'] === 'openrouter.ai') {
             $catalogUrl .= '?max_price=0';
         }
+        // GitHub Models lists its catalog at a sibling path and returns a bare JSON list.
+        $github = $target['host'] === 'models.github.ai';
+        if ($github) {
+            $catalogUrl = 'https://models.github.ai/catalog/models';
+        }
 
         try {
-            $response = Http::withOptions([
+            $request = Http::withOptions([
                 'allow_redirects' => false,
                 'curl' => [CURLOPT_RESOLVE => [$target['host'].':443:'.$target['ip']]],
-            ])->withToken($apiKey)->acceptJson()->timeout(10)->connectTimeout(5)->get($catalogUrl);
+            ]);
+            if (! $keyless) {
+                $request->withToken($apiKey);
+            }
+            $response = $request->acceptJson()->withHeaders($github ? ['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28'] : [])->timeout(10)->connectTimeout(5)->get($catalogUrl);
         } catch (ConnectionException) {
             return $this->result('unreachable', [], [], 'connection_failed');
         }
@@ -74,10 +125,10 @@ final class OpenAiCompatibleAdapter
             return $this->result('unreachable', [], $rate, 'response_too_large');
         }
 
-        $data = $response->json('data');
+        $data = $github ? $response->json() : $response->json('data');
         if (! is_array($data) || ! array_is_list($data)) {
             // An HTTP 200 with an error payload is not a successful catalog.
-            return $this->result('unreachable', [], $rate, 'invalid_catalog');
+            return $this->result('unreachable', [], $rate, $github ? $this->githubShapeCode($response->header('Content-Type'), $data, strlen($response->body())) : 'invalid_catalog');
         }
 
         // Some catalogs list paid models before free variants. Scan the
@@ -91,7 +142,10 @@ final class OpenAiCompatibleAdapter
             if (! is_string($id) || preg_match('/\A[A-Za-z0-9._:\/-]{1,128}\z/', $id) !== 1) {
                 continue;
             }
-            if ($target['host'] === 'openrouter.ai' && str_ends_with($id, ':free')) {
+            if ($keyless && ! self::kiloCatalogFree($entry, $id)) {
+                continue;
+            }
+            if ($keyless || ($target['host'] === 'openrouter.ai' && str_ends_with($id, ':free'))) {
                 $free[$id] = true;
             } else {
                 $other[$id] = true;
@@ -110,10 +164,13 @@ final class OpenAiCompatibleAdapter
      *
      * @param  list<string>  $approvedHosts
      * @param  list<array{role: string, content: string}>  $messages
-     * @return array{ok: bool, content: ?string, error_code: ?string}
+     * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
      */
-    public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages): array
+    public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false): array
     {
+        if ($strictCodingTokens !== null && ($strictCodingTokens < 1 || $strictCodingTokens > self::MAX_CODING_TOKENS)) {
+            return ['ok' => false, 'content' => null, 'error_code' => 'invalid_output_limit'];
+        }
         try {
             $target = $this->guard->validate($baseUrl, $approvedHosts);
         } catch (InvalidArgumentException $exception) {
@@ -123,39 +180,120 @@ final class OpenAiCompatibleAdapter
             return ['ok' => false, 'content' => null, 'error_code' => 'pinning_unavailable'];
         }
 
+        $keyless = $target['base'] === self::KILO_BASE && $apiKey === '';
+        if ($keyless && ($strictCodingTokens !== null || ! self::kiloPublicModel($model))) {
+            return ['ok' => false, 'content' => null, 'error_code' => 'zero_spend_blocked'];
+        }
+
+        $body = [
+            'model' => $model,
+            'messages' => $messages,
+            'max_tokens' => $strictCodingTokens ?? self::MAX_COMPLETION_TOKENS,
+            'stream' => false,
+        ];
+        // For ALL OpenRouter requests, not only private-source coding, constrain the
+        // upstream provider selector to zero-priced inference. A stale :free listing
+        // or provider price change must fail closed instead of spending credits.
+        if ($target['host'] === 'openrouter.ai') {
+            $body['provider'] = [
+                'allow_fallbacks' => false,
+                'max_price' => ['prompt' => 0, 'completion' => 0, 'request' => 0, 'image' => 0],
+            ];
+        }
+        // A tenant's consented private correspondence needs the same endpoint-level
+        // retention and training restrictions as code, even without the native
+        // coding ticket. Otherwise a free OpenRouter model could route a private
+        // email to a backend that retains or trains on the prompt.
+        if ($privateData && $target['host'] === 'openrouter.ai') {
+            $body['provider']['data_collection'] = 'deny';
+            $body['provider']['zdr'] = true;
+        }
+        if ($strictCodingTokens !== null) {
+            // Independently verify this exact account and model before sending source.
+            // Do not route unsupported providers through the general chat path.
+            if (! (new NativeOpenRouterAdmission($this->guard))->verify($target['base'], $apiKey, $approvedHosts, $model)) {
+                return ['ok' => false, 'content' => null, 'error_code' => 'native_account_unverified'];
+            }
+            $body['provider'] = [
+                'allow_fallbacks' => false,
+                'require_parameters' => true,
+                'data_collection' => 'deny',
+                'zdr' => true,
+                'max_price' => ['prompt' => 0, 'completion' => 0, 'request' => 0, 'image' => 0],
+            ];
+        }
+
         try {
-            $response = Http::withOptions([
+            $request = Http::withOptions([
                 'allow_redirects' => false,
                 'curl' => [CURLOPT_RESOLVE => [$target['host'].':443:'.$target['ip']]],
-            ])->withToken($apiKey)->acceptJson()->timeout(45)->connectTimeout(5)->post($target['base'].'/chat/completions', [
-                'model' => $model,
-                'messages' => $messages,
-                'max_tokens' => self::MAX_COMPLETION_TOKENS,
-                'stream' => false,
             ]);
+            if (! $keyless) {
+                $request->withToken($apiKey);
+            }
+            $response = $request->acceptJson()->timeout(45)->connectTimeout(5)->post($target['base'].'/chat/completions', $body);
         } catch (ConnectionException) {
             return ['ok' => false, 'content' => null, 'error_code' => 'connection_failed'];
         }
 
+        $limit = $this->rateLimit($response->headers());
+        $rate = [
+            'requests_remaining' => $limit['requests_remaining'] ?? null,
+            'tokens_remaining' => $limit['tokens_remaining'] ?? null,
+            'retry_after' => $this->retryAfter($response->header('Retry-After')),
+        ];
+        // Only Groq's documented request headers are known to describe its daily window.
+        if ($target['host'] === 'api.groq.com') {
+            $total = $response->header('x-ratelimit-limit-requests');
+            $reset = $this->dailyResetSeconds($response->header('x-ratelimit-reset-requests'));
+            if (preg_match('/\\A[1-9]\\d{0,8}\\z/', $total) === 1
+                && $reset !== null && is_int($rate['requests_remaining']) && $rate['requests_remaining'] <= (int) $total) {
+                $rate['daily_requests_limit'] = (int) $total;
+                $rate['daily_reset_seconds'] = $reset;
+            }
+        }
+        $fail = static fn (string $code): array => ['ok' => false, 'content' => null, 'error_code' => $code, 'rate' => $rate];
+
         $status = $response->status();
         if ($status === 401 || $status === 403) {
-            return ['ok' => false, 'content' => null, 'error_code' => 'auth_failed'];
+            return $fail('auth_failed');
         }
         if ($status === 429) {
-            return ['ok' => false, 'content' => null, 'error_code' => 'rate_limited'];
+            return $fail('rate_limited');
         }
         if ($status >= 300) {
-            return ['ok' => false, 'content' => null, 'error_code' => $status >= 500 ? 'provider_unavailable' : 'unexpected_status'];
+            return $fail($status >= 500 ? 'provider_unavailable' : 'unexpected_status');
         }
         if (strlen($response->body()) > self::MAX_BODY) {
-            return ['ok' => false, 'content' => null, 'error_code' => 'response_too_large'];
+            return $fail('response_too_large');
         }
         $content = $response->json('choices.0.message.content');
         if (! is_string($content) || trim($content) === '') {
-            return ['ok' => false, 'content' => null, 'error_code' => 'empty_response'];
+            return $fail('empty_response');
         }
 
-        return ['ok' => true, 'content' => mb_substr($content, 0, 8000), 'error_code' => null];
+        if ($strictCodingTokens !== null) {
+            // A coding patch must not be silently clipped or marked complete after an interrupted reply.
+            if ($response->json('choices.0.finish_reason') !== 'stop' || mb_strlen($content) > self::MAX_CODING_CHARS || str_contains($content, "\0")) {
+                return $fail('incomplete_coding_output');
+            }
+
+            return ['ok' => true, 'content' => $content, 'error_code' => null, 'rate' => $rate];
+        }
+
+        // Never turn a provider's explicit token-limit interruption into a successful
+        // completed chat, and never silently truncate the answer returned to KMJ clients.
+        // Some OpenAI-compatible providers omit finish_reason on older API versions;
+        // reject any explicitly non-final reason while preserving those integrations.
+        $finishReason = $response->json('choices.0.finish_reason');
+        if (($finishReason !== null && $finishReason !== 'stop') || str_contains($content, "\0")) {
+            return $fail('incomplete_response');
+        }
+        if (mb_strlen($content) > 8000) {
+            return $fail('response_too_large');
+        }
+
+        return ['ok' => true, 'content' => $content, 'error_code' => null, 'rate' => $rate];
     }
 
     /**
@@ -182,9 +320,34 @@ final class OpenAiCompatibleAdapter
         ];
     }
 
+    /** Parse Groq's documented duration, e.g. 2m59.56s; reject ambiguous or excessive windows. */
+    private function dailyResetSeconds(?string $value): ?int
+    {
+        if (! is_string($value) || preg_match('/\\A(?:(\\d{1,2})h)?(?:(\\d{1,2})m)?(?:(\\d{1,2}(?:\\.\\d{1,9})?)s)?\\z/', $value, $parts) !== 1 || $value === '') {
+            return null;
+        }
+        $seconds = (int) ceil((int) ($parts[1] ?? 0) * 3600 + (int) ($parts[2] ?? 0) * 60 + (float) ($parts[3] ?? 0));
+
+        return $seconds > 0 && $seconds <= 86400 ? $seconds : null;
+    }
+
     private function retryAfter(?string $value): ?int
     {
-        return is_string($value) && preg_match('/\A\d{1,6}\z/', $value) === 1 ? min(3600, max(1, (int) $value)) : null;
+        return is_string($value) && preg_match('/\A\d{1,6}\z/', $value) === 1 ? max(1, (int) $value) : null;
+    }
+
+    /**
+     * Shape-only diagnostic for a GitHub catalog that is not a JSON list: content type, JSON type and key
+     * names (never values or body text), cut to the 48-character error-code column.
+     */
+    private function githubShapeCode(string $contentType, mixed $data, int $length): string
+    {
+        $type = strtolower(explode(';', $contentType)[0]);
+        $shape = is_array($data)
+            ? 'obj:'.implode(',', array_slice(array_map('strval', array_keys($data)), 0, 3))
+            : 'txt:'.$length;
+
+        return substr('invalid_catalog:'.(string) preg_replace('/[^a-z0-9:,_+.\/|-]/', '', strtolower($type.'|'.$shape)), 0, 48);
     }
 
     /**

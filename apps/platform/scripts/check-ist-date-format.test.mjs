@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+    formatIstCompactDate,
+    getIstHour,
+    getIstYear,
+    formatIstClock,
+    formatIstDate,
+    formatIstDateTime,
+    formatIstStamp,
+} from '../resources/js/lib/format-ist-date-time.ts';
+import {
+    INDIA_DISPLAY_LOCALE,
+    INDIA_DISPLAY_TIME_ZONE,
+    INDIA_DISPLAY_DATE_PATTERN,
+    INDIA_COMPACT_DATE_PATTERN,
+    INDIA_DISPLAY_CURRENCY,
+} from '../resources/js/lib/india-region.mjs';
+
+void test('dates are dd/mm/yyyy in India time regardless of host timezone', () => {
+    // 2026-11-25 20:00 UTC is already 26 Nov 01:30 in India.
+    assert.equal(formatIstDate('2026-11-25T20:00:00Z'), '26/11/2026');
+    assert.equal(formatIstClock('2026-11-25T20:00:00Z'), '01:30:00');
+    assert.equal(
+        formatIstStamp('2026-11-25T20:00:00Z'),
+        '26/11/2026 01:30:00 IST',
+    );
+    assert.equal(
+        formatIstDateTime('2026-11-25T20:00:00Z'),
+        '26/11/2026 01:30:00 IST',
+    );
+});
+
+void test('zone-less server datetimes are read as UTC and bad input falls back', () => {
+    assert.equal(
+        formatIstStamp('2026-11-25 20:00:00'),
+        '26/11/2026 01:30:00 IST',
+    );
+    assert.equal(formatIstDate(null), '—');
+    assert.equal(formatIstDate('not a date', 'n/a'), 'n/a');
+    assert.equal(formatIstClock(undefined), '');
+    assert.equal(
+        formatIstStamp(Date.parse('2026-11-25T20:00:00Z')),
+        '26/11/2026 01:30:00 IST',
+    );
+});
+
+void test('pages never format dates with browser-local toLocale date/time calls', () => {
+    const offenders = [];
+    const walk = (dir) => {
+        for (const name of readdirSync(dir)) {
+            const path = join(dir, name);
+            if (statSync(path).isDirectory()) walk(path);
+            else if (/\.(?:tsx?|jsx?|mjs)$/.test(name)) {
+                const source = readFileSync(path, 'utf8');
+                if (/\.toLocale(Date|Time)String\(/.test(source))
+                    offenders.push(path);
+                if (/new Date\([^)]*\)\s*\.toLocaleString\(\)/.test(source))
+                    offenders.push(path);
+                // Every product page must use the reviewed shared formatter.
+                if (
+                    !path.endsWith('format-ist-date-time.ts') &&
+                    /new Intl\.DateTimeFormat\(/.test(source)
+                )
+                    offenders.push(path);
+            }
+        }
+    };
+    walk(new URL('../resources/js', import.meta.url).pathname);
+    assert.deepEqual(offenders, []);
+});
+
+void test('every app surface uses India region defaults and DDMMYYYY compact dates', () => {
+    assert.equal(INDIA_DISPLAY_LOCALE, 'en-IN');
+    assert.equal(INDIA_DISPLAY_TIME_ZONE, 'Asia/Kolkata');
+    assert.equal(INDIA_DISPLAY_DATE_PATTERN, 'DD/MM/YYYY');
+    assert.equal(INDIA_COMPACT_DATE_PATTERN, 'DDMMYYYY');
+    assert.equal(INDIA_DISPLAY_CURRENCY, 'INR');
+    assert.equal(formatIstCompactDate('2026-11-25T20:00:00Z'), '26112026');
+    assert.equal(
+        formatIstCompactDate('2026-11-25T20:00:00Z', 'n/a'),
+        '26112026',
+    );
+    assert.equal(formatIstCompactDate('invalid', 'n/a'), 'n/a');
+    assert.equal(formatIstDateTime('2026-11-25 20:00:00'), 'Time unavailable');
+    assert.equal(formatIstDate('2026-12-31T20:00:00Z'), '01/01/2027');
+});
+
+void test('Laravel HTML and application presentation config declare Indian locale', () => {
+    const view = readFileSync(
+        new URL('../resources/views/app.blade.php', import.meta.url),
+        'utf8',
+    );
+    const config = readFileSync(
+        new URL('../config/app.php', import.meta.url),
+        'utf8',
+    );
+    assert.match(view, /'en_IN'/);
+    assert.match(view, /config\('app\.presentation\.timezone'\)/);
+    assert.match(view, /config\('app\.presentation\.date_pattern'\)/);
+    assert.match(config, /'timezone' => 'Asia\/Kolkata'/);
+    assert.match(config, /'date_format' => 'd\/m\/Y'/);
+    assert.match(config, /'compact_date_format' => 'dmY'/);
+    assert.match(config, /'currency' => 'INR'/);
+    // UTC is retained ONLY for canonical database/cryptographic/API instants.
+    assert.match(config, /'timezone' => 'UTC'/);
+});
+
+void test('owner greeting and public copyright use India hour/year, not host timezone', () => {
+    assert.equal(getIstHour(new Date('2026-11-25T20:00:00Z')), 1);
+    assert.equal(getIstHour(new Date('2026-11-25T04:30:00Z')), 10);
+    assert.equal(getIstYear(new Date('2026-12-31T20:00:00Z')), 2027);
+
+    const owner = readFileSync(
+        new URL(
+            '../resources/js/components/operator-command-os.tsx',
+            import.meta.url,
+        ),
+        'utf8',
+    );
+    const footer = readFileSync(
+        new URL(
+            '../resources/js/components/public-site-footer.tsx',
+            import.meta.url,
+        ),
+        'utf8',
+    );
+    assert.match(owner, /ownerGreetingForHour\(getIstHour\(\)\)/);
+    assert.doesNotMatch(owner, /new Date\(\)\.getHours\(\)/);
+    assert.match(footer, /getIstYear\(\)/);
+    assert.doesNotMatch(footer, /new Date\(\)\.getFullYear\(\)/);
+});

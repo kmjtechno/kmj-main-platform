@@ -1,3 +1,4 @@
+import { minorDigits, toMinorUnits } from '@/lib/money-minor';
 import { type FormEvent, useState } from 'react';
 import {
     Dialog,
@@ -7,7 +8,9 @@ import {
     DialogTrigger,
 } from '@/components/ui/dialog';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import OperatorCommandOs from '@/components/operator-command-os';
+import OperatorCommandOs, {
+    type OwnerHealthSnapshot,
+} from '@/components/operator-command-os';
 import OperatorControlOverview from '@/components/operator-control-overview';
 
 type FulfillmentState =
@@ -26,6 +29,7 @@ type RecentOrder = {
     created_at: string | null;
     fulfillment_state: FulfillmentState;
     entitlement_id: string | null;
+    refunded_minor: number;
     can_manage_license: boolean;
 };
 
@@ -43,6 +47,7 @@ type CatalogProduct = {
 };
 
 type OperatorProps = {
+    systemHealth?: OwnerHealthSnapshot | null;
     ownerView: 'dashboard' | 'command-center';
     metrics: {
         users: number;
@@ -151,9 +156,15 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
         amount_minor: '',
         confirmation_reference: '',
     });
+    // The person types the normal amount (e.g. 1499.50); the server contract
+    // still receives integer minor units, converted without floating point.
+    const minor = toMinorUnits(form.data.amount_minor, form.data.currency);
+    const digits = minorDigits(form.data.currency);
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (minor === null) return;
+        form.transform((data) => ({ ...data, amount_minor: String(minor) }));
         form.post(`/operator/orders/${order.id}/confirm`, {
             preserveScroll: true,
         });
@@ -176,19 +187,32 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
                     required
                 />
                 <input
-                    type="number"
-                    min="1"
-                    step="1"
+                    type="text"
+                    inputMode="decimal"
                     value={form.data.amount_minor}
                     onChange={(event) =>
                         form.setData('amount_minor', event.target.value)
                     }
-                    placeholder="Amount in paise/cents"
+                    placeholder={`Amount received (e.g. ${digits === 0 ? '1499' : '1499.00'})`}
                     className="h-9 rounded-lg border border-white/10 bg-black/20 px-2 text-xs text-white"
-                    aria-label="Amount in minor currency units"
+                    aria-label="Amount received in normal currency units"
                     required
                 />
             </div>
+            {form.data.amount_minor !== '' && (
+                <div
+                    className={
+                        minor === null
+                            ? 'text-[10px] text-red-500'
+                            : 'text-[10px] text-slate-400'
+                    }
+                    role="status"
+                >
+                    {minor === null
+                        ? `Enter a valid amount with at most ${digits} decimal place(s).`
+                        : `Will record ${form.data.currency} ${(minor / 10 ** digits).toFixed(digits)} (${minor} minor units).`}
+                </div>
+            )}
             <input
                 value={form.data.confirmation_reference}
                 onChange={(event) =>
@@ -201,7 +225,7 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
             />
             <button
                 type="submit"
-                disabled={form.processing}
+                disabled={form.processing || minor === null}
                 className="inline-flex h-9 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 text-[10px] font-bold text-amber-600 transition hover:bg-amber-500/15 disabled:opacity-50 dark:text-amber-400"
             >
                 Confirm payment evidence
@@ -219,6 +243,171 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
     );
 }
 
+/**
+ * Records a refund the owner already made in the payment provider dashboard.
+ * It moves no money, does not change the order, and does not revoke any license.
+ * The server (Super Admin + passkey + confirmed-amount cap) stays authoritative.
+ */
+/**
+ * After a refund is recorded, the owner may revoke the access that order gave. This is a separate,
+ * explicit and audited step: a refund record alone never changes a license or entitlement.
+ */
+function RefundRevokeAccess({ order }: { order: RecentOrder }) {
+    const [busy, setBusy] = useState(false);
+
+    return (
+        <button
+            type="button"
+            data-test="revoke-access-after-refund"
+            disabled={busy}
+            className="mt-1 rounded-lg border border-red-500/40 px-3 py-1 text-[10px] font-semibold text-red-400 disabled:opacity-50"
+            onClick={() => {
+                if (
+                    !window.confirm(
+                        'Revoke the access this order gave? This ends the active entitlement for this organization and product. A refund record alone does not do this.',
+                    )
+                ) {
+                    return;
+                }
+                setBusy(true);
+                router.post(
+                    `/operator/orders/${order.id}/refund-revoke-access`,
+                    {},
+                    { preserveScroll: true, onFinish: () => setBusy(false) },
+                );
+            }}
+        >
+            Revoke access
+        </button>
+    );
+}
+
+function RefundRecord({ order }: { order: RecentOrder }) {
+    const [open, setOpen] = useState(false);
+    const currency = order.currency ?? 'INR';
+    const digits = minorDigits(currency);
+    const form = useForm({
+        amount_minor: '',
+        reason: '',
+        provider_refund_reference: '',
+        request_key: '',
+    });
+    const minor = toMinorUnits(form.data.amount_minor, currency);
+    const remaining = (order.amount_minor ?? 0) - order.refunded_minor;
+
+    const submit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (minor === null || minor < 1 || minor > remaining) return;
+        form.transform((data) => ({
+            ...data,
+            amount_minor: String(minor),
+            request_key: `refund:${order.id}:${crypto.randomUUID()}`,
+        }));
+        form.post(`/operator/orders/${order.id}/refund-record`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                setOpen(false);
+            },
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <button
+                    type="button"
+                    data-test="record-refund"
+                    className="mt-2 inline-flex rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10px] font-bold text-amber-600 transition hover:bg-amber-500/15 dark:text-amber-400"
+                >
+                    Record refund
+                </button>
+            </DialogTrigger>
+            <DialogContent className="border-red-900 bg-[#0b1119] text-white">
+                <DialogTitle>Record refund already made</DialogTitle>
+                <DialogDescription className="text-slate-300">
+                    Only records a refund you already issued in the payment
+                    provider dashboard. This does not send money, change the
+                    order, or revoke the license.
+                </DialogDescription>
+                <p className="text-xs break-all text-slate-400">
+                    Order: {order.id} · Refunded so far {currency}{' '}
+                    {(order.refunded_minor / 10 ** digits).toFixed(digits)} ·
+                    Remaining {currency}{' '}
+                    {(remaining / 10 ** digits).toFixed(digits)}
+                </p>
+                <form onSubmit={submit} className="grid gap-2">
+                    <input
+                        type="text"
+                        inputMode="decimal"
+                        value={form.data.amount_minor}
+                        onChange={(event) =>
+                            form.setData('amount_minor', event.target.value)
+                        }
+                        placeholder="Refund amount (normal currency units)"
+                        className="h-9 rounded-lg border border-white/10 bg-black/20 px-2 text-xs text-white"
+                        aria-label="Refund amount"
+                        required
+                    />
+                    {form.data.amount_minor !== '' &&
+                        (minor === null || minor < 1 || minor > remaining) && (
+                            <div
+                                className="text-[10px] text-red-500"
+                                role="status"
+                            >
+                                Enter a valid amount up to the remaining{' '}
+                                {(remaining / 10 ** digits).toFixed(digits)}.
+                            </div>
+                        )}
+                    <input
+                        value={form.data.reason}
+                        onChange={(event) =>
+                            form.setData('reason', event.target.value)
+                        }
+                        placeholder="Reason"
+                        maxLength={240}
+                        className="h-9 rounded-lg border border-white/10 bg-black/20 px-2 text-xs text-white"
+                        aria-label="Refund reason"
+                        required
+                    />
+                    <input
+                        value={form.data.provider_refund_reference}
+                        onChange={(event) =>
+                            form.setData(
+                                'provider_refund_reference',
+                                event.target.value,
+                            )
+                        }
+                        placeholder="Provider refund reference (optional)"
+                        maxLength={120}
+                        className="h-9 rounded-lg border border-white/10 bg-black/20 px-2 text-xs text-white"
+                        aria-label="Provider refund reference"
+                    />
+                    <button
+                        type="submit"
+                        data-test="confirm-record-refund"
+                        disabled={
+                            form.processing ||
+                            minor === null ||
+                            minor < 1 ||
+                            minor > remaining
+                        }
+                        className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                        Record refund
+                    </button>
+                    {(form.errors as Record<string, string | undefined>)
+                        .refund && (
+                        <div className="text-[10px] text-red-500" role="alert">
+                            {(form.errors as Record<string, string>).refund}
+                        </div>
+                    )}
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function Operator({
     ownerView,
     metrics,
@@ -226,6 +415,7 @@ export default function Operator({
     canonicalProductCount,
     missingCanonicalSlugs,
     recentOrders,
+    systemHealth,
 }: OperatorProps) {
     return (
         <>
@@ -240,6 +430,7 @@ export default function Operator({
                 {ownerView === 'dashboard' ? (
                     <>
                         <OperatorCommandOs
+                            systemHealth={systemHealth}
                             metrics={metrics}
                             catalogProducts={catalogProducts}
                             recentOrders={recentOrders}
@@ -391,6 +582,33 @@ export default function Operator({
                                                 <span className="text-muted-foreground text-[10px] font-semibold">
                                                     No action
                                                 </span>
+                                            )}
+                                            {order.status === 'confirmed' &&
+                                                order.amount_minor !== null &&
+                                                order.refunded_minor <
+                                                    order.amount_minor && (
+                                                    <RefundRecord
+                                                        order={order}
+                                                    />
+                                                )}
+                                            {order.refunded_minor > 0 &&
+                                                order.fulfillment_state ===
+                                                    'entitled' && (
+                                                    <RefundRevokeAccess
+                                                        order={order}
+                                                    />
+                                                )}
+                                            {order.refunded_minor > 0 && (
+                                                <div
+                                                    className="text-muted-foreground mt-1 text-[10px]"
+                                                    data-test="refunded-total"
+                                                >
+                                                    Refunded {order.currency}{' '}
+                                                    {(
+                                                        order.refunded_minor /
+                                                        100
+                                                    ).toFixed(2)}
+                                                </div>
                                             )}
                                         </div>
                                     </div>

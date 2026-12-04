@@ -6,9 +6,11 @@ namespace App\Http\Controllers;
 
 use App\Models\AiProvider;
 use App\Models\User;
+use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\OpenRouterConnect;
 use App\Services\AiProviders\ProviderManager;
 use App\Services\AiProviders\ResolvesAiProviderScope;
+use App\Services\PlatformOwnerAccess;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,16 +26,25 @@ final class AiProviderController extends Controller
         private readonly ResolvesAiProviderScope $scope,
         private readonly ProviderManager $manager,
         private readonly OpenRouterConnect $openRouter,
+        private readonly PlatformOwnerAccess $access,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
-        $scope = $this->scope->for($this->user($request));
+        $user = $this->user($request);
+        $scope = $this->scope->for($user);
+
+        // Platform owners have a single canonical workspace; organization
+        // users retain their scoped provider view and existing permissions.
+        if ($this->access->allows($user)) {
+            return redirect()->route('operator.modelfabric.index', ['tab' => 'providers']);
+        }
 
         return Inertia::render('services/ai-providers', [
             'status' => session('status'),
             'canManage' => $scope['can_manage'],
             'presets' => collect($this->manager->presets())
+                ->reject(fn (array $preset): bool => $preset['retired'] ?? false)
                 ->map(fn (array $preset, string $key): array => [
                     'key' => $key,
                     'label' => $preset['label'],
@@ -54,7 +65,7 @@ final class AiProviderController extends Controller
             // Optional: when empty the provider's own label is used (made unique automatically).
             'name' => ['nullable', 'string', 'min:2', 'max:80', 'regex:/\A[\pL\pN ._@+()\/&\'-]+\z/u',
                 Rule::unique('ai_providers', 'name')->where('organization_id', $scope['organization_id'])],
-            'preset' => ['required', Rule::in(array_keys($this->manager->presets()))],
+            'preset' => ['required', Rule::in(array_keys($this->manager->presets())), Rule::notIn(['kilo-free', 'horde-anonymous'])],
             'base_url' => ['nullable', 'string', 'max:255'],
             'api_key' => ['required', 'string', 'min:8', 'max:512', 'regex:/\A\S+\z/'],
             'verify_connection' => ['sometimes', 'boolean'],
@@ -92,6 +103,61 @@ final class AiProviderController extends Controller
             .($free === [] ? ' Inference remains blocked until free-model admission is configured.' : ' Default free model selected.'));
     }
 
+    public function connectKiloFree(Request $request): RedirectResponse
+    {
+        $scope = $this->managing($request);
+        $request->validate(['public_prompts_confirmed' => ['accepted']]);
+        $existing = AiProvider::query()->where('organization_id', $scope['organization_id'])
+            ->where('preset', 'kilo-free')->first();
+        if ($existing instanceof AiProvider) {
+            return back()->with('status', 'Kilo Gateway already connected. Manage its existing connection.');
+        }
+
+        try {
+            $provider = $this->manager->create($scope['organization_id'], (int) $this->user($request)->id, [
+                'preset' => 'kilo-free',
+                'name' => 'Kilo Gateway (public)',
+                'api_key' => '',
+            ]);
+        } catch (InvalidArgumentException|UniqueConstraintViolationException) {
+            return back()->withErrors(['provider' => 'Cannot connect Kilo Gateway. Check existing connections and retry.']);
+        }
+
+        $tested = $this->manager->test($provider);
+        $count = count($this->manager->admittedFreeModels($tested));
+
+        return back()->with('status', $tested->health === 'ok'
+            ? 'Kilo Gateway connected. '.$count.' free public-chat models admitted. No prompt sent.'
+            : 'Kilo Gateway saved; connection verification pending. No inference enabled.');
+    }
+
+    public function connectHordeAnonymous(Request $request): RedirectResponse
+    {
+        $scope = $this->managing($request);
+        $request->validate(['community_terms_confirmed' => ['accepted']]);
+        $existing = AiProvider::query()->where('organization_id', $scope['organization_id'])
+            ->where('preset', 'horde-anonymous')->first();
+        if ($existing instanceof AiProvider) {
+            return back()->with('status', 'AI Horde already connected. Manage or recheck its existing connection.');
+        }
+
+        try {
+            $provider = $this->manager->create($scope['organization_id'], (int) $this->user($request)->id, [
+                'preset' => 'horde-anonymous',
+                'name' => 'AI Horde (community)',
+                'api_key' => '0000000000',
+            ]);
+        } catch (InvalidArgumentException|UniqueConstraintViolationException) {
+            return back()->withErrors(['provider' => 'Cannot connect AI Horde. Check existing connections and retry.']);
+        }
+
+        $tested = $this->manager->test($provider);
+
+        return back()->with('status', $tested->health === 'ok'
+            ? 'AI Horde catalog verified. Community inference remains blocked pending qualification.'
+            : 'AI Horde saved; catalog verification pending. No inference enabled.');
+    }
+
     public function update(Request $request, string $provider): RedirectResponse
     {
         $model = $this->find($request, $provider, true);
@@ -100,6 +166,7 @@ final class AiProviderController extends Controller
                 Rule::unique('ai_providers', 'name')->where('organization_id', $model->organization_id)->ignore($model->id)],
             'api_key' => ['sometimes', 'nullable', 'string', 'min:8', 'max:512', 'regex:/\A\S+\z/'],
             'enabled' => ['sometimes', 'boolean'],
+            'verify_connection' => ['sometimes', 'boolean'],
             'free_only' => ['prohibited'],
             'default_model' => ['sometimes', 'nullable', 'string', 'max:128'],
             'fallback_models' => ['sometimes', 'array', 'max:5'],
@@ -112,6 +179,15 @@ final class AiProviderController extends Controller
             return back()->withErrors(['provider' => 'Not saved: '.$exception->getMessage()]);
         }
 
+        if (($data['verify_connection'] ?? false) && filled($data['api_key'] ?? null)) {
+            $tested = $this->manager->test($model);
+            if ($tested->health !== 'ok') {
+                return back()->with('status', 'Key replaced; connection not verified: '.$tested->health.'. No inference enabled.');
+            }
+
+            return back()->with('status', 'Key replaced and connection verified; '.count($tested->models_cache ?? []).' models discovered. Account-specific approvals require fresh evidence.');
+        }
+
         return back()->with('status', 'Provider updated.');
     }
 
@@ -119,6 +195,7 @@ final class AiProviderController extends Controller
     public function connectOpenRouter(Request $request): SymfonyResponse
     {
         $scope = $this->managing($request);
+        $request->validate(['return_to' => ['nullable', 'in:modelfabric']]);
         try {
             // OpenRouter only redirects back to https; behind the proxy the request scheme may be http.
             $flow = $this->openRouter->begin((string) preg_replace('#\Ahttp://#', 'https://', route('ai-providers.openrouter.callback')));
@@ -130,6 +207,7 @@ final class AiProviderController extends Controller
             'state' => $flow['state'],
             'user' => (int) $this->user($request)->id,
             'organization' => $scope['organization_id'],
+            'return_to' => $request->input('return_to') === 'modelfabric' ? 'modelfabric' : null,
             'expires' => time() + 600,
         ]);
 
@@ -141,7 +219,10 @@ final class AiProviderController extends Controller
         $scope = $this->managing($request);
         // Single use: a replayed or forged callback finds nothing to redeem.
         $pending = $request->session()->pull('ai_provider_oauth');
-        $index = redirect()->route('ai-providers.index');
+        $index = redirect()->route(is_array($pending) && ($pending['return_to'] ?? null) === 'modelfabric' ? 'operator.modelfabric.index' : 'ai-providers.index');
+        if (is_array($pending) && ($pending['return_to'] ?? null) === 'modelfabric') {
+            $index->with('modelfabric_provider_tab', true);
+        }
         if (! is_array($pending) || ($pending['expires'] ?? 0) < time()
             || ($pending['user'] ?? null) !== (int) $this->user($request)->id
             || ($pending['organization'] ?? null) !== $scope['organization_id']) {
@@ -227,13 +308,18 @@ final class AiProviderController extends Controller
         return $base.' '.bin2hex(random_bytes(3));
     }
 
-    public function test(Request $request, string $provider): RedirectResponse
+    public function test(Request $request, string $provider, ModelFabricRuleApplier $rules): RedirectResponse
     {
         $tested = $this->manager->test($this->find($request, $provider, true));
+        if ($tested->health !== 'ok') {
+            return back()->with('status', 'Connection check finished: '.$tested->health.'.');
+        }
 
-        return back()->with('status', $tested->health === 'ok'
-            ? 'Connection verified; '.count($tested->models_cache ?? []).' models discovered.'
-            : 'Connection check finished: '.$tested->health.'.');
+        $applied = $rules->apply($tested);
+        $admitted = $this->manager->admittedFreeModels($tested);
+
+        return back()->with('status', 'Connection verified; '.count($tested->models_cache ?? []).' models discovered; '
+            .count($admitted).' free models admitted; '.$applied['approved'].' newly approved by current owner rules.');
     }
 
     public function destroy(Request $request, string $provider): RedirectResponse

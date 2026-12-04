@@ -1,7 +1,20 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight } from 'lucide-react';
+import {
+    ArrowRight,
+    BookOpen,
+    Boxes,
+    Building2,
+    Globe2,
+    LayoutDashboard,
+    Linkedin,
+    LogIn,
+    Scale,
+    Send,
+} from 'lucide-react';
 import LockedBrand from '@/components/locked-brand';
 import KristiSupport from '@/components/public/kristi-support';
+import { useWebsite } from '@/lib/website';
+import { getIstYear } from '@/lib/format-ist-date-time';
 import '../../css/locked-landing.css';
 import '../../css/public-theme.css';
 
@@ -36,6 +49,12 @@ const sections = [
     ],
 ] as const;
 
+const sectionIcons = {
+    Company: Building2,
+    Resources: BookOpen,
+    Legal: Scale,
+};
+
 export default function PublicSiteFooter({
     products = [],
     support = true,
@@ -45,9 +64,10 @@ export default function PublicSiteFooter({
 }) {
     const { auth, operator } = usePage().props;
     const ownerEnabled = (operator as { enabled?: boolean })?.enabled === true;
+    const website = useWebsite();
     return (
         <>
-            {support && <KristiSupport />}
+            {support && website.features.kristi && <KristiSupport />}
             <footer className="lock-footer kmj-public-footer">
                 <div className="lock-footer-main">
                     <div>
@@ -61,7 +81,10 @@ export default function PublicSiteFooter({
                         </Link>
                     </div>
                     <div>
-                        <h3>Products</h3>
+                        <h3>
+                            <Boxes aria-hidden="true" size={15} />
+                            Products
+                        </h3>
                         {products.slice(0, 10).map((product) => (
                             <Link
                                 key={product.slug}
@@ -74,18 +97,32 @@ export default function PublicSiteFooter({
                             Explore all products <ArrowRight size={12} />
                         </Link>
                     </div>
-                    {sections.map(([title, links]) => (
-                        <div key={title}>
-                            <h3>{title}</h3>
-                            {links.map(([label, href]) => (
-                                <Link key={label} href={href}>
-                                    {label}
-                                </Link>
-                            ))}
-                        </div>
-                    ))}
+                    {sections.map(([title, links]) => {
+                        const Icon = sectionIcons[title];
+
+                        return (
+                            <div key={title}>
+                                <h3>
+                                    <Icon aria-hidden="true" size={15} />
+                                    {title}
+                                </h3>
+                                {links.map(([label, href]) => (
+                                    <Link key={label} href={href}>
+                                        {label}
+                                    </Link>
+                                ))}
+                                {title === 'Company' &&
+                                    website.team_published && (
+                                        <Link href="/team">Team</Link>
+                                    )}
+                            </div>
+                        );
+                    })}
                     <div>
-                        <h3 id="contact">Stay Connected</h3>
+                        <h3 id="contact">
+                            <Send aria-hidden="true" size={15} />
+                            Stay Connected
+                        </h3>
                         <p>Discuss your project with KMJ TECHNO.</p>
                         <a
                             className="lock-outline"
@@ -93,6 +130,7 @@ export default function PublicSiteFooter({
                             target="_blank"
                             rel="noopener noreferrer"
                         >
+                            <Linkedin aria-hidden="true" size={15} />
                             Contact our team <ArrowRight size={12} />
                         </a>
                         <a
@@ -100,6 +138,7 @@ export default function PublicSiteFooter({
                             target="_blank"
                             rel="noopener noreferrer"
                         >
+                            <Globe2 aria-hidden="true" size={14} />
                             International B2B enquiries <ArrowRight size={12} />
                         </a>
                         {auth.user ? (
@@ -108,17 +147,20 @@ export default function PublicSiteFooter({
                                     ownerEnabled ? '/super-admin' : '/dashboard'
                                 }
                             >
+                                <LayoutDashboard aria-hidden="true" size={14} />
                                 Dashboard
                             </Link>
                         ) : (
-                            <Link href="/login">Sign in</Link>
+                            <Link href="/login">
+                                <LogIn aria-hidden="true" size={14} />
+                                Sign in
+                            </Link>
                         )}
                     </div>
                 </div>
                 <div className="lock-copyright">
                     <span>
-                        © {new Date().getFullYear()} KMJ TECHNO. All rights
-                        reserved.
+                        © {getIstYear()} KMJ TECHNO. All rights reserved.
                     </span>
                     <span>Engineered for a connected world.</span>
                 </div>

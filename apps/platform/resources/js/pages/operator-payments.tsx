@@ -1,7 +1,10 @@
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
+import '../../css/owner-payments-premium.css';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import PaymentGatewayOnboarding from '@/components/payment-gateway-onboarding';
+import PaymentNextStep from '@/components/payment-next-step';
+import WebhookSetupGuide from '@/components/webhook-setup-guide';
 import OperatorPaymentSettings, {
     type OwnerGatewaySetting,
 } from '@/components/operator-payment-settings';
@@ -20,7 +23,18 @@ type Gateway = {
     label: string;
     merchant_approval: string;
     sandbox_credentials_present: boolean;
+    webhook_secret_stored: boolean;
     webhook_verification_configured: boolean;
+    webhook_receiver_url: string;
+    webhook_events_received: number;
+    webhook_last_received_at: string | null;
+    recent_events: {
+        event_type: string;
+        status: string;
+        received_at: string | null;
+        order_ref: string | null;
+        payment_ref: string | null;
+    }[];
     international_approval_recorded: boolean;
     live_transaction_verified: boolean;
     status: string;
@@ -41,14 +55,21 @@ export default function OperatorPayments({
     const [selectedProvider, setSelectedProvider] =
         useState<OwnerGatewaySetting['provider']>('razorpay');
 
+    const visibleGateways = paymentReadiness.providers.filter(
+        (gateway) => gateway.id === 'razorpay' || gateway.id === 'cashfree',
+    );
+    const selectedGateway = visibleGateways.find(
+        (gateway) => gateway.id === selectedProvider,
+    );
+
     return (
         <>
             <Head title="KMJ TECHNO — Payment Gateway Control" />
-            <main className="kmj-admin-shell flex min-h-screen min-w-0 flex-col gap-6 p-4 sm:p-8">
-                <div className="mx-auto w-full max-w-6xl">
+            <main className="owner-admin-page kmj-admin-shell kmj-owner-payments flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+                <div className="w-full">
                     <OperatorModuleNavigation active="payments" />
                 </div>
-                <header className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+                <header className="flex w-full flex-col gap-4">
                     <Link
                         href="/operator"
                         className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-2 text-sm"
@@ -56,7 +77,7 @@ export default function OperatorPayments({
                         <ArrowLeft className="h-4 w-4" />
                         Back to Super Admin
                     </Link>
-                    <div className="kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8">
+                    <div className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8">
                         <div className="flex flex-wrap items-center gap-3">
                             <CreditCard className="h-8 w-8 text-red-500" />
                             <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
@@ -78,6 +99,55 @@ export default function OperatorPayments({
                     </div>
                 </header>
 
+                <section
+                    className="kmj-pay-metrics"
+                    aria-label="Payment readiness summary"
+                >
+                    {[
+                        {
+                            label: 'Live charging',
+                            value: paymentReadiness.live_charging_enabled
+                                ? 'Enabled'
+                                : 'Locked',
+                            note: 'Stays locked until end-to-end tests pass',
+                        },
+                        ...visibleGateways.map((gateway) => ({
+                            label: `${gateway.label} test keys`,
+                            value: gateway.sandbox_credentials_present
+                                ? 'Saved'
+                                : 'Missing',
+                            note: 'Stored encrypted; connection not proven by this alone',
+                        })),
+                        ...visibleGateways.map((gateway) => ({
+                            label: `${gateway.label} webhook`,
+                            value: gateway.webhook_verification_configured
+                                ? 'Delivery proven'
+                                : 'Not proven',
+                            note: `${gateway.webhook_events_received} signed event(s) received`,
+                        })),
+                    ].map((metric) => (
+                        <div
+                            key={metric.label}
+                            className="kmj-admin-metric p-5"
+                        >
+                            <p className="text-muted-foreground text-sm">
+                                {metric.label}
+                            </p>
+                            <p className="mt-2 text-2xl font-bold tracking-tight">
+                                {metric.value}
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                {metric.note}
+                            </p>
+                        </div>
+                    ))}
+                </section>
+
+                <PaymentNextStep
+                    gatewaySettings={gatewaySettings}
+                    readiness={visibleGateways}
+                    provider={selectedProvider}
+                />
                 <PaymentGatewayOnboarding
                     gatewaySettings={gatewaySettings}
                     provider={selectedProvider}
@@ -87,7 +157,12 @@ export default function OperatorPayments({
                     gatewaySettings={gatewaySettings}
                     selectedProvider={selectedProvider}
                 />
-                <section className="mx-auto grid w-full max-w-6xl gap-4 md:grid-cols-2">
+                {selectedGateway ? (
+                    <section aria-label="Webhook setup" id="webhook-setup">
+                        <WebhookSetupGuide gateway={selectedGateway} />
+                    </section>
+                ) : null}
+                <section className="grid w-full gap-4 md:grid-cols-2">
                     {paymentReadiness.providers
                         .filter(
                             (gateway) =>
@@ -172,7 +247,7 @@ export default function OperatorPayments({
                         ))}
                 </section>
 
-                <details className="bg-card mx-auto w-full max-w-6xl rounded-2xl border p-5">
+                <details className="bg-card w-full rounded-2xl border p-5">
                     <summary className="text-foreground cursor-pointer text-sm font-semibold">
                         Other payment options (planned, not integrated)
                     </summary>
@@ -193,7 +268,7 @@ export default function OperatorPayments({
                             ))}
                     </div>
                 </details>
-                <section className="bg-card mx-auto w-full max-w-6xl rounded-2xl border border-white/10 p-6">
+                <section className="bg-card w-full rounded-2xl border border-white/10 p-6">
                     <h2 className="text-lg font-bold">
                         Required before accepting money
                     </h2>

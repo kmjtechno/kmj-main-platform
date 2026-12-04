@@ -100,6 +100,13 @@ Schedule::command('outbox:work --limit=25 --max-attempts=8 --base-delay=15')
     ->everyMinute()
     ->withoutOverlapping(2);
 
+// Automatically reconcile verified SANDBOX Razorpay inbox events against
+// independently retrieved, captured and unrefunded provider evidence.
+// In production, the command skips; no entitlement, license or charge occurs.
+Schedule::command('payments:reconcile-razorpay-sandbox --limit=25')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(5);
+
 /*
 | Read-only operator diagnostic for Home Office device enrollment.
 | Does NOT revoke, enroll, configure, deploy or output any credentials/URLs.
@@ -141,3 +148,5 @@ Artisan::command('codebridge:agent-origin-doctor', function () {
         ? Command::SUCCESS
         : Command::FAILURE;
 })->purpose('Read-only, secret-free Home Office agent pairing configuration preflight');
+
+Schedule::command('modelfabric:refresh')->everySixHours()->withoutOverlapping();

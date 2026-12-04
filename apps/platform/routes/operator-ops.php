@@ -3,9 +3,16 @@
 use App\Models\OperatorActionAudit;
 use App\Models\User;
 use App\Services\Events\OutboxHealthSnapshot;
+use App\Services\Operations\CodeBridgeStageDispatcher;
 use App\Services\Operations\DeliveryControlRequestQueue;
+use App\Services\Operations\EliteActivationIntentQueue;
+use App\Services\Operations\EliteAdmissionIntentQueue;
+use App\Services\Operations\EliteReleasePrepareIntentQueue;
+use App\Services\Operations\EliteReleaseReadinessSnapshot;
+use App\Services\Operations\MigrationStatusSnapshot;
 use App\Services\Operations\OperationalReadinessSnapshot;
 use App\Services\Operations\OperatorActionRunner;
+use App\Services\Operations\ReleaseContractCatalog;
 use App\Services\Operations\ServerMetricsSnapshot;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
@@ -21,7 +28,10 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             PlatformOwnerAccess $access,
             ServerMetricsSnapshot $metrics,
             OperationalReadinessSnapshot $readiness,
+            EliteReleaseReadinessSnapshot $eliteRelease,
+            CodeBridgeStageDispatcher $codebridgeStage,
             OutboxHealthSnapshot $outboxHealth,
+            EliteReleasePrepareIntentQueue $prepareQueue,
         ) {
             $user = $request->user();
             abort_unless($user instanceof User, 401);
@@ -148,13 +158,94 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ];
             }
 
+            // Root-side evidence is optional. No owner Ops request ever
+            // mints release approval or invokes privileged deployment.
+            try {
+                $eliteReleaseSnapshot = $eliteRelease->capture();
+            } catch (Throwable $exception) {
+                report($exception);
+                $eliteReleaseSnapshot = ['status' => 'unavailable', 'reason' => 'RECEIPT_PROBE_FAILED'];
+            }
+
             return Inertia::render('operator-ops', [
                 'snapshot' => $snapshot,
                 'readiness' => $readinessSnapshot,
+                'eliteRelease' => $eliteReleaseSnapshot,
+                'codebridgeStage' => $codebridgeStage->snapshot(),
+                'releasePrepare' => [
+                    'main_head' => $prepareQueue->mainHead(),
+                    'status' => $prepareQueue->status(),
+                ],
                 'outbox' => $outboxSnapshot,
                 'recentActions' => $recentActions,
             ]);
         })->name('ops.index');
+
+        Route::post('ops/actions/codebridge-stage', function (
+            Request $request,
+            PlatformOwnerAccess $access,
+            CodeBridgeStageDispatcher $dispatcher,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+            $request->validate([
+                'confirmation' => ['required', 'in:STAGE_CODEBRIDGE_MAIN'],
+            ]);
+
+            try {
+                $dispatcher->request($user);
+            } catch (RuntimeException $exception) {
+                // No upstream response contents, tokens or bearer headers
+                // are ever reflected in a web error.
+                abort(409, 'CodeBridge staging blocked. Check signed Release Center status and configuration.');
+            }
+
+            return redirect()->route('operator.ops.index')
+                ->with('success', 'Staging request accepted. CI and receipt verification remain pending.');
+        })->middleware('throttle:2,1')->name('ops.codebridge-stage');
+
+        // Read-only: lists the checked-in release contracts. It starts nothing and writes nothing.
+        Route::get('release-center', function (
+            Request $request,
+            PlatformOwnerAccess $access,
+            ReleaseContractCatalog $catalog,
+            ServerMetricsSnapshot $metrics,
+            EliteReleaseReadinessSnapshot $eliteRelease,
+            MigrationStatusSnapshot $migrations,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            // Advisory only: this server's own deployed SHA and the root preflight receipt. Neither is proof of
+            // a release and neither can start one.
+            try {
+                $deployedSha = $metrics->capture()['deployed_sha'] ?? null;
+            } catch (Throwable $exception) {
+                report($exception);
+                $deployedSha = null;
+            }
+            try {
+                $receipt = $eliteRelease->capture();
+            } catch (Throwable $exception) {
+                report($exception);
+                $receipt = ['status' => 'unavailable', 'reason' => 'RECEIPT_PROBE_FAILED'];
+            }
+
+            return Inertia::render('operator-release-center', [
+                'migrations' => $migrations->capture(),
+                'catalog' => $catalog->load(),
+                'live' => [
+                    'main-platform' => [
+                        'deployed_sha' => is_string($deployedSha) && preg_match('/\A[0-9a-f]{40}\z/D', $deployedSha) === 1 ? $deployedSha : null,
+                        'readiness_status' => (string) ($receipt['status'] ?? 'unavailable'),
+                        'readiness_reason' => (string) ($receipt['reason'] ?? 'unobserved'),
+                        'approved_sha' => $receipt['approved_sha'] ?? null,
+                    ],
+                ],
+            ]);
+        })->name('release-center.index');
 
         Route::post('ops/actions/queue-restart', function (
             Request $request,
@@ -193,4 +284,92 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
 
             return redirect()->route('operator.ops.index');
         })->name('ops.delivery-control');
+
+        Route::post('ops/actions/release-activation-intent', function (
+            Request $request,
+            PlatformOwnerAccess $access,
+            EliteActivationIntentQueue $queue,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $validated = $request->validate([
+                'approved_sha' => ['required', 'string', 'regex:/\A[a-f0-9]{40}\z/D'],
+                'expected_current_release' => ['required', 'string', 'regex:/\Aplatform-[a-f0-9]{12}\z/D'],
+                'confirmation' => ['required', 'in:REQUEST_APPROVED_PRODUCTION_RELEASE'],
+            ]);
+
+            try {
+                $queue->enqueue(
+                    $user,
+                    $validated['approved_sha'],
+                    $validated['expected_current_release'],
+                    $validated['confirmation'],
+                );
+            } catch (RuntimeException $exception) {
+                abort(409, 'Trusted release preflight or pending request must be reconciled.');
+            }
+
+            // Accepted into a local intent inbox is NOT an activation claim.
+            return redirect()->route('operator.ops.index');
+        })->name('ops.release-activation-intent');
+
+        Route::post('ops/actions/release-admission-intent', function (
+            Request $request,
+            PlatformOwnerAccess $access,
+            EliteAdmissionIntentQueue $queue,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $validated = $request->validate([
+                'approved_sha' => ['required', 'string', 'regex:/\A[a-f0-9]{40}\z/D'],
+                'expected_current_release' => ['required', 'string', 'regex:/\Aplatform-[a-f0-9]{12}\z/D'],
+                'confirmation' => ['required', 'in:REQUEST_RELEASE_ADMISSION'],
+                'owner_authenticated_qa_attested' => ['required', 'accepted'],
+            ]);
+
+            try {
+                $queue->enqueue(
+                    $user,
+                    $validated['approved_sha'],
+                    $validated['expected_current_release'],
+                    $validated['confirmation'],
+                    true,
+                );
+            } catch (RuntimeException $exception) {
+                abort(409, 'Trusted release preflight or pending request must be reconciled.');
+            }
+
+            // An intent in the inbox is NOT an admission and NOT an activation.
+            return redirect()->route('operator.ops.index');
+        })->name('ops.release-admission-intent');
+
+        Route::post('ops/actions/release-prepare-intent', function (
+            Request $request,
+            PlatformOwnerAccess $access,
+            EliteReleasePrepareIntentQueue $queue,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $validated = $request->validate([
+                'approved_sha' => ['required', 'string', 'regex:/\A[a-f0-9]{40}\z/D'],
+                'confirmation' => ['required', 'in:REQUEST_RELEASE_PREPARE'],
+                'owner_backup_rollback_attested' => ['required', 'accepted'],
+                'migrate_after_activation_accepted' => ['required', 'accepted'],
+            ]);
+
+            try {
+                $queue->enqueue($user, $validated['approved_sha'], $validated['confirmation'], true, true);
+            } catch (RuntimeException $exception) {
+                abort(409, 'The shown SHA is stale or a prepare request is already pending.');
+            }
+
+            // An intent in the inbox is NOT an approval, NOT a stage proof and NOT an activation.
+            return redirect()->route('operator.ops.index');
+        })->name('ops.release-prepare-intent');
     });

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\Events\OutboxPublisher;
 use App\Services\AiProviders\DashboardAiProviderScope;
 use App\Services\AiProviders\ResolvesAiProviderScope;
+use App\Services\Commerce\ProductSignupEvents;
 use App\Services\Events\LaravelEventOutboxPublisher;
 use App\Services\Events\TransactionalOutbox;
 use App\Services\Licensing\LicenseRevoker;
@@ -14,7 +15,10 @@ use App\Services\Licensing\SandboxLicenseIssuer;
 use App\Services\Licensing\SandboxLicenseLifecycle;
 use App\Services\Licensing\SandboxLicenseValidationEngine;
 use App\Services\Mail\BrandedAuthNotifications;
+use App\Services\Mail\BrandedCustomerEvents;
+use App\Services\Mail\JmapReadOnlyTransport;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Client;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
@@ -34,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TransactionalOutbox::class);
+        $this->app->bind(JmapReadOnlyTransport::class, fn (): JmapReadOnlyTransport => new JmapReadOnlyTransport(new Client));
         $this->app->bind(ResolvesAiProviderScope::class, DashboardAiProviderScope::class);
         $this->app->bind(OutboxPublisher::class, LaravelEventOutboxPublisher::class);
         $this->app->bind(CommerceDomainEventRecorder::class, fn (Application $app): TransactionalOutbox => $app->make(TransactionalOutbox::class));
@@ -75,6 +80,8 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureCodeBridgeEnrollmentLimiter();
         BrandedAuthNotifications::register();
+        BrandedCustomerEvents::register();
+        ProductSignupEvents::register();
     }
 
     /**

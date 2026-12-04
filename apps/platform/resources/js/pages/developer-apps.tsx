@@ -19,6 +19,11 @@ type Organization = {
     role: string;
     issuer_status: string;
     product_limit: number;
+    monthly_issue_limit: number | null;
+    registered_products: number;
+    monthly_issued: number;
+    product_remaining: number | null;
+    monthly_remaining: number | null;
     current_period_end: string | null;
 };
 
@@ -29,6 +34,7 @@ type Application = {
     name: string;
     status: string;
     created_at: string;
+    pending_reseller_evidence_count?: number | null;
 };
 
 type LicenseKey = {
@@ -42,6 +48,9 @@ type LicenseKey = {
     expires_at: string;
     revoked_at: string | null;
     first_activated_at: string | null;
+    recorded_binding_count: number;
+    non_deactivated_binding_count: number;
+    last_activation_at: string | null;
 };
 
 type IssuedKey = {
@@ -50,12 +59,30 @@ type IssuedKey = {
     product_code: string;
 };
 
-type Props = {
+type IssuedBatchKey = IssuedKey & {
+    customer_id: string;
+};
+
+type ResellerReviewProduct = {
+    id: string;
+    name: string;
+    product_code: string;
+    expires_at: string;
+    pending_evidence_count: number | null;
+};
+
+export type DeveloperWorkspaceProps = {
     organizations: Organization[];
     applications: Application[];
     keys: LicenseKey[];
     canIssueKeys: boolean;
+    resellerReview?: {
+        products: ResellerReviewProduct[];
+        truncated: boolean;
+    };
+    canAccessOwnerHub: boolean;
     newKey: IssuedKey | null;
+    newKeys: IssuedBatchKey[] | null;
 };
 
 const languages = [
@@ -174,18 +201,29 @@ function sdkConfiguration(language: string, productCode: string): string {
     }
 }
 
-export default function DeveloperApps({
+export function DeveloperAppsWorkspace({
     organizations,
     applications,
     keys,
     canIssueKeys,
+    resellerReview,
+    canAccessOwnerHub,
     newKey,
-}: Props) {
+    newKeys,
+    embedded = false,
+}: DeveloperWorkspaceProps & { embedded?: boolean }) {
     const [language, setLanguage] = useState<string>('TypeScript');
     const [selectedApp, setSelectedApp] = useState<string>('');
     const [copied, setCopied] = useState(false);
     const [revokeKeyId, setRevokeKeyId] = useState<string | null>(null);
+    const [manageAppId, setManageAppId] = useState<string | null>(null);
     const revokeForm = useForm({ reason: '' });
+    const manageAppForm = useForm({
+        organization_id: '',
+        action: 'pause',
+        name: '',
+        reason: '',
+    });
     const createOrganization = useForm({ name: '' });
     const createApp = useForm({
         organization_id: organizations[0]?.id ?? '',
@@ -198,7 +236,23 @@ export default function DeveloperApps({
         customer_id: '',
         plan: 'trial',
     });
+    const batchKeys = useForm({
+        organization_id: organizations[0]?.id ?? '',
+        product_code: '',
+        customers: '',
+        reason: '',
+    });
 
+    const batchEligibleApps = applications.filter(
+        (app) =>
+            app.organization_id === batchKeys.data.organization_id &&
+            app.status === 'active',
+    );
+    const batchIssuer = organizations.find(
+        (org) => org.id === batchKeys.data.organization_id,
+    );
+    const canIssueBatch =
+        canIssueKeys && batchIssuer?.issuer_status === 'active';
     const eligibleApps = applications.filter(
         (app) =>
             app.organization_id === issueKey.data.organization_id &&
@@ -218,6 +272,11 @@ export default function DeveloperApps({
     );
     const canRegister =
         canIssueKeys && selectedIssuer?.issuer_status === 'active';
+    const selectedKeyIssuer = organizations.find(
+        (org) => org.id === issueKey.data.organization_id,
+    );
+    const canGenerateTrialKey =
+        canIssueKeys && selectedKeyIssuer?.issuer_status === 'active';
 
     const downloadSetup = () => {
         const extension: Record<string, string> = {
@@ -257,9 +316,21 @@ export default function DeveloperApps({
 
     return (
         <>
-            <Head title="KMJ Licensing Hub · Developer Apps" />
-            <div className="owner-shared-page flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-7">
-                <section className="overflow-hidden rounded-2xl border bg-gradient-to-br from-[#111b29] via-[#10151f] to-[#231523] p-6 text-white sm:p-8">
+            {!embedded && <Head title="KMJ Licensing Hub · Developer Apps" />}
+            <div
+                className={
+                    embedded
+                        ? 'flex min-w-0 flex-col gap-6'
+                        : 'owner-shared-page flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-7'
+                }
+            >
+                <section
+                    className={
+                        embedded
+                            ? 'hidden'
+                            : 'overflow-hidden rounded-2xl border bg-gradient-to-br from-[#111b29] via-[#10151f] to-[#231523] p-6 text-white sm:p-8'
+                    }
+                >
                     <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
                         <div className="max-w-2xl">
                             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-amber-300 uppercase">
@@ -321,6 +392,232 @@ export default function DeveloperApps({
                     </div>
                 </section>
 
+                <section
+                    aria-label="KMJ licensing authority and workspaces"
+                    className="bg-card rounded-2xl border p-5 sm:p-6"
+                >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h2 className="text-base font-bold">
+                                One KMJ Licensing Hub · Developer workspace
+                            </h2>
+                            <p className="text-muted-foreground mt-1 max-w-3xl text-sm leading-6">
+                                This is your organization-scoped app and
+                                trial-key workspace. The Super Admin Licensing
+                                Hub governs platform-wide CloudOS commercial
+                                licenses, policies, renewals and audit. These
+                                are different records under the same KMJ
+                                authority: an existing commercial license does
+                                not create a developer issuer subscription.
+                            </p>
+                        </div>
+                        {canAccessOwnerHub && (
+                            <Link
+                                href="/operator/kslp#issuer-workspaces"
+                                className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold hover:border-red-500/40"
+                            >
+                                Super Admin · Issuer overview
+                                <ArrowRight className="size-4" />
+                            </Link>
+                        )}
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border p-3">
+                            <p className="text-xs font-semibold">
+                                Developer rollout
+                            </p>
+                            <p className="mt-1 text-sm font-bold">
+                                {canIssueKeys
+                                    ? 'Available for authorized issuers'
+                                    : 'Protected — globally disabled'}
+                            </p>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <p className="text-xs font-semibold">
+                                Selected issuer subscription
+                            </p>
+                            <p className="mt-1 text-sm font-bold">
+                                {selectedIssuer?.issuer_status ??
+                                    'No organization'}
+                            </p>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <p className="text-xs font-semibold">
+                                Commercial customer licenses
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-xs">
+                                Issued by governed KSLP entitlement authority,
+                                not by an unverified trial-key form
+                            </p>
+                        </div>
+                    </div>
+                    {!canRegister && organizations.length > 0 && (
+                        <p
+                            role="status"
+                            className="text-muted-foreground mt-3 text-xs leading-5"
+                        >
+                            {canIssueKeys
+                                ? 'This organization has no currently active issuer subscription. Owner approval and recorded commercial entitlement are required before app registration.'
+                                : 'Developer issuance is paused by a platform-wide release gate. An active owner-issued license does not bypass this gate or create an issuer subscription.'}
+                        </p>
+                    )}
+                </section>
+
+                {resellerReview && resellerReview.products.length > 0 && (
+                    <section
+                        aria-labelledby="reseller-review-heading"
+                        className="bg-card rounded-2xl border p-5 sm:p-6"
+                    >
+                        <h2
+                            id="reseller-review-heading"
+                            className="text-base font-bold"
+                        >
+                            Reseller workspace · Evidence review
+                        </h2>
+                        <p className="text-muted-foreground mt-2 text-sm">
+                            Only products explicitly delegated to your current
+                            verified membership are shown. Review access does
+                            not authorize license management, payments, credits
+                            or paid issuance.
+                        </p>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                            {resellerReview.products.map((product) => (
+                                <article
+                                    key={product.id}
+                                    className="rounded-xl border p-4"
+                                >
+                                    <h3 className="font-semibold">
+                                        {product.name}
+                                    </h3>
+                                    <p className="text-muted-foreground mt-1 font-mono text-xs">
+                                        {product.product_code}
+                                    </p>
+                                    <p className="mt-3 text-sm font-bold">
+                                        {product.pending_evidence_count === null
+                                            ? 'Evidence not available'
+                                            : `${product.pending_evidence_count} pending review`}
+                                    </p>
+                                    <p className="text-muted-foreground mt-2 text-xs">
+                                        Review permission expires:{' '}
+                                        {product.expires_at}
+                                    </p>
+                                </article>
+                            ))}
+                        </div>
+                        {resellerReview.truncated && (
+                            <p className="text-muted-foreground mt-3 text-xs">
+                                Showing the first 50 authorized products.
+                            </p>
+                        )}
+                    </section>
+                )}
+
+                <section
+                    id="issuer-quota-snapshot"
+                    aria-labelledby="issuer-quota-heading"
+                    className="bg-card rounded-2xl border p-5 sm:p-6"
+                >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h2
+                                id="issuer-quota-heading"
+                                className="text-base font-bold"
+                            >
+                                Issuer limits · Read-only snapshot
+                            </h2>
+                            <p className="text-muted-foreground mt-2 max-w-3xl text-xs leading-5">
+                                Issuer quota is not a reseller wallet balance.
+                                Counts use the same server-month window as the
+                                delegated license gate. Revoked keys still count
+                                toward issued licenses. Only organizations where
+                                you have license management permission are
+                                shown.
+                            </p>
+                        </div>
+                        <span className="rounded-full border px-3 py-1 text-xs font-semibold">
+                            {canIssueKeys
+                                ? 'Issuance still requires server approval'
+                                : 'Issuance currently disabled'}
+                        </span>
+                    </div>
+                    {organizations.length === 0 ? (
+                        <p className="text-muted-foreground mt-4 text-xs">
+                            No authorized issuer organization is linked to this
+                            account. No quota or credit entitlement is implied.
+                        </p>
+                    ) : (
+                        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                            {organizations.map((organization) => (
+                                <article
+                                    key={organization.id}
+                                    className="border-border rounded-xl border p-4"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="text-sm font-bold">
+                                            {organization.name}
+                                        </h3>
+                                        <span className="bg-muted rounded-full px-3 py-1 text-xs font-bold">
+                                            {organization.issuer_status}
+                                        </span>
+                                    </div>
+                                    <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
+                                        <div>
+                                            <dt className="text-muted-foreground">
+                                                Registered apps
+                                            </dt>
+                                            <dd className="mt-1 font-semibold tabular-nums">
+                                                {
+                                                    organization.registered_products
+                                                }
+                                                {' / '}
+                                                {organization.issuer_status ===
+                                                'not_subscribed'
+                                                    ? 'Not subscribed'
+                                                    : organization.product_limit}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-muted-foreground">
+                                                Monthly licenses issued
+                                            </dt>
+                                            <dd className="mt-1 font-semibold tabular-nums">
+                                                {organization.monthly_issued}
+                                                {' / '}
+                                                {organization.monthly_issue_limit ??
+                                                    'Not subscribed'}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-muted-foreground">
+                                                Apps remaining
+                                            </dt>
+                                            <dd className="mt-1 font-semibold tabular-nums">
+                                                {organization.product_remaining ??
+                                                    'Not available'}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-muted-foreground">
+                                                Monthly issues remaining
+                                            </dt>
+                                            <dd className="mt-1 font-semibold tabular-nums">
+                                                {organization.monthly_remaining ??
+                                                    'Not available'}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                    <p className="text-muted-foreground mt-4 text-xs leading-5">
+                                        Remaining figures are policy snapshots,
+                                        not spendable credits, payment proof,
+                                        trial activation or authorization to
+                                        create signed commercial licenses.
+                                    </p>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                </section>
+
                 {!canIssueKeys && (
                     <section
                         role="status"
@@ -373,6 +670,61 @@ export default function DeveloperApps({
                             App: {newKey.product_code} · License ID:{' '}
                             {newKey.license_id}
                         </p>
+                    </section>
+                )}
+                {newKeys && newKeys.length > 0 && (
+                    <section
+                        className="rounded-xl border border-emerald-500/35 bg-emerald-500/5 p-5"
+                        aria-label="One-time trial batch keys"
+                    >
+                        <h2 className="font-bold">
+                            Trial batch created — {newKeys.length} one-time keys
+                        </h2>
+                        <p className="text-muted-foreground mt-2 text-xs">
+                            Save these secrets in your approved password manager
+                            now. They cannot be retrieved again. These are trial
+                            bootstrap keys, NOT paid rights or signed offline
+                            licenses.
+                        </p>
+                        <div className="mt-3 space-y-2">
+                            {newKeys.map((issued) => (
+                                <div
+                                    key={issued.license_id}
+                                    className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-xs"
+                                >
+                                    <span className="min-w-0 flex-1 font-mono break-all">
+                                        {issued.customer_id}: {issued.key}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="min-h-10 rounded-lg border px-3"
+                                        onClick={() =>
+                                            void copyText(issued.key)
+                                        }
+                                    >
+                                        Copy
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                        <button
+                            type="button"
+                            className="mt-3 min-h-10 rounded-lg border px-4 text-xs font-bold"
+                            onClick={() =>
+                                void copyText(
+                                    newKeys
+                                        .map(
+                                            (key) =>
+                                                key.customer_id +
+                                                ': ' +
+                                                key.key,
+                                        )
+                                        .join('\n'),
+                                )
+                            }
+                        >
+                            Copy one-time batch
+                        </button>
                     </section>
                 )}
 
@@ -676,7 +1028,7 @@ export default function DeveloperApps({
                             <button
                                 type="submit"
                                 disabled={
-                                    !canIssueKeys ||
+                                    !canGenerateTrialKey ||
                                     !issueKey.data.product_code ||
                                     issueKey.processing
                                 }
@@ -690,6 +1042,159 @@ export default function DeveloperApps({
                         </form>
                     </section>
                 </div>
+
+                <section
+                    id="developer-trial-batch"
+                    className="bg-card rounded-2xl border p-5 sm:p-6"
+                >
+                    <h2 className="flex items-center gap-2 text-lg font-bold">
+                        <Layers3 className="size-5 text-red-500" />
+                        Trial batch — 2 to 10 customers
+                    </h2>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        Enter one unique customer reference per line. Either all
+                        keys are issued or none. This is trial-only; commercial
+                        license issuance requires verified payment rights.
+                    </p>
+                    <form
+                        className="mt-4 grid gap-3 md:grid-cols-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            batchKeys.post('/developer/keys/batch', {
+                                preserveScroll: true,
+                                onSuccess: () =>
+                                    batchKeys.reset('customers', 'reason'),
+                            });
+                        }}
+                    >
+                        <div className="space-y-2">
+                            <label
+                                className="block text-xs font-semibold"
+                                htmlFor="batch-org"
+                            >
+                                Authorized issuer organization
+                            </label>
+                            <select
+                                id="batch-org"
+                                className="bg-background min-h-11 w-full rounded-lg border px-3 text-sm"
+                                value={batchKeys.data.organization_id}
+                                onChange={(event) =>
+                                    batchKeys.setData({
+                                        ...batchKeys.data,
+                                        organization_id: event.target.value,
+                                        product_code: '',
+                                    })
+                                }
+                            >
+                                {organizations.map((org) => (
+                                    <option key={org.id} value={org.id}>
+                                        {org.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <label
+                                className="block text-xs font-semibold"
+                                htmlFor="batch-app"
+                            >
+                                Registered application
+                            </label>
+                            <select
+                                id="batch-app"
+                                className="bg-background min-h-11 w-full rounded-lg border px-3 text-sm"
+                                value={batchKeys.data.product_code}
+                                onChange={(event) =>
+                                    batchKeys.setData(
+                                        'product_code',
+                                        event.target.value,
+                                    )
+                                }
+                                required
+                            >
+                                <option value="">Select your app</option>
+                                {batchEligibleApps.map((app) => (
+                                    <option
+                                        key={app.id}
+                                        value={app.product_code}
+                                    >
+                                        {app.name} ({app.product_code})
+                                    </option>
+                                ))}
+                            </select>
+                            <label
+                                className="block text-xs font-semibold"
+                                htmlFor="batch-reason"
+                            >
+                                Audit reason
+                            </label>
+                            <input
+                                id="batch-reason"
+                                className="bg-background min-h-11 w-full rounded-lg border px-3 text-sm"
+                                minLength={8}
+                                maxLength={240}
+                                placeholder="Approved QA trial for customer onboarding"
+                                value={batchKeys.data.reason}
+                                onChange={(event) =>
+                                    batchKeys.setData(
+                                        'reason',
+                                        event.target.value,
+                                    )
+                                }
+                                required
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <label
+                                className="block text-xs font-semibold"
+                                htmlFor="batch-customers"
+                            >
+                                Customer references (one per line)
+                            </label>
+                            <textarea
+                                id="batch-customers"
+                                className="bg-background min-h-32 w-full rounded-lg border p-3 font-mono text-sm"
+                                rows={5}
+                                maxLength={1400}
+                                placeholder={'customer-001\ncustomer-002'}
+                                value={batchKeys.data.customers}
+                                onChange={(event) =>
+                                    batchKeys.setData(
+                                        'customers',
+                                        event.target.value,
+                                    )
+                                }
+                                required
+                            />
+                            <p className="text-muted-foreground text-xs">
+                                2–10 unique references, 3–128 characters each.
+                                Letters, digits, dot, dash, underscore, colon
+                                and @ only.
+                            </p>
+                            {Object.values(batchKeys.errors).map(
+                                (error, index) => (
+                                    <p
+                                        key={index}
+                                        className="text-xs text-red-500"
+                                    >
+                                        {error}
+                                    </p>
+                                ),
+                            )}
+                            <button
+                                type="submit"
+                                disabled={
+                                    !canIssueBatch ||
+                                    !batchKeys.data.product_code ||
+                                    batchKeys.processing
+                                }
+                                className="min-h-11 w-full rounded-xl bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-40"
+                            >
+                                {batchKeys.processing
+                                    ? 'Issuing secured trial batch…'
+                                    : 'Issue trial batch — one-time keys'}
+                            </button>
+                        </div>
+                    </form>
+                </section>
 
                 <section className="bg-card rounded-2xl border p-5 sm:p-6">
                     <h2 className="font-bold">
@@ -722,6 +1227,212 @@ export default function DeveloperApps({
                                         <p className="text-muted-foreground mt-1 font-mono text-xs">
                                             {app.product_code}
                                         </p>
+                                        <div className="mt-3 rounded-lg border p-3">
+                                            <p className="text-xs font-semibold">
+                                                Reseller funding evidence
+                                            </p>
+                                            <p className="mt-1 text-sm font-bold">
+                                                {app.pending_reseller_evidence_count ==
+                                                null
+                                                    ? 'Evidence not available'
+                                                    : `${app.pending_reseller_evidence_count} pending review`}
+                                            </p>
+                                            <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                                Unverified evidence only. No
+                                                spendable credits or paid
+                                                issuance are enabled.
+                                            </p>
+                                        </div>
+                                        {(app.status === 'active' ||
+                                            (canIssueKeys &&
+                                                app.status === 'paused')) && (
+                                            <button
+                                                type="button"
+                                                className="mt-3 min-h-10 rounded-lg border px-3 text-xs font-bold"
+                                                onClick={() => {
+                                                    if (
+                                                        manageAppId === app.id
+                                                    ) {
+                                                        setManageAppId(null);
+                                                        return;
+                                                    }
+                                                    setManageAppId(app.id);
+                                                    manageAppForm.clearErrors();
+                                                    manageAppForm.setData({
+                                                        organization_id:
+                                                            app.organization_id,
+                                                        action:
+                                                            app.status ===
+                                                            'active'
+                                                                ? 'pause'
+                                                                : 'resume',
+                                                        name: app.name,
+                                                        reason: '',
+                                                    });
+                                                }}
+                                            >
+                                                {manageAppId === app.id
+                                                    ? 'Close'
+                                                    : 'Manage application'}
+                                            </button>
+                                        )}
+                                        {manageAppId === app.id && (
+                                            <form
+                                                className="mt-3 space-y-3 border-t pt-3"
+                                                onSubmit={(event) => {
+                                                    event.preventDefault();
+                                                    manageAppForm.post(
+                                                        '/developer/apps/' +
+                                                            app.id +
+                                                            '/manage',
+                                                        {
+                                                            preserveScroll: true,
+                                                            onSuccess: () => {
+                                                                setManageAppId(
+                                                                    null,
+                                                                );
+                                                                manageAppForm.reset();
+                                                            },
+                                                        },
+                                                    );
+                                                }}
+                                            >
+                                                <label
+                                                    className="block text-xs font-semibold"
+                                                    htmlFor={
+                                                        'app-action-' + app.id
+                                                    }
+                                                >
+                                                    Action
+                                                </label>
+                                                <select
+                                                    id={'app-action-' + app.id}
+                                                    className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
+                                                    value={
+                                                        manageAppForm.data
+                                                            .action
+                                                    }
+                                                    onChange={(event) =>
+                                                        manageAppForm.setData(
+                                                            'action',
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                >
+                                                    {canIssueKeys && (
+                                                        <option value="rename">
+                                                            Rename display name
+                                                        </option>
+                                                    )}
+                                                    {app.status ===
+                                                        'active' && (
+                                                        <option value="pause">
+                                                            Pause online
+                                                            issuance
+                                                        </option>
+                                                    )}
+                                                    {canIssueKeys &&
+                                                        app.status ===
+                                                            'paused' && (
+                                                            <option value="resume">
+                                                                Resume online
+                                                                issuance
+                                                            </option>
+                                                        )}
+                                                </select>
+                                                {manageAppForm.data.action ===
+                                                    'rename' && (
+                                                    <>
+                                                        <label
+                                                            className="block text-xs font-semibold"
+                                                            htmlFor={
+                                                                'app-name-' +
+                                                                app.id
+                                                            }
+                                                        >
+                                                            Display name
+                                                            (product code cannot
+                                                            change)
+                                                        </label>
+                                                        <input
+                                                            id={
+                                                                'app-name-' +
+                                                                app.id
+                                                            }
+                                                            className="bg-background h-10 w-full rounded-lg border px-3 text-sm"
+                                                            maxLength={160}
+                                                            minLength={2}
+                                                            required
+                                                            value={
+                                                                manageAppForm
+                                                                    .data.name
+                                                            }
+                                                            onChange={(event) =>
+                                                                manageAppForm.setData(
+                                                                    'name',
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                        />
+                                                    </>
+                                                )}
+                                                <label
+                                                    className="block text-xs font-semibold"
+                                                    htmlFor={
+                                                        'app-reason-' + app.id
+                                                    }
+                                                >
+                                                    Audit reason
+                                                </label>
+                                                <textarea
+                                                    id={'app-reason-' + app.id}
+                                                    className="bg-background w-full rounded-lg border px-3 py-2 text-sm"
+                                                    rows={2}
+                                                    minLength={8}
+                                                    maxLength={240}
+                                                    required
+                                                    value={
+                                                        manageAppForm.data
+                                                            .reason
+                                                    }
+                                                    onChange={(event) =>
+                                                        manageAppForm.setData(
+                                                            'reason',
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                />
+                                                {Object.values(
+                                                    manageAppForm.errors,
+                                                ).map((error, index) => (
+                                                    <p
+                                                        className="text-xs text-red-500"
+                                                        key={index}
+                                                    >
+                                                        {error}
+                                                    </p>
+                                                ))}
+                                                <p className="text-muted-foreground text-xs">
+                                                    Pause blocks new keys and
+                                                    online bootstrap redemption.
+                                                    Existing offline-signed
+                                                    leases expire on their own
+                                                    schedule.
+                                                </p>
+                                                <button
+                                                    type="submit"
+                                                    disabled={
+                                                        manageAppForm.processing
+                                                    }
+                                                    className="min-h-10 rounded-lg bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-50"
+                                                >
+                                                    {manageAppForm.processing
+                                                        ? 'Applying…'
+                                                        : 'Confirm audited action'}
+                                                </button>
+                                            </form>
+                                        )}
                                     </article>
                                 ))
                             )}
@@ -750,6 +1461,32 @@ export default function DeveloperApps({
                                                   ? 'First activation recorded'
                                                   : 'Not yet activated'}
                                         </p>
+                                        <div className="mt-2 rounded-lg border p-2 text-xs">
+                                            <p className="font-semibold">
+                                                Device bindings:{' '}
+                                                {key.recorded_binding_count}{' '}
+                                                recorded
+                                                {' · '}
+                                                {
+                                                    key.non_deactivated_binding_count
+                                                }{' '}
+                                                not deactivated
+                                            </p>
+                                            {key.last_activation_at && (
+                                                <p className="text-muted-foreground mt-1">
+                                                    Latest recorded activation:{' '}
+                                                    {key.last_activation_at
+                                                        .slice(0, 19)
+                                                        .replace('T', ' ')}
+                                                </p>
+                                            )}
+                                            <p className="text-muted-foreground mt-1">
+                                                Recorded bindings are not online
+                                                presence or valid license
+                                                entitlement. No hardware
+                                                identifiers are displayed.
+                                            </p>
+                                        </div>
                                         {!key.revoked_at && canIssueKeys && (
                                             <button
                                                 type="button"
@@ -937,4 +1674,9 @@ export default function DeveloperApps({
             </div>
         </>
     );
+}
+
+// Non-owner developers retain a restricted view of the SAME KSLP authority.
+export default function DeveloperApps(props: DeveloperWorkspaceProps) {
+    return <DeveloperAppsWorkspace {...props} />;
 }

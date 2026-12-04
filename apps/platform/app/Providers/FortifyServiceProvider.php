@@ -7,6 +7,11 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 /* @end-chisel-registration */
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\ConfirmedPasskeyLoginResponse;
+use App\Services\Auth\RegistrationBotGuard;
+use App\Services\Commerce\CloudOSProductCatalog;
+use App\Services\Commerce\ProductSignupEvents;
+use App\Services\Commerce\PublicProductCatalog;
 use App\Services\Mail\RegistrationMailReadiness;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -17,6 +22,7 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Passkeys\Contracts\PasskeyLoginResponse;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -80,15 +86,22 @@ class FortifyServiceProvider extends ServiceProvider
 
         /* @chisel-registration */
         Fortify::registerView(fn () => Inertia::render('auth/register', [
+            'signupProduct' => $this->rememberSignupProduct(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'registrationAvailable' => ! app()->isProduction()
                 || app(RegistrationMailReadiness::class)->canAttemptDelivery(),
+            'formToken' => app(RegistrationBotGuard::class)->issueToken(),
         ]));
         /* @end-chisel-registration */
 
         /* @chisel-2fa */
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
         /* @end-chisel-2fa */
+
+        $this->app->singleton(
+            PasskeyLoginResponse::class,
+            ConfirmedPasskeyLoginResponse::class,
+        );
 
         /* @chisel-password-confirmation */
         Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));
@@ -116,6 +129,16 @@ class FortifyServiceProvider extends ServiceProvider
             ];
         });
 
+        // Own bucket for Google sign-in: numeric `throttle:N,M` shares one per-IP counter with every
+        // other numeric throttle, so unrelated traffic from the same IP could 429 the OAuth callback.
+        RateLimiter::for('google-signin', static function (Request $request) {
+            return Limit::perMinute(20)->by('google-signin:'.hash('sha256', (string) $request->ip()));
+        });
+
+        RateLimiter::for('onboarding-profile', static function (Request $request) {
+            return Limit::perMinute(20)->by('onboarding-profile:'.hash('sha256', (string) ($request->user()?->getKey() ?? $request->ip())));
+        });
+
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
@@ -129,5 +152,38 @@ class FortifyServiceProvider extends ServiceProvider
             );
         });
         /* @end-chisel-passkeys */
+    }
+
+    /**
+     * Keep the product from /register?product=… through password or Google
+     * sign-up. Only a public product is remembered.
+     *
+     * @return array{name: string, kind: string}|null
+     */
+    private function rememberSignupProduct(): ?array
+    {
+        $slug = request()->query('product');
+
+        if (! is_string($slug) || strlen($slug) > 96) {
+            return null;
+        }
+
+        $product = app(PublicProductCatalog::class)->find($slug);
+
+        if ($product === null) {
+            return null;
+        }
+
+        request()->session()->put(ProductSignupEvents::SESSION_KEY, $slug);
+
+        $purchasable = ($product['purchase_enabled'] ?? false) === true;
+        $trial = $slug === CloudOSProductCatalog::SLUG
+            && $purchasable
+            && config('services.kmj_signup_trial.enabled');
+
+        return [
+            'name' => (string) $product['name'],
+            'kind' => $trial ? 'trial' : ($purchasable ? 'request' : 'preregister'),
+        ];
     }
 }

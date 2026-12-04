@@ -8,7 +8,6 @@ import {
     ChartNoAxesCombined,
     ChevronRight,
     Cloud,
-    Code2,
     CreditCard,
     Crown,
     Database,
@@ -21,6 +20,7 @@ import {
     Menu,
     Package,
     Plus,
+    Rocket,
     Search,
     Settings,
     ShieldCheck,
@@ -35,9 +35,16 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import LockedBrand from '@/components/locked-brand';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { UserMenuContent } from '@/components/user-menu-content';
 import ProductArtwork from '@/components/product-artwork';
 import KristiOwnerAssistant from '@/components/kristi-owner-assistant';
 import { ownerGreetingForHour } from '@/components/owner-greeting.mjs';
+import { getIstHour } from '@/lib/format-ist-date-time';
 import '../../css/owner-lock.css';
 
 type Product = {
@@ -59,7 +66,27 @@ type Order = {
     created_at?: string | null;
     product_id?: string;
 };
+export type OwnerHealthSnapshot = {
+    environment: string;
+    captured_at: string;
+    rows: Record<
+        string,
+        {
+            status:
+                | 'healthy'
+                | 'partial'
+                | 'degraded'
+                | 'disabled'
+                | 'unverified';
+            label: string;
+            detail: string;
+            observed_at: string | null;
+        }
+    >;
+};
+
 type Props = {
+    systemHealth?: OwnerHealthSnapshot | null;
     metrics: {
         users: number;
         organizations: number;
@@ -92,26 +119,32 @@ const groups = [
             ['Products & Catalog', '/operator/products', Package],
             ['Customers & Orgs', '/operator/directory', Users],
             ['Orders & Payments', '/operator#commercial-orders', ShoppingCart],
-            ['Licensing & Entitlements', '/operator/kslp', KeyRound],
-            ['Subscriptions & Plans', '/operator/kslp', FileText],
+            ['KMJ Licensing Hub', '/operator/kslp', KeyRound],
             ['Revenue & Analytics', '#owner-revenue', ChartNoAxesCombined],
         ],
     },
     {
         title: 'PLATFORM',
         items: [
-            ['Developer Apps & Keys', '/developer/apps', Code2],
             [
                 'CodeBridge & Devices',
                 '/services/kmj-codebridge#codebridge-device-control',
                 Boxes,
             ],
-            ['ModelFabric & AI', '/operator/ops', Gauge],
+            ['ModelFabric & AI', '/operator/modelfabric', Gauge],
             ['CloudOS & Infrastructure', '/operator/ops', Cloud],
-            ['OmniDesk Remote Access', '/operator/products', Globe2],
-            ['CineCore & Calibration', '/operator/products', Gauge],
+            [
+                'OmniDesk Remote Access',
+                '/operator/products?product=kmj-omnidesk',
+                Globe2,
+            ],
+            [
+                'CineCore & Calibration',
+                '/operator/products?product=kmj-cinema-platform',
+                Gauge,
+            ],
             ['Content & Website', '/operator/products', FileText],
-            ['Communication (Mail/SMS)', '/operator/ops', Mail],
+            ['Communication (Mail)', '/operator/mail', Mail],
         ],
     },
     {
@@ -131,6 +164,7 @@ const groups = [
                 Bell,
             ],
             ['Task Automation', '/operator/ops', Zap],
+            ['Release Center', '/operator/release-center', Rocket],
             ['Settings & Configuration', '/settings/profile', Settings],
         ],
     },
@@ -145,7 +179,7 @@ const quick = [
     ['Manage Content', '/operator/products', FileText],
     ['Contact Support', '/products/kmj-codebridge/support', Mail],
     ['System Settings', '/operator/ops', Settings],
-    ['Backup Status', '/operator/ops', Database],
+    ['Backup Status', '/operator/ops#owner-backup-freshness', Database],
 ];
 function PanelTitle({
     title,
@@ -171,11 +205,67 @@ function PanelTitle({
         </div>
     );
 }
+const healthRows = [
+    ['website', 'Website & API', '/operator/ops#owner-readiness'],
+    ['database', 'Database (PostgreSQL)', '/operator/ops#owner-readiness'],
+    ['queue', 'Queue Workers', '/operator/ops'],
+    [
+        'codebridge',
+        'CodeBridge Gateway',
+        '/services/kmj-codebridge#codebridge-device-control',
+    ],
+    ['mail', 'Mail Service', '/operator/mail'],
+    ['payments', 'Payment Gateways', '/operator/payments'],
+    ['backup', 'Backup System', '/operator/ops#owner-backup-freshness'],
+];
+
+const healthTones = {
+    healthy: '#65d6a2',
+    degraded: '#ff8989',
+    disabled: '#8995a2',
+    unverified: '#8995a2',
+    partial: '#d9b778',
+};
+
+function SystemHealthRows({
+    systemHealth,
+}: {
+    systemHealth?: OwnerHealthSnapshot | null;
+}) {
+    return healthRows.map(([id, label, href]) => {
+        const evidence = systemHealth?.rows[id];
+        const tone = healthTones[evidence?.status ?? 'unverified'];
+        const detail = evidence?.detail ?? 'No operational evidence available';
+        const statusLabel = evidence?.label ?? 'Not verified';
+        const observed = evidence?.observed_at
+            ? new Date(evidence.observed_at).toLocaleString('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+              })
+            : null;
+        const description = observed ? `${detail} · ${observed} IST` : detail;
+
+        return (
+            <Link
+                href={href}
+                className="owner-health"
+                key={id}
+                title={description}
+                aria-label={`${label}: ${statusLabel}. ${detail}`}
+            >
+                <span style={{ backgroundColor: tone }} />
+                {label}
+                <small style={{ color: tone }}>{statusLabel}</small>
+            </Link>
+        );
+    });
+}
+
 export default function OperatorCommandOs({
     metrics,
     catalogProducts,
     recentOrders,
     missingCanonicalSlugs,
+    systemHealth,
 }: Props) {
     const { auth } = usePage().props;
     const name = auth.user?.name?.trim() || 'Platform Owner';
@@ -191,7 +281,7 @@ export default function OperatorCommandOs({
     const [greeting, setGreeting] = useState('Welcome,');
     const track = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        setGreeting(ownerGreetingForHour(new Date().getHours()));
+        setGreeting(ownerGreetingForHour(getIstHour()));
     }, []);
     useEffect(() => {
         const listener = (e: KeyboardEvent) => {
@@ -265,7 +355,7 @@ export default function OperatorCommandOs({
         )
         .join(' ');
     return (
-        <div className="owner-lock">
+        <div className="owner-lock kmj-panel dark">
             <a className="owner-skip" href="#owner-main">
                 Skip to dashboard
             </a>
@@ -292,14 +382,26 @@ export default function OperatorCommandOs({
                     <span />
                     System Status
                 </Link>
-                <div className="owner-identity">
-                    <span className="owner-initials">{initials}</span>
-                    <div>
-                        <strong>{name}</strong>
-                        <small>Platform Owner / Super Admin</small>
-                    </div>
-                    <ChevronRight size={13} />
-                </div>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <button
+                            type="button"
+                            className="owner-identity"
+                            aria-label="Open profile and logout menu"
+                            data-test="owner-profile-menu-trigger"
+                        >
+                            <span className="owner-initials">{initials}</span>
+                            <span className="owner-identity-details">
+                                <strong>{name}</strong>
+                                <small>Platform Owner / Super Admin</small>
+                            </span>
+                            <ChevronRight size={13} aria-hidden="true" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="z-[150] w-64">
+                        {auth.user && <UserMenuContent user={auth.user} />}
+                    </DropdownMenuContent>
+                </DropdownMenu>
             </header>
             <aside
                 className={'owner-sidebar ' + (navOpen ? 'is-open' : '')}
@@ -713,27 +815,11 @@ export default function OperatorCommandOs({
                                 label="Details"
                             />
                             <p className="owner-panel-subtitle">
-                                Live checks require operational evidence
+                                {systemHealth
+                                    ? `Local evidence · ${systemHealth.environment}`
+                                    : 'Live checks require operational evidence'}
                             </p>
-                            {[
-                                'Website & API',
-                                'Database (PostgreSQL)',
-                                'Queue Workers',
-                                'CodeBridge Gateway',
-                                'Mail Service',
-                                'Payment Gateways',
-                                'Backup System',
-                            ].map((label) => (
-                                <Link
-                                    href="/operator/ops"
-                                    className="owner-health"
-                                    key={label}
-                                >
-                                    <span />
-                                    {label}
-                                    <small>Not verified</small>
-                                </Link>
-                            ))}
+                            <SystemHealthRows systemHealth={systemHealth} />
                         </section>
                     </div>
                     <div className="owner-bottom">

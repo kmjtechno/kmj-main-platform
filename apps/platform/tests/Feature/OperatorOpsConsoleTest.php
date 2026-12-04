@@ -38,6 +38,9 @@ final class OperatorOpsConsoleTest extends TestCase
                 ->has('snapshot.memory.used_percent')
                 ->has('snapshot.disk.used_percent')
                 ->where('snapshot.database.status', 'healthy')
+                ->has('eliteRelease.status')
+                ->where('eliteRelease.status', 'unavailable')
+                ->where('eliteRelease.deploy_triggered', false)
                 ->has('readiness.deployment.status')
                 ->has('readiness.backups.daily.status')
                 ->has('readiness.autonomous_worker.status')
@@ -76,6 +79,31 @@ final class OperatorOpsConsoleTest extends TestCase
             'actor_user_id' => $owner->id,
             'action' => 'queue.restart',
             'outcome' => 'success',
+        ]);
+    }
+
+    public function test_codebridge_stage_is_owner_only_with_password_confirmation_and_passkey(): void
+    {
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/ops/actions/codebridge-stage', [
+                'confirmation' => 'STAGE_CODEBRIDGE_MAIN',
+            ])->assertForbidden();
+    }
+
+    public function test_codebridge_stage_fails_closed_without_server_side_github_credentials(): void
+    {
+        config()->set('services.codebridge_stage.github_token', '');
+        $owner = $this->platformOwner();
+        $this->actingAs($owner)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/ops/actions/codebridge-stage', [
+                'confirmation' => 'STAGE_CODEBRIDGE_MAIN',
+            ])->assertStatus(409);
+
+        $this->assertDatabaseMissing('operator_action_audits', [
+            'action' => 'codebridge.stage',
         ]);
     }
 

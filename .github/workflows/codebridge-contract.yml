@@ -14,6 +14,10 @@ on:
       - 'apps/platform/database/migrations/*codebridge*'
       - 'apps/platform/bootstrap/app.php'
       - 'tests/codebridge/**'
+      - 'scripts/production/inspect-codebridge-license-elite.php'
+      - 'scripts/production/codebridge-p520-owner-db-readiness.php'
+      - 'scripts/production/provision-codebridge-license-key.php'
+      - 'scripts/production/codebridge-issuer-public-spki.php'
       - '.github/workflows/codebridge-contract.yml'
   pull_request:
     paths:
@@ -27,7 +31,11 @@ on:
       - 'apps/platform/database/migrations/*codebridge*'
       - 'apps/platform/bootstrap/app.php'
       - 'tests/codebridge/**'
-      - '.github/workflows/codebridge-contract.yml' 
+      - 'scripts/production/inspect-codebridge-license-elite.php'
+      - 'scripts/production/codebridge-p520-owner-db-readiness.php'
+      - 'scripts/production/provision-codebridge-license-key.php'
+      - 'scripts/production/codebridge-issuer-public-spki.php'
+      - '.github/workflows/codebridge-contract.yml'
   workflow_dispatch:
 concurrency:
   # Replace obsolete runs for the same PR/ref without changing required checks.
@@ -62,6 +70,14 @@ jobs:
       - name: Verify PHP encoder and Node consumer
         run: |
           php -l apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeLeaseEncoder.php
+          php -l scripts/production/inspect-codebridge-license-elite.php
+          php tests/codebridge/elite-doctor.php
+          php -l scripts/production/codebridge-p520-owner-db-readiness.php
+          php tests/codebridge/p520-owner-db-readiness.php
+          php -l scripts/production/provision-codebridge-license-key.php
+          php tests/codebridge/elite-key-provisioner.php
+          php -l scripts/production/codebridge-issuer-public-spki.php
+          php tests/codebridge/elite-key-spki.php
           php tests/codebridge/activation-proof.php apps/platform/app/Services/Licensing/Kslp/KslpActivationProof.php
           php tests/codebridge/renewal.php "$RUNNER_TEMP/codebridge-fixture.json"
           node tests/codebridge/verify.mjs "$RUNNER_TEMP/codebridge-fixture.json"

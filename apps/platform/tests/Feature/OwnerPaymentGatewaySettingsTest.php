@@ -102,6 +102,25 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         self::assertStringNotContainsString($secret, json_encode($audit->metadata, JSON_THROW_ON_ERROR));
     }
 
+    public function test_last_changed_is_sent_as_explicit_utc_so_the_console_can_show_ist(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->put('/operator/payments/gateways/razorpay', [
+                ...$this->payload(),
+                'client_id' => 'rzp_test_demoKey12345',
+                'client_secret' => 'sandbox_secret_example_12345',
+                'webhook_secret' => 'sandbox_webhook_secret_12345',
+            ])->assertRedirect('/operator/payments');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/payments')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('gatewaySettings.1.last_updated', fn ($value): bool => is_string($value)
+                && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/', $value) === 1)
+            ->where('gatewaySettings.0.last_updated', null));
+    }
+
     public function test_empty_fields_preserve_secrets_and_revocation_removes_them(): void
     {
         $owner = $this->owner();
@@ -253,6 +272,118 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         $this->assertDatabaseCount('operator_action_audits', 2);
     }
 
+    public function test_webhook_secret_readiness_requires_decryptable_safe_ciphertext(): void
+    {
+        $owner = $this->owner();
+        config()->set('payment-providers.providers.razorpay.webhook_secret', null);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->put('/operator/payments/gateways/razorpay', [
+                ...$this->payload(),
+                'client_id' => 'rzp_test_ABC123',
+                'client_secret' => 'synthetic_sandbox_secret',
+                'webhook_secret' => 'synthetic_valid_webhook_secret',
+            ])->assertRedirect('/operator/payments');
+
+        foreach (['unreadable_ciphertext', Crypt::encryptString('invalid'.chr(10).'webhook')] as $badCiphertext) {
+            DB::table('payment_gateway_settings')->where('provider', 'razorpay')->update([
+                'encrypted_webhook_secret' => $badCiphertext,
+            ]);
+
+            $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+                ->get('/operator/payments')
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('operator-payments')
+                    ->where('gatewaySettings.1.client_id_stored', true)
+                    ->where('gatewaySettings.1.client_secret_stored', true)
+                    ->where('gatewaySettings.1.webhook_secret_stored', false)
+                    ->where('paymentReadiness.providers.0.webhook_secret_stored', false)
+                    ->where('paymentReadiness.live_charging_enabled', false));
+
+            self::assertNull(app(OwnerPaymentGatewaySettings::class)->webhookSecret('razorpay'));
+        }
+
+        DB::table('payment_gateway_settings')->where('provider', 'razorpay')->update([
+            'encrypted_webhook_secret' => Crypt::encryptString('synthetic_valid_webhook_secret'),
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/payments')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operator-payments')
+                ->where('gatewaySettings.1.webhook_secret_stored', true)
+                ->where('paymentReadiness.providers.0.webhook_secret_stored', true)
+                ->where('paymentReadiness.live_charging_enabled', false))
+            ->assertDontSee('synthetic_valid_webhook_secret');
+    }
+
+    public function test_owner_webhook_revoke_blocks_legacy_environment_secret_and_signed_delivery(): void
+    {
+        $owner = $this->owner();
+        $legacy = 'synthetic_legacy_config_webhook_secret';
+        $vaultSecret = 'synthetic_owner_vault_webhook_secret';
+        config()->set('payment-providers.providers.razorpay.webhook_secret', $legacy);
+        $settings = app(OwnerPaymentGatewaySettings::class);
+        $readiness = app(PaymentGatewayReadiness::class);
+        config()->set('payment-providers.providers.cashfree.client_secret', 'synthetic_env_only_cashfree_secret');
+        // Cashfree must not claim a configured verifier secret from env alone.
+        self::assertFalse($readiness->snapshot()['providers'][1]['webhook_secret_stored']);
+
+        // Legacy configuration remains readable until owner vault takes authority.
+        self::assertSame($legacy, $settings->webhookSecret('razorpay'));
+        self::assertTrue($readiness->snapshot()['providers'][0]['webhook_secret_stored']);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->delete('/operator/payments/gateways/razorpay/credentials')
+            ->assertRedirect('/operator/payments');
+
+        // A revoke with no previous vault row must persist an explicit tombstone.
+        $this->assertDatabaseHas('payment_gateway_settings', [
+            'provider' => 'razorpay',
+            'encrypted_webhook_secret' => null,
+        ]);
+        self::assertNull($settings->webhookSecret('razorpay'));
+        self::assertFalse($readiness->snapshot()['providers'][0]['webhook_secret_stored']);
+
+        $body = json_encode([
+            'event' => 'payment.captured',
+            'payload' => ['payment' => ['entity' => [
+                'id' => 'pay_test_revoked',
+                'order_id' => 'order_test_revoked',
+            ]]],
+        ], JSON_THROW_ON_ERROR);
+
+        $this->call('POST', '/webhooks/payments/razorpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_RAZORPAY_SIGNATURE' => hash_hmac('sha256', $body, $legacy),
+            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_revoked_legacy',
+        ], $body)->assertStatus(503);
+
+        $this->assertDatabaseCount('payment_webhook_events', 0);
+
+        // New owner-managed secret restores receipt trust; stale config never does.
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->put('/operator/payments/gateways/razorpay', [
+                ...$this->payload(),
+                'webhook_secret' => $vaultSecret,
+            ])->assertRedirect('/operator/payments');
+        self::assertSame($vaultSecret, $settings->webhookSecret('razorpay'));
+        self::assertTrue($readiness->snapshot()['providers'][0]['webhook_secret_stored']);
+
+        DB::table('payment_gateway_settings')->where('provider', 'razorpay')->update([
+            'encrypted_webhook_secret' => 'corrupt_encrypted_webhook_secret',
+        ]);
+        self::assertNull($settings->webhookSecret('razorpay'));
+        self::assertFalse($readiness->snapshot()['providers'][0]['webhook_secret_stored']);
+
+        $this->assertDatabaseHas('operator_action_audits', [
+            'action' => 'payment_gateway.sandbox_credentials_revoked',
+            'outcome' => 'revoked',
+        ]);
+    }
+
     public function test_live_mode_invalid_provider_and_live_razorpay_key_fail_closed(): void
     {
         $owner = $this->owner();
@@ -271,6 +402,44 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
 
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->put('/operator/payments/gateways/paypal', $this->payload())->assertNotFound();
+
+        $this->assertDatabaseCount('payment_gateway_settings', 0);
+    }
+
+    public function test_control_byte_sandbox_credentials_are_never_saved_or_flashed(): void
+    {
+        $owner = $this->owner();
+        $cases = [
+            ['cashfree', 'client_id', 'test'.chr(0).'key'],
+            ['razorpay', 'client_secret', 'test'.chr(10).'secret'],
+            ['cashfree', 'webhook_secret', 'test'.chr(127).'secret'],
+        ];
+
+        foreach ($cases as [$provider, $field, $value]) {
+            $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+                ->from('/operator/payments')
+                ->put('/operator/payments/gateways/'.$provider, [
+                    ...$this->payload(),
+                    $field => $value,
+                ])->assertSessionHasErrors($field);
+
+            $flashed = session()->get('_old_input', []);
+            foreach (['client_id', 'client_secret', 'webhook_secret'] as $secretField) {
+                self::assertArrayNotHasKey($secretField, $flashed);
+            }
+        }
+
+        $this->assertDatabaseCount('payment_gateway_settings', 0);
+
+        try {
+            app(OwnerPaymentGatewaySettings::class)->save($owner, 'cashfree', [
+                ...$this->payload(),
+                'webhook_secret' => 'test'.chr(10).'secret',
+            ]);
+            self::fail('Service accepted an invalid stored webhook secret.');
+        } catch (\InvalidArgumentException $exception) {
+            self::assertSame('Unsafe sandbox credential.', $exception->getMessage());
+        }
 
         $this->assertDatabaseCount('payment_gateway_settings', 0);
     }
@@ -378,6 +547,9 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
             ->where('action', 'payment_gateway.sandbox_order_probe')
             ->firstOrFail()->outcome);
         self::assertFalse((bool) app(PaymentGatewayReadiness::class)->snapshot()['live_charging_enabled']);
+        $providers = collect(app(PaymentGatewayReadiness::class)->snapshot()['providers'])->keyBy('id');
+        self::assertNotNull($providers['razorpay']['sandbox_order_probe_at']);
+        self::assertNull($providers['cashfree']['sandbox_order_probe_at']);
     }
 
     public function test_owner_cashfree_probe_requires_authorized_phone_and_never_creates_a_live_payment(): void

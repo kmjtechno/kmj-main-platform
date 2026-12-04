@@ -110,6 +110,28 @@ return [
             'transport' => 'resend',
         ],
 
+        // KMJ Mail only: fixed IPv4 loopback Postfix submission, NO
+        // sendmail/postdrop child process or setgid privilege transition.
+        // No env-supplied peer, TCP port, credentials or URL is allowed.
+        // Enable only after the owner has verified local SMTP listener and
+        // Postfix relay restrictions. Does not affect transactional mail.
+        'kmj_native_loopback' => [
+            'transport' => 'smtp',
+            'scheme' => null,
+            'host' => '127.0.0.1',
+            'port' => 25,
+            // Symfony automatically upgrades SMTP with STARTTLS when Postfix
+            // advertises it. Local-only port 25 is uncredentialed and pinned
+            // to IPv4 loopback, so do not negotiate the host's externally
+            // mismatched TLS certificate inside this private hop.
+            // Never copy auto_tls=false to internet SMTP or credential mailers.
+            'auto_tls' => false,
+            'username' => null,
+            'password' => null,
+            'timeout' => 8,
+            'local_domain' => 'kmjtechno.com',
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),

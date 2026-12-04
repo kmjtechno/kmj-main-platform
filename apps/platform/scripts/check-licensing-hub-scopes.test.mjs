@@ -6,6 +6,9 @@ const read = (path) =>
     readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const ownerRoutes = read('routes/kslp-admin.php');
 const developerRoutes = read('routes/developer-licenses.php');
+const developerWorkspace = read(
+    'app/Services/Licensing/Kslp/KslpDeveloperWorkspaceQuery.php',
+);
 const ownerUi = read('resources/js/pages/operator-kslp.tsx');
 const dashboard = read('resources/js/pages/dashboard.tsx');
 const developerUi = read('resources/js/pages/developer-apps.tsx');
@@ -46,25 +49,23 @@ void test('customers see only actual organization entitlements, never catalog-in
     assert.match(dashboard, /organizations\.flatMap/);
     assert.match(dashboard, /organization\.entitlements\.map/);
     assert.match(dashboard, /entitlement\.status === 'active'/);
-    assert.match(dashboard, /The public product catalog/);
-    assert.match(dashboard, /Super Admin licensing policies/);
+    assert.match(dashboard, /does not give you access to it/);
     assert.match(dashboard, /service\.product_slug === 'kmj-codebridge'/);
     assert.match(dashboard, /detail\?\.plan/);
-    assert.match(dashboard, /Subscription feature access/);
-    assert.match(
-        dashboard,
-        /Assigned entitlement. Product-side checks still apply/,
-    );
-    assert.match(
-        dashboard,
-        /Not active: this entitlement does not grant feature access/,
-    );
+    assert.match(dashboard, /Switched on for your organization/);
+    assert.match(dashboard, /The product may run its own checks/);
+    assert.match(dashboard, /Not active: this gives no feature access/);
+    assert.doesNotMatch(dashboard, /customers cannot change/);
 });
 
 void test('developer license management retains tenant and paid-license gates', () => {
     assert.match(developerRoutes, /'license\.manage'/);
+    // Both owner and tenant views must share this exact restrictive KSLP
+    // query; its move to a service must not remove the security assertion.
+    assert.match(developerRoutes, /KslpDeveloperWorkspaceQuery/);
+    assert.match(ownerRoutes, /KslpDeveloperWorkspaceQuery/);
     assert.match(
-        developerRoutes,
+        developerWorkspace,
         /->whereIn\('k\.organization_id', \$tenantIds\)/,
     );
     assert.match(

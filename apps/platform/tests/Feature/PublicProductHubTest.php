@@ -26,8 +26,8 @@ final class PublicProductHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('welcome')
-                ->where('portfolioCount', 14)
-                ->has('products', 14)
+                ->where('portfolioCount', 15)
+                ->has('products', 15)
                 ->where('products', function ($products): bool {
                     $bySlug = collect($products)->keyBy('slug');
 
@@ -37,20 +37,17 @@ final class PublicProductHubTest extends TestCase
                         && $bySlug->has('kmj-360-dome')
                         && $bySlug->has('kmj-omnidesk')
                         && $bySlug->has('kmj-codebridge')
-                        && ! $bySlug->has('kmj-desktop-commander')
+                        && $bySlug->has('kmj-autonomous-cloud-ide')
                         && $bySlug['kmj-cloudos']['lifecycle'] === 'available'
                         && $bySlug['kmj-codebridge']['lifecycle'] === 'research';
                 }));
     }
 
-    public function test_retired_desktop_commander_remains_in_historical_catalog_but_has_no_public_product_page(): void
+    public function test_desktop_commander_is_removed_from_catalog_and_public_surface(): void
     {
-        $this->assertDatabaseHas('products', [
-            'slug' => KmjProductCatalog::DESKTOP_COMMANDER_SLUG,
-        ]);
-
-        $this->get('/products/'.KmjProductCatalog::DESKTOP_COMMANDER_SLUG)
-            ->assertNotFound();
+        $this->assertDatabaseMissing('products', ['slug' => 'kmj-desktop-commander']);
+        $this->get('/products/kmj-desktop-commander')->assertNotFound();
+        $this->get('/api/public/commander/bootstrap')->assertNotFound();
     }
 
     public function test_admin_product_order_drives_the_locked_landing_order(): void
@@ -84,7 +81,7 @@ final class PublicProductHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('products/index')
-                ->has('products', 14)
+                ->has('products', 15)
                 ->where('products', function ($products): bool {
                     $allowed = ['available', 'preview', 'research', 'planned', 'public-beta'];
 
@@ -137,6 +134,7 @@ final class PublicProductHubTest extends TestCase
             'kmj-forge' => 'research',
             'kmj-omnidesk' => 'research',
             'kmj-codebridge' => 'research',
+            'kmj-autonomous-cloud-ide' => 'research',
             'kmj-connect' => 'planned',
             'kmj-cloud-nexus' => 'research',
             'kmj-agent' => 'research',

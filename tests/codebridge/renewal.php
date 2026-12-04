@@ -77,6 +77,21 @@ try{$service->renew(str_repeat('a',48),array_replace($request,['sequence'=>1]),$
 check((int)$db->query('SELECT lease_sequence FROM codebridge_device_credentials')->fetchColumn()===0);
 check((int)$db->query('SELECT COUNT(*) FROM kslp_license_events')->fetchColumn()===0);$count++;
 
+// The unlimited capability requires an exact operator-selected owner binding.
+$db=database($now);
+$binding=['tenant'=>'customer-1','license_id'=>'license-1'];
+$service=new CodeBridgeRenewalService($db,$signer,$binding);
+check(!array_key_exists('owner_unlimited',decode($service->renew(str_repeat('a',48),$request,$now))));$count++;
+$db->exec("UPDATE kslp_licenses SET plan='owner'");
+$q=$db->prepare('INSERT INTO plans VALUES (?, ?, ?, ?)');
+$q->execute(['codebridge.owner','{"read":true,"write":true,"execute":true}','{"devices":2147483647,"concurrent_jobs":16}','active']);
+check(decode($service->renew(str_repeat('a',48),$request,$now))['owner_unlimited']===true);$count++;
+check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer))->renew(str_repeat('a',48),$request,$now))));$count++;
+check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer,['tenant'=>'other','license_id'=>'license-1']))->renew(str_repeat('a',48),$request,$now))));$count++;
+check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer,['tenant'=>'customer-1','license_id'=>'other']))->renew(str_repeat('a',48),$request,$now))));$count++;
+$db->exec("UPDATE kslp_licenses SET revoked_at='2026-01-01'");
+try{$service->renew(str_repeat('a',48),$request,$now);throw new RuntimeException('Expected revoked owner denial');}catch(DomainException){}$count++;
+
 $fixture=json_decode(file_get_contents($argv[1]),true,32,JSON_THROW_ON_ERROR);
 $fixture['token']=$validToken;
 file_put_contents($argv[1],json_encode($fixture,JSON_THROW_ON_ERROR));

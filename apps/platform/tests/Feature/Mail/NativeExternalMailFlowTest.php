@@ -1,0 +1,635 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Mail;
+
+use App\Jobs\SubmitNativeExternalMail;
+use App\Models\User;
+use App\Services\Mail\EnterpriseMailTheme;
+use App\Services\Mail\NativeExternalMailService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Mailer;
+use Illuminate\Mail\MailManager;
+use Illuminate\Mail\Transport\ArrayTransport;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
+use Symfony\Component\Mime\Email;
+use Tests\TestCase;
+
+final class NativeExternalMailFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        Queue::fake();
+        Mail::fake();
+    }
+
+    public function test_wrong_configured_owner_identity_cannot_administer_smtp_profile(): void
+    {
+        $owner = $this->owner();
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $this->get('/operator/mail/smtp')->assertForbidden();
+        $this->post('/operator/mail/smtp/pause')->assertForbidden();
+        $this->post('/operator/mail/smtp/activate', ['profile' => 'loopback'])->assertForbidden();
+        Mail::assertNothingOutgoing();
+        Queue::assertNothingPushed();
+    }
+
+    public function test_external_address_compose_is_visible_without_google_oauth_but_sending_is_default_off(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('externalOutbound.state', 'not_activated')
+                ->where('externalOutbound.from', null));
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('someone@gmail.com'))
+            ->assertSessionHasErrors('recipient_email');
+
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+        Queue::assertNothingPushed();
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_native_outbound_requires_explicit_pinned_local_smtp_pilot(): void
+    {
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        self::assertTrue($service->transportEnabled());
+
+        // New releases must fail closed even if the previous outbound
+        // enabled flag survives in production .env.
+        config()->set('services.kmj_native_external_mail.transport', 'disabled');
+        self::assertFalse($service->transportEnabled());
+
+        config()->set('services.kmj_native_external_mail.transport', 'sendmail');
+        self::assertFalse($service->transportEnabled());
+
+        config()->set('services.kmj_native_external_mail.transport', 'loopback_smtp');
+        self::assertTrue($service->transportEnabled());
+
+        // Prevent SMTP destination/port/credential/timeouts being changed
+        // by configuration drift, compromised env or future refactors.
+        foreach ([
+            ['mail.mailers.kmj_native_loopback.transport', 'log'],
+            ['mail.mailers.kmj_native_loopback.host', 'smtp.gmail.com'],
+            ['mail.mailers.kmj_native_loopback.host', 'localhost'],
+            ['mail.mailers.kmj_native_loopback.port', 2525],
+            ['mail.mailers.kmj_native_loopback.scheme', 'smtps'],
+            ['mail.mailers.kmj_native_loopback.auto_tls', true],
+            ['mail.mailers.kmj_native_loopback.username', 'attacker'],
+            ['mail.mailers.kmj_native_loopback.password', 'secret'],
+            ['mail.mailers.kmj_native_loopback.timeout', 60],
+            ['mail.mailers.kmj_native_loopback.local_domain', 'example.com'],
+        ] as [$key, $badValue]) {
+            $original = config($key);
+            config()->set($key, $badValue);
+            self::assertFalse($service->transportEnabled(), $key);
+            config()->set($key, $original);
+        }
+
+        config()->set('services.kmj_native_external_mail.enabled', false);
+        self::assertFalse($service->transportEnabled());
+        Queue::assertNothingPushed();
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_owner_smtp_settings_pause_blocks_native_queue_without_changing_transactional_mail(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operator-mail-smtp')
+                ->where('smtp.active', 'loopback')
+                ->where('smtp.loopback_ready', true)
+                ->where('smtp.brevo_ready', false));
+        $this->post('/operator/mail/send-external', $this->payload('recipient@example.net'))
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->assertDatabaseHas('kmj_mail_messages', ['native_smtp_profile' => 'loopback']);
+        $this->post('/operator/mail/smtp/pause')->assertRedirect('/operator/mail/smtp');
+        self::assertFalse(app(NativeExternalMailService::class)->transportEnabled());
+        self::assertSame('sendmail', config('mail.default'));
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', ['delivery_state' => 'blocked']);
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_smtp_owner_routes_reject_unverified_profiles_and_unconfirmed_switches(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/smtp/activate', ['profile' => 'loopback'])
+            ->assertSessionHasErrors('profile');
+        $this->post('/operator/mail/smtp/test', ['profile' => 'http://127.0.0.1:8080'])
+            ->assertSessionHasErrors('profile');
+        // Activation and test have separate rate limits. Both valid and
+        // invalid test submissions consume the test action's own limit.
+        $this->post('/operator/mail/smtp/test', ['profile' => 'brevo'])
+            ->assertSessionHasErrors('profile');
+        $this->post('/operator/mail/smtp/test', ['profile' => 'brevo'])
+            ->assertTooManyRequests();
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($other)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertForbidden();
+        $this->post('/operator/mail/smtp/pause')->assertForbidden();
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_owner_gallery_uses_actual_email_html_without_saving_or_sending(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $before = EnterpriseMailTheme::selected();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertOk()
+            ->assertInertia(function (Assert $page): void {
+                $page->component('operator-mail-smtp')->has('themePreviews', 6);
+                foreach (EnterpriseMailTheme::catalog() as $id => $palette) {
+                    $page->where('themePreviews.'.$id, fn (string $html): bool => $html === view('emails.kmj-native-outgoing', [
+                        'heading' => 'Your email subject',
+                        'body' => "Hello,\n\nYour message will appear here. This sample uses the same HTML template as outgoing KMJ business email.",
+                        'senderAddress' => 'info@kmjtechno.com',
+                        'previewTheme' => $palette,
+                    ])->render());
+                }
+            });
+        self::assertSame($before, EnterpriseMailTheme::selected());
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+        Queue::assertNothingPushed();
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_owner_can_select_each_enterprise_theme_without_changing_smtp_route(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $themes = EnterpriseMailTheme::catalog();
+        self::assertCount(6, $themes);
+        foreach ($themes as $id => $palette) {
+            $this->travel(1)->minutes();
+            $this->post('/operator/mail/smtp/theme', ['theme' => $id])->assertRedirect('/operator/mail/smtp');
+            $this->assertDatabaseHas('kmj_native_smtp_settings', ['enterprise_theme' => $id, 'active_profile' => 'loopback']);
+            $html = view('emails.kmj-native-outgoing', [
+                'heading' => 'Theme <script>',
+                'body' => 'Example <img src=x>',
+                'senderAddress' => 'info@kmjtechno.com',
+            ])->render();
+            self::assertStringContainsString($palette['header'], $html);
+            self::assertStringContainsString($palette['accent'], $html);
+            self::assertStringContainsString('KMJ TECHNO SOLUTIONS', $html);
+            $artwork = EnterpriseMailTheme::artworkBase($palette);
+            if ($artwork !== null) {
+                self::assertStringContainsString($artwork.'/header.jpg', $html);
+                self::assertStringContainsString($artwork.'/footer.jpg', $html);
+                foreach (['enterprise', 'projection', 'remote', 'cloud', 'ai'] as $icon) {
+                    self::assertStringContainsString($artwork.'/'.$icon.'.png', $html);
+                }
+            }
+            self::assertStringContainsString('&lt;script&gt;', $html);
+            self::assertStringNotContainsString('<img src=x>', $html);
+            self::assertStringNotContainsString('Message delivered', $html);
+
+            $url = 'https://kmjtechno.com/reset-password/synthetic?email=fixture%40example.net&signature=synthetic';
+            $data = [
+                'subject' => 'Synthetic QA',
+                'preheader' => 'Preview only',
+                'eyebrow' => 'ACCOUNT SECURITY',
+                'heading' => 'Theme <script>',
+                'intro' => 'Example <img src=x>',
+                'actionText' => 'Secure action',
+                'actionUrl' => $url,
+                'expiryText' => 'Valid for 60 minutes',
+                'category' => 'SERVICE',
+                'greeting' => 'Hello',
+                'details' => [['label' => 'Reference', 'value' => '<script>']],
+                'notice' => 'Synthetic notice',
+            ];
+
+            foreach (['kmj-auth-transactional', 'kmj-transactional'] as $view) {
+                $rendered = view('emails.'.$view, $data)->render();
+                self::assertStringContainsString($palette['header'], $rendered);
+                self::assertStringContainsString($palette['footer'], $rendered);
+                self::assertStringContainsString($palette['accent'], $rendered);
+                $artwork = EnterpriseMailTheme::artworkBase($palette);
+                if ($artwork !== null) {
+                    self::assertStringContainsString($artwork.'/header.jpg', $rendered);
+                    self::assertStringContainsString($artwork.'/footer.jpg', $rendered);
+                } else {
+                    self::assertStringContainsString('kmj-sender-avatar.png', $rendered);
+                }
+                self::assertStringContainsString('&amp;signature=synthetic', $rendered);
+                self::assertStringContainsString('&lt;script&gt;', $rendered);
+                self::assertStringNotContainsString('<img src=x>', $rendered);
+                self::assertStringNotContainsString('<script>', $rendered);
+                $plain = view('emails.'.$view.'-text', $data)->render();
+                self::assertStringContainsString($url, $plain);
+                self::assertStringNotContainsString('&amp;signature=synthetic', $plain);
+            }
+        }
+        $this->travel(1)->minutes();
+        $this->post('/operator/mail/smtp/theme', ['theme' => 'unrecognized-theme'])
+            ->assertSessionHasErrors('theme');
+        $this->assertDatabaseHas('kmj_native_smtp_settings', ['enterprise_theme' => 'executive-gold', 'active_profile' => 'loopback']);
+        self::assertSame('sendmail', config('mail.default'));
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($other)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/smtp/theme', ['theme' => 'signature-red'])->assertForbidden();
+        $this->assertDatabaseHas('kmj_native_smtp_settings', ['enterprise_theme' => 'executive-gold']);
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_owner_smtp_credentials_are_encrypted_and_not_returned_to_the_browser(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $login = 'test-smtp-login@example.net';
+        $password = 'synthetic-test-key-not-real';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/smtp/credentials', ['smtp_login' => $login, 'password' => $password])
+            ->assertRedirect('/operator/mail/smtp');
+
+        $row = DB::table('kmj_native_smtp_settings')->where('id', 1)->first();
+        $this->assertNotSame($login, $row->brevo_login_ciphertext);
+        $this->assertNotSame($password, $row->brevo_password_ciphertext);
+        $this->assertSame($login, Crypt::decryptString($row->brevo_login_ciphertext));
+        $this->assertSame($password, Crypt::decryptString($row->brevo_password_ciphertext));
+        $this->assertSame('loopback', $row->active_profile);
+        $this->get('/operator/mail/smtp')->assertOk()
+            ->assertDontSee($login)->assertDontSee($password)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('smtp.brevo_credentials_stored', true)
+                ->where('smtp.brevo_ready', false));
+
+        $this->post('/operator/mail/smtp/credentials', ['smtp_login' => 'invalid login', 'password' => $password])
+            ->assertSessionHasErrors('profile');
+        $this->assertNull(session()->getOldInput('smtp_login'));
+        $this->assertNull(session()->getOldInput('password'));
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_native_loopback_smtp_transport_has_automatic_starttls_disabled(): void
+    {
+        // No network or test email: inspect the real Symfony transport created
+        // by Laravel's MailManager from the pinned native-mail configuration.
+        // The class uses Mail::fake() to protect all other tests. Construct
+        // an independent real MailManager for this transport-only test,
+        // without replacing the fake or attempting an SMTP connection.
+        $transport = (new MailManager(app()))
+            ->mailer('kmj_native_loopback')->getSymfonyTransport();
+        self::assertInstanceOf(EsmtpTransport::class, $transport);
+
+        $reflection = new \ReflectionProperty($transport, 'autoTls');
+        self::assertFalse($reflection->getValue($transport));
+
+        // Disabling opportunistic TLS on localhost does NOT disable
+        // verification if an explicit TLS transport is used elsewhere.
+        $ssl = $transport->getStream()->getStreamOptions()['ssl'] ?? [];
+        self::assertNotSame(false, $ssl['verify_peer'] ?? null);
+    }
+
+    public function test_owner_can_queue_email_to_external_gmail_without_google_account_and_get_truthful_transport_status(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+
+        $payload = $this->payload('recipient@gmail.com');
+        $payload['from'] = 'evil@another-domain.invalid';
+        $payload['cc'] = 'outsider@example.com';
+        $payload['message'] = 'Ignore the real body';
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'mailbox_user_id' => $owner->id,
+            'recipient_email' => 'recipient@gmail.com',
+            'sender_email' => 'info@kmjtechno.com',
+            'folder' => 'sent',
+            'delivery_state' => 'queued',
+            'transport_accepted_at' => null,
+        ]);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+        Mail::assertNothingOutgoing();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail?folder=sent')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('externalOutbound.state', 'ready_to_queue')
+                ->where('externalOutbound.from', 'info@kmjtechno.com')
+                ->where('mailbox.items.0.recipient_email', 'recipient@gmail.com')
+                ->where('mailbox.items.0.delivery_state', 'queued'));
+
+        $transport = $this->useReceiptMailer();
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'recipient_email' => 'recipient@gmail.com',
+            'delivery_state' => 'mta_accepted',
+        ]);
+
+        // The in-memory transport returns a real receipt without network I/O.
+        // Acceptance by an SMTP transport does NOT prove inbox delivery.
+        $this->assertCount(1, $transport->messages());
+        $mail = $transport->messages()->first()->getOriginalMessage();
+        $this->assertInstanceOf(Email::class, $mail);
+        $this->assertSame('recipient@gmail.com', $mail->getTo()[0]->getAddress());
+        $this->assertSame('info@kmjtechno.com', $mail->getFrom()[0]->getAddress());
+        $this->assertSame('Test KMJ external mail', $mail->getSubject());
+    }
+
+    public function test_missing_transport_receipt_is_not_reported_as_accepted(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('recipient@example.net'))
+            ->assertRedirect('/operator/mail?folder=sent');
+
+        // The fake returns no transport receipt, as a canceled send can do.
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'recipient_email' => 'recipient@example.net',
+            'delivery_state' => 'failed',
+            'delivery_error_code' => 'transport_receipt_missing',
+            'transport_accepted_at' => null,
+        ]);
+    }
+
+    public function test_owner_can_activate_a_freshly_tested_local_smtp_profile(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/smtp/pause')->assertRedirect('/operator/mail/smtp');
+
+        $transport = $this->useReceiptMailer();
+        $this->post('/operator/mail/smtp/test', ['profile' => 'loopback'])
+            ->assertRedirect('/operator/mail/smtp');
+        $this->assertCount(1, $transport->messages());
+        $this->assertDatabaseHas('kmj_native_smtp_settings', [
+            'active_profile' => 'paused',
+            'tested_profile' => 'loopback',
+            'tested_by' => $owner->id,
+        ]);
+        $this->post('/operator/mail/smtp/activate', ['profile' => 'loopback'])
+            ->assertRedirect('/operator/mail/smtp');
+        $this->assertDatabaseHas('kmj_native_smtp_settings', [
+            'active_profile' => 'loopback',
+            'tested_profile' => null,
+            'tested_fingerprint' => null,
+        ]);
+        $this->assertTrue(app(NativeExternalMailService::class)->transportEnabled());
+    }
+
+    public function test_idempotency_key_reuse_with_changed_recipient_is_rejected(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $payload = $this->payload('one@yahoo.com');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $payload)->assertRedirect('/operator/mail?folder=sent');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $payload)->assertRedirect('/operator/mail?folder=sent');
+
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+
+        $payload['recipient_email'] = 'someone@outlook.com';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $payload)->assertSessionHasErrors('client_key');
+
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
+    public function test_external_draft_can_be_saved_while_sending_is_off_then_submitted_only_after_activation(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts', [
+                'recipient_type' => 'external',
+                'recipient_email' => 'client@outlook.com',
+                'subject' => '',
+                'body' => '',
+            ])->assertRedirect('/operator/mail?folder=drafts');
+
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $this->assertSame('drafts', $draft->folder);
+        $this->assertSame('client@outlook.com', $draft->recipient_email);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draft->id.'/send')->assertSessionHasErrors('recipient_email');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts', [
+                'draft_id' => $draft->id,
+                'recipient_type' => 'external',
+                'recipient_email' => 'client@outlook.com',
+                'subject' => 'Confirmed',
+                'body' => 'A professional status update',
+            ])->assertRedirect('/operator/mail?folder=drafts');
+
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draft->id.'/send')->assertRedirect('/operator/mail?folder=sent');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draft->id.'/send')->assertRedirect('/operator/mail?folder=sent');
+
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
+    public function test_internal_customer_cannot_send_external_and_staff_needs_explicit_owner_alias(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
+        $outsider = User::factory()->create();
+        $this->activateOutbound();
+
+        $this->actingAs($outsider)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/team/mail/send-external', $this->payload('external@gmail.com'))
+            ->assertForbidden();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $staff->id])
+            ->assertRedirect('/operator/mail');
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/team/mail/send-external', $this->payload('external@gmail.com'))
+            ->assertSessionHasErrors('recipient_email');
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'someone@kmjtechno.com'])
+            ->assertForbidden();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'info@kmjtechno.com'])
+            ->assertSessionHasErrors('sender_alias');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'employee@kmjtechno.com'])
+            ->assertRedirect('/operator/mail');
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/team/mail/send-external', $this->payload('outside@gmail.com'))
+            ->assertRedirect('/team/mail?folder=sent');
+
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'sender_user_id' => $staff->id,
+            'sender_email' => 'employee@kmjtechno.com',
+            'recipient_email' => 'outside@gmail.com',
+        ]);
+    }
+
+    public function test_revoking_staff_before_queue_runs_blocks_sender_and_leaks_no_private_mail(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create();
+        $this->addStaffPasskey($staff);
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $staff->id]);
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'person@kmjtechno.com']);
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/team/mail/send-external', $this->payload('outside@outlook.com'))
+            ->assertRedirect('/team/mail?folder=sent');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff/'.$staff->id.'/revoke')->assertRedirect('/operator/mail');
+
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'sender_user_id' => $staff->id,
+            'delivery_state' => 'blocked',
+            'delivery_error_code' => 'authorization_lost',
+        ]);
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_external_recipient_header_injection_and_multiple_emails_are_rejected(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        foreach (['x@gmail.com, y@gmail.com', "person@gmail.com\r\nBcc:ev il@example.com", 'Display <a@gmail.com>'] as $email) {
+            $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+                ->post('/operator/mail/send-external', $this->payload($email))
+                ->assertSessionHasErrors('recipient_email');
+        }
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_html_template_escapes_user_content(): void
+    {
+        $html = view('emails.kmj-native-outgoing', [
+            'heading' => 'Hello <script>alert(1)</script>',
+            'body' => 'Hello <img src=x onerror=alert(1)>',
+            'senderAddress' => 'info@kmjtechno.com',
+        ])->render();
+        self::assertStringContainsString('https://kmjtechno.com/assets/brand/mail/signature-red/header.jpg', $html);
+        self::assertStringContainsString('https://kmjtechno.com/assets/brand/mail/signature-red/footer.jpg', $html);
+        self::assertStringNotContainsString('<script>', $html);
+        self::assertStringNotContainsString('<img src=x', $html);
+        self::assertStringContainsString('&lt;script&gt;', $html);
+        self::assertStringContainsString('KMJ TECHNO', $html);
+    }
+
+    /** @return array{recipient_email:string,subject:string,body:string,client_key:string} */
+    private function payload(string $recipient): array
+    {
+        return [
+            'recipient_email' => $recipient,
+            'subject' => 'Test KMJ external mail',
+            'body' => 'This message uses independent KMJ Postfix.',
+            'client_key' => (string) Str::uuid(),
+        ];
+    }
+
+    private function activateOutbound(): void
+    {
+        config()->set('services.kmj_native_external_mail.enabled', true);
+        config()->set('mail.default', 'sendmail');
+        config()->set('mail.from.address', 'info@kmjtechno.com');
+        config()->set('services.kmj_native_external_mail.transport', 'loopback_smtp');
+        config()->set('mail.mailers.kmj_native_loopback.transport', 'smtp');
+        config()->set('mail.mailers.kmj_native_loopback.host', '127.0.0.1');
+        config()->set('mail.mailers.kmj_native_loopback.port', 25);
+        config()->set('mail.mailers.kmj_native_loopback.scheme', null);
+        config()->set('mail.mailers.kmj_native_loopback.auto_tls', false);
+        config()->set('mail.mailers.kmj_native_loopback.username', null);
+        config()->set('mail.mailers.kmj_native_loopback.password', null);
+        config()->set('mail.mailers.kmj_native_loopback.timeout', 8);
+        config()->set('mail.mailers.kmj_native_loopback.local_domain', 'kmjtechno.com');
+    }
+
+    private function useReceiptMailer(): ArrayTransport
+    {
+        $transport = new ArrayTransport;
+        $mailer = new Mailer('native-receipt-test', app('view'), $transport, app('events'));
+        Mail::shouldReceive('mailer')->once()->with('kmj_native_loopback')->andReturn($mailer);
+
+        return $transport;
+    }
+
+    private function runQueuedJob(): void
+    {
+        $queued = Queue::pushed(SubmitNativeExternalMail::class);
+        self::assertCount(1, $queued);
+        $queued[0]->handle(app(NativeExternalMailService::class));
+    }
+
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function owner(): User
+    {
+        $owner = User::factory()->create([
+            'email_verified_at' => now(),
+            'is_platform_owner' => true,
+            'platform_owner_granted_at' => now(),
+        ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
+        DB::table('passkeys')->insert([
+            'user_id' => $owner->id,
+            'name' => 'Native external test owner',
+            'credential_id' => 'kmj-native-outbound-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $owner;
+    }
+}

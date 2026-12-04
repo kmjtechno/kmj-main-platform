@@ -3,7 +3,9 @@
 use App\Http\Controllers\CodeBridgeDeviceJobController;
 use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Licensing\CodeBridge\CodeBridgeDevicePairingService;
+use App\Services\Licensing\CodeBridge\CodeBridgeRenewalBroker;
 use App\Services\Licensing\CodeBridge\CodeBridgeRenewalService;
+use App\Services\Licensing\Kslp\KslpKeyRegistry;
 use App\Services\Licensing\Kslp\KslpSigner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +24,18 @@ Route::post('v1/codebridge/renew', function (Request $request) {
         abort(401);
     }
     try {
-        if (! app()->bound(KslpSigner::class)) {
-            abort(503);
+        if (config('codebridge.renewal_broker_enabled', false) === true) {
+            $token = app(CodeBridgeRenewalBroker::class)->renew($credential, $request->json()->all());
+        } else {
+            // Preserve the existing explicit signer integration for tests and
+            // installations that already have an approved signer. Never fall
+            // back to it if the isolated production broker is unavailable.
+            if (! app()->bound(KslpSigner::class)) {
+                abort(503);
+            }
+            $service = new CodeBridgeRenewalService(DB::connection()->getPdo(), app(KslpSigner::class));
+            $token = $service->renew($credential, $request->json()->all(), time());
         }
-        $service = new CodeBridgeRenewalService(DB::connection()->getPdo(), app(KslpSigner::class));
-        $token = $service->renew($credential, $request->json()->all(), time());
 
         return response()->json(['token' => $token])->header('Cache-Control', 'no-store');
     } catch (DomainException) {
@@ -35,6 +44,21 @@ Route::post('v1/codebridge/renew', function (Request $request) {
         return response()->json(['error' => 'CODEBRIDGE_RENEWAL_UNAVAILABLE'], 503)->header('Cache-Control', 'no-store');
     }
 })->middleware('throttle:30,1');
+
+// CodeBridge keys are product-scoped and never shared with CloudOS or OmniDesk.
+Route::get('v1/codebridge/license-keys', function (KslpKeyRegistry $keys) {
+    abort_unless(config('codebridge.enabled', false) === true, 503);
+    $published = collect($keys->discovery('license', 'KMJ_CODEBRIDGE'))
+        ->filter(fn (array $key): bool => $key['not_after'] !== null)
+        ->values()
+        ->all();
+
+    return response()->json([
+        'product' => 'KMJ_CODEBRIDGE',
+        'algorithm' => 'Ed25519',
+        'keys' => $published,
+    ])->header('Cache-Control', 'public, max-age=300');
+})->middleware('throttle:60,1');
 
 // Credential-free, read-only compatibility contract used BEFORE first device
 // enrollment. Prevents older deployments from issuing a device grant that
@@ -254,3 +278,5 @@ Route::post('codebridge/v1/jobs/claim', [CodeBridgeDeviceJobController::class, '
     ->middleware('throttle:60,1');
 Route::post('codebridge/v1/jobs/{job}/events', [CodeBridgeDeviceJobController::class, 'report'])
     ->whereUlid('job')->middleware('throttle:120,1');
+
+require __DIR__.'/codebridge-metering-pilot.php';

@@ -1,3 +1,4 @@
+import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { Link, router } from '@inertiajs/react';
 import { codeBridgeDeviceQuotaDisplay } from './device-policy-display';
 import { deviceRecoveryAction } from './device-recovery.mjs';
@@ -43,9 +44,23 @@ export type CodeBridgeDevice = {
     registered_at?: string | null;
 };
 
+export type PresenceSnapshot = {
+    observedAt: string;
+    entries: Array<{
+        device: string;
+        project: string;
+        status: 'READY' | 'UNKNOWN';
+        lastSeenAt: string | null;
+    }>;
+};
+
 type Props = {
+    presenceSnapshot?: PresenceSnapshot | null;
     tenantId: string;
     plan: string | null;
+    licenseStatus: string;
+    licenseExpiresAt: string | null;
+    permissions: string[];
     devices: CodeBridgeDevice[];
     managedCount: number;
     deviceLimit: number | null;
@@ -62,8 +77,12 @@ const pairingRecoveryGuidance =
     'If enrollment was lost, do not keep approving new codes. Once pairing is healthy and gateway checks confirm recovery is needed, a manager can disconnect only this device (recent password confirmation required), then approve one new code on that device. No files are deleted and no live connection is claimed until a gateway heartbeat is verified.';
 
 export default function DeviceControlCenter({
+    presenceSnapshot,
     tenantId,
     plan,
+    licenseStatus,
+    licenseExpiresAt,
+    permissions,
     devices,
     managedCount,
     deviceLimit,
@@ -121,10 +140,13 @@ export default function DeviceControlCenter({
     const connectDevice = devices.find(
         (device) => device.id === connectDeviceId,
     );
-    const connectProject =
-        connectDevice?.projects.find(
-            (project) => project.id === connectProjectId,
-        ) ?? connectDevice?.projects[0];
+    const connectProject = connectProjectId
+        ? connectDevice?.projects.find(
+              (project) => project.id === connectProjectId,
+          )
+        : connectDevice?.projects.length === 1
+          ? connectDevice.projects[0]
+          : undefined;
     const connectPlan =
         connectDevice && connectProject
             ? deviceProjectConnectPlan(connectDevice, connectProject.id)
@@ -234,8 +256,8 @@ export default function DeviceControlCenter({
                     <p className="text-muted-foreground mt-2 max-w-2xl text-xs leading-5">
                         Pair computers and VPSs, review approved projects and
                         disconnect credentials. Registered devices are not
-                        necessarily online: Main Platform does not receive live
-                        gateway heartbeats.
+                        necessarily online. Gateway snapshots are timestamped
+                        observations, not a continuous connection monitor.
                     </p>
                     <details className="mt-3 max-w-2xl rounded-xl border border-white/10 bg-white/[0.02] p-3">
                         <summary className="cursor-pointer text-sm font-semibold text-slate-200">
@@ -251,12 +273,12 @@ export default function DeviceControlCenter({
                     </details>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Link
+                    <a
                         href="/codebridge-connect.html"
                         className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-black text-white hover:bg-red-500"
                     >
-                        <Laptop2 className="h-4 w-4" /> Windows setup guide
-                    </Link>
+                        <Laptop2 className="h-4 w-4" /> P520 Calibration setup
+                    </a>
                     <button
                         type="button"
                         onClick={() => router.reload({ only: ['service'] })}
@@ -268,7 +290,7 @@ export default function DeviceControlCenter({
                         href="/codebridge/pair"
                         className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-black text-white hover:bg-red-500"
                     >
-                        <Cable className="h-4 w-4" /> Connect device
+                        <Cable className="h-4 w-4" /> Approve new pairing
                     </Link>
                 </div>
             </div>
@@ -330,7 +352,11 @@ export default function DeviceControlCenter({
                             className="bg-background mt-1 h-10 w-full rounded-lg border px-3 text-xs disabled:opacity-50"
                         >
                             {!connectProject && (
-                                <option value="">No existing grant</option>
+                                <option value="">
+                                    {connectDevice?.projects.length
+                                        ? 'Select project'
+                                        : 'No existing grant'}
+                                </option>
                             )}
                             {connectDevice?.projects.map((project) => (
                                 <option value={project.id} key={project.id}>
@@ -342,6 +368,15 @@ export default function DeviceControlCenter({
                 </div>
                 {connectPlan ? (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
+                        {connectPlan.workspaceHref && (
+                            <Link
+                                href={connectPlan.workspaceHref}
+                                className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-black text-white hover:bg-red-500"
+                            >
+                                <ArrowRight className="h-4 w-4" />
+                                Open device + project
+                            </Link>
+                        )}
                         <a
                             href={connectPlan.href}
                             download={connectPlan.download}
@@ -351,7 +386,8 @@ export default function DeviceControlCenter({
                             {connectPlan.label}
                         </a>
                         <p className="text-muted-foreground max-w-xl text-xs leading-5">
-                            {connectPlan.guidance} {connectPlan.proof}
+                            {connectPlan.guidance} {connectPlan.proof} Opening a
+                            project does not start or reconnect its local agent.
                         </p>
                     </div>
                 ) : (
@@ -362,7 +398,21 @@ export default function DeviceControlCenter({
                 )}
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <Stat
+                    label="Current plan"
+                    value={plan ?? 'Not reported'}
+                    hint={`License: ${licenseStatus}`}
+                />
+                <Stat
+                    label="License valid until"
+                    value={
+                        licenseExpiresAt
+                            ? formatRegisteredAt(licenseExpiresAt)
+                            : 'Not reported'
+                    }
+                    hint="From the KMJ licensing authority"
+                />
                 <Stat
                     label="Authorized devices"
                     value={managedCount}
@@ -384,21 +434,83 @@ export default function DeviceControlCenter({
                 />
                 <Stat
                     label="Live status"
-                    value="Not verified"
-                    hint="Use gateway connection overview"
+                    value={presenceSnapshot ? 'Snapshot' : 'Not verified'}
+                    hint="Refresh the page for a fresh gateway check"
                 />
+            </div>
+
+            <div className="mt-3 rounded-xl border p-3">
+                <p className="text-xs font-black">Account permissions</p>
+                <p className="text-muted-foreground mt-1 text-xs">
+                    {permissions.length
+                        ? permissions.join(' · ')
+                        : 'No permissions reported'}
+                    {' · '}Project-specific grants still apply.
+                </p>
+                <p className="text-muted-foreground mt-1 text-xs">
+                    Monthly usage: Not reported · Live runtime, Supervisor and
+                    agent version: not verified
+                </p>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-black/[0.02] px-4 py-3 dark:bg-white/[0.02]">
                 <p className="text-muted-foreground text-xs leading-5">
                     Registration is verified by Main Platform. Live connectivity
-                    requires an authenticated gateway heartbeat and is not
-                    available in this view.
+                    requires an authenticated gateway heartbeat. The snapshot
+                    below is separate from registration.
                 </p>
                 <span className="inline-flex w-fit rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                    Online status: Not verified
+                    {presenceSnapshot
+                        ? 'Timestamped evidence below'
+                        : 'Online status: Not verified'}
                 </span>
             </div>
+
+            {presenceSnapshot && (
+                <section className="mt-4 rounded-xl border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 className="text-sm font-semibold">
+                                Authenticated gateway snapshot
+                            </h3>
+                            <p className="text-muted-foreground mt-1 text-xs">
+                                Checked{' '}
+                                {formatRegisteredAt(
+                                    presenceSnapshot.observedAt,
+                                )}
+                                . READY refers only to that check.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => router.reload()}
+                            className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold"
+                        >
+                            <RefreshCw className="h-4 w-4" />
+                            Refresh status
+                        </button>
+                    </div>
+                    <div className="mt-3 max-h-80 space-y-2 overflow-auto">
+                        {presenceSnapshot.entries.map((entry) => (
+                            <div
+                                key={entry.device + '/' + entry.project}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs"
+                            >
+                                <span className="break-all">
+                                    {entry.device} / {entry.project}
+                                </span>
+                                <span>
+                                    {entry.status === 'READY' &&
+                                    entry.lastSeenAt
+                                        ? 'Ready at check · ' +
+                                          formatRegisteredAt(entry.lastSeenAt)
+                                        : 'Not verified'}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            )}
 
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 <label className="relative flex-1">
@@ -479,9 +591,13 @@ export default function DeviceControlCenter({
                                 device.platform,
                                 {
                                     deviceId: device.id,
-                                    pendingProjectIds: (
-                                        device.pending_projects ?? []
-                                    ).map((project) => project.id),
+                                    activeProjectIds: device.projects.map(
+                                        (project) => project.id,
+                                    ),
+                                    pendingProjectIds:
+                                        device.pending_projects?.map(
+                                            (project) => project.id,
+                                        ),
                                 },
                             );
                             return (
@@ -580,15 +696,34 @@ export default function DeviceControlCenter({
                                             : 's'}
                                     </p>
                                     <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {device.projects.map((project) => (
-                                            <span
-                                                key={project.id}
-                                                title={project.id}
-                                                className="max-w-full truncate rounded-lg border px-2.5 py-1 text-xs"
-                                            >
-                                                {project.name}
-                                            </span>
-                                        ))}
+                                        {device.projects.map((project) => {
+                                            const projectPlan =
+                                                deviceProjectConnectPlan(
+                                                    device,
+                                                    project.id,
+                                                );
+                                            return projectPlan?.workspaceHref ? (
+                                                <Link
+                                                    key={project.id}
+                                                    href={
+                                                        projectPlan.workspaceHref
+                                                    }
+                                                    title={project.id}
+                                                    className="inline-flex max-w-full items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-bold hover:border-red-500/40"
+                                                >
+                                                    {project.name}
+                                                    <ArrowRight className="h-3 w-3 shrink-0" />
+                                                </Link>
+                                            ) : (
+                                                <span
+                                                    key={project.id}
+                                                    title={project.id}
+                                                    className="max-w-full truncate rounded-lg border px-2.5 py-1 text-xs"
+                                                >
+                                                    {project.name}
+                                                </span>
+                                            );
+                                        })}
                                         {device.projects.length === 0 && (
                                             <span className="text-muted-foreground text-xs">
                                                 No saved project grant
@@ -1023,11 +1158,5 @@ function QuickAction({
 }
 
 function formatRegisteredAt(value: string): string {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-        ? 'at an unknown time'
-        : date.toLocaleString(undefined, {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-          });
+    return formatIstStamp(value, 'at an unknown time');
 }

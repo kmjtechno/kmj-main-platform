@@ -4,6 +4,14 @@ on:
     paths:
       - 'scripts/operations/main_platform_autopublish_gate.py'
       - 'scripts/test_main_platform_autopublish_gate.py'
+      - 'scripts/operations/upgrade-elite-autopublish-live-health-20261128.py'
+      - 'scripts/test_upgrade_elite_autopublish_live_health.py'
+      - 'scripts/operations/diagnose-elite-release-candidate-readonly.py'
+      - 'scripts/test_elite_release_candidate_diagnostic.py'
+      - 'scripts/operations/upgrade-elite-autopublish-shared-storage-20261128.py'
+      - 'scripts/test_elite_autopublish_shared_storage_upgrade.py'
+      - 'scripts/operations/sync-elite-evidence-private-gate-20261128.py'
+      - 'scripts/test_elite_evidence_private_gate_sync.py'
       - 'infra/server/systemd/kmj-main-platform-autopublish.*'
       - 'docs/operations/CONTINUOUS_PRODUCTION_DELIVERY_20261028.md'
       - '.github/workflows/production-autopublish-contract.yml'
@@ -12,6 +20,14 @@ on:
     paths:
       - 'scripts/operations/main_platform_autopublish_gate.py'
       - 'scripts/test_main_platform_autopublish_gate.py'
+      - 'scripts/operations/upgrade-elite-autopublish-live-health-20261128.py'
+      - 'scripts/test_upgrade_elite_autopublish_live_health.py'
+      - 'scripts/operations/diagnose-elite-release-candidate-readonly.py'
+      - 'scripts/test_elite_release_candidate_diagnostic.py'
+      - 'scripts/operations/upgrade-elite-autopublish-shared-storage-20261128.py'
+      - 'scripts/test_elite_autopublish_shared_storage_upgrade.py'
+      - 'scripts/operations/sync-elite-evidence-private-gate-20261128.py'
+      - 'scripts/test_elite_evidence_private_gate_sync.py'
       - 'infra/server/systemd/kmj-main-platform-autopublish.*'
       - 'docs/operations/CONTINUOUS_PRODUCTION_DELIVERY_20261028.md'
       - '.github/workflows/production-autopublish-contract.yml'
@@ -35,6 +51,14 @@ jobs:
           set -Eeuo pipefail
           python3 -B -m py_compile scripts/operations/main_platform_autopublish_gate.py
           python3 -B -m unittest discover -s scripts -p test_main_platform_autopublish_gate.py -v
+          python3 -B -m py_compile scripts/operations/upgrade-elite-autopublish-live-health-20261128.py
+          python3 -B -m unittest discover -s scripts -p test_upgrade_elite_autopublish_live_health.py -v
+          python3 -B -m py_compile scripts/operations/diagnose-elite-release-candidate-readonly.py
+          python3 -B -m unittest discover -s scripts -p test_elite_release_candidate_diagnostic.py -v
+          python3 -B -m py_compile scripts/operations/upgrade-elite-autopublish-shared-storage-20261128.py
+          python3 -B -m unittest discover -s scripts -p test_elite_autopublish_shared_storage_upgrade.py -v
+          python3 -B -m py_compile scripts/operations/sync-elite-evidence-private-gate-20261128.py
+          python3 -B -m unittest discover -s scripts -p test_elite_evidence_private_gate_sync.py -v
           grep -Fq 'ExecStart=/usr/bin/python3 -B /opt/kmj-main-platform-autopublish/main_platform_autopublish_gate.py --activate' infra/server/systemd/kmj-main-platform-autopublish.service
           grep -Fq 'Unit=kmj-main-platform-autopublish.service' infra/server/systemd/kmj-main-platform-autopublish.timer
           echo 'AUTOPUBLISH_SOURCE_CONTRACT=PASS'

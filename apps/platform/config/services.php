@@ -36,6 +36,51 @@ return [
     ],
 
     // Off until exact-head tests, secure activation and production signing gates pass.
+    'kmj_unverified_account_cleanup' => [
+        // Disabled until an independently reviewed backup and live readiness approval.
+        'enabled' => (bool) env('KMJ_UNVERIFIED_ACCOUNT_CLEANUP_ENABLED', false),
+    ],
+
+    // Opt-in only after independent recipient inbox acceptance and signed release.
+    'kmj_transactional_mail' => [
+        'enabled' => (bool) env('KMJ_TRANSACTIONAL_NOTIFICATIONS_ENABLED', false),
+        'send_payment_receipts' => (bool) env('KMJ_TRANSACTIONAL_PAYMENT_RECEIPTS_ENABLED', false),
+        // RFC3339 UTC cutover time: fail closed when blank or invalid.
+        'not_before' => env('KMJ_TRANSACTIONAL_NOT_BEFORE', ''),
+    ],
+
+    // Internal product-scoped service-to-service admission; strictly OFF until
+    // separate independent review, sender acceptance and owner activation.
+    // No implicit default client, product scope or secret derived from APP_KEY.
+    'kmj_product_mail_service' => [
+        'enabled' => (bool) env('KMJ_PRODUCT_MAIL_SERVICE_ENABLED', false),
+        'client_id' => env('KMJ_PRODUCT_MAIL_SERVICE_CLIENT_ID', ''),
+        'secret_hex' => env('KMJ_PRODUCT_MAIL_SERVICE_SECRET_HEX', ''),
+        'product_ids' => array_filter(explode(',', (string) env('KMJ_PRODUCT_MAIL_ALLOWED_PRODUCT_IDS', ''))),
+        // Explicit tenant scope, never inferred from a signed user-chosen UUID.
+        'organization_ids' => array_filter(explode(',', (string) env('KMJ_PRODUCT_MAIL_ALLOWED_ORGANIZATION_IDS', ''))),
+    ],
+
+    // Self-addressed workforce mail samples only; Gmail OAuth and mass-send are not configured.
+    // Native KMJ external correspondence requires independent owner activation.
+    // DO NOT switch on until the current Elite Postfix, sender DNS/DKIM and
+    // one real recipient inbox acceptance have been reviewed. Default OFF.
+    'kmj_native_external_mail' => [
+        'enabled' => (bool) env('KMJ_NATIVE_EXTERNAL_MAIL_ENABLED', false),
+        // Separate, explicit opt-in: previously enabled sendmail submissions
+        // MUST NOT silently change transport during a production release.
+        // Only an owner-reviewed loopback Postfix SMTP pilot may activate.
+        'transport' => env('KMJ_NATIVE_EXTERNAL_MAIL_TRANSPORT', 'disabled'),
+    ],
+
+    'kmj_workforce_mail' => [
+        'preview_enabled' => (bool) env('KMJ_WORKFORCE_MAIL_PREVIEW_ENABLED', false),
+    ],
+
+    'kmj_reseller_review' => [
+        'grant_enabled' => (bool) env('KMJ_RESELLER_REVIEW_GRANT_ENABLED', false),
+    ],
+
     'kmj_developer_licensing' => [
         'enabled' => (bool) env('KMJ_DEVELOPER_LICENSING_ENABLED', false),
     ],
@@ -49,6 +94,22 @@ return [
 
     'codebridge_oauth' => [
         'link_secret' => env('CODEBRIDGE_OAUTH_LINK_SECRET'),
+    ],
+
+    // Server-only installation token. Never sent to Inertia or the browser.
+    'codebridge_stage' => [
+        'github_token' => env('KMJ_CODEBRIDGE_STAGE_GITHUB_TOKEN', ''),
+    ],
+
+    'google_signin' => [
+        // Sign-in only (openid, email, profile). The button stays hidden until both values are set.
+        'client_id' => env('GOOGLE_OAUTH_CLIENT_ID', ''),
+        'client_secret' => env('GOOGLE_OAUTH_CLIENT_SECRET', ''),
+    ],
+
+    // Owner-approved on 27 Nov 2026; set to false to stop new signup trials.
+    'kmj_signup_trial' => [
+        'enabled' => (bool) env('KMJ_CLOUDOS_SIGNUP_TRIAL', true),
     ],
 
     'codebridge_gateway' => [

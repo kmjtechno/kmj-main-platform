@@ -1,6 +1,13 @@
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
+import KslpResellerReviewManagement, {
+    type ResellerReviewDirectory,
+} from '@/components/kslp-reseller-review-management';
+import {
+    DeveloperAppsWorkspace,
+    type DeveloperWorkspaceProps,
+} from './developer-apps';
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
     KeyRound,
     ShieldCheck,
@@ -34,6 +41,17 @@ type ProductEntitlement = {
     ends_at: string | null;
 };
 
+type IssuerWorkspace = {
+    id: string;
+    name: string;
+    issuer_status: string;
+    tier: string | null;
+    registered_apps: number;
+    product_limit: number;
+    monthly_issue_limit: number;
+    current_period_end: string | null;
+};
+
 type Event = {
     id: number;
     license_id: string;
@@ -58,7 +76,117 @@ type Props = {
     matchingCount: number;
     customerOptions: { id: string; name: string; email: string }[];
     productEntitlements: ProductEntitlement[];
+    issuerWorkspaces: IssuerWorkspace[];
+    resellerReviewDirectory?: ResellerReviewDirectory;
+    developerIssuanceEnabled: boolean;
+    developerWorkspace: DeveloperWorkspaceProps;
+    unverifiedEmailCleanup: {
+        unverified: number;
+        eligible: number;
+        protected: number;
+        sha256: string;
+        status: string;
+        enabled: boolean;
+    };
 };
+
+const LIST_PAGE_SIZE = 10;
+
+type HubWorkspace = 'overview' | 'licenses' | 'developers' | 'security';
+
+const HUB_WORKSPACES: ReadonlyArray<{
+    id: HubWorkspace;
+    label: string;
+    href: string;
+}> = [
+    { id: 'overview', label: 'Overview', href: '#license-overview' },
+    { id: 'licenses', label: 'Customers & licenses', href: '#license-search' },
+    {
+        id: 'developers',
+        label: 'Developer apps & keys',
+        href: '#issuer-workspaces',
+    },
+    { id: 'security', label: 'Security & audit', href: '#unverified-accounts' },
+];
+
+function workspaceForHash(hash: string): HubWorkspace {
+    if (
+        [
+            '#license-search',
+            '#license-issue',
+            '#license-register',
+            '#license-entitlements',
+        ].includes(hash)
+    ) {
+        return 'licenses';
+    }
+    if (
+        [
+            '#issuer-workspaces',
+            '#developer-workspace',
+            '#reseller-review-management',
+        ].includes(hash)
+    ) {
+        return 'developers';
+    }
+    if (['#unverified-accounts', '#license-audit'].includes(hash)) {
+        return 'security';
+    }
+    return 'overview';
+}
+
+type PageControlsProps = {
+    label: string;
+    page: number;
+    pageCount: number;
+    total: number;
+    onPageChange: (page: number) => void;
+};
+
+function PageControls({
+    label,
+    page,
+    pageCount,
+    total,
+    onPageChange,
+}: PageControlsProps) {
+    if (pageCount <= 1) return null;
+
+    const start = page * LIST_PAGE_SIZE + 1;
+    const end = Math.min((page + 1) * LIST_PAGE_SIZE, total);
+
+    return (
+        <nav
+            aria-label={label + ' pages'}
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3"
+        >
+            <span role="status" className="text-muted-foreground text-xs">
+                Showing {start}–{end} of {total} loaded
+            </span>
+            <div className="flex items-center gap-2">
+                <button
+                    type="button"
+                    className="hover:bg-accent rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={page === 0}
+                    onClick={() => onPageChange(page - 1)}
+                >
+                    Previous
+                </button>
+                <span className="text-muted-foreground text-xs tabular-nums">
+                    Page {page + 1} / {pageCount}
+                </span>
+                <button
+                    type="button"
+                    className="hover:bg-accent rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={page >= pageCount - 1}
+                    onClick={() => onPageChange(page + 1)}
+                >
+                    Next
+                </button>
+            </div>
+        </nav>
+    );
+}
 
 export default function OperatorKslp({
     metrics,
@@ -68,11 +196,69 @@ export default function OperatorKslp({
     matchingCount,
     customerOptions,
     productEntitlements,
+    issuerWorkspaces,
+    resellerReviewDirectory,
+    developerIssuanceEnabled,
+    developerWorkspace,
+    unverifiedEmailCleanup,
 }: Props) {
+    const [activeWorkspace, setActiveWorkspace] =
+        useState<HubWorkspace>('overview');
+    useEffect(() => {
+        const syncWorkspace = () =>
+            setActiveWorkspace(workspaceForHash(window.location.hash));
+        syncWorkspace();
+        window.addEventListener('hashchange', syncWorkspace);
+        return () => window.removeEventListener('hashchange', syncWorkspace);
+    }, []);
     const [actionReason, setActionReason] = useState('');
+    const [purgingUnverified, setPurgingUnverified] = useState(false);
     const [customerQuery, setCustomerQuery] = useState(filters.customer_q);
     const [planQuery, setPlanQuery] = useState(filters.plan);
     const [stateQuery, setStateQuery] = useState('all');
+    const [issuerSearch, setIssuerSearch] = useState('');
+    const [issuerPage, setIssuerPage] = useState(0);
+    const [entitlementPage, setEntitlementPage] = useState(0);
+    const [auditPage, setAuditPage] = useState(0);
+    const cleanupPreviewAvailable =
+        unverifiedEmailCleanup.enabled &&
+        unverifiedEmailCleanup.status === 'PREVIEW_ONLY';
+    const issuerNeedle = issuerSearch.trim().toLocaleLowerCase();
+    const filteredIssuers = issuerWorkspaces.filter((issuer) =>
+        [issuer.name, issuer.issuer_status, issuer.tier ?? ''].some((value) =>
+            value.toLocaleLowerCase().includes(issuerNeedle),
+        ),
+    );
+    const issuerPageCount = Math.max(
+        1,
+        Math.ceil(filteredIssuers.length / LIST_PAGE_SIZE),
+    );
+    const currentIssuerPage = Math.min(issuerPage, issuerPageCount - 1);
+    const issuerRows = filteredIssuers.slice(
+        currentIssuerPage * LIST_PAGE_SIZE,
+        (currentIssuerPage + 1) * LIST_PAGE_SIZE,
+    );
+    const entitlementPageCount = Math.max(
+        1,
+        Math.ceil(productEntitlements.length / LIST_PAGE_SIZE),
+    );
+    const currentEntitlementPage = Math.min(
+        entitlementPage,
+        entitlementPageCount - 1,
+    );
+    const entitlementRows = productEntitlements.slice(
+        currentEntitlementPage * LIST_PAGE_SIZE,
+        (currentEntitlementPage + 1) * LIST_PAGE_SIZE,
+    );
+    const auditPageCount = Math.max(
+        1,
+        Math.ceil(events.length / LIST_PAGE_SIZE),
+    );
+    const currentAuditPage = Math.min(auditPage, auditPageCount - 1);
+    const auditRows = events.slice(
+        currentAuditPage * LIST_PAGE_SIZE,
+        (currentAuditPage + 1) * LIST_PAGE_SIZE,
+    );
     const visibleLicenses = licenses.filter(
         (license) => stateQuery === 'all' || license.state === stateQuery,
     );
@@ -127,32 +313,41 @@ export default function OperatorKslp({
     return (
         <>
             <Head title="KMJ Licensing Hub · Super Admin" />
-            <div className="kmj-admin-shell flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-4 sm:p-6 lg:p-8">
+            <div className="owner-admin-page kmj-admin-shell flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-4 sm:p-6 lg:p-8">
                 <OperatorModuleNavigation active="licensing" />
                 <nav
-                    aria-label="KMJ Licensing Hub Super Admin sections"
-                    className="bg-card flex flex-wrap gap-2 rounded-xl border p-3 text-xs font-semibold"
+                    aria-label="KMJ Licensing Hub workspaces"
+                    className="bg-card flex flex-wrap items-center gap-2 rounded-xl border p-3 text-xs font-semibold"
                 >
-                    {[
-                        ['#license-overview', 'Overview'],
-                        ['#license-issue', 'Issue license'],
-                        ['#license-search', 'Find customer'],
-                        ['#license-register', 'Manage plans'],
-                        ['#license-entitlements', 'All products'],
-                        ['#license-audit', 'Audit trail'],
-                    ].map(([href, label]) => (
+                    {HUB_WORKSPACES.map((workspace) => (
                         <a
-                            key={href}
-                            href={href}
-                            className="hover:bg-accent rounded-lg border px-3 py-2 hover:border-red-500/40 focus-visible:outline-2 focus-visible:outline-red-500"
+                            key={workspace.id}
+                            href={workspace.href}
+                            aria-current={
+                                activeWorkspace === workspace.id
+                                    ? 'page'
+                                    : undefined
+                            }
+                            onClick={() => setActiveWorkspace(workspace.id)}
+                            className={`rounded-lg border px-3 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-red-500 ${
+                                activeWorkspace === workspace.id
+                                    ? 'text-foreground border-red-500/60 bg-red-500/10'
+                                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                            }`}
                         >
-                            {label}
+                            {workspace.label}
                         </a>
                     ))}
+                    <a
+                        href="/operator/payments"
+                        className="text-muted-foreground hover:text-foreground ml-auto rounded-lg border border-dashed px-3 py-2 hover:border-red-500/40"
+                    >
+                        Payment gateway setup
+                    </a>
                 </nav>
                 <section
                     id="license-overview"
-                    className="kmj-admin-hero scroll-mt-6 rounded-[1.65rem] p-6 sm:p-8"
+                    className="owner-admin-hero kmj-admin-hero scroll-mt-6 rounded-[1.65rem] p-6 sm:p-8"
                 >
                     <div className="flex gap-4">
                         <span className="grid h-11 w-11 place-items-center rounded-xl bg-red-500/10 text-red-500">
@@ -176,7 +371,10 @@ export default function OperatorKslp({
                         </div>
                     </div>
                 </section>
-                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+                <section
+                    hidden={activeWorkspace !== 'overview'}
+                    className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6"
+                >
                     {cards.map(([l, v]) => (
                         <div key={l} className="bg-card rounded-xl border p-4">
                             <div className="text-muted-foreground text-xs">
@@ -187,7 +385,350 @@ export default function OperatorKslp({
                     ))}
                 </section>
                 <section
+                    hidden={activeWorkspace !== 'overview'}
+                    aria-label="Choose a licensing workflow"
+                    className="grid gap-3 lg:grid-cols-3"
+                >
+                    <a
+                        href="#license-search"
+                        onClick={() => setActiveWorkspace('licenses')}
+                        className="bg-card rounded-2xl border p-5 hover:border-red-500/50 focus-visible:outline-2 focus-visible:outline-red-500"
+                    >
+                        <h2 className="text-base font-bold">
+                            1. Customers & licenses
+                        </h2>
+                        <p className="text-muted-foreground mt-2 text-sm leading-6">
+                            Find a customer, inspect product entitlements, and
+                            manage the supported CloudOS license lifecycle.
+                            Payment and a signed device lease remain separate
+                            verified stages.
+                        </p>
+                    </a>
+                    <a
+                        href="#issuer-workspaces"
+                        onClick={() => setActiveWorkspace('developers')}
+                        className="bg-card rounded-2xl border p-5 hover:border-red-500/50 focus-visible:outline-2 focus-visible:outline-red-500"
+                    >
+                        <h2 className="text-base font-bold">
+                            2. Developer apps & keys
+                        </h2>
+                        <p className="text-muted-foreground mt-2 text-sm leading-6">
+                            AuthSP-style application registration, organization
+                            subscriptions, issuer quotas, SDKs and keys. Access
+                            remains tenant-scoped and release-gated.
+                        </p>
+                    </a>
+                    <a
+                        href="/operator/payments"
+                        className="bg-card rounded-2xl border p-5 hover:border-red-500/50 focus-visible:outline-2 focus-visible:outline-red-500"
+                    >
+                        <h2 className="text-base font-bold">
+                            3. Payments & subscriptions
+                        </h2>
+                        <p className="text-muted-foreground mt-2 text-sm leading-6">
+                            Configure and verify Razorpay or Cashfree sandbox
+                            connections. Live checkout, settlement and automatic
+                            license issuance are not enabled by configuration
+                            alone.
+                        </p>
+                    </a>
+                </section>
+                <section
+                    id="issuer-workspaces"
+                    hidden={activeWorkspace !== 'developers'}
+                    aria-label="Developer issuer organizations"
+                    className="bg-card scroll-mt-6 rounded-2xl border p-5"
+                >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 className="font-bold">
+                                Developer issuer organizations
+                            </h2>
+                            <p className="text-muted-foreground mt-1 max-w-3xl text-xs leading-5">
+                                AuthSP-style application and developer workflow
+                                visibility. These are issuer subscription and
+                                registered-app records, not commercial customer
+                                licenses. Active KSLP licenses above do not
+                                automatically entitle an organization to create
+                                apps or generate customer keys.
+                            </p>
+                        </div>
+                        <a
+                            href="/developer/apps"
+                            className="inline-flex min-h-10 items-center rounded-lg border px-3 text-xs font-bold hover:border-red-500/40"
+                        >
+                            Open Developer Apps &amp; Keys
+                        </a>
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border p-3">
+                            <p className="text-muted-foreground text-xs">
+                                Developer self-service release gate
+                            </p>
+                            <p className="mt-1 text-sm font-bold">
+                                {developerIssuanceEnabled
+                                    ? 'Enabled for eligible subscribed issuers'
+                                    : 'Protected rollout — disabled'}
+                            </p>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <p className="text-muted-foreground text-xs">
+                                Active issuer subscriptions
+                            </p>
+                            <p className="mt-1 text-sm font-bold">
+                                {metrics.issuerSubscriptions} · distinct from{' '}
+                                {metrics.active} active commercial licenses
+                            </p>
+                        </div>
+                    </div>
+                    <label
+                        className="mt-4 block max-w-lg text-xs font-semibold"
+                        htmlFor="issuer-workspace-search"
+                    >
+                        Search loaded issuer organizations
+                    </label>
+                    <input
+                        id="issuer-workspace-search"
+                        type="search"
+                        className="bg-background mt-2 h-10 w-full max-w-lg rounded-lg border px-3 text-sm"
+                        placeholder="Organization, issuer status or tier"
+                        value={issuerSearch}
+                        onChange={(event) => {
+                            setIssuerSearch(event.target.value);
+                            setIssuerPage(0);
+                        }}
+                    />
+                    <div className="mt-4 overflow-x-auto">
+                        <table className="w-full min-w-[740px] text-left text-xs">
+                            <thead className="text-muted-foreground">
+                                <tr>
+                                    {[
+                                        'Organization',
+                                        'Issuer status',
+                                        'Tier',
+                                        'Apps / limit',
+                                        'Monthly issue quota',
+                                        'Period end',
+                                    ].map((name) => (
+                                        <th
+                                            className="border-b px-3 py-2"
+                                            key={name}
+                                        >
+                                            {name}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {issuerRows.map((issuer) => (
+                                    <tr
+                                        className="border-b last:border-0"
+                                        key={issuer.id}
+                                    >
+                                        <td className="px-3 py-3 font-semibold">
+                                            {issuer.name}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                            {issuer.issuer_status}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                            {issuer.tier ?? '—'}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                            {issuer.registered_apps} /{' '}
+                                            {issuer.product_limit}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                            {issuer.monthly_issue_limit}
+                                        </td>
+                                        <td className="px-3 py-3">
+                                            {issuer.current_period_end ?? '—'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {filteredIssuers.length === 0 && (
+                            <p
+                                className="text-muted-foreground p-4 text-xs"
+                                role="status"
+                            >
+                                {issuerSearch.trim()
+                                    ? 'No matching issuer organizations in the loaded records.'
+                                    : 'No issuer organizations available.'}
+                            </p>
+                        )}
+                    </div>
+                    <PageControls
+                        label="Developer issuer organizations"
+                        page={currentIssuerPage}
+                        pageCount={issuerPageCount}
+                        total={filteredIssuers.length}
+                        onPageChange={setIssuerPage}
+                    />
+                    <p className="text-muted-foreground mt-3 text-xs">
+                        Read-only, first 60 organizations. Subscription
+                        approval, reseller quotas, commercial settlement, and
+                        customer key issuance require their separate verified
+                        workflows. This table cannot grant licenses or unlock
+                        the release gate.
+                    </p>
+                </section>
+                {resellerReviewDirectory && (
+                    <section
+                        id="reseller-review-management"
+                        hidden={activeWorkspace !== 'developers'}
+                        aria-label="Reseller review permissions"
+                        className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                    >
+                        <KslpResellerReviewManagement
+                            directory={resellerReviewDirectory}
+                        />
+                    </section>
+                )}
+                <section
+                    id="developer-workspace"
+                    hidden={activeWorkspace !== 'developers'}
+                    aria-label="Applications, keys and SDK setup"
+                    className="bg-card scroll-mt-6 rounded-2xl border border-red-500/20 p-4 sm:p-6"
+                >
+                    <h2 className="text-xl font-black">
+                        Applications, license keys & SDK
+                    </h2>
+                    <p className="text-muted-foreground mt-2 mb-4 text-sm leading-6">
+                        One KMJ Licensing Hub. Developer actions use the same
+                        tenant-scoped KSLP authorization as the restricted
+                        developer view. Global commercial licensing policy and
+                        paid entitlements remain owner-only.
+                    </p>
+                    <details
+                        className="rounded-xl border p-3"
+                        open={
+                            developerWorkspace.newKey !== null ||
+                            (developerWorkspace.newKeys?.length ?? 0) > 0
+                        }
+                    >
+                        <summary className="cursor-pointer rounded-lg px-2 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-red-500">
+                            Open application registration, license keys and SDK
+                            tools
+                        </summary>
+                        <div className="mt-3">
+                            <DeveloperAppsWorkspace
+                                {...developerWorkspace}
+                                embedded
+                            />
+                        </div>
+                    </details>
+                </section>
+                <section
+                    id="unverified-accounts"
+                    hidden={activeWorkspace !== 'security'}
+                    aria-label="Unverified email account cleanup"
+                    className="bg-card scroll-mt-6 rounded-2xl border border-amber-500/20 p-5 sm:p-6"
+                >
+                    <h2 className="text-lg font-black">
+                        Unverified email accounts
+                    </h2>
+                    <p className="text-muted-foreground mt-2 max-w-3xl text-sm leading-6">
+                        Only old, standalone accounts without a verified email,
+                        owner privileges, recent sessions, passkeys,
+                        organization memberships, licensing or other linked
+                        business records can be deleted. Verified and linked
+                        accounts are protected.
+                    </p>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border p-4">
+                            <div className="text-muted-foreground text-xs">
+                                Unverified
+                            </div>
+                            <div className="mt-1 text-2xl font-black">
+                                {unverifiedEmailCleanup.unverified}
+                            </div>
+                        </div>
+                        <div className="rounded-xl border p-4">
+                            <div className="text-muted-foreground text-xs">
+                                Eligible for removal
+                            </div>
+                            <div className="mt-1 text-2xl font-black">
+                                {cleanupPreviewAvailable
+                                    ? unverifiedEmailCleanup.eligible
+                                    : '—'}
+                            </div>
+                        </div>
+                        <div className="rounded-xl border p-4">
+                            <div className="text-muted-foreground text-xs">
+                                Protected or recent
+                            </div>
+                            <div className="mt-1 text-2xl font-black">
+                                {cleanupPreviewAvailable
+                                    ? unverifiedEmailCleanup.protected
+                                    : '—'}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <button
+                            type="button"
+                            disabled={
+                                purgingUnverified ||
+                                !unverifiedEmailCleanup.enabled ||
+                                unverifiedEmailCleanup.status !==
+                                    'PREVIEW_ONLY' ||
+                                unverifiedEmailCleanup.eligible === 0
+                            }
+                            onClick={() => {
+                                if (
+                                    !window.confirm(
+                                        'Permanently remove exactly ' +
+                                            unverifiedEmailCleanup.eligible +
+                                            ' old, unverified, standalone accounts? Linked, recent and verified users remain protected. A recent backup and approved rollout are required.',
+                                    )
+                                ) {
+                                    return;
+                                }
+                                setPurgingUnverified(true);
+                                router.post(
+                                    '/operator/kslp/unverified-accounts/purge',
+                                    {
+                                        confirmation:
+                                            'REMOVE_UNVERIFIED_EMAIL_USERS',
+                                        expected:
+                                            unverifiedEmailCleanup.eligible,
+                                        sha256: unverifiedEmailCleanup.sha256,
+                                    },
+                                    {
+                                        preserveScroll: true,
+                                        onFinish: () =>
+                                            setPurgingUnverified(false),
+                                    },
+                                );
+                            }}
+                            className="rounded-xl border border-red-500/50 bg-red-600 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {purgingUnverified
+                                ? 'Verifying and removing…'
+                                : 'Remove eligible unverified users'}
+                        </button>
+                        <span className="text-muted-foreground text-xs">
+                            {unverifiedEmailCleanup.enabled
+                                ? 'Owner step-up and exact snapshot confirmation required'
+                                : 'Cleanup blocked pending protected release and backup approval'}
+                        </span>
+                    </div>
+                    {!cleanupPreviewAvailable && (
+                        <p
+                            role="status"
+                            className="mt-3 text-xs text-amber-600"
+                        >
+                            {unverifiedEmailCleanup.enabled
+                                ? 'Safety preview unavailable: eligibility and protected-account counts were not assessed. No deletion is authorized.'
+                                : 'Protected cleanup rollout is disabled: eligibility and protected-account counts were not assessed. No deletion is authorized.'}
+                        </p>
+                    )}
+                </section>
+                <section
                     id="license-issue"
+                    hidden={activeWorkspace !== 'licenses'}
                     className="bg-card scroll-mt-6 rounded-2xl border p-5"
                 >
                     <h2 className="font-bold">
@@ -238,6 +779,7 @@ export default function OperatorKslp({
                         <input
                             className="bg-background h-10 rounded-lg border px-3 text-sm"
                             placeholder="Customer / organization ID"
+                            aria-label="Customer or organization ID"
                             value={issue.data.customer_id}
                             onChange={(e) =>
                                 issue.setData('customer_id', e.target.value)
@@ -246,6 +788,7 @@ export default function OperatorKslp({
                         />
                         <select
                             className="bg-background h-10 rounded-lg border px-3 text-sm"
+                            aria-label="License plan"
                             value={issue.data.plan}
                             onChange={(e) =>
                                 issue.setData('plan', e.target.value)
@@ -265,6 +808,7 @@ export default function OperatorKslp({
                         </select>
                         <input
                             className="bg-background h-10 rounded-lg border px-3 text-sm"
+                            aria-label="Reason for license issuance"
                             value={issue.data.reason}
                             onChange={(e) =>
                                 issue.setData('reason', e.target.value)
@@ -287,6 +831,7 @@ export default function OperatorKslp({
                 </section>
                 <section
                     id="license-search"
+                    hidden={activeWorkspace !== 'licenses'}
                     className="bg-card scroll-mt-6 rounded-2xl border p-5"
                     aria-label="License search"
                 >
@@ -366,6 +911,7 @@ export default function OperatorKslp({
                 </section>
                 <section
                     id="license-register"
+                    hidden={activeWorkspace !== 'licenses'}
                     className="bg-card scroll-mt-6 rounded-2xl border p-5"
                 >
                     <div className="flex items-center justify-between">
@@ -599,6 +1145,7 @@ export default function OperatorKslp({
                 </section>
                 <section
                     id="license-entitlements"
+                    hidden={activeWorkspace !== 'licenses'}
                     className="bg-card scroll-mt-6 rounded-2xl border p-5"
                 >
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -644,7 +1191,7 @@ export default function OperatorKslp({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {productEntitlements.map((entitlement) => (
+                                    {entitlementRows.map((entitlement) => (
                                         <tr
                                             key={entitlement.id}
                                             className="border-b last:border-0"
@@ -683,11 +1230,19 @@ export default function OperatorKslp({
                                     ))}
                                 </tbody>
                             </table>
+                            <PageControls
+                                label="Product entitlements"
+                                page={currentEntitlementPage}
+                                pageCount={entitlementPageCount}
+                                total={productEntitlements.length}
+                                onPageChange={setEntitlementPage}
+                            />
                         </div>
                     )}
                 </section>
                 <section
                     id="license-audit"
+                    hidden={activeWorkspace !== 'security'}
                     className="bg-card scroll-mt-6 rounded-2xl border p-5"
                 >
                     <div className="flex items-center gap-2">
@@ -697,7 +1252,7 @@ export default function OperatorKslp({
                         </h2>
                     </div>
                     <div className="mt-4 grid gap-2">
-                        {events.map((e) => (
+                        {auditRows.map((e) => (
                             <div
                                 key={e.id}
                                 className="grid gap-1 rounded-xl border p-3 text-xs md:grid-cols-[1fr_.8fr_1fr_1.5fr]"
@@ -712,7 +1267,23 @@ export default function OperatorKslp({
                                 </span>
                             </div>
                         ))}
+                        {events.length === 0 && (
+                            <p
+                                className="text-muted-foreground rounded-lg border border-dashed p-4 text-xs"
+                                role="status"
+                            >
+                                No license lifecycle events have been recorded
+                                in this view.
+                            </p>
+                        )}
                     </div>
+                    <PageControls
+                        label="License lifecycle audit trail"
+                        page={currentAuditPage}
+                        pageCount={auditPageCount}
+                        total={events.length}
+                        onPageChange={setAuditPage}
+                    />
                 </section>
             </div>
         </>

@@ -7,6 +7,7 @@ namespace App\Services\Payments;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -43,8 +44,12 @@ final class OwnerPaymentGatewaySettings
                 'international_requested' => $row !== null && (bool) $row->international_requested,
                 'client_id_stored' => $storedClientIdValid,
                 'client_secret_stored' => $storedClientSecretValid,
-                'webhook_secret_stored' => $row?->encrypted_webhook_secret !== null,
-                'last_updated' => $row?->updated_at,
+                'webhook_secret_stored' => self::usableStoredCredential($row?->encrypted_webhook_secret, $provider, false),
+                // DB::table returns a timezone-less string; the console formatter
+                // rejects ambiguous datetimes. Storage is UTC, so send explicit Zulu.
+                'last_updated' => $row?->updated_at === null
+                    ? null
+                    : Carbon::parse((string) $row->updated_at, 'UTC')->utc()->toIso8601ZuluString(),
                 'live_charging_enabled' => false,
                 'sandbox_transaction_verified' => false,
                 'note' => 'Credentials saved securely, but provider connection and sandbox checkout are not yet verified.',
@@ -75,6 +80,13 @@ final class OwnerPaymentGatewaySettings
         ] as $inputName => $column) {
             $plain = $input[$inputName] ?? null;
             if (is_string($plain) && $plain !== '') {
+                // All writers must enforce the same credential-byte contract as
+                // snapshot()/webhookSecret(), not only the owner HTTP form.
+                if (strlen($plain) > ($inputName === 'client_id' ? 255 : 1024)
+                    || preg_match('/[\x00-\x1F\x7F]/', $plain)) {
+                    throw new InvalidArgumentException('Unsafe sandbox credential.');
+                }
+
                 if ($provider === 'razorpay' && $inputName === 'client_id'
                     && ! self::validRazorpaySandboxKey($plain)) {
                     throw new InvalidArgumentException('Razorpay test keys only.');
@@ -120,17 +132,85 @@ final class OwnerPaymentGatewaySettings
         });
     }
 
+    /**
+     * Owner-requested Razorpay webhook secret. The plaintext is returned exactly once to the
+     * caller (shown once in the owner console) and is stored only encrypted; it is never
+     * written to the audit, a log or the session. Cashfree signs with its client secret.
+     */
+    public function generateWebhookSecret(User $actor, string $provider): string
+    {
+        $this->ensureProvider($provider);
+        if ($provider !== 'razorpay') {
+            throw new InvalidArgumentException('Only Razorpay uses a separate webhook secret.');
+        }
+
+        $secret = 'whsec_'.bin2hex(random_bytes(24));
+        $encrypted = Crypt::encryptString($secret);
+
+        DB::transaction(static function () use ($actor, $provider, $encrypted): void {
+            $existing = DB::table('payment_gateway_settings')->where('provider', $provider)->first();
+
+            if ($existing === null) {
+                DB::table('payment_gateway_settings')->insert([
+                    'provider' => $provider,
+                    'environment' => 'sandbox',
+                    'merchant_status' => 'not_verified',
+                    'international_requested' => false,
+                    'encrypted_webhook_secret' => $encrypted,
+                    'updated_by' => $actor->getKey(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            } else {
+                // Only the webhook secret changes: merchant notes and test keys are untouched.
+                DB::table('payment_gateway_settings')->where('provider', $provider)->update([
+                    'encrypted_webhook_secret' => $encrypted,
+                    'updated_by' => $actor->getKey(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            OperatorActionAudit::query()->create([
+                'actor_user_id' => $actor->getKey(),
+                'action' => 'payment_gateway.webhook_secret_generated',
+                'outcome' => 'saved_unverified',
+                'metadata' => [
+                    'provider' => $provider,
+                    'changed_secret_fields' => ['webhook_secret'],
+                    'live_charging_enabled' => false,
+                ],
+            ]);
+        });
+
+        return $secret;
+    }
+
     public function revoke(User $actor, string $provider): void
     {
         $this->ensureProvider($provider);
 
         DB::transaction(static function () use ($actor, $provider): void {
-            DB::table('payment_gateway_settings')->where('provider', $provider)->update([
+            // A revoke must leave a durable vault tombstone even if credentials
+            // had only been supplied by legacy environment configuration.
+            // upsert is atomic on the provider PK and preserves existing owner
+            // metadata/created_at while clearing all sensitive material.
+            DB::table('payment_gateway_settings')->upsert([[
+                'provider' => $provider,
+                'environment' => 'sandbox',
+                'merchant_status' => 'not_verified',
+                'international_requested' => false,
                 'encrypted_client_id' => null,
                 'encrypted_client_secret' => null,
                 'encrypted_webhook_secret' => null,
                 'updated_by' => $actor->getKey(),
+                'created_at' => now(),
                 'updated_at' => now(),
+            ]], ['provider'], [
+                'encrypted_client_id',
+                'encrypted_client_secret',
+                'encrypted_webhook_secret',
+                'updated_by',
+                'updated_at',
             ]);
 
             OperatorActionAudit::query()->create([
@@ -180,6 +260,51 @@ final class OwnerPaymentGatewaySettings
         }
 
         return ['client_id' => $id, 'client_secret' => $secret];
+    }
+
+    /**
+     * Internal-only webhook signing secret. Never expose through Inertia, JSON or logs.
+     * Cashfree signs webhooks with the client secret, so it is the fallback there.
+     */
+    public function webhookSecret(string $provider): ?string
+    {
+        $this->ensureProvider($provider);
+
+        if (Schema::hasTable('payment_gateway_settings')) {
+            $record = DB::table('payment_gateway_settings')->where('provider', $provider)->first();
+            $candidates = [$record?->encrypted_webhook_secret];
+            if ($provider === 'cashfree') {
+                $candidates[] = $record?->encrypted_client_secret;
+            }
+
+            foreach ($candidates as $encrypted) {
+                if (! is_string($encrypted) || $encrypted === '') {
+                    continue;
+                }
+                try {
+                    $plain = Crypt::decryptString($encrypted);
+                } catch (DecryptException) {
+                    continue;
+                }
+                if ($plain !== '' && strlen($plain) <= 1024 && ! preg_match('/[\\x00-\\x1F\\x7F]/', $plain)) {
+                    return $plain;
+                }
+            }
+
+            // Once an owner vault row exists it is authoritative. Never revive
+            // an older environment secret after a revoke or cipher corruption.
+            if ($record !== null) {
+                return null;
+            }
+        }
+
+        if ($provider === 'razorpay') {
+            $configured = config('payment-providers.providers.razorpay.webhook_secret');
+
+            return is_string($configured) && trim($configured) !== '' ? $configured : null;
+        }
+
+        return null;
     }
 
     private static function usableStoredCredential(mixed $encrypted, string $provider, bool $isClientId): bool
