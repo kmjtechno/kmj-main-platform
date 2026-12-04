@@ -279,7 +279,7 @@ final class KslpLicenseControlPlane
         }
         $this->assertDelegatedProductActive((object) $l, false);
         // Calendar state does not include license status or its start boundary.
-        if ($l['status'] !== 'active' || $now->lt($l['starts_at'])) {
+        if ($l['status'] !== 'active' || $now->lt(Carbon::parse($l['starts_at']))) {
             throw new DomainException('KSLP_LICENSE_NOT_LEASABLE');
         }
         $state = $this->state($id, $now);
