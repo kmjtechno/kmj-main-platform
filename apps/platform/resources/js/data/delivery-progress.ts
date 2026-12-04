@@ -21,9 +21,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'mail-engine-product-service-outbox-20261202',
         title: 'KMJ Mail Engine: authenticated product-scoped outbox service admission',
         state: 'active',
-        detail: 'SOURCE ONLY: opt-in, HMAC-authenticated, scoped and throttled internal endpoint accepts only a persisted commerce outbox ID with explicit organization/product UUID grants. P0 configuration validation now rejects oversized or invalid product scopes and noncanonical calendar-invalid UTC cutover timestamps before publish. Durable idempotency and persisted order/payment evidence deny forged sends; customer-chosen recipients and live activation remain disabled.',
+        detail: 'SOURCE ONLY: opt-in, HMAC-authenticated, scoped and throttled internal endpoint accepts only a persisted commerce outbox ID with explicit organization/product UUID grants. P0 configuration validation now rejects oversized or invalid product scopes and noncanonical calendar-invalid UTC cutover timestamps before publish. Durable idempotency and persisted order/payment evidence deny forged sends; customer-chosen recipients and live activation remain disabled. Signed JSON must also contain exactly five unambiguous string pairs; repeated keys, including escaped aliases, are rejected before event lookup or publication.',
         evidence:
-            'PR #1337 and PR #1338 merged source-only service and tenant isolation. PR #1339 adds invalid product scope, 100-entry bound and normalized cutover rejection with negative tests. Exact-head CI and independent review for #1339, separate Mail Engine protocol proof, delivery receipts and owner-approved activation remain required.',
+            'PR #1337 and PR #1338 merged source-only service and tenant isolation. PR #1339 adds invalid product scope, 100-entry bound and normalized cutover rejection with negative tests. Exact-head CI and independent review for #1339, separate Mail Engine protocol proof, delivery receipts and owner-approved activation remain required. PR #1343 adds signed duplicate-member denial and unchanged valid publication regression; new exact-head CI and independent review pending.',
     },
     {
         id: 'mail-engine-native-staff-passkey-20261202',

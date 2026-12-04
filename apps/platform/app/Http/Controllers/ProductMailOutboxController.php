@@ -84,6 +84,11 @@ final class ProductMailOutboxController
         } catch (Throwable) {
             abort(422);
         }
+        // The signed body is a flat object of exactly five string pairs.
+        // PHP json_decode silently overwrites duplicate keys (including escaped
+        // spellings); count lexical JSON strings before trusting its result.
+        // The input already passed JSON parsing and the byte bound above.
+        abort_unless(preg_match_all('~"(?:[^"\x5c]|\x5c.)*"~s', $raw) === 10, 422);
         abort_unless(is_array($data) && ! array_is_list($data)
             && count($data) === 5
             && is_string($data['outbox_id'] ?? null) && Str::isUuid($data['outbox_id'])
