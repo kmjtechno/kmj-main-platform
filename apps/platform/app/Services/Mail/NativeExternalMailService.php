@@ -245,7 +245,7 @@ final class NativeExternalMailService
 
     public function grantStaffAlias(User $owner, int $staffId, ?string $alias): void
     {
-        abort_unless($this->owner->allows($owner), 403);
+        app(MailEngineAccessPolicy::class)->require($owner, 'mail.admin');
 
         $alias = $alias !== null ? strtolower(trim($alias)) : null;
         if ($alias !== null && (! $this->validDomainAddress($alias) || $this->reservedAlias($alias))) {

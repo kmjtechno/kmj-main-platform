@@ -3,6 +3,7 @@
 namespace App\Services\Mail;
 
 use App\Events\DomainOutboxPublished;
+use App\Models\DomainOutboxMessage;
 use App\Models\User;
 use App\Notifications\BrandedCustomerNotification;
 use Carbon\CarbonImmutable;
@@ -42,7 +43,8 @@ final class BrandedCustomerEvents
         });
 
         Event::listen(DomainOutboxPublished::class, static function (DomainOutboxPublished $event): void {
-            if (! self::ready() || $event->message->aggregate_type !== 'commercial_order') {
+            if (! self::ready() || $event->message->aggregate_type !== 'commercial_order'
+                || ! self::matchesPersistedOutbox($event->message)) {
                 return;
             }
 
@@ -78,6 +80,30 @@ final class BrandedCustomerEvents
                 return;
             }
 
+            // Only the authoritative commerce domain outbox can drive product
+            // mail. A cross-organization, tampered or incomplete event must
+            // never be allowed to trigger a notice to a real customer.
+            $orderOrganizationId = (string) $order->getAttribute('organization_id');
+            $eventOrganizationId = (string) $event->message->getAttribute('organization_id');
+            // Read the cast Eloquent attribute rather than its raw string
+            // representation; malformed or null payloads must fail closed.
+            $payload = $event->message->getAttribute('payload');
+            if ($orderOrganizationId === '' || $eventOrganizationId === ''
+                || ! hash_equals($orderOrganizationId, $eventOrganizationId)
+                || ! is_array($payload) || ($payload['status'] ?? null) !== $expectedState) {
+                return;
+            }
+            if ($kind === 'order_received'
+                && ($payload['product_id'] ?? null) !== $order->getAttribute('product_id')) {
+                return;
+            }
+            if ($kind === 'order_confirmed'
+                && (($payload['amount_minor'] ?? null) !== $order->getAttribute('amount_minor')
+                    || ($payload['currency'] ?? null) !== $order->getAttribute('currency')
+                    || ($payload['confirmation_reference'] ?? null) !== $order->getAttribute('confirmation_reference'))) {
+                return;
+            }
+
             $user = User::query()->whereKey((int) $order->getAttribute('requester_user_id'))->first();
             $product = Product::query()->whereKey((string) $order->getAttribute('product_id'))->first();
             if (! $user instanceof User || ! $user->hasVerifiedEmail() || ! $product instanceof Product) {
@@ -109,6 +135,38 @@ final class BrandedCustomerEvents
                 ]));
             }
         });
+    }
+
+    /**
+     * Reject synthetic or altered events: only the exact persisted,
+     * unpublished outbox row may generate a customer commerce notice.
+     * This is an internal source-integrity check, not a delivery receipt.
+     */
+    private static function matchesPersistedOutbox(DomainOutboxMessage $message): bool
+    {
+        $id = $message->getKey();
+        if (! is_string($id) || $id === '' || ! $message->exists) {
+            return false;
+        }
+
+        $stored = DomainOutboxMessage::query()->whereKey($id)->first();
+        if (! $stored instanceof DomainOutboxMessage || $stored->published_at !== null) {
+            return false;
+        }
+
+        foreach (['event_type', 'aggregate_type', 'aggregate_id', 'organization_id', 'idempotency_key'] as $field) {
+            if ($message->getAttribute($field) !== $stored->getAttribute($field)) {
+                return false;
+            }
+        }
+
+        $payload = $message->getAttribute('payload');
+        if (! is_array($payload) || $payload !== $stored->getAttribute('payload')) {
+            return false;
+        }
+
+        return $message->occurred_at !== null && $stored->occurred_at !== null
+            && $message->occurred_at->equalTo($stored->occurred_at);
     }
 
     private static function ready(): bool

@@ -6,26 +6,31 @@ namespace App\Services\Mail;
 
 use App\Models\OperatorActionAudit;
 use App\Models\User;
-use App\Services\PlatformOwnerAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class NativeMailService
 {
-    public function __construct(private readonly PlatformOwnerAccess $ownerAccess) {}
+    public function __construct(
+        private readonly MailEngineAccessPolicy $mailEnginePolicy,
+    ) {}
 
     public function staffAllowed(User $user): bool
     {
-        return $user->hasVerifiedEmail()
-            && DB::table('kmj_mail_staff')
-                ->where('user_id', (int) $user->getKey())
-                ->whereNull('revoked_at')->exists();
+        // One canonical staff grant/passkey policy for legacy Native Mail,
+        // private Mail AI and the future Mail Engine protocol bridge.
+        // A platform-owner flag cannot fall back into delegated staff access.
+        return ! (bool) $user->getAttribute('is_platform_owner')
+            && $this->mailEnginePolicy->allows($user, 'mailbox.read');
     }
 
     public function allowed(User $user): bool
     {
-        return $this->ownerAccess->allows($user) || $this->staffAllowed($user);
+        // Mail Engine and Native Mail must share ONE principal authority.
+        // An owner flag and passkey alone are not sufficient when the signed
+        // configured owner email differs. Never fall back to a staff grant.
+        return $this->mailEnginePolicy->allows($user, 'mailbox.read');
     }
 
     /**
@@ -36,20 +41,24 @@ final class NativeMailService
      */
     public function directory(): array
     {
+        // Filter ineligible principals before the directory limit. The policy
+        // still rechecks each row, including exact configured owner identity.
         $users = User::query()->whereNotNull('email_verified_at')
+            ->whereHas('passkeys')
+            ->whereDoesntHave('customerProfile')
             ->where(function ($query): void {
-                $query->whereHas('passkeys', static fn ($sub) => $sub->whereNotNull('id'))
-                    ->where('is_platform_owner', true)
+                $query->where('is_platform_owner', true)
                     ->orWhereIn('id', DB::table('kmj_mail_staff')
                         ->select('user_id')->whereNull('revoked_at'));
             })
-            ->orderBy('name')->limit(100)->get(['id', 'name', 'email_verified_at', 'is_platform_owner']);
+            ->orderBy('name')->orderBy('id')->limit(100)
+            ->get(['id', 'name', 'email', 'email_verified_at', 'is_platform_owner']);
 
         return array_values($users->filter(fn (User $user): bool => $this->allowed($user))
             ->map(fn (User $user): array => [
                 'id' => (int) $user->getKey(),
                 'name' => (string) $user->name,
-                'role' => $this->ownerAccess->allows($user) ? 'owner' : 'staff',
+                'role' => $this->mailEnginePolicy->allows($user, 'mail.admin') ? 'owner' : 'staff',
             ])->values()->all());
     }
 
@@ -414,8 +423,12 @@ final class NativeMailService
 
     public function grantStaff(User $owner, int $targetId): void
     {
-        abort_unless($this->ownerAccess->allows($owner), 403);
+        $this->mailEnginePolicy->require($owner, 'mail.admin');
+        abort_if($owner->customerProfile()->exists(), 403);
         $target = User::query()->whereKey($targetId)->whereNotNull('email_verified_at')->firstOrFail();
+        // Customer accounts may receive regular emails but cannot be promoted
+        // into KMJ staff mail by the owner grant route.
+        abort_if($target->customerProfile()->exists(), 422);
         abort_if((int) $target->getKey() === (int) $owner->getKey()
             || (bool) $target->getAttribute('is_platform_owner'), 422);
 
@@ -430,7 +443,8 @@ final class NativeMailService
 
     public function revokeStaff(User $owner, int $targetId): void
     {
-        abort_unless($this->ownerAccess->allows($owner), 403);
+        $this->mailEnginePolicy->require($owner, 'mail.admin');
+        abort_if($owner->customerProfile()->exists(), 403);
         DB::transaction(function () use ($owner, $targetId): void {
             $count = DB::table('kmj_mail_staff')->where('user_id', $targetId)
                 ->whereNull('revoked_at')->update(['revoked_at' => now(), 'sender_alias' => null, 'updated_at' => now()]);
