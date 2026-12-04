@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Licensing\Kslp\KslpActivationProof;
+use App\Services\Licensing\Kslp\KslpCodec;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -10,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use KMJ\MainPlatform\Catalog\Models\Plan;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class KslpLifecycleTest extends TestCase
@@ -34,6 +36,93 @@ final class KslpLifecycleTest extends TestCase
         [$server,$challenge,$nonce,$sig] = $this->proof($id);
 
         return [$c->activate($id, $server, str_repeat('a', 64), $key, 'owner', $challenge, $nonce, $sig), $server];
+    }
+
+    /**
+     * @return array{KslpLicenseControlPlane, string, string}
+     */
+    private function cloudOsLeaseFixture(): array
+    {
+        $control = app(KslpLicenseControlPlane::class);
+        $license = $control->issue('lease-eligibility-customer', 'business', 'owner');
+        [$activation] = $this->activate($control, $license['id'], 'lease-eligibility-activation');
+        $product = Product::query()->create([
+            'slug' => 'cloudos-lease-eligibility',
+            'name' => 'CloudOS',
+            'status' => 'active',
+        ]);
+        Plan::query()->create([
+            'product_id' => $product->id,
+            'code' => 'cloudos.business',
+            'name' => 'Business',
+            'pricing_model' => 'quote',
+            'status' => 'active',
+            'features' => ['hosting' => true],
+            'limits' => ['nodes' => 3],
+        ]);
+
+        return [$control, $license['id'], $activation['id']];
+    }
+
+    private function assertCloudOsLeaseDenied(
+        KslpLicenseControlPlane $control,
+        string $licenseId,
+        string $activationId,
+        ?Carbon $at = null,
+    ): void {
+        $signer = $this->createMock(KslpSigner::class);
+        $signer->expects(self::never())->method('kid');
+        $signer->expects(self::never())->method('sign');
+
+        try {
+            $control->lease($licenseId, $activationId, $signer, $at);
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_LICENSE_NOT_LEASABLE', $exception->getMessage());
+
+            return;
+        }
+
+        self::fail('An ineligible license received a CloudOS lease.');
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function signedCloudOsLeaseClaims(
+        KslpLicenseControlPlane $control,
+        string $licenseId,
+        string $activationId,
+        Carbon $at,
+    ): array {
+        $keyPair = sodium_crypto_sign_keypair();
+        $publicKey = sodium_crypto_sign_publickey($keyPair);
+        $signer = new class(sodium_crypto_sign_secretkey($keyPair)) implements KslpSigner
+        {
+            public function __construct(private string $secretKey) {}
+
+            public function kid(): string
+            {
+                return 'lease-eligibility-test';
+            }
+
+            public function sign(string $message): string
+            {
+                return sodium_crypto_sign_detached($message, $this->secretKey);
+            }
+        };
+
+        $token = $control->lease($licenseId, $activationId, $signer, $at);
+        [$header, $claims, $signature, $signed] = KslpCodec::decode($token);
+        self::assertTrue(sodium_crypto_sign_verify_detached($signature, $signed, $publicKey));
+        self::assertSame('lease-eligibility-test', $header['kid']);
+        self::assertSame($licenseId, $claims['license_id']);
+        self::assertSame($activationId, $claims['activation_id']);
+        self::assertSame('KMJ_CLOUDOS', $claims['product']);
+        self::assertSame('kmj-cloudos', $claims['aud']);
+        self::assertSame(['hosting' => true], $claims['features']);
+        self::assertSame(['nodes' => 3], $claims['limits']);
+
+        return $claims;
     }
 
     public function test_trial_activation_idempotency_transfer_and_states(): void
@@ -120,6 +209,90 @@ final class KslpLifecycleTest extends TestCase
         $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('KSLP_WRONG_PRODUCT');
         $control->lease($license['id'], $activation['id'], $signer);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function nonactiveCloudOsLicenseStatuses(): array
+    {
+        return [
+            'suspended' => ['suspended'],
+            'revoked without marker' => ['revoked'],
+            'unknown status' => ['unknown'],
+        ];
+    }
+
+    #[DataProvider('nonactiveCloudOsLicenseStatuses')]
+    public function test_cloudos_lease_rejects_nonactive_license_before_signer(string $status): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 12:00:00', 'UTC'));
+        [$control, $licenseId, $activationId] = $this->cloudOsLeaseFixture();
+        DB::table('kslp_licenses')->where('id', $licenseId)->update([
+            'status' => $status,
+            'revoked_at' => null,
+        ]);
+
+        $this->assertCloudOsLeaseDenied($control, $licenseId, $activationId);
+    }
+
+    public function test_cloudos_lease_rejects_future_start_before_signer(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 12:00:00', 'UTC'));
+        [$control, $licenseId, $activationId] = $this->cloudOsLeaseFixture();
+        DB::table('kslp_licenses')->where('id', $licenseId)->update([
+            'starts_at' => '2026-12-05 12:00:00',
+        ]);
+
+        $this->assertCloudOsLeaseDenied($control, $licenseId, $activationId);
+    }
+
+    public function test_cloudos_lease_checks_start_against_supplied_instant_instead_of_wall_clock(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-04 12:00:00', 'UTC'));
+        [$control, $licenseId, $activationId] = $this->cloudOsLeaseFixture();
+        DB::table('kslp_licenses')->where('id', $licenseId)->update([
+            'starts_at' => '2026-12-04 11:00:00',
+        ]);
+
+        $this->assertCloudOsLeaseDenied(
+            $control,
+            $licenseId,
+            $activationId,
+            Carbon::parse('2026-12-04 10:00:00', 'UTC'),
+        );
+    }
+
+    public function test_cloudos_lease_signs_at_exact_start_with_a_24_hour_expiry(): void
+    {
+        $at = Carbon::parse('2026-12-04 12:00:00', 'UTC');
+        $this->travelTo($at);
+        [$control, $licenseId, $activationId] = $this->cloudOsLeaseFixture();
+
+        $claims = $this->signedCloudOsLeaseClaims($control, $licenseId, $activationId, $at);
+
+        self::assertSame(1796385600, $claims['iat']);
+        self::assertSame(1796385595, $claims['nbf']);
+        self::assertSame(1796472000, $claims['exp']);
+    }
+
+    public function test_cloudos_lease_signs_during_active_grace_and_caps_expiry_at_grace_end(): void
+    {
+        $at = Carbon::parse('2026-12-04 12:00:00', 'UTC');
+        $this->travelTo($at);
+        [$control, $licenseId, $activationId] = $this->cloudOsLeaseFixture();
+        DB::table('kslp_licenses')->where('id', $licenseId)->update([
+            'starts_at' => '2026-11-04 12:00:00',
+            'expires_at' => '2026-12-03 12:00:00',
+            'grace_until' => '2026-12-04 18:00:00',
+        ]);
+
+        $claims = $this->signedCloudOsLeaseClaims($control, $licenseId, $activationId, $at);
+
+        self::assertSame(1796385600, $claims['iat']);
+        self::assertSame(1796385595, $claims['nbf']);
+        self::assertSame(1796407200, $claims['exp']);
+        self::assertSame(1796407200, $claims['grace_until']);
     }
 
     public function test_sensitive_mutation_requires_a_specific_audit_reason(): void
