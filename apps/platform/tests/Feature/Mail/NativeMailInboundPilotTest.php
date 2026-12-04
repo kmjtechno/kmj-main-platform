@@ -231,6 +231,7 @@ final class NativeMailInboundPilotTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Inbound pilot test owner',
