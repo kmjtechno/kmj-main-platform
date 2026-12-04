@@ -18,6 +18,7 @@ final class JmapOwnerInboxController
         $headers = ['Cache-Control' => 'private, no-store, max-age=0', 'Pragma' => 'no-cache'];
         $actor = $request->user();
         if (! $actor instanceof User || ! $access->allows($actor)
+            || $actor->customerProfile()->exists()
             || config('kmj-mail-engine.pilot_enabled') !== true
             || $actor->getKey() !== config('kmj-mail-engine.pilot_owner_id')) {
             return response()->json(['status' => 'unavailable'], 403, $headers);

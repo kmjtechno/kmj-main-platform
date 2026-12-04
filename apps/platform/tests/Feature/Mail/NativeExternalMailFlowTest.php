@@ -34,6 +34,19 @@ final class NativeExternalMailFlowTest extends TestCase
         Mail::fake();
     }
 
+    public function test_wrong_configured_owner_identity_cannot_administer_smtp_profile(): void
+    {
+        $owner = $this->owner();
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+
+        $this->get('/operator/mail/smtp')->assertForbidden();
+        $this->post('/operator/mail/smtp/pause')->assertForbidden();
+        $this->post('/operator/mail/smtp/activate', ['profile' => 'loopback'])->assertForbidden();
+        Mail::assertNothingOutgoing();
+        Queue::assertNothingPushed();
+    }
+
     public function test_external_address_compose_is_visible_without_google_oauth_but_sending_is_default_off(): void
     {
         $owner = $this->owner();
@@ -450,6 +463,7 @@ final class NativeExternalMailFlowTest extends TestCase
     {
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $outsider = User::factory()->create();
         $this->activateOutbound();
 
@@ -492,6 +506,7 @@ final class NativeExternalMailFlowTest extends TestCase
     {
         $owner = $this->owner();
         $staff = User::factory()->create();
+        $this->addStaffPasskey($staff);
         $this->activateOutbound();
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
             ->post('/operator/mail/staff', ['target_user_id' => $staff->id]);
@@ -586,6 +601,18 @@ final class NativeExternalMailFlowTest extends TestCase
         $queued[0]->handle(app(NativeExternalMailService::class));
     }
 
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     private function owner(): User
     {
         $owner = User::factory()->create([
@@ -593,6 +620,7 @@ final class NativeExternalMailFlowTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Native external test owner',

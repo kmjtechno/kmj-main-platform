@@ -21,6 +21,18 @@ final class NativeMailAiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function addStaffPasskey(User $staff): void
+    {
+        DB::table('passkeys')->insert([
+            'user_id' => $staff->getKey(),
+            'name' => 'Internal staff mail test passkey',
+            'credential_id' => 'mail-staff-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     private function owner(): User
     {
         $owner = User::factory()->create([
@@ -28,6 +40,7 @@ final class NativeMailAiTest extends TestCase
             'is_platform_owner' => true,
             'platform_owner_granted_at' => now(),
         ]);
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
         DB::table('passkeys')->insert([
             'user_id' => $owner->id,
             'name' => 'Mail AI test owner passkey',
@@ -43,6 +56,19 @@ final class NativeMailAiTest extends TestCase
     private function authenticated(User $user): static
     {
         return $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+    }
+
+    public function test_owner_flag_with_wrong_configured_identity_cannot_use_mail_ai(): void
+    {
+        Mail::fake();
+        $owner = $this->owner();
+        config()->set('kmj-super-admin.owner_email', 'different-owner@example.invalid');
+
+        $this->authenticated($owner)->postJson('/operator/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Do not generate a private mail draft for a mismatched owner.',
+        ])->assertForbidden();
+        Mail::assertNothingOutgoing();
     }
 
     public function test_verified_private_free_model_generates_editable_draft_without_sending_mail(): void
@@ -169,6 +195,7 @@ final class NativeMailAiTest extends TestCase
         Mail::fake();
         $owner = $this->owner();
         $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
         $this->authenticated($owner)->post('/operator/mail/staff', [
             'target_user_id' => $staff->id,
         ])->assertRedirect();

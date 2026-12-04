@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\AiProviders\ModelFabricGateway;
 use App\Services\AiProviders\ResolvesAiProviderScope;
+use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeMailService;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,7 @@ final class NativeMailAiController extends Controller
     public function __construct(
         private readonly PlatformOwnerAccess $owner,
         private readonly NativeMailService $mail,
+        private readonly MailEngineAccessPolicy $mailEnginePolicy,
         private readonly ResolvesAiProviderScope $scope,
         private readonly ModelFabricGateway $gateway,
     ) {}
@@ -35,6 +37,8 @@ final class NativeMailAiController extends Controller
         abort_unless($user instanceof User, 401);
         if ($portal === 'operator') {
             $this->owner->require($user);
+            $this->mailEnginePolicy->require($user, 'mail.admin');
+            abort_if($user->customerProfile()->exists(), 403);
         } else {
             abort_unless($this->mail->staffAllowed($user), 403);
         }
