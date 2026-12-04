@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-lease-eligibility-before-signing-20261204',
+        title: 'CloudOS licensing: eligibility before lease signing',
+        state: 'active',
+        detail: 'SOURCE ONLY: CloudOS lease issuance checks active license status and starts_at against the supplied effective instant before consulting the signer. Product and issuer precedence, activation binding, calendar state, signed claims and valid grace expiry remain unchanged.',
+        evidence:
+            'PR #1345 test-only head ca5f4bd reproduced five signer-boundary failures in PostgreSQL 18 while 80 cases, including exact-start and active-grace positives, passed; rollback passed. Final implementation still requires fresh exact-head CI and release review; no production activation or concurrent-policy-race guarantee.',
+    },
+    {
         id: 'laravel-wildcard-validation-security-20261203',
         title: 'Main Platform: patched Laravel empty-key wildcard validation',
         state: 'active',
