@@ -750,9 +750,12 @@ export default function OperatorOps({
                             Reported SHA:{' '}
                             <code>{releasePrepare.status.approved_sha}</code>
                             {' | '}
-                            {releasePrepare.status.approved_sha === prepareSha
-                                ? 'Matches current main'
-                                : 'Different candidate — historical report'}
+                            {prepareSha === null
+                                ? 'Current main unavailable — comparison unknown'
+                                : releasePrepare.status.approved_sha ===
+                                    prepareSha
+                                  ? 'Matches current main'
+                                  : 'Different candidate — historical report'}
                             {' | '}
                             {formatIstStamp(
                                 releasePrepare.status.updated_at_unix * 1000,
