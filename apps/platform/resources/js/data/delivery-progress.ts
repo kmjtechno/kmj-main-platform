@@ -10,6 +10,46 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'laravel-wildcard-validation-security-20261203',
+        title: 'Main Platform: patched Laravel empty-key wildcard validation',
+        state: 'active',
+        detail: 'SOURCE ONLY: Laravel framework dependency and lock require patched v13.43.0 or newer in the current major line to remediate GHSA-cq3g-fj94-c8p3. Negative validator regressions cover empty array keys; security audits and production deployment remain separately gated.',
+        evidence:
+            'Source-only security PR: vendor-published advisory, pinned official v13.43.0 commit, updated Composer lock/constraint and fail-closed wildcard validator tests. Exact-head CI, independent approval, staging and signed release still required.',
+    },
+    {
+        id: 'mail-engine-product-service-outbox-20261202',
+        title: 'KMJ Mail Engine: authenticated product-scoped outbox service admission',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in, HMAC-authenticated, scoped and throttled internal endpoint accepts only a persisted commerce outbox ID with explicit organization/product UUID grants. P0 configuration validation now rejects oversized or invalid product scopes and noncanonical calendar-invalid UTC cutover timestamps before publish. Durable idempotency and persisted order/payment evidence deny forged sends; customer-chosen recipients and live activation remain disabled. Signed JSON must also contain exactly five unambiguous string pairs; repeated keys, including escaped aliases, are rejected before event lookup or publication.',
+        evidence:
+            'PR #1337 and PR #1338 merged source-only service and tenant isolation. PR #1339 adds invalid product scope, 100-entry bound and normalized cutover rejection with negative tests. Exact-head CI and independent review for #1339, separate Mail Engine protocol proof, delivery receipts and owner-approved activation remain required. PR #1343 adds signed duplicate-member denial and unchanged valid publication regression; new exact-head CI and independent review pending.',
+    },
+    {
+        id: 'mail-engine-native-staff-passkey-20261202',
+        title: 'KMJ Mail Engine: legacy native staff mailbox passkey enforcement',
+        state: 'active',
+        detail: 'SOURCE ONLY: native staff mailbox, outgoing SMTP queue and private Mail AI now require a current passkey in addition to verified email, explicit unrevoked internal staff grant, and no customer profile. Staff grant alone never gives password-only access; passkey revocation is fail-closed. No new transport or live permission was activated.',
+        evidence:
+            'Draft PR #1336: NativeMailService staffAllowed policy hardening, fail-closed native mail/passkey regression and staff fixtures for external mail and AI. Independent review, exact-head CI, Mail Engine protocol credentials and production acceptance remain separate.',
+    },
+    {
+        id: 'mail-engine-product-event-scope-20261202',
+        title: 'KMJ Mail Engine: cross-product transactional event integrity',
+        state: 'active',
+        detail: 'SOURCE ONLY: transactional commerce email events require a matching authoritative order organization, verified event status and product ID, and exact persisted payment facts for confirmation messages. External customers remain recipients only; no mail-engine login, SMTP/JMAP credentials, or new transport is enabled.',
+        evidence:
+            'Feature branch feat/mail-transactional-scope-p1-20261202: BrandedCustomerEvents guards and negative outbox event tests. Independent PR review, exact-head CI, real delivery and mail core integration remain required.',
+    },
+    {
+        id: 'mail-engine-staff-only-boundary-20261202',
+        title: 'KMJ Mail Engine: internal staff and Super Admin access boundary',
+        state: 'active',
+        detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change. The directory query now includes the owner email needed by the canonical identity check without returning email to clients; passkey and customer eligibility are checked before the bounded result limit.',
+        evidence:
+            'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending.',
+    },
+    {
         id: 'p0-staging-historical-pin-diagnostics-20261202',
         title: 'P0: distinguish stale staging pins from current approval',
         state: 'active',
