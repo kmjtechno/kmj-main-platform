@@ -109,6 +109,47 @@ final class KslpDeveloperAppsTest extends TestCase
                 ->where('newKey', null));
     }
 
+    public function test_application_directory_export_is_masked_scoped_and_no_store(): void
+    {
+        [$owner, $org] = $this->owner('Export Company');
+        $this->enroll($org);
+        $product = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($org, 'VENDOR.EXPORT', 'Export App');
+        $key = app(KslpDeveloperKeys::class)->issue(
+            $org, 'VENDOR.EXPORT', 'customer-export', 'trial', (string) $owner->id,
+        );
+
+        // Imported historical labels are untrusted spreadsheet text.
+        DB::table('kslp_licenses')->where('id', $key['license_id'])
+            ->update(['customer_id' => '=1+1']);
+        [$other, $otherOrg] = $this->owner('Other Export Company');
+        $this->enroll($otherOrg);
+        $otherProduct = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($otherOrg, 'VENDOR.OTHEREXPORT', 'Other App');
+        app(KslpDeveloperKeys::class)->issue(
+            $otherOrg, 'VENDOR.OTHEREXPORT', 'private-other-customer', 'trial', (string) $other->id,
+        );
+
+        $url = '/developer/apps/'.$product['id'].'/keys/export';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => 0])
+            ->get($url)->assertRedirect(route('password.confirm'));
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $response = $this->get($url)->assertOk()->assertDownload('kmj-license-directory.csv');
+        $headers = (string) $response->headers->get('Cache-Control');
+        self::assertStringContainsString('private', $headers);
+        self::assertStringContainsString('no-store', $headers);
+        $csv = $response->streamedContent();
+        self::assertStringContainsString('VENDOR.EXPORT', $csv);
+        self::assertStringContainsString("'=1+1", $csv);
+        self::assertStringContainsString(substr($key['key'], 0, 12).'******', $csv);
+        self::assertStringNotContainsString($key['key'], $csv);
+        self::assertStringNotContainsString(hash('sha256', $key['key']), $csv);
+        self::assertStringNotContainsString('private-other-customer', $csv);
+
+        $this->get('/developer/apps/'.$otherProduct['id'].'/keys/export')->assertNotFound();
+        $this->get('/developer/apps/not-a-uuid/keys/export')->assertNotFound();
+    }
+
     public function test_developer_sees_only_owned_aggregate_bindings_without_device_identity(): void
     {
         [$ownerA, $orgA] = $this->owner('Device Evidence Company A');

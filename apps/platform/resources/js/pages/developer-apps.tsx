@@ -1438,6 +1438,36 @@ export function DeveloperAppsWorkspace({
                             )}
                         </div>
                         <div className="space-y-2">
+                            {applications.length > 0 && (
+                                <section
+                                    aria-label="License directory export"
+                                    className="rounded-xl border p-3"
+                                >
+                                    <h3 className="text-sm font-bold">
+                                        Export license directory
+                                    </h3>
+                                    <p className="text-muted-foreground mt-1 text-xs">
+                                        Download up to 1,000 records for an
+                                        application. Keys remain masked. Recent
+                                        password confirmation is required.
+                                    </p>
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        {applications.map((app) => (
+                                            <a
+                                                key={app.id}
+                                                href={
+                                                    '/developer/apps/' +
+                                                    app.id +
+                                                    '/keys/export'
+                                                }
+                                                className="min-h-10 rounded-lg border px-3 py-2 text-xs font-bold"
+                                            >
+                                                Export {app.name}
+                                            </a>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
                             {keys.length === 0 ? (
                                 <p className="text-muted-foreground rounded-xl border border-dashed p-5 text-sm">
                                     No customer keys issued yet.

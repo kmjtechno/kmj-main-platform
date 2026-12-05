@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Services\AuthorityBootstrapper;
 use App\Services\Licensing\Kslp\KslpDeveloperKeys;
+use App\Services\Licensing\Kslp\KslpDeveloperKeyDirectoryExport;
 use App\Services\Licensing\Kslp\KslpDeveloperWorkspaceQuery;
 use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
@@ -43,6 +44,26 @@ Route::middleware(['auth', 'verified'])->prefix('developer')->name('developer.')
             'newKeys' => $request->session()->get('developer_license_batch'),
         ]);
     })->name('apps.index');
+
+    // Export durable directory metadata, never recoverable bootstrap secrets.
+    Route::get('apps/{app}/keys/export', function (
+        Request $request,
+        string $app,
+        OrganizationCapabilityContext $capabilities,
+        KslpDeveloperKeyDirectoryExport $export,
+    ) {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        abort_unless(\Illuminate\Support\Str::isUuid($app), 404);
+        abort_unless(Schema::hasTable('kslp_license_keys'), 503);
+
+        $product = DB::table('kslp_licensed_products')->where('id', $app)
+            ->first(['id', 'organization_id']);
+        abort_unless($product !== null, 404);
+        abort_unless($capabilities->allows($actor->id, $product->organization_id, 'license.manage'), 404);
+
+        return $export->download((string) $product->organization_id, $app);
+    })->middleware(['password.confirm', 'throttle:3,1'])->name('keys.export');
 
     Route::post('organizations', function (
         Request $request,
