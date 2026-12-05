@@ -132,6 +132,51 @@ final class WorkspaceCompletionReceiptReadinessTest extends TestCase
         $this->assertNotProven();
     }
 
+    public function test_missing_event_sequence_and_noncanonical_first_sequence_fail_closed(): void
+    {
+        $this->seedTerminal('succeeded');
+        // Ordered kinds remain identical, but a missing sequence is not a full journal.
+        DB::table('codebridge_workspace_job_events')->where('job_id', $this->jobId)
+            ->where('seq', 4)->update(['seq' => 5]);
+        $this->assertNotProven();
+
+        DB::table('codebridge_workspace_job_events')->where('job_id', $this->jobId)
+            ->where('seq', 5)->update(['seq' => 4]);
+        DB::table('codebridge_workspace_job_events')->where('job_id', $this->jobId)
+            ->where('seq', 1)->update(['seq' => 0]);
+        $this->assertNotProven();
+    }
+
+    public function test_event_timestamps_cannot_move_backward(): void
+    {
+        $this->seedTerminal('succeeded');
+        DB::table('codebridge_workspace_job_events')->where('job_id', $this->jobId)
+            ->where('seq', 4)->update(['created_at' => now()->subMinute()]);
+
+        $this->assertNotProven();
+    }
+
+    public function test_contiguous_progress_event_is_consistent_but_never_billable(): void
+    {
+        $this->seedTerminal('succeeded');
+        DB::table('codebridge_workspace_job_events')->where('job_id', $this->jobId)
+            ->where('seq', 4)->update(['seq' => 5]);
+        DB::table('codebridge_workspace_job_events')->insert([
+            'job_id' => $this->jobId,
+            'seq' => 4,
+            'kind' => 'progress',
+            'detail' => null,
+            'created_at' => DB::table('codebridge_workspace_job_events')
+                ->where('job_id', $this->jobId)->where('seq', 3)->value('created_at'),
+        ]);
+
+        $witness = app(WorkspaceCompletionReceiptReadiness::class)
+            ->inspectTrusted(self::TENANT, self::USER, self::DEVICE, $this->jobId);
+        $this->assertTrue($witness['recorded_terminal']);
+        $this->assertFalse($witness['signature_verified']);
+        $this->assertFalse($witness['quota_settlement_authorized']);
+    }
+
     public function test_invalid_scope_is_rejected_without_accessing_a_job(): void
     {
         $this->expectException(InvalidArgumentException::class);
