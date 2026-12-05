@@ -170,7 +170,12 @@ final class KslpCustomerDeviceTransfer
             $challengeId,
             $nonce,
         ]);
-        if (! sodium_crypto_sign_verify_detached($proof, $message, $publicKey)) {
+        // A successful idempotent retry can return before challenge consume().
+        // Verify BOTH domain-separated signatures here, so an otherwise valid
+        // transfer proof never masks a forged activation proof on replay.
+        $activationMessage = 'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$nonce;
+        if (! sodium_crypto_sign_verify_detached($activation, $activationMessage, $publicKey)
+            || ! sodium_crypto_sign_verify_detached($proof, $message, $publicKey)) {
             throw new DomainException('KSLP_TRANSFER_DEVICE_PROOF_INVALID');
         }
     }
