@@ -2,6 +2,8 @@
 
 namespace App\Services\ProductStudio;
 
+use App\Models\AiProvider;
+use App\Services\AiProviders\ModelFabricRouter;
 use App\Services\Commerce\AdminProductManager;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -47,7 +49,49 @@ final class FreeCloudProductDraftGenerator
                 && trim((string) config('product_studio.image.api_token', '')) !== '';
         }
         if ($kind === 'text' && config('product_studio.modelfabric.enabled') === true) {
-            return Str::isUuid((string) config('product_studio.modelfabric.organization_id', ''));
+            $organizationId = (string) config('product_studio.modelfabric.organization_id', '');
+            if (! Str::isUuid($organizationId)) {
+                return false;
+            }
+
+            // A configured organization is NOT evidence of a usable free route.
+            // Perform a read-only policy plan, with no token, model invocation,
+            // quota reservation or outbound request. The execution gateway still
+            // rechecks account/price/quota and billed cost on the real request.
+            try {
+                $plan = app(ModelFabricRouter::class)->plan(
+                    $organizationId,
+                    capability: 'chat',
+                    privateSource: false,
+                    strictFreeCloud: false,
+                    publicPromptsConfirmed: true,
+                    verifiedPublicCloudOnly: true,
+                );
+
+                // Structured Product Studio responses have a narrower
+                // contract than generic public chat: only the native fixed
+                // OpenRouter endpoint and exact :free model IDs qualify.
+                // Match the gateway's structuredSchema admission; a Kilo,
+                // custom or other free chat route must not light this button.
+                $openRouterIds = AiProvider::query()
+                    ->where('organization_id', $organizationId)
+                    ->where('preset', 'openrouter')
+                    ->where('base_url', 'https://openrouter.ai/api/v1')
+                    ->pluck('id')->all();
+
+                foreach ($plan['routes'] as $route) {
+                    if (in_array($route['provider_id'], $openRouterIds, true)
+                        && preg_match('/\\A[a-z0-9][a-z0-9._-]{0,62}\\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free\\z/', (string) $route['model']) === 1) {
+                        return true;
+                    }
+                }
+
+                return false;
+            } catch (\Throwable) {
+                // Missing database tables or incomplete provider configuration
+                // must disable the button, not activate a legacy provider path.
+                return false;
+            }
         }
 
         if (! app()->environment('testing')) {

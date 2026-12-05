@@ -351,8 +351,8 @@ export default function ProductContentEditor({
                 </button>
                 <span className="text-muted-foreground text-xs">
                     {generation?.text_configured
-                        ? 'Free cloud configured; live zero-price evidence is checked on each request.'
-                        : 'Free cloud key not configured. Manual editing remains available.'}
+                        ? 'ModelFabric free route eligible; account, quota and billed cost rechecked per request.'
+                        : 'No eligible free ModelFabric route. Manual editing remains available.'}
                 </span>
             </div>
             {notice && (
