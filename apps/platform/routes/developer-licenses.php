@@ -63,7 +63,7 @@ Route::middleware(['auth', 'verified'])->prefix('developer')->name('developer.')
         abort_unless($capabilities->allows($actor->id, $product->organization_id, 'license.manage'), 404);
 
         return $export->download((string) $product->organization_id, $app);
-    })->middleware(['password.confirm', 'throttle:3,1'])->name('keys.export');
+    })->whereUuid('app')->middleware(['password.confirm', 'throttle:3,1'])->name('keys.export');
 
     Route::post('organizations', function (
         Request $request,
