@@ -30,11 +30,77 @@ from controller.persistent_worker import (
     task_files,
     task_context,
     execute_one,
+    prepare_branch,
+    WorkerWorkspaceNotReady,
+    main,
     worker_failure,
 )
 
 
 class PersistentWorkerSafetyTests(unittest.TestCase):
+    def test_missing_private_source_consent_does_not_touch_checkout(self):
+        from controller.model_router import NoFreeRouteAvailable
+
+        with patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": "true"}, clear=True), \
+             patch("controller.persistent_worker.run") as shell:
+            with self.assertRaisesRegex(NoFreeRouteAvailable, "MODELFABRIC_OWNER_CONSENT_OR_TOKEN_MISSING"):
+                prepare_branch(42)
+            shell.assert_not_called()
+
+    def test_dirty_checkout_is_preserved_without_fetch_or_reset(self):
+        with patch.dict(os.environ, {
+            "KMJ_MODELFABRIC_ONLY": "true",
+            "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+            "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token",
+        }, clear=True), patch("controller.persistent_worker.run", return_value=Mock(
+            returncode=0, stdout=" M README.md\n?? user-note.txt\n", stderr="",
+        )) as shell:
+            with self.assertRaisesRegex(WorkerWorkspaceNotReady, "GIT_WORKTREE_NOT_CLEAN"):
+                prepare_branch(42)
+            shell.assert_called_once_with(["git", "status", "--porcelain", "--untracked-files=all"])
+
+    def test_clean_checkout_uses_new_branch_without_force_or_delete(self):
+        with patch.dict(os.environ, {
+            "KMJ_MODELFABRIC_ONLY": "true",
+            "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+            "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token",
+        }, clear=True), patch("controller.persistent_worker.time.time", return_value=123456), \
+             patch("controller.persistent_worker.run", return_value=Mock(
+                 returncode=0, stdout="", stderr="",
+             )) as shell:
+            self.assertEqual(prepare_branch(42), "agent/auto-42-123456")
+            self.assertEqual([call.args[0] for call in shell.call_args_list], [
+                ["git", "status", "--porcelain", "--untracked-files=all"],
+                ["git", "fetch", "--no-tags", "origin", "main"],
+                ["git", "switch", "-c", "agent/auto-42-123456", "origin/main"],
+            ])
+
+    def test_unconfigured_entrypoint_does_not_create_github_client(self):
+        with patch.dict(os.environ, {
+            "KMJ_EXECUTION_ENABLED": "true",
+            "KMJ_AUTONOMOUS_WRITE_ENABLED": "true",
+            "KMJ_MODELFABRIC_ONLY": "true",
+        }, clear=True), patch("controller.persistent_worker.GitHubClient") as client:
+            self.assertEqual(main(), 0)
+            client.assert_not_called()
+
+    def test_failed_verification_does_not_hard_reset_checkout(self):
+        gh = Mock()
+        issue = {"number": 234, "title": "Synthetic", "body": "## Task files\n- `docs/a.md`\n"}
+        proposed = {"patch": "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-old\n+new\n",
+                    "summary": "Synthetic", "tests": []}
+        with patch("controller.persistent_worker.select_issue", return_value=issue), \
+             patch("controller.persistent_worker.prepare_branch", return_value="agent/auto-234-1"), \
+             patch("controller.persistent_worker.task_context", return_value="source"), \
+             patch("controller.persistent_worker.propose_patch", new=AsyncMock(return_value=(proposed, {}))), \
+             patch("controller.persistent_worker.apply_patch") as apply, \
+             patch("controller.persistent_worker.run_verification", return_value=(False, "test failed")), \
+             patch("controller.persistent_worker.run") as shell:
+            result = execute_one(gh)
+            self.assertEqual(result, (True, set()))
+            apply.assert_called_once()
+            shell.assert_not_called()
+
     def test_unset_or_false_model_fabric_gate_has_no_legacy_fallback(self):
         from controller.model_router import NoFreeRouteAvailable
         issue = {"number": 42, "title": "Synthetic", "body": "## Task files\n- `docs/a.md`\n"}
