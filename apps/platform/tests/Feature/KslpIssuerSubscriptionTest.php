@@ -68,6 +68,67 @@ final class KslpIssuerSubscriptionTest extends TestCase
         $this->assertDatabaseCount('kslp_licensed_products', 0);
     }
 
+    /** A delegated vendor cannot impersonate any KMJ-owned product audience. */
+    public function test_delegated_vendor_cannot_register_other_first_party_product_codes(): void
+    {
+        $org = Organization::query()->create([
+            'name' => 'Multiple KMJ Product Identity Impersonation',
+            'slug' => 'reserved-official-product-identities',
+        ]);
+        $id = (string) $org->id;
+        $issuer = app(KslpIssuerSubscriptionAuthority::class);
+        $issuer->subscribe($id, 'professional', 10, 100);
+
+        foreach ([
+            'KMJ_OMNIDESK',
+            'KMJ_CODEBRIDGE',
+            'KMJ_CINECORE',
+            'KMJ_CALIBRATION_PRO',
+        ] as $product) {
+            try {
+                $issuer->registerProduct($id, $product, 'Fake official '.$product);
+                self::fail('Developer impersonated reserved official product '.$product);
+            } catch (DomainException $error) {
+                self::assertSame('KSLP_RESERVED_PRODUCT_CODE', $error->getMessage(), $product);
+            }
+        }
+
+        $this->assertDatabaseCount('kslp_licensed_products', 0);
+    }
+
+    /** Historical delegated rows must not bypass KMJ-owned product reservation. */
+    public function test_historical_vendor_omnidesk_registration_cannot_issue_official_license(): void
+    {
+        $org = Organization::query()->create([
+            'name' => 'Legacy Vendor OmniDesk Product',
+            'slug' => 'historical-vendor-omnidesk',
+        ]);
+        $id = (string) $org->id;
+        app(KslpIssuerSubscriptionAuthority::class)->subscribe($id, 'professional', 3, 100);
+        DB::table('kslp_licensed_products')->insert([
+            'id' => (string) Str::uuid(),
+            'organization_id' => $id,
+            'product_code' => 'KMJ_OMNIDESK',
+            'name' => 'Preexisting Impersonated OmniDesk',
+            'status' => 'active',
+            'default_features' => '{}',
+            'default_limits' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            app(KslpLicenseControlPlane::class)->issueDelegated(
+                $id, 'customer-omnidesk', 'KMJ_OMNIDESK', 'professional',
+                'vendor', 'A preexisting vendor row must never issue OmniDesk',
+            );
+            self::fail('A delegated vendor issued an official OmniDesk license.');
+        } catch (DomainException $error) {
+            self::assertSame('KSLP_RESERVED_PRODUCT_CODE', $error->getMessage());
+        }
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     /** Create a historical delegated product row bypassing modern registration. */
     private function historicalDelegatedCloudOsIssuer(): string
     {
