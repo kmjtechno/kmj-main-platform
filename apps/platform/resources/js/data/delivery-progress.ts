@@ -13,7 +13,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'modelfabric-private-worker-native-ticket-20261205',
         title: 'ModelFabric: admission-bound autonomous coding worker',
         state: 'active',
-        detail: 'SOURCE ONLY: ModelFabric-only mode and owner-scoped private-source consent/token are required before autonomous GitHub task processing or checkout. Private coding uses strict-free-cloud request-bound native admission without legacy provider fallback or unattended auto-merge. Dirty source checkouts and failed verification patches are preserved; automated work never hard-resets, cleans or force-switches another agent checkout.',
+        detail: 'SOURCE ONLY: ModelFabric-only mode, private-source consent/token and a current read-only native free admission are required before autonomous GitHub task processing or checkout. A planning-only free catalog route cannot mark the worker ready, and the admission preflight sends no source prompts. Strict-free-cloud coding has no legacy provider fallback or unattended merge; dirty worktrees and failed verification patches are preserved without destructive Git resets or cleans.',
         evidence:
             'PR #1364 adds an offline MockTransport failure/success regression suite, worker and preflight policy gating, and an owner-opt-in deployment contract. Exact-head CI, security review, real provider zero-billing receipts, signed worker admission and owner-authenticated ELITE staging approval are still mandatory. No cloud inference, source upload, live credential or production release is claimed.',
     },

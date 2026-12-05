@@ -709,6 +709,12 @@ def main() -> int:
     except NoFreeRouteAvailable:
         print("KMJ autonomous worker: approved ModelFabric token unavailable; no checkout or repository writes.")
         return 0
+    # Native admission is verified before touching GitHub labels or the local
+    # source checkout. The GET is synthetic, read-only, and sends no source.
+    admission = asyncio.run(ModelFabricOnlyClient().status())
+    if admission["eligible_confidential_verified_zero"] != 1:
+        print("KMJ autonomous worker: no native admitted free route; source and GitHub unchanged.")
+        return 0
     gh = GitHubClient()
     gh.ensure_labels()
     progressed = reconcile_agent_prs(gh)
