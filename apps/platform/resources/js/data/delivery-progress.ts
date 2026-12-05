@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kslp-customer-signed-device-transfer-default-off-20261205',
+        title: 'Licensing Hub customer device seat transfer — signed proof, cooldown',
+        state: 'active',
+        detail: 'SOURCE ONLY / DEFAULT OFF: CloudOS customer seat transfer requires verified account and tenant authorization, recent password confirmation, new-device Ed25519 challenge, 24-hour cooldown, atomic old-seat disable and new-seat activation with monotonic sequence and audit. The customer UI remains read-only without approved native SDK interop.',
+        evidence: 'Port of PR #978 onto unified Main Platform candidate with current tenant policies, negative challenge/completion tests and no new paid dependencies. Exact-head CI and independent security review required; NO live activation or instant offline revocation is claimed.',
+    },
+    {
         id: 'cloudos-lease-eligibility-before-signing-20261204',
         title: 'CloudOS licensing: eligibility before lease signing',
         state: 'active',
