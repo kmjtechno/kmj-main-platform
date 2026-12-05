@@ -25,6 +25,17 @@ final class KslpLicenseControlPlane
     ];
 
     /**
+     * Reserve the entire KMJ_ namespace against delegated vendor ownership,
+     * including product IDs not released yet. The explicit list records
+     * current contracts; this guard does not authorize new KMJ products.
+     */
+    public static function isReservedFirstPartyCode(string $product): bool
+    {
+        return str_starts_with($product, 'KMJ_')
+            || in_array($product, self::FIRST_PARTY_PRODUCT_IDS, true);
+    }
+
+    /**
      * @return array<array-key, mixed>
      */
     public function issue(string $customer, string $plan, string $actor, string $reason = ''): array
@@ -55,7 +66,7 @@ final class KslpLicenseControlPlane
     {
         // Historical delegated product rows must never mint official KMJ
         // product identities, even if they predate registration policy.
-        if (in_array($product, self::FIRST_PARTY_PRODUCT_IDS, true)) {
+        if (self::isReservedFirstPartyCode($product)) {
             throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
         }
         if (! in_array($plan, self::PLANS, true)) {
@@ -324,7 +335,7 @@ final class KslpLicenseControlPlane
         }
         // A historical vendor row cannot convert a KMJ-owned product into
         // a developer entitlement, signed CloudOS lease or activation.
-        if (in_array((string) ($license->product ?? ''), self::FIRST_PARTY_PRODUCT_IDS, true)) {
+        if (self::isReservedFirstPartyCode((string) ($license->product ?? ''))) {
             throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
         }
 
