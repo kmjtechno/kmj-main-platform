@@ -58,6 +58,28 @@ Cached signed offline leases can remain valid until their independent
 24h expiration even after an online sequence advance. Clients must
 enforce the stored trusted minimum sequence and clock-rollback policy.
 
+## Deterministic native SDK interoperability vector (NON-PRODUCTION)
+
+`apps/platform/tests/fixtures/kslp-device-transfer-v1.json` provides a **static
+test-only Ed25519 seed**, a public key, a 43-character base64url nonce, two exact
+UTF-8 signing messages and their canonical unpadded base64url signatures.
+**Never copy the fixture private seed into a real device, server, installer or
+customer provisioning flow.** Test fixtures are public and confer no trust.
+
+C#/.NET, C++/Qt and Rust implementers must independently verify BOTH
+signatures and must reproduce the exact message bytes with no JSON serialization,
+trailing newline, case conversion or automatic whitespace. The signature
+domains are different and cannot be substituted. Tampering with the 64-character
+lowercase machine hash or request UUID must make transfer proof verification
+fail. PHP sodium independently matches the fixture generated using a separate
+cryptographic implementation. The automated feature test locks these bytes
+to prevent breaking SDK compatibility silently.
+
+This is a **protocol interoperability fixture**, not proof of attested hardware
+hash derivation, device-keystore non-extractability, working native installers,
+commercial entitlement, offline revocation, or successful owner authenticated
+staging acceptance. Device transfer stays DEFAULT OFF.
+
 ## Must remain blocked before LIVE
 
 Independent exact-head CI, customer role/tenant/race/invalid-signature
