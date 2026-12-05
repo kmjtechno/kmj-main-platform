@@ -50,6 +50,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Database-backed negative and positive regressions authored; exact-head CI and independent review required. No runtime, billing or production changes.',
     },
     {
+        id: 'kslp-paged-masked-directory-20261205',
+        title: 'Licensing Hub: server-paged masked application key directory',
+        state: 'active',
+        detail: 'SOURCE ONLY: tenant-scoped read-only directory browsing adds exact customer-reference search and bounded historical pages within the single KSLP authority. No plaintext keys, key digest, device identity, license issuance, payments or production activation.',
+        evidence:
+            'Draft PR #1359 adds license.manage/password-confirm authorization, consistent issuer/application/license joins, private no-store JSON, 25-row pages and tenant/wildcard/bounds regression tests. Exact-head CI, independent review and owner-authenticated staging acceptance remain required.',
+    },
+    {
         id: 'kslp-masked-application-directory-export-20261205',
         title: 'Licensing Hub: application-scoped key directory export',
         state: 'active',
