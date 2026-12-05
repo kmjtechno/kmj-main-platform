@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Services\AuthorityBootstrapper;
-use App\Services\Licensing\Kslp\KslpDeveloperKeys;
 use App\Services\Licensing\Kslp\KslpDeveloperKeyDirectoryExport;
+use App\Services\Licensing\Kslp\KslpDeveloperKeys;
 use App\Services\Licensing\Kslp\KslpDeveloperWorkspaceQuery;
 use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCapabilityContext;
 
@@ -54,7 +55,7 @@ Route::middleware(['auth', 'verified'])->prefix('developer')->name('developer.')
     ) {
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
-        abort_unless(\Illuminate\Support\Str::isUuid($app), 404);
+        abort_unless(Str::isUuid($app), 404);
         abort_unless(Schema::hasTable('kslp_license_keys'), 503);
 
         $product = DB::table('kslp_licensed_products')->where('id', $app)
