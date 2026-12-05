@@ -74,7 +74,7 @@ final class KslpIssuerSubscriptionAuthority
     ): array {
         // Never allow vendor registration of owner-issued KMJ product IDs.
         // Reuse the issuer/control-plane policy so aliases cannot drift.
-        if (in_array($code, KslpLicenseControlPlane::FIRST_PARTY_PRODUCT_IDS, true)) {
+        if (KslpLicenseControlPlane::isReservedFirstPartyCode($code)) {
             throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
         }
         if (! preg_match('/^[A-Z0-9][A-Z0-9_.:-]{2,95}$/', $code)) {
