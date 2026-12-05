@@ -291,7 +291,8 @@ function LicenseKeyDirectoryBrowser({
                 Read-only, tenant-scoped directory. Search by an exact customer
                 reference; records contain masked key prefixes only. Recent
                 password confirmation is required. Recorded status is not proof
-                of current access.
+                of current access. Browse up to the latest 1,000 key records;
+                older history requires authorized support.
             </p>
             <form
                 className="mt-3 flex flex-wrap items-end gap-2"
