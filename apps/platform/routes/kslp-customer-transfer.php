@@ -51,6 +51,7 @@ Route::middleware(['password.confirm', 'throttle:3,1'])
                 'challenge_id' => ['required', 'uuid'],
                 'nonce' => ['required', 'string', 'min:32', 'max:128'],
                 'signature' => ['required', 'string', 'min:64', 'max:128'],
+                'device_signature' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{86}$/'],
                 'reason' => ['required', 'string', 'min:8', 'max:240'],
             ]);
 
@@ -59,7 +60,8 @@ Route::middleware(['password.confirm', 'throttle:3,1'])
                     $actor, $license,
                     $data['server_identity'], $data['machine_hash'],
                     $data['request_id'], $data['challenge_id'],
-                    $data['nonce'], $data['signature'], $data['reason'],
+                    $data['nonce'], $data['signature'], $data['device_signature'],
+                    $data['reason'],
                 );
             } catch (DomainException) {
                 return response()->json(['error' => 'KSLP_DEVICE_TRANSFER_DENIED'], 409)
