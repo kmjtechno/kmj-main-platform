@@ -279,6 +279,12 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'actor_id' => 'customer:'.$user->getKey(),
         ]);
 
+        // An exact idempotency retry cannot skip the ACTIVATE signature just
+        // because the previous transfer already consumed its challenge.
+        $forgedActivation = [...$payload, 'signature' => str_repeat('A', 86)];
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $forgedActivation)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
         $retry = $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
             ->assertOk()->json();
         self::assertSame($first['activation_id'], $retry['activation_id']);
