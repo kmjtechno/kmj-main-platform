@@ -96,6 +96,61 @@ final class KslpIssuerSubscriptionTest extends TestCase
         $this->assertDatabaseCount('kslp_licensed_products', 0);
     }
 
+    /** Prevent registering official KMJ namespace codes before a product launches. */
+    public function test_developer_cannot_pre_register_future_kmj_owner_namespace_code(): void
+    {
+        $org = Organization::query()->create([
+            'name' => 'Prelaunch Identity Squatting Vendor',
+            'slug' => 'vendor-future-kmj-namespace',
+        ]);
+        $id = (string) $org->id;
+        $issuer = app(KslpIssuerSubscriptionAuthority::class);
+        $issuer->subscribe($id, 'professional', 3, 100);
+
+        try {
+            $issuer->registerProduct($id, 'KMJ_FUTURE_OWNER_PRODUCT', 'Future owner impersonation');
+            self::fail('A developer was able to squat a future KMJ-owned identity.');
+        } catch (DomainException $error) {
+            self::assertSame('KSLP_RESERVED_PRODUCT_CODE', $error->getMessage());
+        }
+
+        $this->assertDatabaseCount('kslp_licensed_products', 0);
+    }
+
+    /** Preexisting vendor-owned KMJ namespace codes cannot mint valid licenses. */
+    public function test_historical_vendor_future_kmj_namespace_code_cannot_issue(): void
+    {
+        $org = Organization::query()->create([
+            'name' => 'Historical KMJ Namespace Vendor',
+            'slug' => 'historical-kmj-namespace-vendor',
+        ]);
+        $id = (string) $org->id;
+        app(KslpIssuerSubscriptionAuthority::class)->subscribe($id, 'professional', 3, 100);
+        DB::table('kslp_licensed_products')->insert([
+            'id' => (string) Str::uuid(),
+            'organization_id' => $id,
+            'product_code' => 'KMJ_FUTURE_OWNER_PRODUCT',
+            'name' => 'Historical first party namespace impersonation',
+            'status' => 'active',
+            'default_features' => '{}',
+            'default_limits' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            app(KslpLicenseControlPlane::class)->issueDelegated(
+                $id, 'customer-future', 'KMJ_FUTURE_OWNER_PRODUCT', 'professional',
+                'vendor', 'Historical developer namespace must remain owner-reserved',
+            );
+            self::fail('A historical vendor minted a future KMJ owner license.');
+        } catch (DomainException $error) {
+            self::assertSame('KSLP_RESERVED_PRODUCT_CODE', $error->getMessage());
+        }
+
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     /** Historical delegated rows must not bypass KMJ-owned product reservation. */
     public function test_historical_vendor_omnidesk_registration_cannot_issue_official_license(): void
     {
