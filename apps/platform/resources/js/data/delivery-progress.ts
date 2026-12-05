@@ -85,9 +85,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'modelfabric-product-studio-readiness-truth-20261205',
         title: 'ModelFabric Product Studio: truthful verified-free route eligibility',
         state: 'active',
-        detail: 'SOURCE ONLY: an organization UUID alone no longer enables the owner AI button. Require a current tenant-scoped verified-free public-chat route in ModelFabric before offering inference; do not claim that route metadata proves live billing, quota or deployment. Offline review drafts and manual artwork remain available.',
+        detail: 'SOURCE ONLY: an organization UUID alone no longer enables the owner AI button. Require a current tenant-scoped verified-free OpenRouter :free structured-draft route in ModelFabric before offering inference; do not claim that route metadata proves live billing, quota or deployment. Offline review drafts and manual artwork remain available.',
         evidence:
-            'Read-only ModelFabricRouter policy planning denies missing, stale and unqualified providers without network inference. Feature test covers no provider, current approved free route and expired price evidence; owner UI describes ModelFabric-only image unavailability. Exact-head PostgreSQL, frontend CI and independent review required; no production or AI request.',
+            'Read-only ModelFabricRouter policy planning denies missing, stale and unqualified providers without network inference. Feature test covers no provider, approved OpenRouter free route, alternate-provider rejection and expired price evidence; AI images remain disabled without independent free-route qualification. Exact-head PostgreSQL, frontend CI and independent review required; no production or AI request.',
     },
     {
         id: 'product-studio-modelfabric-scoped-consent-20261205',
