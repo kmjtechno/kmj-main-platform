@@ -18,6 +18,7 @@ export default function QuickProductCreator({
     onBusy?: (busy: boolean) => void;
 }) {
     const [brief, setBrief] = useState('');
+    const [publicFactsConfirmed, setPublicFactsConfirmed] = useState(false);
     const [busy, setBusy] = useState(false);
     const retrySeconds = useCloudTextCooldown();
     const inFlight = useRef(false);
@@ -38,6 +39,7 @@ export default function QuickProductCreator({
             // the single-flight lock stuck outside the guaranteed finally.
             if (localOnly) localRequestId.current ??= crypto.randomUUID();
             else requestId.current ??= crypto.randomUUID();
+            const consent = publicFactsConfirmed ? '1' : '0';
             const result = await studioRequest(
                 '/operator/products/from-brief',
                 {
@@ -46,9 +48,11 @@ export default function QuickProductCreator({
                         ? localRequestId.current
                         : requestId.current)!,
                     local_only: localOnly ? '1' : '0',
+                    public_facts_confirmed: consent,
                 },
             );
             setCreated(result.product);
+            setPublicFactsConfirmed(false);
             onCreated?.(result.product.id);
             setNotice(
                 result.generation_mode === 'local-template'
@@ -98,6 +102,7 @@ export default function QuickProductCreator({
                             value={brief}
                             onChange={(e) => {
                                 setBrief(e.target.value);
+                                setPublicFactsConfirmed(false);
                                 requestId.current = null;
                                 localRequestId.current = null;
                                 setNotice('');
@@ -111,6 +116,25 @@ export default function QuickProductCreator({
                         secrets or customer data. Unknown details stay
                         unverified.
                     </p>
+                    {generation?.modelfabric_enabled && (
+                        <label className="flex items-start gap-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={publicFactsConfirmed}
+                                disabled={busy}
+                                onChange={(event) =>
+                                    setPublicFactsConfirmed(
+                                        event.target.checked,
+                                    )
+                                }
+                                className="mt-1"
+                            />
+                            <span>
+                                Public facts only — I approve ModelFabric cloud
+                                processing.
+                            </span>
+                        </label>
+                    )}
                     <button
                         type="button"
                         onClick={() => create(false)}
@@ -118,7 +142,9 @@ export default function QuickProductCreator({
                             busy ||
                             retrySeconds > 0 ||
                             brief.trim().length < 20 ||
-                            !generation?.text_configured
+                            !generation?.text_configured ||
+                            (generation?.modelfabric_enabled === true &&
+                                !publicFactsConfirmed)
                         }
                         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-50"
                     >
@@ -175,6 +201,7 @@ export default function QuickProductCreator({
                             onClick={() => {
                                 setCreated(null);
                                 setBrief('');
+                                setPublicFactsConfirmed(false);
                                 requestId.current = null;
                                 localRequestId.current = null;
                                 setNotice('');
