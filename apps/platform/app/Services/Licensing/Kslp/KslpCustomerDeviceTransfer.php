@@ -8,6 +8,7 @@ use App\Models\User;
 use DomainException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCapabilityContext;
 use KMJ\MainPlatform\Organizations\Services\OrganizationDirectory;
 
@@ -173,7 +174,10 @@ final class KslpCustomerDeviceTransfer
 
         $scope = (string) $license->customer_id;
         $owned = hash_equals((string) $actor->getKey(), $scope);
-        if (! $owned) {
+        if (! $owned && Str::isUuid($scope)) {
+            // Organization IDs are PostgreSQL UUIDs, while first-party
+            // customer IDs are numeric. Reject a foreign numeric customer
+            // without ever binding it against organization_id::uuid.
             // Serialize with membership role changes/deletions while the
             // license lock is held. A proof made before revocation is not
             // a transferable authorization token.
