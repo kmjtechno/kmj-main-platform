@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kslp-cloudos-reserved-first-party-20261205',
+        title: 'Licensing Hub: reserve KMJ first-party identities from developer issuers',
+        state: 'active',
+        detail: 'SOURCE ONLY: the full KMJ_ namespace, including CloudOS, CodeBridge, OmniDesk, CineCore, Calibration Pro, Autonomous IDE and future owner products, is reserved to KMJ in delegated registration, issuance and historical license activation. Suspended/vendor-origin CloudOS seats cannot request customer device transfers. Legitimate first-party CloudOS remains unchanged and transfer remains DEFAULT OFF.',
+        evidence:
+            'PR #1363 first RED baseline f3da86c8 caught four CloudOS policy failures; additional RED baselines 945d0ec8 (OmniDesk, 2 FAIL/1420 PASS) and 325cf987 (future KMJ_ owner namespace, 2 FAIL/1153 PASS) demonstrated delegated identity squatting.  Central first-party ID allowlist is reused by registration, delegated issue and activation guards, with positive vendor and negative legacy-device tests. Exact-head CI, independent review, ELITE staging, signed client and offsite restore are still required; no production or signing key was changed.',
+    },
+    {
         id: 'kslp-customer-signed-device-transfer-default-off-20261122',
         title: 'KSLP customer device transfer: verified possession proof and cooldown',
         state: 'active',

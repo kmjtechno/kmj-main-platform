@@ -3,6 +3,7 @@
 namespace App\Services\Licensing\Kslp;
 
 use App\Services\Licensing\AutonomousIdeLicenseContract;
+use App\Services\Licensing\OmniDeskLicenseContract;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -12,6 +13,27 @@ use Illuminate\Support\Str;
 final class KslpLicenseControlPlane
 {
     public const PLANS = ['trial', 'professional', 'business', 'enterprise', 'custom_oem'];
+
+    /** Product identities reserved to KMJ owner; never issuable by a developer. */
+    public const FIRST_PARTY_PRODUCT_IDS = [
+        'KMJ_CLOUDOS',
+        'KMJ_CODEBRIDGE',
+        OmniDeskLicenseContract::PRODUCT_ID,
+        'KMJ_CINECORE',
+        'KMJ_CALIBRATION_PRO',
+        AutonomousIdeLicenseContract::PRODUCT_ID,
+    ];
+
+    /**
+     * Reserve the entire KMJ_ namespace against delegated vendor ownership,
+     * including product IDs not released yet. The explicit list records
+     * current contracts; this guard does not authorize new KMJ products.
+     */
+    public static function isReservedFirstPartyCode(string $product): bool
+    {
+        return str_starts_with($product, 'KMJ_')
+            || in_array($product, self::FIRST_PARTY_PRODUCT_IDS, true);
+    }
 
     /**
      * @return array<array-key, mixed>
@@ -42,9 +64,9 @@ final class KslpLicenseControlPlane
      */
     public function issueDelegated(string $issuerOrganizationId, string $customer, string $product, string $plan, string $actor, string $reason = ''): array
     {
-        // Prevent pre-existing delegated registration rows from continuing to
-        // mint official first-party KMJ IDE licenses after code reservation.
-        if ($product === AutonomousIdeLicenseContract::PRODUCT_ID) {
+        // Historical delegated product rows must never mint official KMJ
+        // product identities, even if they predate registration policy.
+        if (self::isReservedFirstPartyCode($product)) {
             throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
         }
         if (! in_array($plan, self::PLANS, true)) {
@@ -310,6 +332,11 @@ final class KslpLicenseControlPlane
         $issuerOrganizationId = $license->issuer_organization_id ?? null;
         if ($issuerOrganizationId === null) {
             return;
+        }
+        // A historical vendor row cannot convert a KMJ-owned product into
+        // a developer entitlement, signed CloudOS lease or activation.
+        if (self::isReservedFirstPartyCode((string) ($license->product ?? ''))) {
+            throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
         }
 
         $query = DB::table('kslp_issuer_subscriptions')
