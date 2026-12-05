@@ -124,7 +124,7 @@ class ModelFabricOnlyWorkerTests(unittest.TestCase):
     def test_worker_uses_only_modelfabric_when_flag_enabled(self):
         from controller.persistent_worker import propose_patch
         with self._env(), patch("controller.persistent_worker.ModelFabricOnlyClient") as model, \
-                patch("controller.persistent_worker.FreeCloudRouter") as old, \
+                patch("controller.model_router.FreeCloudRouter") as old, \
                 patch("controller.persistent_worker.run", return_value=Mock(returncode=0, stdout="", stderr="")):
             patch_text = "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a\n+b\n"
             payload = {"summary": "Synthetic", "patch": patch_text, "tests": []}

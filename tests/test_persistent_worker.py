@@ -22,6 +22,7 @@ from controller.persistent_worker import (
     run_verification,
     patch_paths,
     propose_patch,
+    reconcile_agent_prs,
     paths_conflict,
     task_risk,
     validate_patch,
@@ -34,6 +35,25 @@ from controller.persistent_worker import (
 
 
 class PersistentWorkerSafetyTests(unittest.TestCase):
+    def test_unset_or_false_model_fabric_gate_has_no_legacy_fallback(self):
+        from controller.model_router import NoFreeRouteAvailable
+        issue = {"number": 42, "title": "Synthetic", "body": "## Task files\n- `docs/a.md`\n"}
+        for flag in ("", "false", "0", "TRUE-but-not-approved"):
+            with patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": flag}), \
+                 patch("controller.persistent_worker.ModelFabricOnlyClient") as client:
+                with self.assertRaisesRegex(NoFreeRouteAvailable, "MODELFABRIC_ONLY_REQUIRED"):
+                    asyncio.run(propose_patch(issue, "Synthetic public fixture", ["docs/a.md"]))
+                client.assert_not_called()
+
+    def test_legacy_merge_toggle_cannot_bypass_independent_review(self):
+        gh = Mock()
+        gh.open_agent_prs.return_value = [{"number": 123, "head": {"sha": "a" * 40}}]
+        gh.checks_green.return_value = True
+        with patch.dict(os.environ, {"KMJ_AUTO_MERGE_ENABLED": "true"}):
+            self.assertFalse(reconcile_agent_prs(gh))
+        gh.merge_pr.assert_not_called()
+        gh.open_agent_prs.assert_not_called()
+
     def test_worker_failure_retains_safe_categories_only(self):
         self.assertEqual(worker_failure(RuntimeError("PATCH_CHECK_FAILED:error: corrupt patch at line 8")), "PATCH_CHECK_FAILED/CORRUPT_DIFF")
         self.assertEqual(worker_failure(RuntimeError("PATCH_CHECK_FAILED:private response body")), "PATCH_CHECK_FAILED")
@@ -99,7 +119,8 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
         router.complete = AsyncMock(side_effect=[bad, good])
         preflight = Mock(return_value=Mock(returncode=0, stdout="", stderr=""))
         with (
-            patch("controller.persistent_worker.FreeCloudRouter", return_value=router),
+            patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": "true"}),
+            patch("controller.persistent_worker.ModelFabricOnlyClient", return_value=router),
             patch("controller.persistent_worker.run", preflight),
         ):
             payload, _ = asyncio.run(propose_patch(issue, "FILE docs/a.md\nold\nEND FILE", ["docs/a.md"]))
