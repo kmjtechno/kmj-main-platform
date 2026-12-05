@@ -163,14 +163,22 @@ final class KslpCustomerWorkspaceTest extends TestCase
         }
 
         $response = $this->actingAs($user)->get('/licensing');
-        $response->assertOk()->assertInertia(function (Assert $page) use ($cases, $ids): void {
-            $page->component('licensing-hub')->has('product_entitlements', count($cases));
-            foreach ($cases as $index => $case) {
-                $page->where('product_entitlements.'.$index.'.id', $ids[$index])
-                    ->where('product_entitlements.'.$index.'.status', $case[3])
-                    ->where('product_entitlements.'.$index.'.signed_license_issued', false);
-            }
-        });
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('licensing-hub')
+            ->where('product_entitlements', function ($records) use ($cases, $ids): bool {
+                // Organization bootstrap also grants its own sandbox access.
+                // Match our exact fixtures by ID, not global count or tie order.
+                $byId = collect($records)->keyBy('id');
+                foreach ($cases as $index => $case) {
+                    $record = $byId->get($ids[$index]);
+                    if (! is_array($record) || $record['status'] !== $case[3]
+                        || $record['signed_license_issued'] !== false) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }));
         foreach ($cases as $index => $case) {
             $this->assertDatabaseHas('entitlements', ['id' => $ids[$index], 'status' => $case[0]]);
         }
