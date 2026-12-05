@@ -327,6 +327,90 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             ->where('license_id', $licenseId)->where('action', 'transferred')->count());
     }
 
+    /**
+     * A signature/nonce may have alternative unpadded Base64URL spellings
+     * with identical decoded bytes. Native Rust rejects these aliases;
+     * PHP must reject them too before deactivating an existing customer seat.
+     */
+    public function test_noncanonical_protocol_base64url_aliases_cannot_transfer_a_seat(): void
+    {
+        [$user, $licenseId, $original] = $this->activeAccount();
+        $this->signedIn($user);
+        [$identity, $secret] = $this->identity();
+        $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertOk()->json();
+        $activationMessage = 'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'];
+        $activationSignature = rtrim(strtr(base64_encode(
+            sodium_crypto_sign_detached($activationMessage, $secret),
+        ), '+/', '-_'), '=');
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('b', 64),
+            'request_id' => (string) Str::uuid(),
+            'challenge_id' => $challenge['challenge_id'],
+            'nonce' => $challenge['nonce'],
+            'signature' => $activationSignature,
+            'reason' => 'Authorized device migration with signed proof',
+        ]);
+
+        foreach (['signature', 'device_signature'] as $field) {
+            $alias = $this->noncanonicalAlias($payload[$field]);
+            self::assertSame(
+                base64_decode(strtr($payload[$field], '-_', '+/'), true),
+                base64_decode(strtr($alias, '-_', '+/'), true),
+            );
+            $bad = [...$payload, $field => $alias];
+            $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $bad)
+                ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+        }
+
+        $aliasedNonce = $this->noncanonicalAlias($payload['nonce']);
+        self::assertSame(
+            base64_decode(strtr($payload['nonce'], '-_', '+/'), true),
+            base64_decode(strtr($aliasedNonce, '-_', '+/'), true),
+        );
+        // Both Ed25519 messages are re-signed for the aliased nonce, so the
+        // only remaining negative is its noncanonical protocol encoding.
+        $badNonce = [
+            ...$payload,
+            'nonce' => $aliasedNonce,
+            'signature' => rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
+                'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$aliasedNonce,
+                $secret,
+            )), '+/', '-_'), '='),
+        ];
+        $badNonce = $this->withDeviceBindingSignature($licenseId, $secret, $badNonce);
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $badNonce)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $original, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_activation_challenges', [
+            'id' => $challenge['challenge_id'], 'used_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
+    }
+
+    private function noncanonicalAlias(string $encoded): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+        $last = strpos($alphabet, substr($encoded, -1));
+        $unusedBitsMask = match (strlen($encoded) % 4) {
+            2 => 15,
+            3 => 3,
+            default => 0,
+        };
+        if ($last === false || $unusedBitsMask === 0 || ($last & $unusedBitsMask) !== 0) {
+            self::fail('Test requires a canonical Base64URL value with unused low bits');
+        }
+
+        return substr($encoded, 0, -1).$alphabet[$last + 1];
+    }
+
     public function test_invalid_signature_rolls_back_old_seat_and_unconsumed_challenge(): void
     {
         [$user, $licenseId, $original] = $this->activeAccount();
