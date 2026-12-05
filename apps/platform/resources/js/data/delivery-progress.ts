@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kslp-cloudos-reserved-first-party-20261205',
+        title: 'Licensing Hub: reserve first-party CloudOS identity from developer issuers',
+        state: 'active',
+        detail: 'SOURCE ONLY: KMJ_CLOUDOS and official Autonomous IDE product codes are reserved to the owner in delegated registration and issuance. Historical vendor-origin CloudOS records cannot activate an official device or request CloudOS customer device transfer. Legitimate first-party CloudOS remains unchanged; customer transfer is still DEFAULT OFF.',
+        evidence:
+            'PR #1363 RED baseline f3da86c8: PostgreSQL18 confirmed four policy failures including suspended delegated issuer receiving HTTP 200 instead of 409, plus vendor registration/issuance/activation. Fix is scoped to existing KSLP authority, control plane and transfer checks with regression tests. Exact-head CI, independent review, ELITE staging and offsite restore are still required; no signing key or production deployment was changed.',
+    },
+    {
         id: 'kslp-customer-signed-device-transfer-default-off-20261122',
         title: 'KSLP customer device transfer: verified possession proof and cooldown',
         state: 'active',
