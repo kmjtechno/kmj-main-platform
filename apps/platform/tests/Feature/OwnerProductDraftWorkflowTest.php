@@ -155,6 +155,20 @@ final class OwnerProductDraftWorkflowTest extends TestCase
         Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/chat/completions'));
     }
 
+    public function test_nonzero_decimal_string_that_underflows_never_reaches_cloud_completion(): void
+    {
+        config(['product_studio.text.enabled' => true, 'product_studio.text.api_key' => 'test-only-not-a-key', 'product_studio.text.model' => 'openrouter/free']);
+        foreach (['1e-9999', '-1e-9999'] as $price) {
+            Http::swap(new Factory);
+            Http::fake(['openrouter.ai/api/v1/models' => Http::response(['data' => [['id' => 'openrouter/free', 'pricing' => ['prompt' => $price, 'completion' => '0']]]])]);
+            $this->actingAs($this->owner())->withSession(['auth.password_confirmed_at' => time()])
+                ->postJson('/operator/products/draft', ['name' => 'KMJ Price Guard'])->assertStatus(503);
+            Http::assertSentCount(1);
+            Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/chat/completions'));
+            self::assertSame(0, Product::query()->count());
+        }
+    }
+
     public function test_cloud_quota_error_stops_without_paid_retry_and_cools_down(): void
     {
         config(['product_studio.text.enabled' => true, 'product_studio.text.api_key' => 'test-only-not-a-key', 'product_studio.text.model' => 'openrouter/free']);
@@ -509,6 +523,29 @@ final class OwnerProductDraftWorkflowTest extends TestCase
             ->assertStatus(503)->assertJsonPath('code', 'RESPONSE_COST_REPORTED_NONZERO');
         Http::assertSentCount(2);
         self::assertSame(0, Product::query()->count());
+    }
+
+    public function test_underflowing_cost_strings_in_inline_and_metadata_receipts_are_not_free(): void
+    {
+        config(['product_studio.text.enabled' => true, 'product_studio.text.api_key' => 'test-only-not-a-key', 'product_studio.text.model' => 'openrouter/free']);
+        $id = 'gen-1234567890abcdefghijklmnopqrst';
+        foreach ([
+            ['usage' => ['cost' => '1e-9999'], 'metadata' => null],
+            ['usage' => ['total_tokens' => 42], 'metadata' => ['id' => $id, 'total_cost' => '1e-9999', 'usage' => 0, 'is_byok' => false]],
+            ['usage' => ['total_tokens' => 42], 'metadata' => ['id' => $id, 'total_cost' => 0, 'usage' => '1e-9999', 'is_byok' => false]],
+        ] as $case) {
+            Http::swap(new Factory);
+            Http::fake([
+                'openrouter.ai/api/v1/models' => Http::response(['data' => [['id' => 'openrouter/free', 'pricing' => ['prompt' => '0.000', 'completion' => '0e-8']]]]),
+                'openrouter.ai/api/v1/chat/completions' => Http::response(['id' => $id, 'usage' => $case['usage'], 'choices' => [['finish_reason' => 'stop', 'message' => ['content' => '{}']]]]),
+                'openrouter.ai/api/v1/generation*' => Http::response(['data' => $case['metadata']]),
+            ]);
+            $this->actingAs($this->owner())->withSession(['auth.password_confirmed_at' => time()]);
+            $this->postJson('/operator/products/from-brief', ['brief' => 'interactive wall projection software', 'request_id' => (string) Str::uuid()])
+                ->assertStatus(503)->assertJsonPath('code', 'RESPONSE_COST_REPORTED_NONZERO');
+            Http::assertSentCount($case['metadata'] === null ? 2 : 3);
+            self::assertSame(0, Product::query()->count());
+        }
     }
 
     public function test_missing_generation_id_fails_closed_without_metadata_request(): void

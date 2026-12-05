@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'product-studio-exact-zero-price-20261205',
+        title: 'Product Studio: exact-zero provider decimal strings',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject nonzero provider price and billed-cost decimal strings that underflow to zero when cast to float. Keep zero-only routing, receipt checks and private draft controls.',
+        evidence:
+            'Standalone PHP underflow reproduced. Catalog, inline receipt and authenticated generation receipt regressions use fake provider responses. Exact-head CI and independent review remain required; no live provider or production action.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
