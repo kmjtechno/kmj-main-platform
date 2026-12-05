@@ -365,7 +365,6 @@ final class KslpCustomerDeviceTransferTest extends TestCase
                 ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
         }
 
-
         $this->assertDatabaseHas('kslp_activations', [
             'id' => $original, 'deactivated_at' => null,
         ]);
