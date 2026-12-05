@@ -166,7 +166,7 @@ final class OpenAiCompatibleAdapter
      * @param  list<array{role: string, content: string}>  $messages
      * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
      */
-    public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false): array
+    public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false, ?array $structuredSchema = null): array
     {
         if ($strictCodingTokens !== null && ($strictCodingTokens < 1 || $strictCodingTokens > self::MAX_CODING_TOKENS)) {
             return ['ok' => false, 'content' => null, 'error_code' => 'invalid_output_limit'];
@@ -180,6 +180,15 @@ final class OpenAiCompatibleAdapter
             return ['ok' => false, 'content' => null, 'error_code' => 'pinning_unavailable'];
         }
 
+        if ($structuredSchema !== null) {
+            $encoded = json_encode($structuredSchema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($strictCodingTokens !== null || $target['base'] !== 'https://openrouter.ai/api/v1'
+                || ($structuredSchema['type'] ?? null) !== 'object'
+                || ! is_string($encoded) || strlen($encoded) > 16000
+                || ! (new NativeOpenRouterAdmission($this->guard))->verify($target['base'], $apiKey, $approvedHosts, $model)) {
+                return ['ok' => false, 'content' => null, 'error_code' => 'structured_route_unverified'];
+            }
+        }
         $keyless = $target['base'] === self::KILO_BASE && $apiKey === '';
         if ($keyless && ($strictCodingTokens !== null || ! self::kiloPublicModel($model))) {
             return ['ok' => false, 'content' => null, 'error_code' => 'zero_spend_blocked'];
@@ -207,6 +216,26 @@ final class OpenAiCompatibleAdapter
         if ($privateData && $target['host'] === 'openrouter.ai') {
             $body['provider']['data_collection'] = 'deny';
             $body['provider']['zdr'] = true;
+        }
+        if ($structuredSchema !== null) {
+            $body['max_tokens'] = 4096;
+            $body['temperature'] = 0.3;
+            $body['usage'] = ['include' => true];
+            $body['response_format'] = [
+                'type' => 'json_schema',
+                'json_schema' => [
+                    'name' => 'kmj_structured_product_draft',
+                    'strict' => true,
+                    'schema' => $structuredSchema,
+                ],
+            ];
+            $body['provider'] = [
+                'allow_fallbacks' => false,
+                'require_parameters' => true,
+                'data_collection' => 'deny',
+                'zdr' => true,
+                'max_price' => ['prompt' => 0, 'completion' => 0, 'request' => 0, 'image' => 0],
+            ];
         }
         if ($strictCodingTokens !== null) {
             // Independently verify this exact account and model before sending source.
@@ -261,6 +290,12 @@ final class OpenAiCompatibleAdapter
         if ($status === 429) {
             return $fail('rate_limited');
         }
+        if ($structuredSchema !== null && in_array($status, [400, 404, 422], true)) {
+            return $fail('FREE_CLOUD_NO_COMPATIBLE_ENDPOINT');
+        }
+        if ($structuredSchema !== null && $status === 402) {
+            return $fail('FREE_CLOUD_QUOTA_UNAVAILABLE');
+        }
         if ($status >= 300) {
             return $fail($status >= 500 ? 'provider_unavailable' : 'unexpected_status');
         }
@@ -292,8 +327,80 @@ final class OpenAiCompatibleAdapter
         if (mb_strlen($content) > 8000) {
             return $fail('response_too_large');
         }
+        if ($structuredSchema !== null) {
+            if ($finishReason !== 'stop') {
+                return $fail('CLOUD_DRAFT_INCOMPLETE');
+            }
+            $receiptError = $this->structuredZeroReceipt($response, $target['base'], $target['host'], $target['ip'], $apiKey);
+            if ($receiptError !== null) {
+                return $fail($receiptError);
+            }
+            try {
+                $decoded = json_decode($content, true, 32, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                return $fail('CLOUD_DRAFT_INVALID');
+            }
+            if (! is_array($decoded) || array_is_list($decoded)) {
+                return $fail('CLOUD_DRAFT_INVALID');
+            }
+        }
 
         return ['ok' => true, 'content' => $content, 'error_code' => null, 'rate' => $rate];
+    }
+
+    /** Single pinned read-only billing witness, never a second inference. */
+    private function structuredZeroReceipt(
+        \Illuminate\Http\Client\Response $response,
+        string $base,
+        string $host,
+        string $ip,
+        string $apiKey,
+    ): ?string {
+        $inline = $response->json('usage.cost');
+        if ($inline !== null) {
+            return self::exactCostZero($inline)
+                ? null : (self::priceNumber($inline) ? 'RESPONSE_COST_REPORTED_NONZERO' : 'RESPONSE_COST_NOT_VERIFIED_ZERO');
+        }
+
+        $id = $response->json('id');
+        if (! is_string($id) || preg_match('/\Agen-[A-Za-z0-9_-]{8,120}\z/', $id) !== 1) {
+            return 'RESPONSE_COST_NOT_VERIFIED_ZERO';
+        }
+        try {
+            $receipt = Http::withOptions([
+                'allow_redirects' => false,
+                'curl' => [CURLOPT_RESOLVE => [$host.':443:'.$ip]],
+            ])->withToken($apiKey)->acceptJson()->timeout(10)->connectTimeout(5)
+                ->get($base.'/generation', ['id' => $id]);
+        } catch (ConnectionException) {
+            return 'RESPONSE_COST_NOT_VERIFIED_ZERO';
+        }
+        if (! $receipt->successful() || strlen($receipt->body()) > 50000
+            || $receipt->json('data.id') !== $id
+            || $receipt->json('data.is_byok') !== false) {
+            return 'RESPONSE_COST_NOT_VERIFIED_ZERO';
+        }
+        $cost = $receipt->json('data.total_cost');
+        $usage = $receipt->json('data.usage');
+        if (! self::priceNumber($cost) || ($usage !== null && ! self::priceNumber($usage))) {
+            return 'RESPONSE_COST_NOT_VERIFIED_ZERO';
+        }
+
+        return self::exactCostZero($cost) && ($usage === null || self::exactCostZero($usage))
+            ? null : 'RESPONSE_COST_REPORTED_NONZERO';
+    }
+
+    private static function priceNumber(mixed $value): bool
+    {
+        return is_int($value) || is_float($value)
+            || (is_string($value) && is_numeric($value));
+    }
+
+    private static function exactCostZero(mixed $value): bool
+    {
+        return $value === 0
+            || (is_string($value)
+                && preg_match('/\A[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?[0-9]+)?\z/', $value) === 1);
     }
 
     /**
