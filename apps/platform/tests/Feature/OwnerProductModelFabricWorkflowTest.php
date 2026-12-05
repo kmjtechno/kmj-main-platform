@@ -72,6 +72,16 @@ final class OwnerProductModelFabricWorkflowTest extends TestCase
         $this->get('/operator/products')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('generation.text_configured', true));
 
+        // Even current free chat evidence is not enough for structured drafts:
+        // the real gateway only admits the fixed OpenRouter :free endpoint.
+        $provider = AiProvider::query()->where('organization_id', $this->organizationId)->sole();
+        $provider->update(['preset' => 'groq', 'base_url' => 'https://api.groq.com/openai/v1']);
+        $this->get('/operator/products')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('generation.text_configured', false));
+        $provider->update(['preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1']);
+        $this->get('/operator/products')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('generation.text_configured', true));
+
         // A previously admitted route that loses independent pricing proof
         // must immediately disable the button without sending a model request.
         AiModelEvidence::query()->where('organization_id', $this->organizationId)
