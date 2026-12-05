@@ -9,6 +9,7 @@ use App\Models\AiModelRequest;
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricGateway;
+use App\Services\AiProviders\ModelFabricRouter;
 use App\Services\AiProviders\ProviderManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -177,6 +178,64 @@ final class ModelFabricGatewayTest extends TestCase
         $this->assertSame('NO_FREE_ROUTE_AVAILABLE', $result['error_code']);
         Http::assertNothingSent();
         $this->assertSame(0, AiModelRequest::query()->count());
+    }
+
+    public function test_verified_public_cloud_requires_consent_and_never_uses_credit_or_custom_routes(): void
+    {
+        $credit = $this->provider('gemini', 'Credit', 'https://generativelanguage.googleapis.com/v1beta/openai', 'credit-model');
+        AiModelEvidence::query()->where('ai_provider_id', $credit->id)->update([
+            'cost_class' => 'credit-limited',
+            'credit_daily_cap' => 100,
+            'credit_hard_cap_attested_at' => now(),
+        ]);
+        $this->provider('groq', 'Unpinned endpoint', 'https://api.example.test/v1', 'untrusted-model');
+
+        Http::fake();
+        $gateway = app(ModelFabricGateway::class);
+        $messages = [['role' => 'user', 'content' => 'Public product description']];
+        $this->assertSame('public_cloud_consent_required', $gateway->complete(
+            $this->org, $messages, verifiedPublicCloudOnly: true,
+        )['error_code']);
+        $result = $gateway->complete($this->org, $messages, publicPromptsConfirmed: true, verifiedPublicCloudOnly: true);
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', $result['error_code']);
+        Http::assertNothingSent();
+        $this->assertSame(0, AiModelRequest::query()->count());
+    }
+
+    public function test_verified_public_cloud_uses_only_an_official_current_free_route(): void
+    {
+        $provider = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'free-model');
+        Http::fake(['api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'public draft']]]], 200)]);
+
+        $result = app(ModelFabricGateway::class)->complete(
+            $this->org, [['role' => 'user', 'content' => 'Public facts']],
+            publicPromptsConfirmed: true, verifiedPublicCloudOnly: true,
+        );
+        $this->assertTrue($result['ok']);
+        $this->assertSame('public draft', $result['content']);
+        Http::assertSentCount(1);
+        $this->assertSame(1, AiModelRequest::query()->where('ai_provider_id', $provider->id)->where('outcome', 'ok')->count());
+
+        AiModelEvidence::query()->where('ai_provider_id', $provider->id)->update(['expires_at' => now()->subMinute()]);
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', app(ModelFabricGateway::class)->complete(
+            $this->org, [['role' => 'user', 'content' => 'Public facts']],
+            publicPromptsConfirmed: true, verifiedPublicCloudOnly: true,
+        )['error_code']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_wrong_organization_evidence_cannot_admit_private_coding(): void
+    {
+        $provider = $this->provider('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'vendor/model:free');
+        $proof = AiModelEvidence::query()->where('ai_provider_id', $provider->id)->firstOrFail();
+        $proof->update(['capabilities' => ['code'], 'data_handling' => 'no-training-documented']);
+        $router = app(ModelFabricRouter::class);
+        $this->assertSame('ROUTE_AVAILABLE', $router->plan($this->org, 'code', true, true)['status']);
+
+        $other = (string) Str::uuid();
+        DB::table('organizations')->insert(['id' => $other, 'name' => 'Unrelated', 'created_at' => now(), 'updated_at' => now()]);
+        $proof->update(['organization_id' => $other]);
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', $router->plan($this->org, 'code', true, true)['status']);
     }
 
     public function test_rate_limit_fails_over_to_the_next_verified_route_and_cools_the_first(): void
