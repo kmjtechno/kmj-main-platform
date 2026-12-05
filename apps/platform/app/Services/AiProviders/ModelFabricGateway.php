@@ -67,6 +67,7 @@ final class ModelFabricGateway
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array{provider_id: string, model: string}|null  $selectedRoute
      * @param  array{provider_id: string, model: string}|null  $nativeRoute
+     * @param  array<string, mixed>|null  $structuredSchema
      * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int}
      */
     public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null): array
@@ -75,8 +76,9 @@ final class ModelFabricGateway
         if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
             return $this->fail('public_cloud_consent_required', 0, $profile);
         }
-        if ($structuredSchema !== null && (! $verifiedPublicCloudOnly || $privateSource
-            || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
+        // The preceding public-cloud admission already rejects private
+        // payloads, non-chat capabilities and absent consent before routing.
+        if ($structuredSchema !== null && ! $verifiedPublicCloudOnly) {
             return $this->fail('structured_policy_required', 0, $profile);
         }
 

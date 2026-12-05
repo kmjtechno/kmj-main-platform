@@ -165,6 +165,7 @@ final class OpenAiCompatibleAdapter
      *
      * @param  list<string>  $approvedHosts
      * @param  list<array{role: string, content: string}>  $messages
+     * @param  array<string, mixed>|null  $structuredSchema
      * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
      */
     public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false, ?array $structuredSchema = null): array
