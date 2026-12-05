@@ -12,7 +12,8 @@ from typing import Any
 import httpx
 
 from controller.main import SYSTEM_PROMPT
-from controller.model_router import FreeCloudRouter, NoFreeRouteAvailable
+from controller.model_router import NoFreeRouteAvailable
+from controller.modelfabric_worker import ModelFabricOnlyClient
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = os.getenv("GITHUB_REPOSITORY", "kmjtechno/kmj-main-platform")
@@ -403,7 +404,11 @@ def select_issue(gh: GitHubClient) -> dict[str, Any] | None:
 
 
 async def propose_patch(issue: dict[str, Any], context: str = "", scope: list[str] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
-    router = FreeCloudRouter()
+    # An unset/false flag must deny coding rather than falling back to a
+    # legacy provider account that might bill or receive private source.
+    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
+        raise NoFreeRouteAvailable("MODELFABRIC_ONLY_REQUIRED")
+    router = ModelFabricOnlyClient()
     prompt = f"""Implement this GitHub issue as one small safe patch.
 Issue #{issue['number']}: {issue.get('title', '')}
 
@@ -488,25 +493,13 @@ def run_verification(paths: list[str]) -> tuple[bool, str]:
 
 
 def reconcile_agent_prs(gh: GitHubClient) -> bool:
-    progressed = False
-    for pr in gh.open_agent_prs():
-        pr_number = int(pr["number"])
-        sha = str(pr.get("head", {}).get("sha", ""))
-        files = gh.pr_files(pr_number)
-        require_platform = any(path.startswith("apps/platform/") for path in files)
-        if not sha or not gh.checks_green(sha, require_platform=require_platform):
-            continue
-        if not enabled("KMJ_AUTO_MERGE_ENABLED"):
-            continue
-        merged = gh.merge_pr(pr_number, sha)
-        if merged.get("merged"):
-            match = re.search(r"Autonomous-Issue:\s*(\d+)", str(pr.get("body") or ""))
-            if match:
-                issue_number = int(match.group(1))
-                gh.remove_label(issue_number, RUNNING_LABEL)
-                gh.comment(issue_number, f"Autonomous PR #{pr_number} passed CI and was merged. Staging promotion/deploy will continue through the guarded pipeline.")
-            progressed = True
-    return progressed
+    """Read-only CI does not authorize an unattended protected merge.
+
+    A green check cannot prove independent review, release ancestry, signed
+    root staging, or a safe production pointer. Only the owner-reviewed
+    integration process may merge a prepared PR.
+    """
+    return False
 
 
 def prepare_branch(issue_number: int) -> str:
@@ -685,6 +678,9 @@ def resume_prepared_prs(gh: GitHubClient) -> bool:
 def main() -> int:
     if not enabled("KMJ_EXECUTION_ENABLED") or not enabled("KMJ_AUTONOMOUS_WRITE_ENABLED"):
         print("KMJ autonomous worker: execution gate is closed; no repository writes performed.")
+        return 0
+    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
+        print("KMJ autonomous worker: ModelFabric-only gate is closed; no repository writes.")
         return 0
     gh = GitHubClient()
     gh.ensure_labels()

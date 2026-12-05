@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-private-worker-native-ticket-20261205',
+        title: 'ModelFabric: admission-bound autonomous coding worker',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Main Platform autonomous worker requires explicit ModelFabric-only mode before any GitHub write or AI coding, and routes private source exclusively to KMJ ModelFabric with owner consent, scoped bearer, strict-free-cloud current quota and exact-body native admission. Unset mode cannot select a legacy direct provider; unattended CI-only auto-merge is disabled in the worker code as well as its workflow.',
+        evidence:
+            'PR #1364 adds an offline MockTransport failure/success regression suite, worker and preflight policy gating, and an owner-opt-in deployment contract. Exact-head CI, security review, real provider zero-billing receipts, signed worker admission and owner-authenticated ELITE staging approval are still mandatory. No cloud inference, source upload, live credential or production release is claimed.',
+    },
+    {
         id: 'kslp-cloudos-reserved-first-party-20261205',
         title: 'Licensing Hub: reserve KMJ first-party identities from developer issuers',
         state: 'active',
