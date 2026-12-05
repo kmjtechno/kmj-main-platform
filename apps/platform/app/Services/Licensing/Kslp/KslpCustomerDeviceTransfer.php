@@ -84,7 +84,27 @@ final class KslpCustomerDeviceTransfer
             $existing = DB::table('kslp_activations')
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
-            if ($existing === null) {
+            if ($existing !== null) {
+                // A normal activation also owns an idempotency key. Never
+                // acknowledge it as a customer transfer unless the LATEST
+                // committed transfer audit event proves this exact request
+                // and this customer initiated an actual seat replacement.
+                $event = DB::table('kslp_license_events')
+                    ->where('license_id', $licenseId)
+                    ->where('action', 'transferred')
+                    ->orderByDesc('id')
+                    ->first(['actor_id', 'metadata']);
+                $metadata = is_string($event?->metadata)
+                    ? json_decode($event->metadata, true)
+                    : null;
+                if ($event === null
+                    || ! hash_equals('customer:'.$actor->getKey(), (string) $event->actor_id)
+                    || ! is_array($metadata)
+                    || ! is_string($metadata['transfer_request_sha256'] ?? null)
+                    || ! hash_equals(hash('sha256', $idempotencyKey), $metadata['transfer_request_sha256'])) {
+                    throw new DomainException('KSLP_TRANSFER_RETRY_UNPROVEN');
+                }
+            } else {
                 $this->requireTransferWindow($licenseId, $newServerIdentity, $newMachineHash);
             }
 
