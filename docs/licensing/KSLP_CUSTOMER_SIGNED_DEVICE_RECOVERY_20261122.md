@@ -26,15 +26,25 @@ The protected, CSRF-checked, 3/min rate-limited web endpoints are:
   KSLP-ACTIVATE-v1.
 - POST /licensing/devices/transfer/{license}/complete
   Requires the NEW device signature on the exact
-  KSLP-ACTIVATE-v1|license_id|nonce challenge, a hashed machine ID,
-  UUID request idempotency key and 8–240 character audit reason.
+  KSLP-ACTIVATE-v1|license_id|nonce challenge, a 64-character lowercase
+  hashed machine ID, UUID request idempotency key and 8–240 character audit
+  reason. It ALSO requires an independent base64url Ed25519
+  `device_signature` over exactly:
+  `KSLP-DEVICE-TRANSFER-v1|license_id|server_identity|machine_hash|request_id|challenge_id|nonce`
+  (UTF-8, ASCII separators, no trailing newline). Both signatures must
+  come from the same new-device private key. Neither may be substituted
+  for the other.
 
-The client keeps its Ed25519 private key locally. A caller cannot pass
-a false device secret, skip signed proof or transfer an unrelated license.
+The client keeps its Ed25519 private key locally. A valid transfer-specific
+signature prevents changing the claimed machine hash or request ID after
+proof is generated. It does NOT independently attest that a software
+client derived the machine hash from genuine hardware; signed native SDK
+conformance remains a prerequisite for enabling this default-OFF feature.
 
 In a PostgreSQL transaction the server locks the original license,
-rechecks ownership, plan, status, active activation and the 24h
-server-enforced transfer cooldown. It then consumes the challenge
+rechecks ownership, current organization membership/role (locking the
+membership row against concurrent role change), plan, status, active
+activation and the 24h server-enforced transfer cooldown. It then consumes the challenge
 atomically, replaces the old binding, records an event and advances
 the monotonic sequence. A failure leaves the original binding and
 unused challenge intact. An exact retry cannot double-increment.
