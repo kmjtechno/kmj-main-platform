@@ -181,6 +181,55 @@ final class KslpDeveloperAppsTest extends TestCase
                 ->missing('keys.0.machine_identity_hash'));
     }
 
+    public function test_corrupt_historical_key_cross_tenant_and_product_links_never_surface_in_directory(): void
+    {
+        [$ownerA, $orgA] = $this->owner('Tenant Invariant A');
+        $this->enroll($orgA);
+        $productA = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($orgA, 'VENDOR.INVARIANTA', 'Tenant App A');
+        $keyA = app(KslpDeveloperKeys::class)->issue(
+            $orgA, 'VENDOR.INVARIANTA', 'private-tenant-a-customer', 'trial', (string) $ownerA->id,
+        );
+
+        [$ownerB, $orgB] = $this->owner('Tenant Invariant B');
+        $this->enroll($orgB);
+        $productB = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($orgB, 'VENDOR.INVARIANTB', 'Tenant App B');
+        app(KslpDeveloperKeys::class)->issue(
+            $orgB, 'VENDOR.INVARIANTB', 'tenant-b-customer', 'trial', (string) $ownerB->id,
+        );
+
+        $id = DB::table('kslp_license_keys')->where('license_id', $keyA['license_id'])->value('id');
+        self::assertNotNull($id);
+        // A legacy or manually corrupted row can reference a real license
+        // with a different issuer. Foreign keys alone do not prevent this.
+        DB::table('kslp_license_keys')->where('id', $id)->update(['organization_id' => $orgB]);
+        $this->actingAs($ownerB)->get('/developer/apps')
+            ->assertOk()->assertDontSee('private-tenant-a-customer')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('developer-apps')->has('keys', 1)
+                ->where('keys.0.organization_id', $orgB)
+                ->where('keys.0.customer_id', 'tenant-b-customer'));
+
+        // Restore its issuer, but forge a second tenant's product binding.
+        DB::table('kslp_license_keys')->where('id', $id)->update([
+            'organization_id' => $orgA, 'licensed_product_id' => $productB['id'],
+        ]);
+        $this->actingAs($ownerA)->get('/developer/apps')
+            ->assertOk()->assertDontSee('private-tenant-a-customer')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('developer-apps')->has('keys', 0));
+
+        // A consistent row remains visible after restoring its original
+        // product identity, proving this is a join guard, not a blanket deny.
+        DB::table('kslp_license_keys')->where('id', $id)
+            ->update(['licensed_product_id' => $productA['id']]);
+        $this->actingAs($ownerA)->get('/developer/apps')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('developer-apps')->has('keys', 1)
+            ->where('keys.0.customer_id', 'private-tenant-a-customer'));
+    }
+
     public function test_trial_batch_is_atomic_only_trial_and_one_time_visible(): void
     {
         [$owner, $org] = $this->owner('Bounded Batch Developer');
