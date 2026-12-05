@@ -30,6 +30,7 @@ export type ProductContent = {
 export type GenerationConfiguration = {
     text_configured: boolean;
     image_configured: boolean;
+    modelfabric_enabled?: boolean;
 };
 export const emptyProductContent = (): ProductContent => ({
     headline: '',
@@ -146,6 +147,7 @@ export default function ProductContentEditor({
     latestSummary.current = summary;
     const manualEditRevision = useRef(0);
     const [facts, setFacts] = useState('');
+    const [publicFactsConfirmed, setPublicFactsConfirmed] = useState(false);
     const latestFacts = useRef(facts);
     latestFacts.current = facts;
     const [busy, setBusy] = useState(false);
@@ -195,6 +197,7 @@ export default function ProductContentEditor({
                 name,
                 category,
                 context: facts || summary,
+                public_facts_confirmed: publicFactsConfirmed ? '1' : '0',
             });
             if (
                 identity.current.name !== requested.name ||
@@ -228,6 +231,7 @@ export default function ProductContentEditor({
                 ...next,
                 image_alt: latestContent.current.image_alt || name,
             });
+            if (generation?.modelfabric_enabled) setPublicFactsConfirmed(false);
             setNotice(
                 'AI content filled into the form. Review any suggested name separately; nothing is saved yet.',
             );
@@ -299,10 +303,31 @@ export default function ProductContentEditor({
                     rows={3}
                     maxLength={8000}
                     value={facts}
-                    onChange={(event) => setFacts(event.target.value)}
+                    onChange={(event) => {
+                        setFacts(event.target.value);
+                        setPublicFactsConfirmed(false);
+                    }}
                     placeholder="Intended users, actual features, supported platforms and limitations. These facts are sent to the cloud provider. Do not enter secrets or private customer data."
                 />
             </label>
+            {generation?.modelfabric_enabled && (
+                <label className="flex items-start gap-2 text-xs">
+                    <input
+                        type="checkbox"
+                        checked={publicFactsConfirmed}
+                        disabled={busy}
+                        onChange={(event) =>
+                            setPublicFactsConfirmed(event.target.checked)
+                        }
+                        className="mt-1"
+                    />
+                    <span>
+                        I confirm these are public product facts and approve
+                        ModelFabric verified-free cloud processing. No secrets,
+                        private source or customer data.
+                    </span>
+                </label>
+            )}
             <div className="flex flex-wrap items-center gap-3">
                 <button
                     type="button"
@@ -311,7 +336,9 @@ export default function ProductContentEditor({
                         busy ||
                         retrySeconds > 0 ||
                         name.trim().length < 2 ||
-                        !generation?.text_configured
+                        !generation?.text_configured ||
+                        (generation?.modelfabric_enabled === true &&
+                            !publicFactsConfirmed)
                     }
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-red-600 px-4 text-xs font-bold text-white disabled:opacity-50"
                 >

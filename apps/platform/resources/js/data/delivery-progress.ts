@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'product-studio-modelfabric-scoped-consent-20261205',
+        title: 'Product Studio: scoped ModelFabric cloud and consent',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in owner-scoped ModelFabric text integration with public-facts consent, central schema and price receipt checks, saved private drafts and non-AI manual fallback.',
+        evidence:
+            'On stacked draft #1355. Legacy provider transport remains until full migration and reviewed cutover; exact-head CI, review and staging owner acceptance pending.',
+    },
+    {
         id: 'modelfabric-structured-verified-zero-20261205',
         title: 'ModelFabric: trusted JSON schema and verified zero-cost receipts',
         state: 'active',
