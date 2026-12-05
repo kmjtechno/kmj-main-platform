@@ -46,7 +46,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
     }
 
     /** @param array<string, string> $payload
-     *  @return array<string, string>
+     * @return array<string, string>
      */
     private function withDeviceBindingSignature(string $licenseId, string $secret, array $payload): array
     {
