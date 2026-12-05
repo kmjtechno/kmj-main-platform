@@ -246,7 +246,12 @@ final class KslpLicenseControlPlane
             }
 
             DB::table('kslp_activations')->where('license_id', $id)->whereNull('deactivated_at')->update(['deactivated_at' => now(), 'updated_at' => now()]);
-            $this->event($id, $actor, 'transferred', $reason);
+            // Persist only a digest, never the raw idempotency token. A customer
+            // retry must prove it belongs to this transfer, not to an ordinary
+            // activation with the same request key.
+            $this->event($id, $actor, 'transferred', $reason, [
+                'transfer_request_sha256' => hash('sha256', $key),
+            ]);
 
             return $this->activate($id, $server, $machine, $key, $actor, $challengeId, $nonce, $proof);
         }, 3);
