@@ -1,0 +1,16 @@
+{
+  "protocol": "KSLP-DEVICE-TRANSFER-v1",
+  "purpose": "NON_PRODUCTION_DETERMINISTIC_INTEROPERABILITY_TEST_ONLY",
+  "warning": "STATIC TEST KEY; NEVER USE AS A PRODUCTION KEY OR SECRET",
+  "seed_hex_test_only": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "license_id": "12345678-1234-4123-8123-1234567890ab",
+  "server_identity": "ed25519:A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  "machine_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "request_id": "87654321-1234-4123-8123-1234567890ab",
+  "challenge_id": "11111111-2222-4333-8444-555555555555",
+  "nonce": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "activation_message_utf8": "KSLP-ACTIVATE-v1|12345678-1234-4123-8123-1234567890ab|ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "activation_signature_base64url": "N0JxNUx4wPAxxZXf5i8iIzvkaatuDVr_Hk6RjTv0teYeDH7fOTr9SVR4Qr86JOaUy__7-Ay32FE_k7-TwCMJCA",
+  "transfer_message_utf8": "KSLP-DEVICE-TRANSFER-v1|12345678-1234-4123-8123-1234567890ab|ed25519:A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|87654321-1234-4123-8123-1234567890ab|11111111-2222-4333-8444-555555555555|ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "device_signature_base64url": "XxOEg-xwrBtq78hIPnCRGeiWp2RhQNabRBWMBvg5pMPDYuxje7cP5iXVcWPqfU4sD-RIDBaKHQz6FsvKMdWoDA"
+}
