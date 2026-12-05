@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kslp-developer-directory-relational-tenant-guard-20261205',
+        title: 'Licensing Hub: strict tenant-product license directory joins',
+        state: 'active',
+        detail: 'SOURCE ONLY: key listing requires consistent issuer organization, application organization and original signed product code before exposing customer metadata; actual license authority is unchanged.',
+        evidence:
+            'Database-backed regression corrupts issuer and product links, verifies fail-closed isolation and valid-link visibility. Exact-head CI and independent review required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
