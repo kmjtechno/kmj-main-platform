@@ -21,17 +21,28 @@ final class FreeCloudProductDraftGenerator
         return [
             'text_configured' => $this->configured('text'),
             'image_configured' => $this->configured('image'),
+            'modelfabric_enabled' => config('product_studio.modelfabric.enabled') === true,
         ];
     }
 
     public function configured(string $kind): bool
     {
         if ($kind === 'image') {
+            if (config('product_studio.modelfabric.enabled') === true) {
+                // An independently qualified ModelFabric image adapter is
+                // required; never reuse the old direct Workers inference path.
+                return false;
+            }
+
             return config('product_studio.image.enabled') === true
                 && config('product_studio.image.free_account_attested') === true
                 && (bool) preg_match('/^[a-f0-9]{32}$/D', (string) config('product_studio.image.account_id', ''))
                 && trim((string) config('product_studio.image.api_token', '')) !== '';
         }
+        if ($kind === 'text' && config('product_studio.modelfabric.enabled') === true) {
+            return \Illuminate\Support\Str::isUuid((string) config('product_studio.modelfabric.organization_id', ''));
+        }
+
         $model = (string) config('product_studio.text.model', '');
 
         return $kind === 'text'
@@ -156,6 +167,19 @@ final class FreeCloudProductDraftGenerator
         if (! is_array($draft)) {
             throw new RuntimeException('INVALID_CLOUD_DRAFT');
         }
+        return self::validateDraft($draft, $fromBrief);
+    }
+
+
+    /**
+     * Shared structured-draft contract for legacy source-only QA and the
+     * ModelFabric-only transition. Never trusts provider publication flags.
+     *
+     * @param  array<string, mixed>  $draft
+     * @return array<string, mixed>
+     */
+    public static function validateDraft(array $draft, bool $fromBrief): array
+    {
         $allowed = array_intersect_key($draft, array_flip(['summary', 'headline', 'description', 'features', 'faqs', 'photo_prompt', 'banner_prompt', ...($fromBrief ? ['name', 'category', 'offering_type'] : ['suggested_name'])]));
         $rules = [
             'summary' => ['required', 'string', 'max:600'],
@@ -246,7 +270,7 @@ final class FreeCloudProductDraftGenerator
     }
 
     /** @return array<string, mixed> */
-    private static function draftSchema(bool $fromBrief): array
+    public static function draftSchema(bool $fromBrief): array
     {
         $text = fn (int $maximum): array => ['type' => 'string', 'minLength' => 1, 'maxLength' => $maximum];
         $properties = [
