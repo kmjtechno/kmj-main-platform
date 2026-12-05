@@ -29,6 +29,12 @@ final class FreeCloudProductDraftGenerator
     public function configured(string $kind): bool
     {
         if ($kind === 'image') {
+            if (! app()->environment('testing')) {
+                // Retired direct-provider artwork may run only as isolated
+                // historical contract QA; staging/production require a new
+                // independently attested ModelFabric image capability.
+                return false;
+            }
             if (config('product_studio.modelfabric.enabled') === true) {
                 // An independently qualified ModelFabric image adapter is
                 // required; never reuse the old direct Workers inference path.
@@ -42,6 +48,12 @@ final class FreeCloudProductDraftGenerator
         }
         if ($kind === 'text' && config('product_studio.modelfabric.enabled') === true) {
             return Str::isUuid((string) config('product_studio.modelfabric.organization_id', ''));
+        }
+
+        if (! app()->environment('testing')) {
+            // Never allow the legacy direct OpenRouter path in a deployed
+            // application, even with old environment variables configured.
+            return false;
         }
 
         $model = (string) config('product_studio.text.model', '');
