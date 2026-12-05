@@ -13,9 +13,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'kslp-customer-signed-device-transfer-default-off-20261122',
         title: 'KSLP customer device transfer: verified possession proof and cooldown',
         state: 'active',
-        detail: 'Source-only default-OFF KSLP-v1 CloudOS self-service transfer backend uses verified account and organization capability, recent password confirmation, CSRF, Ed25519 new-device challenge, 24h cooldown, atomic seat replacement, audit and monotonic sequence. The customer Hub remains read-only without the separately approved native client SDK.',
+        detail: 'Source-only default-OFF KSLP-v1 CloudOS self-service transfer backend uses verified account/organization capability, password confirmation, CSRF, signed Ed25519 new-device proof, 24h cooldown and atomic seat replacement. Cached retries now require a matching actor/license-bound transfer audit record and SHA-256 request digest, rejecting an ordinary activation key. The customer Hub remains read-only without the separately approved native client SDK.',
         evidence:
-            'New KslpCustomerDeviceTransfer service, gated web routes, negative proof/tenant/replay/cooldown tests and source-only security runbook. No activated feature flag, signed client SDK, production install or claim of offline revocation.',
+            'PR #1362 RED test (27ad2c45) reproduced false HTTP 200 on an ordinary activation UUID: 1 failed, 1415 passed. GREEN candidate records only a digest in the existing transfer audit JSON (e71718c) and verifies retry provenance before success (8870bfe), preserving genuine idempotent retries. Exact-head CI/review still required. No enabled feature flag, signed SDK, production install or offline revocation claim.',
     },
     {
         id: 'cloudos-lease-eligibility-before-signing-20261204',
