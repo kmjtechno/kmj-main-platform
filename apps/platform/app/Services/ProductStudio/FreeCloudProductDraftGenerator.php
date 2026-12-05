@@ -2,6 +2,7 @@
 
 namespace App\Services\ProductStudio;
 
+use App\Models\AiProvider;
 use App\Services\AiProviders\ModelFabricRouter;
 use App\Services\Commerce\AdminProductManager;
 use Illuminate\Http\Client\Response;
@@ -67,7 +68,25 @@ final class FreeCloudProductDraftGenerator
                     verifiedPublicCloudOnly: true,
                 );
 
-                return $plan['status'] === 'ROUTE_AVAILABLE' && $plan['routes'] !== [];
+                // Structured Product Studio responses have a narrower
+                // contract than generic public chat: only the native fixed
+                // OpenRouter endpoint and exact :free model IDs qualify.
+                // Match the gateway's structuredSchema admission; a Kilo,
+                // custom or other free chat route must not light this button.
+                $openRouterIds = AiProvider::query()
+                    ->where('organization_id', $organizationId)
+                    ->where('preset', 'openrouter')
+                    ->where('base_url', 'https://openrouter.ai/api/v1')
+                    ->pluck('id')->all();
+
+                foreach ($plan['routes'] as $route) {
+                    if (in_array($route['provider_id'], $openRouterIds, true)
+                        && preg_match('/\\A[a-z0-9][a-z0-9._-]{0,62}\\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free\\z/', (string) $route['model']) === 1) {
+                        return true;
+                    }
+                }
+
+                return false;
             } catch (\Throwable) {
                 // Missing database tables or incomplete provider configuration
                 // must disable the button, not activate a legacy provider path.
