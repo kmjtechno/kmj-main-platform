@@ -39,6 +39,10 @@ CONTEXT_PREFIXES = ("docs/", "apps/platform/")
 MAX_CONTEXT_BYTES = 24000
 
 
+class WorkerWorkspaceNotReady(RuntimeError):
+    """The existing checkout is not safe for task branch creation."""
+
+
 def task_files(issue: dict[str, Any]) -> list[str]:
     """An optional explicit scope; never crawl the repository for model context."""
     body = str(issue.get("body") or "")
@@ -503,16 +507,29 @@ def reconcile_agent_prs(gh: GitHubClient) -> bool:
 
 
 def prepare_branch(issue_number: int) -> str:
+    # Never mutate the checkout before owner consent and a scoped token exist.
+    # Production/ELITE checkouts can contain uncommitted work from another
+    # worker: neither checkout -B, hard reset nor clean is permitted here.
+    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
+        raise NoFreeRouteAvailable("MODELFABRIC_ONLY_REQUIRED")
+    ModelFabricOnlyClient._token()
+
+    status = run(["git", "status", "--porcelain", "--untracked-files=all"])
+    if status.returncode != 0:
+        raise WorkerWorkspaceNotReady("GIT_STATUS_UNAVAILABLE")
+    if status.stdout.strip():
+        raise WorkerWorkspaceNotReady("GIT_WORKTREE_NOT_CLEAN")
+
+    fetched = run(["git", "fetch", "--no-tags", "origin", "main"])
+    if fetched.returncode != 0:
+        raise WorkerWorkspaceNotReady("GIT_FETCH_NOT_READY")
+
     branch = f"agent/auto-{issue_number}-{int(time.time())}"
-    for cmd in (
-        ["git", "fetch", "origin", "main"],
-        ["git", "checkout", "-B", branch, "origin/main"],
-        ["git", "reset", "--hard", "origin/main"],
-        ["git", "clean", "-fd"],
-    ):
-        completed = run(cmd)
-        if completed.returncode != 0:
-            raise RuntimeError(f"GIT_PREP_FAILED:{' '.join(cmd)}:{completed.stderr[-500:]}")
+    created = run(["git", "switch", "-c", branch, "origin/main"])
+    if created.returncode != 0:
+        # An existing branch, untracked collision, or failed checkout must
+        # never be recovered with -B, reset or clean.
+        raise WorkerWorkspaceNotReady("GIT_SAFE_BRANCH_UNAVAILABLE")
     return branch
 
 
@@ -599,7 +616,8 @@ def execute_one(gh: GitHubClient, occupied_paths: set[str] | None = None) -> tup
         apply_patch(patch)
         ok, evidence = run_verification(paths)
         if not ok:
-            run(["git", "reset", "--hard", "origin/main"])
+            # Preserve the failed patch and original checkout for investigation;
+            # a later task may continue only from a separately clean checkout.
             gh.remove_label(issue_number, RUNNING_LABEL)
             gh.add_labels(issue_number, [BLOCKED_LABEL])
             gh.comment(issue_number, "Autonomous patch failed local verification and was not pushed.\n\n```text\n" + evidence[-5000:] + "\n```")
@@ -617,6 +635,10 @@ def execute_one(gh: GitHubClient, occupied_paths: set[str] | None = None) -> tup
     except NoFreeRouteAvailable:
         gh.remove_label(issue_number, RUNNING_LABEL)
         print(f"KMJ autonomous worker: NO_FREE_ROUTE_AVAILABLE for issue #{issue_number}; task left open for retry.")
+        return False, set()
+    except WorkerWorkspaceNotReady:
+        gh.remove_label(issue_number, RUNNING_LABEL)
+        print(f"KMJ autonomous worker: safe checkout unavailable for issue #{issue_number}; original work preserved.")
         return False, set()
     except Exception as exc:
         gh.remove_label(issue_number, RUNNING_LABEL)
@@ -681,6 +703,11 @@ def main() -> int:
         return 0
     if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
         print("KMJ autonomous worker: ModelFabric-only gate is closed; no repository writes.")
+        return 0
+    try:
+        ModelFabricOnlyClient._token()
+    except NoFreeRouteAvailable:
+        print("KMJ autonomous worker: approved ModelFabric token unavailable; no checkout or repository writes.")
         return 0
     gh = GitHubClient()
     gh.ensure_labels()
