@@ -326,6 +326,49 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             ->where('action', 'transferred')->count());
     }
 
+    public function test_ordinary_activation_retry_key_never_masquerades_as_customer_transfer(): void
+    {
+        [$user, $licenseId, $original] = $this->activeAccount();
+        $this->signedIn($user);
+        [$identity, $secret] = $this->identity();
+        $originalActivationKey = (string) Str::uuid();
+        // Model a legitimate original activation using a UUID idempotency key
+        // and the same device key capable of signing an honest challenge.
+        DB::table('kslp_activations')->where('id', $original)->update([
+            'server_identity' => $identity,
+            'idempotency_key' => $originalActivationKey,
+        ]);
+        $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertOk()->json();
+        $signature = rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
+            'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'], $secret,
+        )), '+/', '-_'), '=');
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('a', 64),
+            'request_id' => $originalActivationKey,
+            'challenge_id' => $challenge['challenge_id'],
+            'nonce' => $challenge['nonce'],
+            'signature' => $signature,
+            'reason' => 'Original activation cannot masquerade as a device transfer',
+        ]);
+
+        // Previously returned false-success 200 despite no transferred event.
+        // A real transfer retry remains allowed in the positive test above.
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $original, 'license_id' => $licenseId, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_activation_challenges', [
+            'id' => $challenge['challenge_id'], 'used_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
+    }
+
     public function test_forged_activation_signature_is_denied_on_existing_idempotent_transfer(): void
     {
         [$user, $licenseId] = $this->activeAccount();
