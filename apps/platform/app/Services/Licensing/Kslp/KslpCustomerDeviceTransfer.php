@@ -61,6 +61,7 @@ final class KslpCustomerDeviceTransfer
         string $challengeId,
         string $nonce,
         string $signature,
+        string $deviceSignature,
         string $reason,
     ): array {
         if (mb_strlen(trim($reason)) < 8 || mb_strlen(trim($reason)) > 240) {
@@ -69,9 +70,13 @@ final class KslpCustomerDeviceTransfer
 
         return DB::transaction(function () use (
             $actor, $licenseId, $newServerIdentity, $newMachineHash,
-            $idempotencyKey, $challengeId, $nonce, $signature, $reason,
+            $idempotencyKey, $challengeId, $nonce, $signature, $deviceSignature, $reason,
         ): array {
             $this->eligible($actor, $licenseId, true);
+            $this->verifyDeviceBindingProof(
+                $licenseId, $newServerIdentity, $newMachineHash,
+                $idempotencyKey, $challengeId, $nonce, $deviceSignature,
+            );
 
             // An exact successful retry is safe even within a cooldown. The
             // control plane validates license, active binding and device pair.
@@ -109,6 +114,51 @@ final class KslpCustomerDeviceTransfer
         }, 3);
     }
 
+    /**
+     * An activation challenge proves possession of a device Ed25519 key, but
+     * its KSLP-ACTIVATE-v1 signature does not bind the submitted machine hash.
+     * A second domain-separated signature binds the exact requested transfer
+     * (license, key, hash, idempotency key and one-time challenge) before any
+     * old seat can be deactivated. Native SDK hardware derivation is a
+     * separate production acceptance requirement.
+     */
+    private function verifyDeviceBindingProof(
+        string $licenseId,
+        string $serverIdentity,
+        string $machineHash,
+        string $requestId,
+        string $challengeId,
+        string $nonce,
+        string $deviceSignature,
+    ): void {
+        if (preg_match('/\A[a-f0-9]{64}\z/', $machineHash) !== 1
+            || preg_match('/\Aed25519:[A-Za-z0-9_-]{43}\z/', $serverIdentity) !== 1
+            || preg_match('/\A[A-Za-z0-9_-]{86}\z/', $deviceSignature) !== 1) {
+            throw new DomainException('KSLP_TRANSFER_DEVICE_PROOF_INVALID');
+        }
+
+        $publicKey = base64_decode(strtr(substr($serverIdentity, 8), '-_', '+/'), true);
+        $proof = base64_decode(strtr($deviceSignature, '-_', '+/'), true);
+        if ($publicKey === false || strlen($publicKey) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
+            || $proof === false || strlen($proof) !== SODIUM_CRYPTO_SIGN_BYTES
+            || ! hash_equals($serverIdentity, 'ed25519:'.rtrim(strtr(base64_encode($publicKey), '+/', '-_'), '='))) {
+            throw new DomainException('KSLP_TRANSFER_DEVICE_PROOF_INVALID');
+        }
+
+        $message = implode('|', [
+            'KSLP-DEVICE-TRANSFER-v1',
+            $licenseId,
+            $serverIdentity,
+            $machineHash,
+            $requestId,
+            $challengeId,
+            $nonce,
+        ]);
+        if (! sodium_crypto_sign_verify_detached($proof, $message, $publicKey)) {
+            throw new DomainException('KSLP_TRANSFER_DEVICE_PROOF_INVALID');
+        }
+    }
+
     private function eligible(User $actor, string $licenseId, bool $lock): void
     {
         if (! $actor->hasVerifiedEmail()) {
@@ -124,11 +174,22 @@ final class KslpCustomerDeviceTransfer
         $scope = (string) $license->customer_id;
         $owned = hash_equals((string) $actor->getKey(), $scope);
         if (! $owned) {
-            foreach ($this->organizations->forUser((int) $actor->getKey()) as $org) {
+            // Serialize with membership role changes/deletions while the
+            // license lock is held. A proof made before revocation is not
+            // a transferable authorization token.
+            $membership = DB::table('organization_memberships')
+                ->where('user_id', (int) $actor->getKey())
+                ->where('organization_id', $scope)
+                ->lockForUpdate()
+                ->first(['role']);
+
+            if ($membership !== null && in_array((string) $membership->role, ['owner', 'admin'], true)) {
+                foreach ($this->organizations->forUser((int) $actor->getKey()) as $org) {
                 if ($org['id'] === $scope
                     && $this->capabilities->allows((int) $actor->getKey(), $scope, 'license.manage')) {
-                    $owned = true;
-                    break;
+                        $owned = true;
+                        break;
+                    }
                 }
             }
         }
