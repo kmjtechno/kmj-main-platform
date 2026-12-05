@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kslp-masked-application-directory-export-20261205',
+        title: 'Licensing Hub: application-scoped key directory export',
+        state: 'active',
+        detail: 'SOURCE ONLY: a modern, authorized CSV directory export preserves the legacy user journey without recovering plaintext keys, importing AuthSP source or changing license authority.',
+        evidence:
+            'Tenant scope, step-up, masked metadata, no-store, cross-tenant denial and formula neutralization regression authored. Exact-head CI and role browser review required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
