@@ -37,8 +37,8 @@ The helper also has two bounded modes so nobody has to keep one terminal open fo
   `BLOCKED_CANDIDATE_NOT_LIVE` unless `current` is exactly `platform-<sha12>`. It downloads, stages and approves nothing.
 
 The no-flag form is unchanged (full chain with the 15 minute wait). **The old 71f77d40 helper pin is obsolete**;
-current 2026-11-23 helper SHA256 is `325b24d32ebcf01b42994276a7beb550ed72c69cb044f8ffab03db6f1e218cec`.
-The release helper has been hashed against the exact `main` source and matches the broker pin.
+current reviewed helper SHA256 is `0e36c257575fc2d747fea12ae3418b8752d5637895c891811c04caedf1b8f129`.
+The source contract checks the release helper bytes and the broker pin together.
 Always verify the helper digest again at the exact final merged candidate SHA.
 
 ## Release (owner, root, one command)
@@ -49,7 +49,7 @@ plus the approval tool, each pinned by sha256 (a mismatch aborts before anything
 ```bash
 SHA=<SHA>
 curl -fsSL "https://raw.githubusercontent.com/kmjtechno/kmj-main-platform/$SHA/scripts/operations/owner-release-main-platform.sh" -o /root/orm.sh \
- && echo "325b24d32ebcf01b42994276a7beb550ed72c69cb044f8ffab03db6f1e218cec  /root/orm.sh" | sha256sum -c - \
+ && echo "0e36c257575fc2d747fea12ae3418b8752d5637895c891811c04caedf1b8f129  /root/orm.sh" | sha256sum -c - \
  && bash /root/orm.sh "$SHA"
 ```
 
@@ -94,17 +94,30 @@ If the activation call is refused by the tool, stop and ask the owner. Do not re
 
 `Staging Promotion Gate` now fast-forwards `staging-approved` to the exact main commit once every verification job is green. It never forces the ref and never claims a staging deployment or any production approval. Set the repository variable `KMJ_STAGING_AUTO_PROMOTION` to `off` to stop it. `staging-vps-deploy-fixed.yml` still needs the owner exact-SHA variable.
 
-## Pinned helper hashes (unchanged across the last releases)
+## Pinned helper hashes
 
 | Helper | sha256 |
 | --- | --- |
 | stage-fast-main-candidate-no-activation.sh | `ebdb77fa56e8e48c32e21d7d1c53a28c56666dd0cc7c002d200706478e1e9a24` |
 | main_platform_storage_switch.py | `281893b277fb4dfabf174b7baaa49801f6b0a4c2dc83c2c711115f45225ea8ef` |
 | materialize-main-platform-candidate-runtime.sh | `fd29c4ebcf224c45786f8cedd0e0d42bbfd414d706678fe820e0ead4eea3984f` |
-| prepare-main-platform-local-recovery-exact.sh | `d3f977dbd68bd986e888c720c2bcc49e1c02e884878bfc4e4c0903f53bdf3212` |
+| prepare-main-platform-local-recovery-exact.sh | `03b5a744005e9c2bbe27052f355a122002bda3ad2d9ba7c67b52a37f1574d006` |
 | owner_main_platform_production_approval.py (kmj-codebridge @51ef2734) | `45b28a2d912c5e5b748ee4ec7c9df76e4b28e0ef32a23cc831169fe315136200` |
 
 A change to any helper is a security-relevant change: it needs owner review and new pins in the same PR.
+
+### Recovery pin repair (2026-12-05, source only)
+
+The recovery hardening merged in PR #1319 changed the recovery helper bytes. The caller still fetched that
+helper from the candidate SHA with its previous digest, so that source would stop at `HASH_MISMATCH_recovery.sh` before
+staging. The current source pins the merged recovery checks and updates the outer helper pin in the prepare
+broker. A contract test checks all four downloaded helpers against the actual files in the same source tree.
+
+These source changes do not update the installed `kmj-fast-release` command or an installed prepare broker.
+Those installations have independent fixed pins and require their own reviewed owner upgrade. Do not change
+their pins by hand or treat a source merge as an installation receipt. The separately documented, owner-run
+helper path above must use the final merged candidate SHA and its reviewed helper digest; all release,
+backup/rollback, staging, authenticated-browser and activation gates still apply.
 
 ## What makes a release slow, and what is already faster
 

@@ -18,6 +18,22 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR #1345 reproduced five eligibility failures at ca5f4bd, then one supplied-timezone failure at 5a337ab, in PostgreSQL 18. Exact-start and active-grace positives and rollback passed in both RED runs. Final implementation requires fresh exact-head CI and release review; no production activation or concurrent-policy-race guarantee.',
     },
     {
+        id: 'staging-final-path-blade-cache-20261204',
+        title: 'Main Platform: final-path staging startup readiness',
+        state: 'active',
+        detail: 'SOURCE ONLY: the staging candidate builder compiles Blade at its final release path, freezes the generated cache and requires real HTML health, ordinary view and error-page rendering before sealing. Failed probes restore the prior cache; uncertain recovery remains unsealed.',
+        evidence:
+            'Draft PR #1346: 32 offline boundary and recovery regressions passed; a dedicated PHP 8.4 job compares old-path failures with final-path rendering using the locked Laravel dependency. Exact-head runtime CI, independent approval and live staging acceptance remain separate requirements.',
+    },
+    {
+        id: 'laravel-numeric-validation-security-20261204',
+        title: 'Main Platform: patched Laravel numeric validation',
+        state: 'active',
+        detail: 'SOURCE ONLY: Composer-generated Laravel v13.44.1 dependency update addresses GHSA-c25c-x5r7-2v5m and raises the framework minimum to ^13.44.1. Other package versions and application policy remain unchanged; deployment remains separately gated.',
+        evidence:
+            'Draft PR #1346: exact-head resolver run 47381796492 passed strict lock validation, production platform requirements and production security audit. Downloaded artifact and original/result file hashes verified before import. Imported-head application CI, independent approval, staging and signed release remain required.',
+    },
+    {
         id: 'laravel-wildcard-validation-security-20261203',
         title: 'Main Platform: patched Laravel empty-key wildcard validation',
         state: 'active',
