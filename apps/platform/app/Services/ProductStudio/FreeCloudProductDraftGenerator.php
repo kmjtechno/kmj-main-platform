@@ -2,8 +2,8 @@
 
 namespace App\Services\ProductStudio;
 
-use App\Services\Commerce\AdminProductManager;
 use App\Services\AiProviders\ModelFabricRouter;
+use App\Services\Commerce\AdminProductManager;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
