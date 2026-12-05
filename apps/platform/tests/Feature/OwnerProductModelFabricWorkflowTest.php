@@ -13,8 +13,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use KMJ\MainPlatform\Catalog\Models\Product;
 use Inertia\Testing\AssertableInertia as Assert;
+use KMJ\MainPlatform\Catalog\Models\Product;
 use Tests\TestCase;
 
 final class OwnerProductModelFabricWorkflowTest extends TestCase
