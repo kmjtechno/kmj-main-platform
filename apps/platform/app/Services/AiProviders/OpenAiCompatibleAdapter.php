@@ -44,7 +44,7 @@ final class OpenAiCompatibleAdapter
             return false;
         }
         foreach ($pricing as $price) {
-            if (! is_numeric($price) || (float) $price !== 0.0) {
+            if (! self::exactCatalogZero($price)) {
                 return false;
             }
         }
@@ -54,6 +54,17 @@ final class OpenAiCompatibleAdapter
         return ! str_contains($description, 'not suitable for production')
             && ! str_contains($description, 'trial use only')
             && ! in_array('nvidia', $providers, true);
+    }
+
+    /**
+     * Never round a nonzero decimal price down to zero. JSON floating-point
+     * values have already lost their original representation; reject them
+     * rather than treating an underflowed numeric value as pricing evidence.
+     */
+    private static function exactCatalogZero(mixed $price): bool
+    {
+        return $price === 0
+            || (is_string($price) && preg_match('/\A[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?[0-9]+)?\z/', $price) === 1);
     }
 
     private const MAX_BODY = 2_000_000;
@@ -137,13 +148,24 @@ final class OpenAiCompatibleAdapter
         // the prior first-200 order; inference still requires FreePolicy.
         $free = [];
         $other = [];
+        $seenKeyless = [];
         foreach ($data as $entry) {
             $id = is_array($entry) ? ($entry['id'] ?? null) : null;
             if (! is_string($id) || preg_match('/\A[A-Za-z0-9._:\/-]{1,128}\z/', $id) !== 1) {
                 continue;
             }
-            if ($keyless && ! self::kiloCatalogFree($entry, $id)) {
-                continue;
+            if ($keyless) {
+                // Conflicting duplicate catalog entries are not proof of a
+                // free route, regardless of which entry appears first.
+                if (isset($seenKeyless[$id])) {
+                    unset($free[$id]);
+
+                    continue;
+                }
+                $seenKeyless[$id] = true;
+                if (! self::kiloCatalogFree($entry, $id)) {
+                    continue;
+                }
             }
             if ($keyless || ($target['host'] === 'openrouter.ai' && str_ends_with($id, ':free'))) {
                 $free[$id] = true;
