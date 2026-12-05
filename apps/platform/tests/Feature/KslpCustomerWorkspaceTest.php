@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
 use Tests\TestCase;
 
 final class KslpCustomerWorkspaceTest extends TestCase
@@ -113,6 +115,65 @@ final class KslpCustomerWorkspaceTest extends TestCase
         $response = $this->actingAs($user)->get('/licensing');
         self::assertStringNotContainsString($notMine['id'], (string) $response->getContent());
         self::assertStringNotContainsString($otherOrg, (string) $response->getContent());
+    }
+
+    public function test_customer_product_access_respects_start_and_end_boundaries(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-05 12:00:00', 'UTC'));
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user)->post('/organizations', ['name' => 'Access Window Test']);
+        $org = (string) DB::table('organization_memberships')
+            ->where('user_id', $user->id)->value('organization_id');
+        $product = Product::query()->create([
+            'slug' => 'access-window-test',
+            'name' => 'Access Window Test',
+            'status' => 'active',
+        ]);
+        $policy = EntitlementPolicy::query()->create([
+            'product_id' => $product->id,
+            'code' => 'access-window-test',
+            'capability' => 'access.window',
+            'status' => 'active',
+        ]);
+
+        $cases = [
+            ['active', now()->addDay(), now()->addDays(2), 'scheduled'],
+            ['active', now(), now()->addDay(), 'active'],
+            ['active', now()->subDay(), now(), 'expired'],
+            ['active', now()->subDays(2), now()->subDay(), 'expired'],
+            ['revoked', now()->addDay(), now()->addDays(2), 'revoked'],
+        ];
+        $ids = [];
+        foreach ($cases as $index => [$status, $start, $end]) {
+            $id = (string) Str::uuid();
+            $ids[] = $id;
+            DB::table('entitlements')->insert([
+                'id' => $id,
+                'organization_id' => $org,
+                'product_id' => $product->id,
+                'policy_id' => $policy->id,
+                'capability' => 'access.window',
+                'status' => $status,
+                'idempotency_key' => 'access-window-'.$id,
+                'starts_at' => $start,
+                'ends_at' => $end,
+                'created_at' => now()->subSeconds($index),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $response = $this->actingAs($user)->get('/licensing');
+        $response->assertOk()->assertInertia(function (Assert $page) use ($cases, $ids): void {
+            $page->component('licensing-hub')->has('product_entitlements', count($cases));
+            foreach ($cases as $index => $case) {
+                $page->where('product_entitlements.'.$index.'.id', $ids[$index])
+                    ->where('product_entitlements.'.$index.'.status', $case[3])
+                    ->where('product_entitlements.'.$index.'.signed_license_issued', false);
+            }
+        });
+        foreach ($cases as $index => $case) {
+            $this->assertDatabaseHas('entitlements', ['id' => $ids[$index], 'status' => $case[0]]);
+        }
     }
 
     public function test_owner_level_mutations_are_not_exposed_on_customer_hub(): void

@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'customer-access-time-window-20261205',
+        title: 'Licensing Hub: truthful product access time windows',
+        state: 'active',
+        detail: 'SOURCE ONLY: customer access records distinguish scheduled, active, expired and revoked grants. Future or historical records alone no longer imply switched-on access. No grant, signed license, billing or authorization mutation.',
+        evidence:
+            'Regression covers future, exact start, exact end, past end and revoked records with unchanged stored status. Exact-head CI and independent review remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
