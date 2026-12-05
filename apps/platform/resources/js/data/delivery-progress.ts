@@ -66,6 +66,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending.',
     },
     {
+        id: 'p0-backup-launcher-failure-verdict-20261202',
+        title: 'P0: propagate failed backup checks',
+        state: 'active',
+        detail: 'SOURCE ONLY: the pinned backup-check launcher preserves both gate results and the counts-only summary but exits nonzero when either child fails, preventing a failed check from masquerading as success.',
+        evidence:
+            'Offline launcher regression coverage; exact-head CI, independent review and authorized operator acceptance remain required. No independent restore or live release is claimed.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
