@@ -13,6 +13,7 @@ import httpx
 
 from controller.main import SYSTEM_PROMPT
 from controller.model_router import FreeCloudRouter, NoFreeRouteAvailable
+from controller.modelfabric_worker import ModelFabricOnlyClient
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = os.getenv("GITHUB_REPOSITORY", "kmjtechno/kmj-main-platform")
@@ -403,7 +404,8 @@ def select_issue(gh: GitHubClient) -> dict[str, Any] | None:
 
 
 async def propose_patch(issue: dict[str, Any], context: str = "", scope: list[str] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
-    router = FreeCloudRouter()
+    router = (ModelFabricOnlyClient() if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() == "true"
+              else FreeCloudRouter())
     prompt = f"""Implement this GitHub issue as one small safe patch.
 Issue #{issue['number']}: {issue.get('title', '')}
 

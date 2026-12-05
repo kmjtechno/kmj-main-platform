@@ -39,12 +39,16 @@ def capacity_snapshot() -> dict:
 
 async def main() -> None:
     from controller.model_router import FreeCloudRouter
+    from controller.modelfabric_worker import ModelFabricOnlyClient
 
-    status = await FreeCloudRouter().status()
-    credential_names = {
-        "9router": "KMJ_9ROUTER_API_KEY",
-        **{name: provider[1] for name, provider in FreeCloudRouter.BUILTIN_PROVIDERS.items()},
-    }
+    strict = os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() == "true"
+    status = await (ModelFabricOnlyClient() if strict else FreeCloudRouter()).status()
+    credential_names = (
+        {"modelfabric": "KMJ_MODELFABRIC_TOKEN"} if strict else {
+            "9router": "KMJ_9ROUTER_API_KEY",
+            **{name: provider[1] for name, provider in FreeCloudRouter.BUILTIN_PROVIDERS.items()},
+        }
+    )
     credential_presence = {
         provider: bool(os.getenv(env, "").strip())
         for provider, env in credential_names.items()
