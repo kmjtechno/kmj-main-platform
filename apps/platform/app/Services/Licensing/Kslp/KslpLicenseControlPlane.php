@@ -3,6 +3,7 @@
 namespace App\Services\Licensing\Kslp;
 
 use App\Services\Licensing\AutonomousIdeLicenseContract;
+use App\Services\Licensing\OmniDeskLicenseContract;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Carbon;
@@ -16,6 +17,10 @@ final class KslpLicenseControlPlane
     /** Product identities reserved to KMJ owner; never issuable by a developer. */
     public const FIRST_PARTY_PRODUCT_IDS = [
         'KMJ_CLOUDOS',
+        'KMJ_CODEBRIDGE',
+        OmniDeskLicenseContract::PRODUCT_ID,
+        'KMJ_CINECORE',
+        'KMJ_CALIBRATION_PRO',
         AutonomousIdeLicenseContract::PRODUCT_ID,
     ];
 
