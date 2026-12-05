@@ -79,9 +79,7 @@ pub fn verify_device_transfer_proofs(
     let key_bytes: [u8; 32] = raw_key.try_into().map_err(|_| INVALID)?;
     let key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| INVALID)?;
 
-    let nonce = URL_SAFE_NO_PAD
-        .decode(proof.nonce)
-        .map_err(|_| INVALID)?;
+    let nonce = URL_SAFE_NO_PAD.decode(proof.nonce).map_err(|_| INVALID)?;
     if nonce.len() != 32 || URL_SAFE_NO_PAD.encode(&nonce) != proof.nonce {
         return Err(INVALID);
     }
@@ -117,7 +115,9 @@ mod tests {
         include_str!("../../../apps/platform/tests/fixtures/kslp-device-transfer-v1.json");
 
     fn text<'a>(vector: &'a Value, key: &str) -> &'a str {
-        vector[key].as_str().expect("test fixture must contain text")
+        vector[key]
+            .as_str()
+            .expect("test fixture must contain text")
     }
 
     #[test]
