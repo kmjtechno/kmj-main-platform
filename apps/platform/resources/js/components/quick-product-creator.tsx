@@ -123,11 +123,16 @@ export default function QuickProductCreator({
                                 checked={publicFactsConfirmed}
                                 disabled={busy}
                                 onChange={(event) =>
-                                    setPublicFactsConfirmed(event.target.checked)
+                                    setPublicFactsConfirmed(
+                                        event.target.checked,
+                                    )
                                 }
                                 className="mt-1"
                             />
-                            <span>Public facts only — I approve ModelFabric cloud processing.</span>
+                            <span>
+                                Public facts only — I approve ModelFabric cloud
+                                processing.
+                            </span>
                         </label>
                     )}
                     <button
