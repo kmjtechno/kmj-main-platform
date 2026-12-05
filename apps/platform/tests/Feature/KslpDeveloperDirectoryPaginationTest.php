@@ -100,9 +100,9 @@ final class KslpDeveloperDirectoryPaginationTest extends TestCase
         self::assertCount(26, array_unique($ids));
         self::assertSame(26, DB::table('kslp_license_keys')->count());
 
-        $this->get($url.'?page=41')->assertUnprocessable();
-        $this->get($url.'?page=0')->assertUnprocessable();
-        $this->get($url.'?customer='.str_repeat('x', 129))->assertUnprocessable();
+        $this->getJson($url.'?page=41')->assertUnprocessable();
+        $this->getJson($url.'?page=0')->assertUnprocessable();
+        $this->getJson($url.'?customer='.str_repeat('x', 129))->assertUnprocessable();
         self::assertSame(26, DB::table('kslp_license_keys')->count());
     }
 }
