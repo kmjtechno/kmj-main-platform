@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 final class OwnerProductModelFabricWorkflowTest extends TestCase
@@ -57,6 +58,29 @@ final class OwnerProductModelFabricWorkflowTest extends TestCase
         ]);
         $this->app->instance(EndpointGuard::class, new EndpointGuard(fn (): array => ['93.184.216.34']));
         $this->actingAs($this->owner)->withSession(['auth.password_confirmed_at' => time()]);
+    }
+
+    public function test_owner_ai_button_does_not_claim_route_from_uuid_without_current_free_model_evidence(): void
+    {
+        Http::preventStrayRequests();
+        $this->get('/operator/products')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('generation.modelfabric_enabled', true)
+            ->where('generation.text_configured', false)
+            ->where('generation.image_configured', false));
+
+        $this->registerFreeRoute();
+        $this->get('/operator/products')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('generation.text_configured', true));
+
+        // A previously admitted route that loses independent pricing proof
+        // must immediately disable the button without sending a model request.
+        AiModelEvidence::query()->where('organization_id', $this->organizationId)
+            ->update(['expires_at' => now()->subMinute()]);
+        $this->get('/operator/products')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('generation.text_configured', false));
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ai_model_requests', 0);
     }
 
     public function test_cloud_generation_requires_new_explicit_public_facts_consent(): void
