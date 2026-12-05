@@ -226,8 +226,8 @@ final class KslpDeveloperAppsTest extends TestCase
             ->update(['licensed_product_id' => $productA['id']]);
         $this->actingAs($ownerA)->get('/developer/apps')
             ->assertOk()->assertInertia(fn (Assert $page) => $page
-                ->component('developer-apps')->has('keys', 1)
-                ->where('keys.0.customer_id', 'private-tenant-a-customer'));
+            ->component('developer-apps')->has('keys', 1)
+            ->where('keys.0.customer_id', 'private-tenant-a-customer'));
     }
 
     public function test_trial_batch_is_atomic_only_trial_and_one_time_visible(): void
