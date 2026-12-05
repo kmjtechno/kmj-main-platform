@@ -7,8 +7,11 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\Licensing\Kslp\KslpDeveloperKeys;
 use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
+use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use KMJ\MainPlatform\Organizations\Models\Organization;
 use Tests\TestCase;
 
 final class KslpDeveloperActivationApiTest extends TestCase
@@ -165,6 +168,68 @@ final class KslpDeveloperActivationApiTest extends TestCase
             'metadata_consent' => false,
         ])->assertStatus(422)->assertJsonPath('error', 'KSLP_ACTIVATION_DENIED');
 
+        $this->assertDatabaseCount('kslp_activations', 0);
+    }
+
+    /**
+     * Pre-policy vendor rows must not get a proof challenge or learn the
+     * license/product metadata of an owner-reserved KMJ identity.
+     */
+    public function test_legacy_delegated_kmj_keys_cannot_start_activation_challenge(): void
+    {
+        config()->set('services.kmj_developer_licensing.enabled', true);
+
+        $organization = Organization::query()->create([
+            'name' => 'Historical Delegated KMJ Key Issuer',
+            'slug' => 'historical-delegated-kmj-keys',
+        ]);
+        $issuerId = (string) $organization->id;
+        app(KslpIssuerSubscriptionAuthority::class)
+            ->subscribe($issuerId, 'professional', 3, 100);
+
+        // Create legacy records directly; modern registration/issuance
+        // correctly refuse these reserved product codes.
+        foreach (['KMJ_CLOUDOS', 'KMJ_FUTURE_OWNER_PRODUCT'] as $productCode) {
+            $productId = (string) Str::uuid();
+            $license = app(KslpLicenseControlPlane::class)->issue(
+                'historical-vendor-'.$productCode, 'professional', 'owner',
+            );
+            DB::table('kslp_licenses')->where('id', $license['id'])->update([
+                'issuer_organization_id' => $issuerId,
+                'product' => $productCode,
+            ]);
+            DB::table('kslp_licensed_products')->insert([
+                'id' => $productId,
+                'organization_id' => $issuerId,
+                'product_code' => $productCode,
+                'name' => 'Historical forged owner product',
+                'status' => 'active',
+                'default_features' => '{}',
+                'default_limits' => '{}',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $plain = 'KMJ1-'.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+            DB::table('kslp_license_keys')->insert([
+                'id' => (string) Str::uuid(),
+                'organization_id' => $issuerId,
+                'licensed_product_id' => $productId,
+                'license_id' => $license['id'],
+                'key_digest' => hash('sha256', $plain),
+                'display_prefix' => substr($plain, 0, 12),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            [$device] = $this->device();
+            $this->postJson('/api/v1/kslp/developer/activation/challenge', [
+                'license_key' => $plain,
+                'server_identity' => $device,
+            ])->assertStatus(422)->assertJsonPath('error', 'KSLP_ACTIVATION_DENIED');
+        }
+
+        // No proof nonce may be created for a historical reserved identity.
+        $this->assertDatabaseCount('kslp_activation_challenges', 0);
         $this->assertDatabaseCount('kslp_activations', 0);
     }
 
