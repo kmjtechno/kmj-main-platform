@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Services\AuthorityBootstrapper;
 use App\Services\Licensing\Kslp\KslpDeveloperKeyDirectoryExport;
+use App\Services\Licensing\Kslp\KslpDeveloperKeyDirectoryQuery;
 use App\Services\Licensing\Kslp\KslpDeveloperKeys;
 use App\Services\Licensing\Kslp\KslpDeveloperWorkspaceQuery;
 use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
@@ -49,6 +50,39 @@ Route::middleware(['auth', 'verified'])->prefix('developer')->name('developer.')
 
         return $response;
     })->name('apps.index');
+
+    // Read-only historical key directory. Fixed-size paging and exact customer
+    // reference filters cannot expand the tenant/application authorization scope.
+    Route::get('apps/{app}/keys/directory', function (
+        Request $request,
+        string $app,
+        OrganizationCapabilityContext $capabilities,
+        KslpDeveloperKeyDirectoryQuery $directory,
+    ) {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        abort_unless(Str::isUuid($app), 404);
+        abort_unless(Schema::hasTable('kslp_license_keys'), 503);
+
+        $data = $request->validate([
+            'customer' => ['sometimes', 'string', 'min:1', 'max:128'],
+            'page' => ['sometimes', 'integer', 'between:1,'.KslpDeveloperKeyDirectoryQuery::MAX_PAGE],
+        ]);
+
+        $product = DB::table('kslp_licensed_products')->where('id', $app)
+            ->first(['id', 'organization_id']);
+        abort_unless($product !== null, 404);
+        abort_unless($capabilities->allows($actor->id, $product->organization_id, 'license.manage'), 404);
+
+        return response()->json($directory->browse(
+            (string) $product->organization_id,
+            $app,
+            $data['customer'] ?? null,
+            (int) ($data['page'] ?? 1),
+        ))->header('Cache-Control', 'private, no-store')
+            ->header('X-Content-Type-Options', 'nosniff');
+    })->whereUuid('app')->middleware(['password.confirm', 'throttle:30,1'])
+        ->name('keys.directory');
 
     // Export durable directory metadata, never recoverable bootstrap secrets.
     Route::get('apps/{app}/keys/export', function (
