@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-lease-eligibility-before-signing-20261204',
+        title: 'CloudOS licensing: eligibility before lease signing',
+        state: 'active',
+        detail: 'SOURCE ONLY: CloudOS lease issuance checks active status and canonical UTC starts_at against the supplied effective instant before consulting the signer, including instants represented in another timezone. Product and issuer precedence, activation binding, calendar state, signed claims and valid grace expiry remain unchanged.',
+        evidence:
+            'PR #1345 reproduced five eligibility failures at ca5f4bd, then one supplied-timezone failure at 5a337ab, in PostgreSQL 18. Exact-start and active-grace positives and rollback passed in both RED runs. Final implementation requires fresh exact-head CI and release review; no production activation or concurrent-policy-race guarantee.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
