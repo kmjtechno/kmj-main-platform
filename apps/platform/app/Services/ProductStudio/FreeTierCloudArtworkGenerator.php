@@ -19,6 +19,9 @@ final class FreeTierCloudArtworkGenerator
 
     public function generate(string $prompt, string $variant): string
     {
+        if (! app()->environment('testing')) {
+            throw new RuntimeException('MODELFABRIC_ONLY_IMAGE_ROUTE_REQUIRED');
+        }
         if (config('product_studio.image.enabled') !== true
             || config('product_studio.image.free_account_attested') !== true
             || ! preg_match('/^[a-f0-9]{32}$/D', (string) config('product_studio.image.account_id', ''))

@@ -34,6 +34,51 @@ const browser = await chromium.launch({
 });
 const results = [];
 try {
+    // A retained report cannot establish its relation to an unknown main SHA.
+    {
+        const page = await browser.newPage({
+            viewport: { width: 1440, height: 1024 },
+            reducedMotion: 'reduce',
+        });
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        const response = await page.goto(
+            new URL('/operator/ops?syntheticPrepareReport=1', base).href,
+            { waitUntil: 'networkidle' },
+        );
+        const report = page.locator(
+            '[data-test="release-prepare-broker-report"]',
+        );
+        await report.waitFor({ state: 'visible' });
+        if ((await report.locator('code').innerText()) !== 'a'.repeat(40))
+            errors.push('Unavailable main hid or changed the reported SHA');
+        const reportText = await report.innerText();
+        if (!reportText.includes('01/01/2026 05:30:00 IST'))
+            errors.push('Unavailable main hid or changed the report IST time');
+        const unknownComparison =
+            'Current main unavailable — comparison unknown';
+        if (!reportText.includes(unknownComparison))
+            errors.push('Unavailable main was treated as a known comparison');
+        for (const label of [
+            'I attest the backup and rollback checks the release helper performs are my approval for this exact SHA.',
+            'Run database migrations automatically once this SHA is live.',
+        ])
+            await page.getByLabel(label, { exact: true }).check();
+        const prepareButton = page.getByRole('button', {
+            name: 'Request release prepare',
+            exact: true,
+        });
+        if (!(await prepareButton.isDisabled()))
+            errors.push('Unavailable main enabled a release prepare request');
+        results.push({
+            page: 'owner-ops-unknown-main-report',
+            width: 1440,
+            http: response.status(),
+            errors,
+            pass: response.status() === 200 && !errors.length,
+        });
+        await page.close();
+    }
     // Covers the smallest supported mobile layout through full desktop.
     for (const width of [320, 390, 768, 1170, 1440, 1536, 1920, 2560])
         for (const [name, route] of [

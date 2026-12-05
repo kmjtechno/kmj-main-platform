@@ -211,7 +211,7 @@ void test('guarded owner subpages share the locked shell without changing custom
         'Skip to owner module',
         'System Health',
         'Payment Gateways',
-        'Licensing & Entitlements',
+        'KMJ Licensing Hub',
         'CodeBridge & Devices',
         'Guided mode',
     ])

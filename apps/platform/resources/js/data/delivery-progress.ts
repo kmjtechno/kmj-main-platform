@@ -10,6 +10,102 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-lease-eligibility-before-signing-20261204',
+        title: 'CloudOS licensing: eligibility before lease signing',
+        state: 'active',
+        detail: 'SOURCE ONLY: CloudOS lease issuance checks active status and canonical UTC starts_at against the supplied effective instant before consulting the signer, including instants represented in another timezone. Product and issuer precedence, activation binding, calendar state, signed claims and valid grace expiry remain unchanged.',
+        evidence:
+            'PR #1345 reproduced five eligibility failures at ca5f4bd, then one supplied-timezone failure at 5a337ab, in PostgreSQL 18. Exact-start and active-grace positives and rollback passed in both RED runs. Final implementation requires fresh exact-head CI and release review; no production activation or concurrent-policy-race guarantee.',
+    },
+    {
+        id: 'india-display-invalid-calendar-20261205',
+        title: 'India region: reject impossible display dates',
+        state: 'active',
+        detail: 'SOURCE ONLY: validate calendar, leap-year, clock and offset ranges before PHP and TypeScript display parsing. Canonical UTC storage, API timestamps, licensing and payment instants stay unchanged.',
+        evidence:
+            'PR #1348 initial head passed 1366 PHP tests (4 skipped); frontend formatting and delivery progress failures identified. Fresh exact-head CI, review and consolidated staging acceptance remain required.',
+    },
+    {
+        id: 'product-studio-exact-zero-price-20261205',
+        title: 'Product Studio: exact-zero provider decimal strings',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject nonzero provider price and billed-cost decimal strings that underflow to zero when cast to float. Keep zero-only routing, receipt checks and private draft controls.',
+        evidence:
+            'Standalone PHP underflow reproduced. Catalog, inline receipt and authenticated generation receipt regressions use fake provider responses. Exact-head CI and independent review remain required; no live provider or production action.',
+    },
+    {
+        id: 'customer-access-time-window-20261205',
+        title: 'Licensing Hub: truthful product access time windows',
+        state: 'active',
+        detail: 'SOURCE ONLY: customer access records distinguish scheduled, active, expired and revoked grants. Future or historical records alone no longer imply switched-on access. No grant, signed license, billing or authorization mutation.',
+        evidence:
+            'Regression covers future, exact start, exact end, past end and revoked records with unchanged stored status. Exact-head CI and independent review remain required.',
+    },
+    {
+        id: 'codebridge-receipt-journal-continuity-20261205',
+        title: 'CodeBridge: complete ordered device report journals',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject gaps, invalid first sequence and backward event timestamps in the bounded device completion journal. Consistent server reports remain unsigned and non-billable.',
+        evidence:
+            'Database-backed negative and positive regressions authored; exact-head CI and independent review required. No runtime, billing or production changes.',
+    },
+    {
+        id: 'kslp-paged-masked-directory-20261205',
+        title: 'Licensing Hub: server-paged masked application key directory',
+        state: 'active',
+        detail: 'SOURCE ONLY: tenant-scoped read-only directory browsing adds exact customer-reference search and bounded historical pages within the single KSLP authority. No plaintext keys, key digest, device identity, license issuance, payments or production activation.',
+        evidence:
+            'Draft PR #1359 adds license.manage/password-confirm authorization, consistent issuer/application/license joins, private no-store JSON, 25-row pages and tenant/wildcard/bounds regression tests. Exact-head CI, independent review and owner-authenticated staging acceptance remain required.',
+    },
+    {
+        id: 'kslp-masked-application-directory-export-20261205',
+        title: 'Licensing Hub: application-scoped key directory export',
+        state: 'active',
+        detail: 'SOURCE ONLY: a modern, authorized CSV directory export preserves the legacy user journey without recovering plaintext keys, importing AuthSP source or changing license authority.',
+        evidence:
+            'Tenant scope, step-up, masked metadata, no-store, cross-tenant denial and formula neutralization regression authored. Exact-head CI and role browser review required.',
+    },
+    {
+        id: 'modelfabric-kilo-catalog-exact-zero-20261205',
+        title: 'ModelFabric: exact catalog prices and unambiguous model IDs',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject nonzero decimal prices that underflow in PHP, ambiguous decoded floats and duplicate keyless catalog IDs; no paid or local inference route added.',
+        evidence:
+            'Fake keyless catalog regression includes underflow, conflicting duplicates in both orders, ambiguous numeric prices and valid exact zero strings. Exact-head CI and review remain required.',
+    },
+    {
+        id: 'kslp-developer-directory-relational-tenant-guard-20261205',
+        title: 'Licensing Hub: strict tenant-product license directory joins',
+        state: 'active',
+        detail: 'SOURCE ONLY: key listing requires consistent issuer organization, application organization and original signed product code before exposing customer metadata; actual license authority is unchanged.',
+        evidence:
+            'Database-backed regression corrupts issuer and product links, verifies fail-closed isolation and valid-link visibility. Exact-head CI and independent review required.',
+    },
+    {
+        id: 'product-studio-modelfabric-scoped-consent-20261205',
+        title: 'Product Studio: scoped ModelFabric cloud and consent',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in owner-scoped ModelFabric text integration with public-facts consent, central schema and price receipt checks, saved private drafts and non-AI manual fallback.',
+        evidence:
+            'On stacked draft #1355. Legacy provider transport remains until full migration and reviewed cutover; exact-head CI, review and staging owner acceptance pending.',
+    },
+    {
+        id: 'modelfabric-structured-verified-zero-20261205',
+        title: 'ModelFabric: trusted JSON schema and verified zero-cost receipts',
+        state: 'active',
+        detail: 'SOURCE ONLY: official free OpenRouter account, current evidence, public consent, pinned zero-cost receipt and one reserved attempt without ambiguous retry.',
+        evidence:
+            'Stacked on PR #1353. Native Product Studio migration, independent review, exact CI and actual cloud/account verification remain required.',
+    },
+    {
+        id: 'modelfabric-verified-public-cloud-admission-20261205',
+        title: 'ModelFabric: shared verified public-cloud admission',
+        state: 'active',
+        detail: 'SOURCE ONLY: explicit public-prompt consent, exact cloud preset, current free evidence and locked quota reservation prepare a common AI entry point; foreign-tenant price/privacy evidence is excluded.',
+        evidence:
+            'Fake-provider denial, allowed official route and cross-tenant evidence regressions authored. Product Studio adapter migration, full CI and runtime qualification remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
@@ -24,6 +120,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: Composer-generated Laravel v13.44.1 dependency update addresses GHSA-c25c-x5r7-2v5m and raises the framework minimum to ^13.44.1. Other package versions and application policy remain unchanged; deployment remains separately gated.',
         evidence:
             'Draft PR #1346: exact-head resolver run 47381796492 passed strict lock validation, production platform requirements and production security audit. Downloaded artifact and original/result file hashes verified before import. Imported-head application CI, independent approval, staging and signed release remain required.',
+    },
+    {
+        id: 'age-sidecar-canonical-digest-verifier-20261204',
+        title: 'Backups: canonical V3 AGE sidecar digest verification',
+        state: 'active',
+        detail: 'SOURCE ONLY: reconcile PR #908 with the V3 producer using real 20xx UTC timestamps, <stamp>.sha256 and exactly one lowercase SHA256, two spaces, exact ciphertext basename and LF. Descriptor-relative nofollow and file identity checks remain enforced; digest equality alone does not prove decryption or restore.',
+        evidence:
+            'Original PR #908 passed 30 tests; naming and calendar failures reproduced before correction. Final verifier 40, existing vault 19 and V3 policy 15 tests passed on synthetic nonroot fixtures. Fresh exact-head CI and independent review remain required; no real backup read or production approval.',
     },
     {
         id: 'laravel-wildcard-validation-security-20261203',
@@ -64,6 +168,54 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change. The directory query now includes the owner email needed by the canonical identity check without returning email to clients; passkey and customer eligibility are checked before the bounded result limit.',
         evidence:
             'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending.',
+    },
+    {
+        id: 'p0-backup-launcher-failure-verdict-20261202',
+        title: 'P0: propagate failed backup checks',
+        state: 'active',
+        detail: 'SOURCE ONLY: the pinned backup-check launcher preserves both gate results and the counts-only summary but exits nonzero when either child fails, preventing a failed check from masquerading as success.',
+        evidence:
+            'Offline launcher regression coverage; exact-head CI, independent review and authorized operator acceptance remain required. No independent restore or live release is claimed.',
+    },
+    {
+        id: 'p0-staging-historical-pin-diagnostics-20261202',
+        title: 'P0: distinguish stale staging pins from current approval',
+        state: 'active',
+        detail: 'SOURCE ONLY: the read-only owner audit separately compares historical runner and unit pins when a valid prior approval is stale. Current approval and deployment remain blocked; protected files are opened nonblocking before inode validation.',
+        evidence:
+            'Offline diagnostic regression coverage; exact-head CI, independent review, approved root installation and actual staging and recovery evidence remain required.',
+    },
+    {
+        id: 'p0-recovery-stop-before-cleanup-20261202',
+        title: 'P0: disposable recovery cleanup fails closed',
+        state: 'active',
+        detail: 'SOURCE ONLY: retain private recovery scratch if PostgreSQL shutdown or stopped-state verification is ambiguous; a failed startup is also tracked. The drill never deletes data from a possibly running disposable cluster.',
+        evidence:
+            'Offline synthetic cleanup regression tests; exact-head CI, independent review and actual authorized independent recovery are still required.',
+    },
+    {
+        id: 'p0-restored-storage-inventory-bounds-20261202',
+        title: 'P0: enforce complete recovery inventory bounds',
+        state: 'active',
+        detail: 'SOURCE ONLY: bound both explicit and implicit archive directories and restored entries before hashing, and reject foreign-device entries in disposable scratch. Directory-only trees can no longer evade inventory limits.',
+        evidence:
+            'Synthetic parity regression coverage; exact-head CI, independent review and actual authorized recovery remain required. No production restore claim.',
+    },
+    {
+        id: 'kslp-key-display-cache-protection-20261202',
+        title: 'Licensing Hub: private key-display responses',
+        state: 'active',
+        detail: 'SOURCE ONLY: owner and developer Licensing Hub responses explicitly prevent HTTP caching of one-time key and batch displays. Existing tenant scope, password confirmation, rollout policy and digest-only key storage remain unchanged.',
+        evidence:
+            'PR #1332: single-key, batch and owner response header regressions; exact-head CI, independent review and authenticated acceptance pending.',
+    },
+    {
+        id: 'elite-prepare-report-identity-20261202',
+        title: 'Elite release: exact broker report identity',
+        state: 'active',
+        detail: 'SOURCE ONLY: the owner Ops page separates the current main candidate from the reported broker SHA and IST timestamp. Comparison remains unknown when current main is unavailable. Impossible report timestamps are rejected. Busy-job protection and protected release authority remain unchanged.',
+        evidence:
+            'Issue #945: historical report and timestamp regressions plus an unknown-main browser scenario; exact-head CI, independent review and real installed release acceptance pending.',
     },
     {
         id: 'modelfabric-device-provisioning-identity-20261129',

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -89,6 +90,60 @@ class RealOffsiteRestoreDrillContract(unittest.TestCase):
         self.assertLess(source.index(capacity), source.index(extractor))
         self.assertLess(source.index(extractor), source.index(parity))
         self.assertNotIn('tar -xzf "$tmp/extracted/storage.tar.gz" --skip-old-files', source)
+
+    def test_recovery_cleanup_preserves_private_scratch_until_server_stopped(self) -> None:
+        source = DRILL.read_text(encoding="utf-8")
+        cleanup = source.split("pg_start_attempted=0\n", 1)[1].split(
+            '\nmkdir -m 700 "$tmp/socket"', 1
+        )[0]
+        self.assertLess(source.index("pg_start_attempted=1"),
+                        source.index('-w start >/dev/null'))
+        for attempted, stop_rc, status_rc, original_rc, expected_rc, preserved in (
+            (0, 1, 0, 2, 2, False),   # no start attempted
+            (1, 0, 3, 0, 0, False),   # confirmed stopped
+            (1, 0, 3, 7, 7, False),   # retain original failure
+            (1, 1, 3, 0, 1, True),    # stop itself failed
+            (1, 0, 0, 0, 1, True),    # still running
+            (1, 0, 4, 7, 7, True),    # unknown status, failed drill
+        ):
+            with self.subTest(attempted=attempted, stop=stop_rc, status=status_rc, original=original_rc):
+                with tempfile.TemporaryDirectory() as root:
+                    base = Path(root)
+                    tmp = base / "private-recovery"
+                    tmp.mkdir(mode=0o700)
+                    (tmp / "pgdata").mkdir()
+                    sentinel = tmp / "pgdata" / "keep"
+                    sentinel.write_text("synthetic recovery data", encoding="utf-8")
+                    pgbin = base / "bin"
+                    pgbin.mkdir()
+                    stub = pgbin / "pg_ctl"
+                    stub.write_text(
+                        '#!/bin/sh\ncase "$*" in\n'
+                        '*" stop") exit "$STOP_RC";;\n'
+                        '*" status") exit "$STATUS_RC";;\n'
+                        '*) exit 99;;\nesac\n', encoding="utf-8"
+                    )
+                    stub.chmod(0o700)
+                    env = dict(os.environ, tmp=str(tmp), pgbin=str(pgbin),
+                               STOP_RC=str(stop_rc), STATUS_RC=str(status_rc),
+                               ATTEMPTED=str(attempted), ORIGINAL_RC=str(original_rc))
+                    result = subprocess.run(
+                        ["bash", "-c", 'set -Eeuo pipefail\n'
+                         'status() { printf "%s=%s\\n" "$1" "$2"; }\n'
+                         'pg_start_attempted=$ATTEMPTED\n' + cleanup +
+                         '\nexit "$ORIGINAL_RC"\n'],
+                        env=env, capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(result.returncode, expected_rc, result.stdout + result.stderr)
+                    self.assertEqual(tmp.exists(), preserved)
+                    if preserved:
+                        self.assertTrue(sentinel.is_file())
+                        self.assertIn("RECOVERY_SCRATCH_PRESERVED=YES", result.stdout)
+                        self.assertIn("DISPOSABLE_POSTGRES_CLEANUP=BLOCKED", result.stdout)
+                        self.assertNotIn("RECOVERY_SCRATCH_CLEANUP=PASS", result.stdout)
+                    else:
+                        self.assertIn("RECOVERY_SCRATCH_CLEANUP=PASS", result.stdout)
+                    self.assertNotIn(str(tmp), result.stdout)
 
     def test_disposable_restore_and_release_evidence_boundaries(self) -> None:
         source = DRILL.read_text(encoding="utf-8")

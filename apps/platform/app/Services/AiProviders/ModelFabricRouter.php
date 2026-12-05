@@ -24,10 +24,13 @@ final class ModelFabricRouter
      *
      * @return array{status: string, routes: list<array<string, mixed>>, reasons: list<array{provider: string, reason: string}>}
      */
-    public function plan(string $organizationId, string $capability = 'chat', bool $privateSource = false, bool $strictFreeCloud = false, bool $publicPromptsConfirmed = true): array
+    public function plan(string $organizationId, string $capability = 'chat', bool $privateSource = false, bool $strictFreeCloud = false, bool $publicPromptsConfirmed = true, bool $verifiedPublicCloudOnly = false): array
     {
         $routes = [];
         $reasons = [];
+        if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
+            return ['status' => self::NO_ROUTE, 'routes' => [], 'reasons' => []];
+        }
 
         $providers = AiProvider::query()->where('organization_id', $organizationId)->orderBy('name')->get();
         foreach ($providers as $provider) {
@@ -55,9 +58,9 @@ final class ModelFabricRouter
                 if ($capability !== 'chat' && ! in_array($capability, $capabilities, true)) {
                     continue;
                 }
-                // Strict coding admission excludes credit-limited and custom/local endpoints.
+                // Strict coding and verified public cloud admission exclude credit-limited and custom/local endpoints.
                 // This is pricing policy evidence, not an account billing attestation.
-                if ($strictFreeCloud && ($proof === null || $proof->cost_class !== 'free'
+                if (($strictFreeCloud || $verifiedPublicCloudOnly) && ($proof === null || $proof->cost_class !== 'free'
                     || ($this->manager->presets()[$provider->preset]['base_url'] ?? null) !== $provider->base_url)) {
                     continue;
                 }
@@ -90,7 +93,8 @@ final class ModelFabricRouter
     private function currentEvidence(AiProvider $provider): array
     {
         $byModel = [];
-        foreach (AiModelEvidence::query()->where('ai_provider_id', $provider->id)->get() as $row) {
+        foreach (AiModelEvidence::query()->where('ai_provider_id', $provider->id)
+            ->where('organization_id', $provider->organization_id)->get() as $row) {
             if ($row->isCurrent()) {
                 $byModel[$row->model_id] = $row;
             }

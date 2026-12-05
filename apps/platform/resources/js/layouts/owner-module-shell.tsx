@@ -390,10 +390,7 @@ export default function OwnerModuleShell({
                                           ? label === 'System Health'
                                           : href === '/operator/products'
                                             ? label === 'Products & Catalog'
-                                            : href === '/operator/kslp'
-                                              ? label ===
-                                                'Licensing & Entitlements'
-                                              : true)
+                                            : true)
                                         ? 'page'
                                         : undefined
                                 }
