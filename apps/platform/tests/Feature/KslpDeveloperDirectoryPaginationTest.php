@@ -23,7 +23,7 @@ final class KslpDeveloperDirectoryPaginationTest extends TestCase
     }
 
     /** @return array{User, string, string} */
-    private function issuer(string $name): array
+    private function issuer(string $name, string $code = 'VENDOR.DIRECTORY'): array
     {
         $owner = User::factory()->create();
         $this->actingAs($owner)->post('/organizations', ['name' => $name]);
@@ -32,7 +32,7 @@ final class KslpDeveloperDirectoryPaginationTest extends TestCase
         app(KslpIssuerSubscriptionAuthority::class)
             ->subscribe($organizationId, 'professional', 3, 80);
         $product = app(KslpIssuerSubscriptionAuthority::class)
-            ->registerProduct($organizationId, 'VENDOR.DIRECTORY', 'Directory App');
+            ->registerProduct($organizationId, $code, 'Directory App');
 
         return [$owner, $organizationId, (string) $product['id']];
     }
@@ -45,9 +45,9 @@ final class KslpDeveloperDirectoryPaginationTest extends TestCase
             'trial', (string) $owner->id,
         );
 
-        [$other, $otherOrganizationId, $otherProductId] = $this->issuer('Directory Other Company');
+        [$other, $otherOrganizationId, $otherProductId] = $this->issuer('Directory Other Company', 'VENDOR.OTHERDIRECTORY');
         app(KslpDeveloperKeys::class)->issue(
-            $otherOrganizationId, 'VENDOR.DIRECTORY', 'private-other-customer',
+            $otherOrganizationId, 'VENDOR.OTHERDIRECTORY', 'private-other-customer',
             'trial', (string) $other->id,
         );
 
