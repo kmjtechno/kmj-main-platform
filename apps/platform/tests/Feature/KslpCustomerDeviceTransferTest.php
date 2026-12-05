@@ -365,22 +365,46 @@ final class KslpCustomerDeviceTransferTest extends TestCase
                 ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
         }
 
-        $aliasedNonce = $this->noncanonicalAlias($payload['nonce']);
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $original, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_activation_challenges', [
+            'id' => $challenge['challenge_id'], 'used_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
+    }
+
+    public function test_noncanonical_nonce_alias_is_rejected_without_changing_a_device_seat(): void
+    {
+        [$user, $licenseId, $original] = $this->activeAccount();
+        $this->signedIn($user);
+        [$identity, $secret] = $this->identity();
+        $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertOk()->json();
+
+        $aliasedNonce = $this->noncanonicalAlias($challenge['nonce']);
         self::assertSame(
-            base64_decode(strtr($payload['nonce'], '-_', '+/'), true),
+            base64_decode(strtr($challenge['nonce'], '-_', '+/'), true),
             base64_decode(strtr($aliasedNonce, '-_', '+/'), true),
         );
-        // Both Ed25519 messages are re-signed for the aliased nonce, so the
-        // only remaining negative is its noncanonical protocol encoding.
-        $badNonce = [
-            ...$payload,
+        // Re-sign BOTH messages with the alias; rejection must be because
+        // the native protocol insists on canonical nonce encoding.
+        $badNonce = $this->withDeviceBindingSignature($licenseId, $secret, [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('b', 64),
+            'request_id' => (string) Str::uuid(),
+            'challenge_id' => $challenge['challenge_id'],
             'nonce' => $aliasedNonce,
             'signature' => rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
                 'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$aliasedNonce,
                 $secret,
             )), '+/', '-_'), '='),
-        ];
-        $badNonce = $this->withDeviceBindingSignature($licenseId, $secret, $badNonce);
+            'reason' => 'Authorized device migration with signed proof',
+        ]);
         $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $badNonce)
             ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
 
