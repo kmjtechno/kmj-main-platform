@@ -50,7 +50,12 @@ final class KslpCustomerWorkspaceQuery
                         'product_name' => (string) $entitlement->product_name,
                         'product_slug' => (string) $entitlement->product_slug,
                         'capability' => (string) $entitlement->capability,
-                        'status' => self::accessStatus($entitlement, $now),
+                        'status' => self::accessStatus(
+                            (string) $entitlement->status,
+                            (string) $entitlement->starts_at,
+                            $entitlement->ends_at === null ? null : (string) $entitlement->ends_at,
+                            $now,
+                        ),
                         'starts_at' => $entitlement->starts_at,
                         'ends_at' => $entitlement->ends_at,
                         'signed_license_issued' => false,
@@ -91,16 +96,15 @@ final class KslpCustomerWorkspaceQuery
     }
 
     /** Display only: never changes the grant or the authorization decision. */
-    private static function accessStatus(object $entitlement, Carbon $now): string
+    private static function accessStatus(string $status, string $startsAt, ?string $endsAt, Carbon $now): string
     {
-        $status = (string) $entitlement->status;
         if ($status !== 'active') {
             return $status;
         }
-        if ($entitlement->ends_at !== null && $now->gte(Carbon::parse($entitlement->ends_at))) {
+        if ($endsAt !== null && $now->gte(Carbon::parse($endsAt))) {
             return 'expired';
         }
-        if ($now->lt(Carbon::parse($entitlement->starts_at))) {
+        if ($now->lt(Carbon::parse($startsAt))) {
             return 'scheduled';
         }
 
