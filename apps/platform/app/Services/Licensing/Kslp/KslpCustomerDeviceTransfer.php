@@ -182,7 +182,10 @@ final class KslpCustomerDeviceTransfer
 
     private function eligible(User $actor, string $licenseId, bool $lock): void
     {
-        if (! $actor->hasVerifiedEmail()) {
+        // PostgreSQL stores license IDs as uuid. Never interpolate a caller's
+        // malformed path segment into that typed comparison (SQLSTATE 22P02).
+        // Both challenge and completion fail closed with a uniform denial.
+        if (! $actor->hasVerifiedEmail() || ! Str::isUuid($licenseId)) {
             throw new DomainException('KSLP_TRANSFER_DENIED');
         }
 
