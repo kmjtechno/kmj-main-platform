@@ -5,11 +5,19 @@ on:
     paths:
       - scripts/operations/prepare-elite-root-staging-candidate-20261119.py
       - scripts/test_prepare_elite_root_staging_candidate_20261119.py
+      - scripts/operations/prepare-staging-blade-cache.php
+      - scripts/ci/verify-staging-blade-cache.py
+      - apps/platform/resources/views/staging-cache-probe.blade.php
+      - apps/platform/composer.json
+      - apps/platform/composer.lock
       - .github/workflows/elite-stage-root-preparation-qa.yml
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   offline-contract:
@@ -19,17 +27,92 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Syntax, root freeze metadata, no-activation regression
         shell: bash
         run: |
           set -Eeuo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           python3 -B -m py_compile \
-            scripts/operations/prepare-elite-root-staging-candidate-20261119.py
+            scripts/operations/prepare-elite-root-staging-candidate-20261119.py \
+            scripts/ci/verify-staging-blade-cache.py
           python3 -B -m unittest discover -s scripts \
             -p test_prepare_elite_root_staging_candidate_20261119.py -v
           sha256sum scripts/operations/prepare-elite-root-staging-candidate-20261119.py
+          printf 'ELITE_STAGE_ROOT_SOURCE_SHA=%s\n' "$SOURCE_SHA"
           echo 'ELITE_STAGE_ROOT_FINALIZER_OFFLINE_QA=PASS'
           echo 'STAGING_DEPLOYMENT=NOT_ATTEMPTED'
           echo 'PRODUCTION_DEPLOYMENT=NOT_ATTEMPTED'
           echo 'APPROVAL_MUTATION=NONE'
+  laravel-render:
+    name: Final-path immutable Blade cache on real Laravel (no VPS access)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact source and unprivileged isolated checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_ACTIONS" = true
+          test "$(id -u)" -ne 0
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain)"
+          test ! -e apps/platform/.env
+          test ! -L apps/platform/.env
+          test -d "$RUNNER_TEMP"
+      - uses: shivammathur/setup-php@87d00bde2555f25eb54fedf940384e99cbdc55ef
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, curl, zip, pdo_sqlite, sqlite3, sodium, posix
+          coverage: none
+          tools: composer:v2
+      - name: Install locked production dependencies without application scripts
+        working-directory: apps/platform
+        shell: bash
+        env:
+          # Enable auditing instead of inheriting setup-php's suppression default.
+          COMPOSER_NO_AUDIT: ''
+        run: |
+          set -euo pipefail
+          composer_root="$(mktemp -d "$RUNNER_TEMP/kmj-blade-composer.XXXXXX")"
+          export COMPOSER_HOME="$composer_root/home"
+          export COMPOSER_CACHE_DIR="$composer_root/cache"
+          mkdir -m 700 "$COMPOSER_HOME" "$COMPOSER_CACHE_DIR"
+          php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 && posix_geteuid() !== 0 ? 0 : 1);'
+          php --version
+          composer --no-plugins --no-scripts --no-ansi --version
+          composer --no-interaction --no-plugins --no-scripts --no-ansi validate --strict --check-lock
+          composer --no-interaction --no-plugins --no-scripts --no-ansi \
+            install --no-dev --prefer-dist --no-progress
+          composer --no-interaction --no-plugins --no-scripts --no-ansi audit --locked --no-dev
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $lock = json_decode(file_get_contents('composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+          $framework = array_values(array_filter($lock['packages'], static fn (array $package): bool => $package['name'] === 'laravel/framework'));
+          if (count($framework) !== 1) {
+              throw new RuntimeException('Expected one locked Laravel framework');
+          }
+          $version = Composer\InstalledVersions::getPrettyVersion('laravel/framework');
+          $reference = Composer\InstalledVersions::getReference('laravel/framework');
+          if ($version !== $framework[0]['version'] || $reference !== $framework[0]['source']['reference']) {
+              throw new RuntimeException('Installed Laravel differs from the source lock');
+          }
+          echo 'LOCKED_LARAVEL_RUNTIME=' . $version . ' REFERENCE=' . $reference . PHP_EOL;
+          PHP
+          git diff --quiet
+      - name: Real old-path failure and immutable final-path rendering
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          php -l scripts/operations/prepare-staging-blade-cache.php
+          python3 -B scripts/ci/verify-staging-blade-cache.py "$SOURCE_SHA"
+          test -z "$(git status --porcelain)"

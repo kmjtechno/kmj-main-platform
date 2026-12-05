@@ -1,0 +1,215 @@
+name: Laravel 13.44.1 security resolver (source only)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '.github/workflows/laravel-security-resolver.yml'
+      - 'apps/platform/composer.json'
+      - 'apps/platform/composer.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laravel-security-resolver-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: Prepare audited Laravel 13.44.1 dependency files
+    if: >-
+      github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Checkout exact PR head without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up PHP 8.4 and Composer 2
+        uses: shivammathur/setup-php@87d00bde2555f25eb54fedf940384e99cbdc55ef
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, curl, zip, pdo_sqlite, sqlite3, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Resolve only the fixed Laravel security update
+        id: resolve
+        shell: bash
+        env:
+          # setup-php exports 1 by default; enable Composer auditing for this step.
+          COMPOSER_NO_AUDIT: ''
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all --ignored=matching)"
+          resolver_root="$(mktemp -d "$RUNNER_TEMP/laravel-security-resolver.XXXXXX")"
+          export COMPOSER_HOME="$resolver_root/composer-home"
+          export COMPOSER_CACHE_DIR="$resolver_root/composer-cache"
+          export RESOLVER_ARTIFACT_DIR="$resolver_root/artifact"
+          mkdir -m 700 "$COMPOSER_HOME" "$COMPOSER_CACHE_DIR"
+          php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);'
+          php --version
+          composer --no-plugins --no-scripts --no-ansi --version
+          python3 -I - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          forbidden_env = (
+              'COMPOSER', 'COMPOSER_AUTH', 'COMPOSER_NO_AUDIT',
+              'COMPOSER_NO_BLOCKING', 'COMPOSER_NO_SECURITY_BLOCKING',
+              'COMPOSER_IGNORE_PLATFORM_REQ', 'COMPOSER_IGNORE_PLATFORM_REQS',
+          )
+          if any(os.environ.get(key) for key in forbidden_env):
+              raise SystemExit('Unexpected Composer override; resolution refused')
+          platform = Path('apps/platform')
+          for name in ('composer.json', 'composer.lock'):
+              path = platform / name
+              if not path.is_file() or path.is_symlink():
+                  raise SystemExit('Composer inputs must be regular source files')
+          manifest = json.loads((platform / 'composer.json').read_bytes())
+          lock = json.loads((platform / 'composer.lock').read_bytes())
+          if manifest.get('name') != 'kmjtechno/kmj-main-platform':
+              raise SystemExit('Wrong Composer project')
+          if manifest['require']['laravel/framework'] not in ('^13.43.0', '^13.44.1'):
+              raise SystemExit('Unexpected Laravel requirement; no downgrade permitted')
+          versions = [p['version'] for p in lock['packages'] if p['name'] == 'laravel/framework']
+          if len(versions) != 1 or versions[0] not in ('v13.43.0', 'v13.44.1'):
+              raise SystemExit('Unexpected locked Laravel version; resolution refused')
+          config = manifest.get('config', {})
+          if any(key in config for key in ('audit', 'policy', 'platform', 'disable-tls')):
+              raise SystemExit('Unexpected dependency policy or platform override')
+          if config.get('secure-http', True) is not True:
+              raise SystemExit('Secure Composer transport is required')
+          expected_repositories = [
+              {'type': 'path', 'url': '../../packages/domain-' + name, 'options': {'symlink': False}}
+              for name in ('organizations', 'catalog', 'entitlements', 'commerce', 'releases')
+          ]
+          if manifest.get('repositories') != expected_repositories:
+              raise SystemExit('Expected five local domain repositories must be preserved')
+          PY
+          cd apps/platform
+          composer --no-interaction --no-plugins --no-scripts --no-ansi \
+            require 'laravel/framework:^13.44.1' --no-update
+          composer --no-interaction --no-plugins --no-scripts --no-ansi \
+            update 'laravel/framework:13.44.1' --with-all-dependencies \
+            --minimal-changes --no-install --no-progress
+          composer --no-interaction --no-plugins --no-scripts --no-ansi \
+            validate --strict --check-lock
+          composer --no-interaction --no-plugins --no-scripts --no-ansi \
+            check-platform-reqs --lock --no-dev
+          composer --no-interaction --no-plugins --no-scripts --no-ansi \
+            audit --locked --no-dev --format=summary
+          cd ../..
+          git diff --check
+          python3 -I - <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          source_sha = os.environ['SOURCE_SHA']
+          if git('rev-parse', 'HEAD').decode().strip() != source_sha:
+              raise SystemExit('Source HEAD changed during resolution')
+          paths = ('apps/platform/composer.json', 'apps/platform/composer.lock')
+          allowed = {path.encode() for path in paths}
+          records = git('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching').split(b'\0')
+          for record in filter(None, records):
+              if record[:3] != b' M ' or record[3:] not in allowed:
+                  raise SystemExit('Generated changes exceed the two dependency files')
+          if git('diff', '--summary', 'HEAD', '--', *paths):
+              raise SystemExit('Dependency file modes or types changed')
+          before = {path: git('show', source_sha + ':' + path) for path in paths}
+          after = {}
+          for path in paths:
+              file = Path(path)
+              if not file.is_file() or file.is_symlink():
+                  raise SystemExit('Generated dependency files must be regular files')
+              after[path] = file.read_bytes()
+          expected = json.loads(before[paths[0]])
+          expected['require']['laravel/framework'] = '^13.44.1'
+          if json.loads(after[paths[0]]) != expected:
+              raise SystemExit('Manifest changed beyond the Laravel minimum version')
+          old_lock = json.loads(before[paths[1]])
+          new_lock = json.loads(after[paths[1]])
+          framework = [p for p in new_lock['packages'] if p['name'] == 'laravel/framework']
+          release_commit = '8a8c4a84852869e13190d89f9da873cd9a70f14c'
+          if len(framework) != 1 or framework[0]['version'] != 'v13.44.1':
+              raise SystemExit('Composer did not lock the fixed Laravel release')
+          if (framework[0]['source']['url'] != 'https://github.com/laravel/framework.git'
+                  or framework[0]['source']['reference'] != release_commit
+                  or framework[0]['dist']['reference'] != release_commit):
+              raise SystemExit('Locked Laravel source differs from the official release')
+          changes = []
+          for section in ('packages', 'packages-dev'):
+              old = {p['name']: p for p in old_lock.get(section, [])}
+              new = {p['name']: p for p in new_lock.get(section, [])}
+              for name in sorted(old.keys() | new.keys()):
+                  if old.get(name) != new.get(name):
+                      changes.append({
+                          'section': section, 'name': name,
+                          'before_version': old.get(name, {}).get('version'),
+                          'after_version': new.get(name, {}).get('version'),
+                          'before_reference': old.get(name, {}).get('source', {}).get('reference'),
+                          'after_reference': new.get(name, {}).get('source', {}).get('reference'),
+                      })
+          evidence = {
+              'schema': 'kmj-laravel-security-resolution-v1',
+              'scope': 'SOURCE ONLY; requires review, import and existing CI gates',
+              'repository': os.environ['GITHUB_REPOSITORY'],
+              'source_sha': source_sha, 'base_sha': os.environ['BASE_SHA'],
+              'pull_request': os.environ['PR_NUMBER'],
+              'run_id': os.environ['GITHUB_RUN_ID'], 'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'workflow_blob': git('rev-parse', source_sha + ':.github/workflows/laravel-security-resolver.yml').decode().strip(),
+              'php_version': subprocess.check_output(['php', '-r', 'echo PHP_VERSION;']).decode(),
+              'composer_version': subprocess.check_output(['composer', '--no-plugins', '--no-scripts', '--no-ansi', '--version']).decode().strip(),
+              'target': {'package': 'laravel/framework', 'requirement': '^13.44.1', 'version': 'v13.44.1', 'source_reference': release_commit},
+              'checks': {'validate_strict_check_lock': 'PASS', 'locked_production_platform': 'PASS', 'locked_production_audit': 'PASS', 'diff_check': 'PASS'},
+              'changed_packages': changes,
+              'files': {path: {
+                  'original_sha256': hashlib.sha256(before[path]).hexdigest(),
+                  'result_sha256': hashlib.sha256(after[path]).hexdigest(),
+                  'original_git_blob': git('rev-parse', source_sha + ':' + path).decode().strip(),
+                  'result_git_blob': hashlib.sha1(b'blob ' + str(len(after[path])).encode() + b'\0' + after[path]).hexdigest(),
+              } for path in paths},
+          }
+          artifact = Path(os.environ['RESOLVER_ARTIFACT_DIR'])
+          artifact.mkdir(mode=0o700)
+          for path in paths:
+              (artifact / Path(path).name).write_bytes(after[path])
+          (artifact / 'resolution-evidence.json').write_text(json.dumps(evidence, indent=2, sort_keys=True) + '\n')
+          if {path.name for path in artifact.iterdir()} != {'composer.json', 'composer.lock', 'resolution-evidence.json'}:
+              raise SystemExit('Unexpected artifact entry')
+          print('SOURCE_SHA=' + source_sha)
+          print('RESOLVED_LARAVEL=13.44.1; SOURCE_ONLY=YES')
+          for path, hashes in evidence['files'].items():
+              print(path + ' ORIGINAL_SHA256=' + hashes['original_sha256'] + ' RESULT_SHA256=' + hashes['result_sha256'])
+          PY
+          printf 'artifact_dir=%s\n' "$RESOLVER_ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
+      - name: Retain only the two dependency files and resolution evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: laravel-13.44.1-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.resolve.outputs.artifact_dir }}/composer.json
+            ${{ steps.resolve.outputs.artifact_dir }}/composer.lock
+            ${{ steps.resolve.outputs.artifact_dir }}/resolution-evidence.json
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: false
+          overwrite: false
