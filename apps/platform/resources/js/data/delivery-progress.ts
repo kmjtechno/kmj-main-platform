@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'india-display-invalid-calendar-20261205',
+        title: 'India region: reject impossible display dates',
+        state: 'active',
+        detail: 'SOURCE ONLY: validate calendar, leap-year, clock and offset ranges before PHP and TypeScript display parsing. Canonical UTC storage, API timestamps, licensing and payment instants stay unchanged.',
+        evidence:
+            'PR #1348 initial head passed 1366 PHP tests (4 skipped); frontend formatting and delivery progress failures identified. Fresh exact-head CI, review and consolidated staging acceptance remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
