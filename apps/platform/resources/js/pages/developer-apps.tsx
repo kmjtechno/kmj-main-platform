@@ -201,6 +201,208 @@ function sdkConfiguration(language: string, productCode: string): string {
     }
 }
 
+type DirectoryRow = {
+    key_id: string;
+    masked_key: string;
+    customer_reference: string;
+    plan: string;
+    status: string;
+    expires_at: string | null;
+    key_revoked_at: string | null;
+    license_revoked_at: string | null;
+};
+
+type DirectoryPage = {
+    page: number;
+    page_size: number;
+    has_more: boolean;
+    records: DirectoryRow[];
+};
+
+function LicenseKeyDirectoryBrowser({
+    applications,
+}: {
+    applications: Application[];
+}) {
+    const [applicationId, setApplicationId] = useState(
+        applications[0]?.id ?? '',
+    );
+    const [customer, setCustomer] = useState('');
+    const [result, setResult] = useState<DirectoryPage | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+
+    const loadPage = async (requestedPage: number) => {
+        if (!applicationId || busy) return;
+        setBusy(true);
+        setError('');
+        const params = new URLSearchParams({ page: String(requestedPage) });
+        if (customer.trim()) params.set('customer', customer.trim());
+        try {
+            const response = await fetch(
+                '/developer/apps/' +
+                    encodeURIComponent(applicationId) +
+                    '/keys/directory?' +
+                    params.toString(),
+                {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                },
+            );
+            if (
+                !response.ok ||
+                response.redirected ||
+                !response.headers
+                    .get('Content-Type')
+                    ?.includes('application/json')
+            ) {
+                throw new Error('DIRECTORY_NOT_AVAILABLE');
+            }
+            const data = (await response.json()) as DirectoryPage;
+            if (
+                !Array.isArray(data.records) ||
+                !Number.isInteger(data.page) ||
+                typeof data.has_more !== 'boolean'
+            ) {
+                throw new Error('DIRECTORY_RESPONSE_INVALID');
+            }
+            setResult(data);
+        } catch {
+            setResult(null);
+            setError(
+                'Directory unavailable. Confirm your password and permissions, then retry. No keys were changed.',
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    if (applications.length === 0) return null;
+
+    return (
+        <section
+            aria-label="Search masked license directory"
+            className="rounded-xl border p-3"
+        >
+            <h3 className="text-sm font-bold">
+                Browse older customer keys
+            </h3>
+            <p className="text-muted-foreground mt-1 text-xs">
+                Read-only, tenant-scoped directory. Search by an exact
+                customer reference; records contain masked key prefixes only.
+                Recent password confirmation is required.
+            </p>
+            <form
+                className="mt-3 flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    void loadPage(1);
+                }}
+            >
+                <label className="min-w-40 flex-1 text-xs">
+                    Application
+                    <select
+                        className="bg-background mt-1 min-h-10 w-full rounded-lg border px-2"
+                        value={applicationId}
+                        disabled={busy}
+                        onChange={(event) => {
+                            setApplicationId(event.target.value);
+                            setResult(null);
+                        }}
+                    >
+                        {applications.map((app) => (
+                            <option key={app.id} value={app.id}>
+                                {app.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="min-w-40 flex-1 text-xs">
+                    Exact customer reference (optional)
+                    <input
+                        className="bg-background mt-1 min-h-10 w-full rounded-lg border px-2"
+                        value={customer}
+                        disabled={busy}
+                        maxLength={128}
+                        onChange={(event) => {
+                            setCustomer(event.target.value);
+                            setResult(null);
+                        }}
+                        placeholder="customer-001"
+                    />
+                </label>
+                <button
+                    type="submit"
+                    disabled={!applicationId || busy}
+                    className="min-h-10 rounded-lg border px-3 text-xs font-bold disabled:opacity-40"
+                >
+                    {busy ? 'Loading…' : 'Search directory'}
+                </button>
+            </form>
+            {error && (
+                <p role="alert" className="mt-2 text-xs text-red-500">
+                    {error}
+                </p>
+            )}
+            {result && (
+                <div className="mt-3 space-y-2" aria-live="polite">
+                    <p className="text-muted-foreground text-xs">
+                        Page {result.page} · up to {result.page_size} rows
+                        per page · no plaintext keys
+                    </p>
+                    {result.records.length === 0 && (
+                        <p className="text-muted-foreground text-xs">
+                            No matching keys on this page.
+                        </p>
+                    )}
+                    {result.records.map((record) => (
+                        <div
+                            key={record.key_id}
+                            className="rounded-lg border p-2 text-xs"
+                        >
+                            <p className="font-mono font-semibold">
+                                {record.masked_key}
+                            </p>
+                            <p className="text-muted-foreground mt-1">
+                                {record.customer_reference} · {record.plan}
+                                {' · '}
+                                {record.key_revoked_at ||
+                                record.license_revoked_at
+                                    ? 'Revoked'
+                                    : record.status}
+                            </p>
+                            {record.expires_at && (
+                                <p className="text-muted-foreground mt-1">
+                                    Expiry recorded: {record.expires_at}
+                                </p>
+                            )}
+                        </div>
+                    ))}
+                    <div className="flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            disabled={busy || result.page <= 1}
+                            onClick={() => void loadPage(result.page - 1)}
+                            className="min-h-10 rounded-lg border px-3 text-xs disabled:opacity-40"
+                        >
+                            Previous
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy || !result.has_more}
+                            onClick={() => void loadPage(result.page + 1)}
+                            className="min-h-10 rounded-lg border px-3 text-xs disabled:opacity-40"
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+}
+
 export function DeveloperAppsWorkspace({
     organizations,
     applications,
@@ -1438,6 +1640,7 @@ export function DeveloperAppsWorkspace({
                             )}
                         </div>
                         <div className="space-y-2">
+                            <LicenseKeyDirectoryBrowser applications={applications} />
                             {applications.length > 0 && (
                                 <section
                                     aria-label="License directory export"
