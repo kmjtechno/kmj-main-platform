@@ -66,6 +66,30 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending.',
     },
     {
+        id: 'p0-staging-historical-pin-diagnostics-20261202',
+        title: 'P0: distinguish stale staging pins from current approval',
+        state: 'active',
+        detail: 'SOURCE ONLY: the read-only owner audit separately compares historical runner and unit pins when a valid prior approval is stale. Current approval and deployment remain blocked; protected files are opened nonblocking before inode validation.',
+        evidence:
+            'Offline diagnostic regression coverage; exact-head CI, independent review, approved root installation and actual staging and recovery evidence remain required.',
+    },
+    {
+        id: 'p0-recovery-stop-before-cleanup-20261202',
+        title: 'P0: disposable recovery cleanup fails closed',
+        state: 'active',
+        detail: 'SOURCE ONLY: retain private recovery scratch if PostgreSQL shutdown or stopped-state verification is ambiguous; a failed startup is also tracked. The drill never deletes data from a possibly running disposable cluster.',
+        evidence:
+            'Offline synthetic cleanup regression tests; exact-head CI, independent review and actual authorized independent recovery are still required.',
+    },
+    {
+        id: 'p0-restored-storage-inventory-bounds-20261202',
+        title: 'P0: enforce complete recovery inventory bounds',
+        state: 'active',
+        detail: 'SOURCE ONLY: bound both explicit and implicit archive directories and restored entries before hashing, and reject foreign-device entries in disposable scratch. Directory-only trees can no longer evade inventory limits.',
+        evidence:
+            'Synthetic parity regression coverage; exact-head CI, independent review and actual authorized recovery remain required. No production restore claim.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
