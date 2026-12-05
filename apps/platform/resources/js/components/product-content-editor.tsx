@@ -352,8 +352,8 @@ export default function ProductContentEditor({
                 <span className="text-muted-foreground text-xs">
                     {generation?.modelfabric_enabled
                         ? generation.text_configured
-                            ? 'A ModelFabric free route has current policy evidence. Account, quota and billed cost are rechecked on each request.'
-                            : 'No eligible verified-free ModelFabric text route. Manual editing remains available.'
+                          ? 'A ModelFabric free route has current policy evidence. Account, quota and billed cost are rechecked on each request.'
+                          : 'No eligible verified-free ModelFabric text route. Manual editing remains available.'
                         : generation?.text_configured
                           ? 'Free cloud test route configured; live zero-price evidence is checked on each request.'
                           : 'Free cloud key not configured. Manual editing remains available.'}
