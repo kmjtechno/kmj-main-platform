@@ -76,7 +76,7 @@ final class KslpDeveloperKeyDirectoryQuery
         return [
             'page' => $page,
             'page_size' => self::PAGE_SIZE,
-            'has_more' => $rows->count() > self::PAGE_SIZE,
+            'has_more' => $page < self::MAX_PAGE && $rows->count() > self::PAGE_SIZE,
             'records' => $records,
         ];
     }
