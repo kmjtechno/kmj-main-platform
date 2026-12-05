@@ -162,5 +162,4 @@ final class KslpDeveloperDirectoryPaginationTest extends TestCase
             ->assertJsonPath('records.0.customer_reference', 'private-owner-a')
             ->assertDontSee($issuedA['key']);
     }
-
 }
