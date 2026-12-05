@@ -84,6 +84,22 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
             self.assertEqual(main(), 0)
             client.assert_not_called()
 
+    def test_no_native_free_route_skips_github_and_git(self):
+        with patch.dict(os.environ, {
+            "KMJ_EXECUTION_ENABLED": "true",
+            "KMJ_AUTONOMOUS_WRITE_ENABLED": "true",
+            "KMJ_MODELFABRIC_ONLY": "true",
+            "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+            "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token",
+        }, clear=True), patch("controller.persistent_worker.GitHubClient") as gh, \
+             patch("controller.persistent_worker.ModelFabricOnlyClient.status",
+                   new=AsyncMock(return_value={"eligible_confidential_verified_zero": 0})) as admission, \
+             patch("controller.persistent_worker.run") as shell:
+            self.assertEqual(main(), 0)
+            gh.assert_not_called()
+            shell.assert_not_called()
+            admission.assert_awaited_once()
+
     def test_failed_verification_does_not_hard_reset_checkout(self):
         gh = Mock()
         issue = {"number": 234, "title": "Synthetic", "body": "## Task files\n- `docs/a.md`\n"}

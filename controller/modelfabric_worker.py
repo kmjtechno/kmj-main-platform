@@ -22,6 +22,11 @@ class ModelFabricOnlyClient:
     BASE = "https://kmjtechno.com/api/modelfabric/v1"
     CHAT_URL = BASE + "/chat/completions"
     MODELS_URL = BASE + "/models"
+    # Ticket issuance is read-only; a catalog route alone cannot establish
+    # readiness for native private-source coding.
+    PREFLIGHT_DIGEST = hashlib.sha256(
+        b"KMJ-MODELFABRIC-NATIVE-READONLY-PREFLIGHT-v1"
+    ).hexdigest()
 
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._transport = transport
@@ -82,10 +87,17 @@ class ModelFabricOnlyClient:
             token = self._token()
             configured = True
             async with self._client() as client:
-                response = await client.get(self.MODELS_URL, headers=self._headers(token))
+                # A planning-only free route can exist with no usable native
+                # admission (for example, exhausted provider quota). Never
+                # report worker readiness from the catalog alone.
+                response = await client.get(
+                    self.MODELS_URL,
+                    headers={**self._headers(token),
+                             "X-ModelFabric-Request-Digest": self.PREFLIGHT_DIGEST},
+                )
                 if response.status_code != 200:
                     raise NoFreeRouteAvailable("MODELFABRIC_PREFLIGHT_DENIED")
-                self._check_plan(response.json())
+                self._check_plan(response.json(), self.PREFLIGHT_DIGEST)
                 healthy = True
         except (NoFreeRouteAvailable, httpx.HTTPError, ValueError, KeyError, TypeError):
             pass

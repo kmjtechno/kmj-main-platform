@@ -78,6 +78,47 @@ class ModelFabricOnlyWorkerTests(unittest.TestCase):
         self.assertEqual(result["provider"], "modelfabric")
         self.assertEqual(result["response"]["choices"][0]["message"]["content"], "synthetic patch")
 
+    def test_readonly_status_rejects_catalog_only_route_without_native_ticket(self):
+        seen = []
+        def handler(request):
+            seen.append(request)
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(
+                request.headers["X-ModelFabric-Request-Digest"],
+                ModelFabricOnlyClient.PREFLIGHT_DIGEST,
+            )
+            return httpx.Response(200, json={"modelfabric": {
+                "policy": "strict-free-cloud", "scope": "private-source-coding",
+                "status": "ROUTE_AVAILABLE", "free_routes": 1,
+                "native_admission": None,
+            }})
+        with self._env():
+            status = asyncio.run(ModelFabricOnlyClient(httpx.MockTransport(handler)).status())
+        self.assertEqual(status["eligible_confidential_verified_zero"], 0)
+        self.assertEqual([request.method for request in seen], ["GET"])
+
+    def test_readonly_native_ticket_status_never_posts_source(self):
+        seen = []
+        def handler(request):
+            seen.append(request)
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(bytes(request.content), b"")
+            digest = request.headers["X-ModelFabric-Request-Digest"]
+            self.assertEqual(digest, ModelFabricOnlyClient.PREFLIGHT_DIGEST)
+            return httpx.Response(200, json={"modelfabric": {
+                "policy": "strict-free-cloud", "scope": "private-source-coding",
+                "status": "ROUTE_AVAILABLE", "free_routes": 1,
+                "native_admission": {
+                    "source": "kmj_native_provider_admission",
+                    "request_digest": digest,
+                    "requests_remaining": 1, "ticket": "B" * 64,
+                },
+            }})
+        with self._env():
+            status = asyncio.run(ModelFabricOnlyClient(httpx.MockTransport(handler)).status())
+        self.assertEqual(status["eligible_confidential_verified_zero"], 1)
+        self.assertEqual([request.method for request in seen], ["GET"])
+
     def test_missing_or_mismatched_admission_never_posts_source(self):
         for admission in [None, {"ticket": "A" * 64, "request_digest": "f" * 64,
                                 "source": "kmj_native_provider_admission", "requests_remaining": 3},
