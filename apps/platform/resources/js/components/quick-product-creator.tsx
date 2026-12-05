@@ -169,9 +169,9 @@ export default function QuickProductCreator({
             )}
             {!generation?.text_configured && (
                 <p role="status" className="text-sm">
-                    Free cloud text is not configured. You can still create a
-                    private offline review draft without contacting an AI
-                    provider.
+                    {generation?.modelfabric_enabled
+                        ? 'No eligible verified-free ModelFabric text route is currently available. You can still create a private offline review draft without sending data to an AI provider.'
+                        : 'Free cloud text is not configured. You can still create a private offline review draft without contacting an AI provider.'}
                 </p>
             )}
             {notice && (
