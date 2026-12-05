@@ -241,7 +241,10 @@ final class KslpCustomerDeviceTransfer
             }
         }
 
-        if (! $owned || $license->product !== 'KMJ_CLOUDOS'
+        // A legacy vendor-issued CloudOS row is never an owner-issued seat.
+        // A developer subscription cannot authorize first-party recovery.
+        if (! $owned || ($license->issuer_organization_id ?? null) !== null
+            || $license->product !== 'KMJ_CLOUDOS'
             || $license->plan === 'trial'
             || $license->status !== 'active'
             || $license->revoked_at !== null
