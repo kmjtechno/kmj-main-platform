@@ -7,9 +7,11 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\Licensing\Kslp\KslpActivationProof;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
+use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use KMJ\MainPlatform\Organizations\Models\Organization;
 use Tests\TestCase;
 
 final class KslpCustomerDeviceTransferTest extends TestCase
@@ -120,6 +122,40 @@ final class KslpCustomerDeviceTransferTest extends TestCase
         $this->post("/licensing/devices/transfer/{$licenseId}/complete", [])
             ->assertStatus(503);
         $this->assertDatabaseCount('kslp_activation_challenges', 1);
+    }
+
+    public function test_legacy_delegated_cloudos_seat_cannot_transfer_after_issuer_suspension(): void
+    {
+        [$customer, $licenseId, $oldSeat] = $this->activeAccount();
+        $this->signedIn($customer);
+
+        $org = Organization::query()->create([
+            'name' => 'Legacy Vendor CloudOS Recovery',
+            'slug' => 'legacy-delegated-cloudos-transfer',
+        ]);
+        $orgId = (string) $org->id;
+        app(KslpIssuerSubscriptionAuthority::class)
+            ->subscribe($orgId, 'professional', 3, 100);
+
+        // Historical policy violation: an official KMJ_CLOUDOS license
+        // points at an unrelated developer issuer rather than KMJ authority.
+        DB::table('kslp_licenses')->where('id', $licenseId)->update([
+            'issuer_organization_id' => $orgId,
+        ]);
+        DB::table('kslp_issuer_subscriptions')->where('organization_id', $orgId)
+            ->update(['status' => 'suspended']);
+
+        [$identity] = $this->identity();
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $oldSeat, 'license_id' => $licenseId, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
     }
 
     public function test_malformed_license_path_is_denied_before_postgresql_uuid_comparison(): void
