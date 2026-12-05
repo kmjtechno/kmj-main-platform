@@ -2,7 +2,6 @@
 
 namespace App\Services\Licensing\Kslp;
 
-use App\Services\Licensing\AutonomousIdeLicenseContract;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -73,8 +72,9 @@ final class KslpIssuerSubscriptionAuthority
         array $features = [],
         array $limits = [],
     ): array {
-        // First-party KMJ product IDs may never be owned by a delegated vendor.
-        if ($code === AutonomousIdeLicenseContract::PRODUCT_ID) {
+        // Never allow vendor registration of owner-issued KMJ product IDs.
+        // Reuse the issuer/control-plane policy so aliases cannot drift.
+        if (in_array($code, KslpLicenseControlPlane::FIRST_PARTY_PRODUCT_IDS, true)) {
             throw new DomainException('KSLP_RESERVED_PRODUCT_CODE');
         }
         if (! preg_match('/^[A-Z0-9][A-Z0-9_.:-]{2,95}$/', $code)) {
