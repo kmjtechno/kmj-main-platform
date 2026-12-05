@@ -98,6 +98,9 @@ const catalog = [
  * credentials, remote health checks, API calls, or commercial actions.
  */
 function OwnerOpsPreview() {
+    const syntheticPrepareReport =
+        new URLSearchParams(location.search).get('syntheticPrepareReport') ===
+        '1';
     const unknownBackup = {
         status: 'unknown',
         completed_at: null,
@@ -108,7 +111,17 @@ function OwnerOpsPreview() {
     return (
         <OwnerModuleShell>
             <OperatorOps
-                releasePrepare={{ main_head: null, status: null }}
+                releasePrepare={{
+                    main_head: null,
+                    status: syntheticPrepareReport
+                        ? {
+                              state: 'prepare_failed',
+                              approved_sha: 'a'.repeat(40),
+                              detail: 'Synthetic report; no release action',
+                              updated_at_unix: 1767225600,
+                          }
+                        : null,
+                }}
                 eliteRelease={{
                     status: 'unavailable',
                     reason: 'SYNTHETIC_NO_ROOT_RECEIPT',
