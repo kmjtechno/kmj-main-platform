@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use JsonException;
 use RuntimeException;
@@ -40,7 +41,7 @@ final class FreeCloudProductDraftGenerator
                 && trim((string) config('product_studio.image.api_token', '')) !== '';
         }
         if ($kind === 'text' && config('product_studio.modelfabric.enabled') === true) {
-            return \Illuminate\Support\Str::isUuid((string) config('product_studio.modelfabric.organization_id', ''));
+            return Str::isUuid((string) config('product_studio.modelfabric.organization_id', ''));
         }
 
         $model = (string) config('product_studio.text.model', '');
@@ -167,9 +168,9 @@ final class FreeCloudProductDraftGenerator
         if (! is_array($draft)) {
             throw new RuntimeException('INVALID_CLOUD_DRAFT');
         }
+
         return self::validateDraft($draft, $fromBrief);
     }
-
 
     /**
      * Shared structured-draft contract for legacy source-only QA and the

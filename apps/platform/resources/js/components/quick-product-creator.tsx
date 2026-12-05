@@ -39,6 +39,7 @@ export default function QuickProductCreator({
             // the single-flight lock stuck outside the guaranteed finally.
             if (localOnly) localRequestId.current ??= crypto.randomUUID();
             else requestId.current ??= crypto.randomUUID();
+            const consent = publicFactsConfirmed ? '1' : '0';
             const result = await studioRequest(
                 '/operator/products/from-brief',
                 {
@@ -47,7 +48,7 @@ export default function QuickProductCreator({
                         ? localRequestId.current
                         : requestId.current)!,
                     local_only: localOnly ? '1' : '0',
-                    public_facts_confirmed: publicFactsConfirmed ? '1' : '0',
+                    public_facts_confirmed: consent,
                 },
             );
             setCreated(result.product);
@@ -127,10 +128,8 @@ export default function QuickProductCreator({
                                 className="mt-1"
                             />
                             <span>
-                                I confirm this description contains public
-                                product facts only and approve ModelFabric
-                                verified-free cloud processing. No secrets or
-                                customer data.
+                                Public facts only. I approve ModelFabric cloud
+                                processing, with no secrets or customer data.
                             </span>
                         </label>
                     )}
