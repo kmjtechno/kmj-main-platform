@@ -76,7 +76,7 @@ final class KslpCustomerDeviceTransfer
             $this->eligible($actor, $licenseId, true);
             $this->verifyDeviceBindingProof(
                 $licenseId, $newServerIdentity, $newMachineHash,
-                $idempotencyKey, $challengeId, $nonce, $deviceSignature,
+                $idempotencyKey, $challengeId, $nonce, $signature, $deviceSignature,
             );
 
             // An exact successful retry is safe even within a cooldown. The
@@ -130,6 +130,7 @@ final class KslpCustomerDeviceTransfer
         string $requestId,
         string $challengeId,
         string $nonce,
+        string $activationSignature,
         string $deviceSignature,
     ): void {
         if (preg_match('/\A[a-f0-9]{64}\z/', $machineHash) !== 1
@@ -143,6 +144,20 @@ final class KslpCustomerDeviceTransfer
         if ($publicKey === false || strlen($publicKey) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
             || $proof === false || strlen($proof) !== SODIUM_CRYPTO_SIGN_BYTES
             || ! hash_equals($serverIdentity, 'ed25519:'.rtrim(strtr(base64_encode($publicKey), '+/', '-_'), '='))) {
+            throw new DomainException('KSLP_TRANSFER_DEVICE_PROOF_INVALID');
+        }
+
+        // PHP's Base64 decoder accepts non-zero unused pad bits. Rust/native
+        // KSLP verification refuses those aliases: require one canonical
+        // unpadded Base64URL byte representation for each signed field.
+        $activation = base64_decode(strtr($activationSignature, '-_', '+/'), true);
+        $nonceBytes = base64_decode(strtr($nonce, '-_', '+/'), true);
+        $canonical = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        if ($activation === false || strlen($activation) !== SODIUM_CRYPTO_SIGN_BYTES
+            || ! hash_equals($activationSignature, $canonical($activation))
+            || $nonceBytes === false || strlen($nonceBytes) !== 32
+            || ! hash_equals($nonce, $canonical($nonceBytes))
+            || ! hash_equals($deviceSignature, $canonical($proof))) {
             throw new DomainException('KSLP_TRANSFER_DEVICE_PROOF_INVALID');
         }
 
