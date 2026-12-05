@@ -46,32 +46,29 @@ try {
             new URL('/operator/ops?syntheticPrepareReport=1', base).href,
             { waitUntil: 'networkidle' },
         );
-        const report = page.locator('[data-test="release-prepare-broker-report"]');
+        const report = page.locator(
+            '[data-test="release-prepare-broker-report"]',
+        );
         await report.waitFor({ state: 'visible' });
         if ((await report.locator('code').innerText()) !== 'a'.repeat(40))
             errors.push('Unavailable main hid or changed the reported SHA');
         const reportText = await report.innerText();
         if (!reportText.includes('01/01/2026 05:30:00 IST'))
             errors.push('Unavailable main hid or changed the report IST time');
-        if (
-            !reportText.includes(
-                'Current main unavailable — comparison unknown',
-            )
-        )
+        const unknownComparison =
+            'Current main unavailable — comparison unknown';
+        if (!reportText.includes(unknownComparison))
             errors.push('Unavailable main was treated as a known comparison');
         for (const label of [
             'I attest the backup and rollback checks the release helper performs are my approval for this exact SHA.',
             'Run database migrations automatically once this SHA is live.',
         ])
             await page.getByLabel(label, { exact: true }).check();
-        if (
-            !(await page
-                .getByRole('button', {
-                    name: 'Request release prepare',
-                    exact: true,
-                })
-                .isDisabled())
-        )
+        const prepareButton = page.getByRole('button', {
+            name: 'Request release prepare',
+            exact: true,
+        });
+        if (!(await prepareButton.isDisabled()))
             errors.push('Unavailable main enabled a release prepare request');
         results.push({
             page: 'owner-ops-unknown-main-report',
