@@ -67,11 +67,21 @@ final class ModelFabricGateway
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array{provider_id: string, model: string}|null  $selectedRoute
      * @param  array{provider_id: string, model: string}|null  $nativeRoute
+     * @param  array<string, mixed>|null  $structuredSchema
      * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int}
      */
-    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false): array
+    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null): array
     {
         $profile = $this->profiler->classify($messages, $capability);
+        if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
+            return $this->fail('public_cloud_consent_required', 0, $profile);
+        }
+        // The preceding public-cloud admission already rejects private
+        // payloads, non-chat capabilities and absent consent before routing.
+        if ($structuredSchema !== null && ! $verifiedPublicCloudOnly) {
+            return $this->fail('structured_policy_required', 0, $profile);
+        }
+
         // Two distinct, consent-gated private workflows:
         // 1. Source-code generation requires strict-free-cloud and a consumed
         //    native ticket bound to the exact authenticated request.
@@ -93,9 +103,23 @@ final class ModelFabricGateway
         if ($strictFreeCloud && ($capability !== 'code' || ! $privateSource || ($maxCodingTokens !== null && ($maxCodingTokens < 1 || $maxCodingTokens > 4096)))) {
             return $this->fail('invalid_coding_policy', 0, $profile);
         }
-        $plan = $this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed);
+        $plan = $this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly);
         if ($plan['status'] === ModelFabricRouter::NO_ROUTE) {
             return $this->fail(ModelFabricRouter::NO_ROUTE, 0, $profile);
+        }
+        if ($structuredSchema !== null) {
+            // ModelFabric's structured product facts cannot be sent to a
+            // generic, local, credited or non-schema provider as a fallback.
+            $approved = AiProvider::query()->where('organization_id', $organizationId)
+                ->where('preset', 'openrouter')
+                ->where('base_url', 'https://openrouter.ai/api/v1')->pluck('id')->all();
+            $plan['routes'] = array_values(array_filter($plan['routes'],
+                static fn (array $route): bool => in_array($route['provider_id'], $approved, true)
+                    && preg_match('/\A[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free\z/', (string) $route['model']) === 1
+            ));
+            if ($plan['routes'] === []) {
+                return $this->fail(ModelFabricRouter::NO_ROUTE, 0, $profile);
+            }
         }
         if ($nativeRoute !== null) {
             if (! $strictFreeCloud) {
@@ -165,7 +189,7 @@ final class ModelFabricGateway
             // Reserve the attempt BEFORE the outbound request. A short database
             // transaction serializes reservations for the same provider, including
             // across PHP workers. A crash consumes the reservation conservatively.
-            $reservation = $this->reserveAttempt($organizationId, $providerId, (string) $route['model'], $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed);
+            $reservation = $this->reserveAttempt($organizationId, $providerId, (string) $route['model'], $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly);
             if ($reservation['error'] !== null) {
                 $last = $reservation['error'];
 
@@ -176,7 +200,7 @@ final class ModelFabricGateway
 
             $attempts++;
             $started = hrtime(true);
-            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource);
+            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource, $structuredSchema);
             $latency = (int) ((hrtime(true) - $started) / 1_000_000);
 
             $attempt->update([
@@ -204,6 +228,10 @@ final class ModelFabricGateway
 
             $last = (string) ($result['error_code'] ?? 'unknown');
             $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
+            // An ambiguous billed-cost receipt must never retry inference.
+            if ($structuredSchema !== null) {
+                break;
+            }
         }
 
         // A retry hint is emitted only when a CURRENT, already-admitted
@@ -569,9 +597,9 @@ final class ModelFabricGateway
     /**
      * @return array{provider: ?AiProvider, attempt: ?AiModelRequest, error: ?string}
      */
-    private function reserveAttempt(string $organizationId, string $providerId, string $model, string $capability, bool $privateSource, bool $strictFreeCloud, bool $publicPromptsConfirmed): array
+    private function reserveAttempt(string $organizationId, string $providerId, string $model, string $capability, bool $privateSource, bool $strictFreeCloud, bool $publicPromptsConfirmed, bool $verifiedPublicCloudOnly): array
     {
-        return DB::transaction(function () use ($organizationId, $providerId, $model, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed): array {
+        return DB::transaction(function () use ($organizationId, $providerId, $model, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly): array {
             $deny = static fn (string $code): array => ['provider' => null, 'attempt' => null, 'error' => $code];
             $provider = AiProvider::query()->where('organization_id', $organizationId)->whereKey($providerId)->lockForUpdate()->first();
             if ($provider === null) {
@@ -594,7 +622,7 @@ final class ModelFabricGateway
             // Re-evaluate the current plan under the reservation lock. Never
             // reserve a previously admitted but now revoked or expired route.
             $current = null;
-            foreach ($this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed)['routes'] as $candidate) {
+            foreach ($this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly)['routes'] as $candidate) {
                 if ($candidate['provider_id'] === $providerId && $candidate['model'] === $model) {
                     $current = $candidate;
                     break;
