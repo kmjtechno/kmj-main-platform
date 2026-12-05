@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 from contextlib import redirect_stdout
+from types import SimpleNamespace
 
 SCRIPT = Path(__file__).resolve().parent / "operations/prepare-elite-root-staging-candidate-20261119.py"
 spec = importlib.util.spec_from_file_location("stage_root_finalizer", SCRIPT)
@@ -288,8 +289,17 @@ class StageRootFinalizerTests(unittest.TestCase):
         home.mkdir()
         releases.mkdir()
         htdocs.mkdir()
+        real_dir = m.lstat_real_dir
+
+        def fixture_root(path):
+            # Model the protected /home ancestor; do not depend on this runner's host layout.
+            if path == Path('/home'):
+                return SimpleNamespace(st_uid=0)
+            return real_dir(path)
+
         with mock.patch.multiple(m, STAGE=home, RELEASES=releases,
-                                 SITE=htdocs / "site", PARENTS=(home, htdocs, releases)):
+                                 SITE=htdocs / "site", PARENTS=(home, htdocs, releases)), \
+                mock.patch.object(m, 'lstat_real_dir', side_effect=fixture_root):
             self.assertEqual(len(m.parent_plan(os.getuid())), 3)
             os.chmod(releases, 0o777)
             with self.assertRaisesRegex(m.Block, "STAGING_PARENT_UNSAFE"):
@@ -309,6 +319,215 @@ class StageRootFinalizerTests(unittest.TestCase):
             m.publish_noclobber(scratch, old)
         self.assertTrue(scratch.is_dir())
         self.assertTrue(old.is_dir())
+
+    def compiled_fixture(self):
+        source, target = self.root / 'compiled', self.root / 'frozen'
+        source.mkdir(mode=0o700)
+        target.mkdir(mode=0o700)
+        file = source / ('a' * 32 + '.php')
+        file.write_bytes(b'<?php echo "compiled fixture";')
+        file.chmod(0o600)
+        return source, target, file
+
+    def test_compiled_copy_preserves_bytes_and_mtime_with_readonly_files(self):
+        source, target, file = self.compiled_fixture()
+        os.utime(file, ns=(1_800_000_000_000_000_000,) * 2)
+        self.assertEqual(m.copy_compiled_views(source, target, os.getuid()), 1)
+        copy = target / file.name
+        self.assertEqual(copy.read_bytes(), file.read_bytes())
+        self.assertEqual(copy.stat().st_mtime_ns, file.stat().st_mtime_ns)
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o444)
+
+    def test_compiled_copy_rejects_symlink_hardlink_and_special_file(self):
+        source, target, file = self.compiled_fixture()
+        data = file.read_bytes()
+        file.unlink()
+        file.symlink_to(self.tree / 'artisan')
+        with self.assertRaises((m.Block, OSError)):
+            m.copy_compiled_views(source, target, os.getuid())
+        file.unlink()
+        file.write_bytes(data)
+        file.chmod(0o600)
+        os.link(file, self.root / 'other-link')
+        with self.assertRaisesRegex(m.Block, 'COMPILED_VIEW_METADATA'):
+            m.copy_compiled_views(source, target, os.getuid())
+        file.unlink()
+        os.mkfifo(file, mode=0o600)
+        with self.assertRaisesRegex(m.Block, 'COMPILED_VIEW_METADATA'):
+            m.copy_compiled_views(source, target, os.getuid())
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_compiled_copy_rejects_metadata_drift_during_read(self):
+        source, target, file = self.compiled_fixture()
+        original = os.fstat
+        calls = 0
+
+        def changed(fd):
+            nonlocal calls
+            calls += 1
+            st = original(fd)
+            if calls == 2:
+                values = list(st)
+                values[8] += 1
+                return os.stat_result(values)
+            return st
+
+        with mock.patch.object(m.os, 'fstat', side_effect=changed):
+            with self.assertRaisesRegex(m.Block, 'COMPILED_VIEW_DRIFT'):
+                m.copy_compiled_views(source, target, os.getuid())
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_compiled_copy_rejects_bad_names_and_oversized_files(self):
+        source, target, file = self.compiled_fixture()
+        bad = source / 'unexpected.php'
+        file.rename(bad)
+        with self.assertRaisesRegex(m.Block, 'COMPILED_VIEW_NAME'):
+            m.copy_compiled_views(source, target, os.getuid())
+        bad.rename(file)
+        with file.open('r+b') as stream:
+            stream.truncate(4 * 1024 * 1024 + 1)
+        with self.assertRaisesRegex(m.Block, 'COMPILED_VIEW_METADATA'):
+            m.copy_compiled_views(source, target, os.getuid())
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_compiled_copy_rejects_writable_or_nonempty_destination(self):
+        source, target, file = self.compiled_fixture()
+        target.chmod(0o777)
+        with self.assertRaisesRegex(m.Block, 'COMPILED_TARGET_UNSAFE'):
+            m.copy_compiled_views(source, target, os.getuid())
+        target.chmod(0o700)
+        (target / 'retained').write_text('old')
+        with self.assertRaisesRegex(m.Block, 'COMPILED_TARGET_UNSAFE'):
+            m.copy_compiled_views(source, target, os.getuid())
+        self.assertEqual((target / 'retained').read_text(), 'old')
+
+    def finalizer_run(self, *, failed_probe=False, changed_source=False, rollback_failure=None):
+        helper = self.tree / 'scripts/operations/prepare-staging-blade-cache.php'
+        helper.parent.mkdir(parents=True)
+        helper.write_text('<?php // test helper; PHP is exercised by the CI runtime job')
+        views = self.tree / 'apps/platform/storage/framework/views'
+        marker = views / '.gitignore'
+        marker.write_bytes(b'*\n!.gitignore\n')
+        marker.chmod(0o444)
+        os.utime(marker, ns=(1_700_000_000_000_000_000,) * 2)
+        marker_stat = marker.stat()
+        actual_lstat = os.lstat
+        actual_fstat = os.fstat
+        actual_copy = m.copy_compiled_views
+        events = []
+
+        def owned_by_root(st):
+            values = {key: getattr(st, key) for key in (
+                'st_mode', 'st_ino', 'st_dev', 'st_nlink', 'st_uid', 'st_gid',
+                'st_size', 'st_mtime_ns', 'st_ctime_ns')}
+            values['st_uid'] = 0
+            return SimpleNamespace(**values)
+
+        def helper_owned(path, *args, **kwargs):
+            st = actual_lstat(path, *args, **kwargs)
+            if Path(path) in (helper, marker):
+                return owned_by_root(st)
+            return st
+
+        def marker_owned(fd):
+            st = actual_fstat(fd)
+            return owned_by_root(st) if st.st_ino == marker_stat.st_ino else st
+
+        def run_php(*args, **kwargs):
+            if 'compile' in args:
+                events.append('compile')
+                out = Path(args[-1])
+                self.assertEqual(stat.S_IMODE(out.parent.stat().st_mode), 0o710)
+                (out / ('a' * 32 + '.php')).write_bytes(b'final-path cache')
+                (out / ('a' * 32 + '.php')).chmod(0o600)
+                return 'STAGING_BLADE_COMPILE=PASS'
+            events.append('probe')
+            self.assertEqual((views / ('a' * 32 + '.php')).read_bytes(), b'final-path cache')
+            self.assertEqual(marker.read_bytes(), b'*\n!.gitignore\n')
+            self.assertEqual(marker.stat().st_mtime_ns, marker_stat.st_mtime_ns)
+            self.assertEqual(stat.S_IMODE(marker.stat().st_mode), 0o444)
+            if failed_probe:
+                raise m.Block('TEST_PROBE_FAILED')
+            return '\n'.join('STAGING_BLADE_' + kind + '=PASS'
+                             for kind in ('HEALTH', 'FIXTURE', 'ERROR'))
+
+        def copy(source, destination, uid):
+            events.append('copy_after_revocation')
+            self.assertEqual(stat.S_IMODE(source.parent.stat().st_mode), 0o700)
+            return actual_copy(source, destination, uid)
+
+        def exchange(first, second):
+            events.append('exchange')
+            if rollback_failure == 'exchange' and events.count('exchange') == 2:
+                raise m.Block('TEST_ROLLBACK_EXCHANGE_FAILED')
+            temp = first.parent / 'test-exchange'
+            first.rename(temp)
+            second.rename(first)
+            temp.rename(second)
+
+        def digest(_app):
+            events.append('digest')
+            if changed_source or (rollback_failure == 'digest' and events.count('exchange') == 2):
+                return 'changed'
+            return 'new' if (views / ('a' * 32 + '.php')).exists() else 'original'
+
+        with mock.patch.object(m, 'RELEASES', self.root), \
+                mock.patch.object(m.os, 'chown'), \
+                mock.patch.object(m.os, 'lstat', side_effect=helper_owned), \
+                mock.patch.object(m.os, 'fstat', side_effect=marker_owned), \
+                mock.patch.object(m, 'stage_run', side_effect=run_php), \
+                mock.patch.object(m, 'copy_compiled_views', side_effect=copy), \
+                mock.patch.object(m, 'exchange_view_directories', side_effect=exchange), \
+                mock.patch.object(m, 'seal_sha', side_effect=digest):
+            if failed_probe or changed_source:
+                failure = {'exchange': 'TEST_ROLLBACK_EXCHANGE_FAILED',
+                           'digest': 'VIEW_CACHE_ROLLBACK_UNVERIFIED'}.get(rollback_failure, '')
+                with self.assertRaisesRegex(m.Block, failure):
+                    m.finalize_view_cache(self.tree, os.getuid(), os.getgid(), 'original')
+            else:
+                self.assertEqual(m.finalize_view_cache(
+                    self.tree, os.getuid(), os.getgid(), 'original'), 'new')
+        return events, views
+
+    def test_finalizer_revokes_producer_and_checks_digest_before_exchange(self):
+        events, _ = self.finalizer_run()
+        self.assertEqual(events, ['compile', 'copy_after_revocation', 'digest',
+                                  'exchange', 'digest', 'probe', 'digest'])
+
+    def test_failed_html_probe_restores_original_cache(self):
+        events, views = self.finalizer_run(failed_probe=True)
+        self.assertEqual(events[-3:], ['probe', 'exchange', 'digest'])
+        self.assertTrue((views / 'rendered.php').is_file())
+        self.assertFalse((views / ('a' * 32 + '.php')).exists())
+        self.assertEqual((views / '.gitignore').read_bytes(), b'*\n!.gitignore\n')
+        self.assertEqual((views / '.gitignore').stat().st_mtime_ns, 1_700_000_000_000_000_000)
+        self.assertEqual(stat.S_IMODE((views / '.gitignore').stat().st_mode), 0o444)
+
+    def test_failed_rollback_exchange_retains_recovery_cache(self):
+        with io.StringIO() as output, redirect_stdout(output):
+            events, views = self.finalizer_run(failed_probe=True, rollback_failure='exchange')
+            self.assertIn('STAGING_VIEW_CACHE_RECOVERY=RETAINED_NO_SEAL', output.getvalue())
+        self.assertEqual(events[-2:], ['probe', 'exchange'])
+        recovery = list(self.root.glob('.kmj-stage-views-*/frozen'))
+        self.assertEqual(len(recovery), 1)
+        self.assertTrue((recovery[0] / 'rendered.php').is_file())
+        self.assertTrue((views / ('a' * 32 + '.php')).is_file())
+
+    def test_unverified_rollback_digest_retains_recovery_cache(self):
+        with io.StringIO() as output, redirect_stdout(output):
+            events, views = self.finalizer_run(failed_probe=True, rollback_failure='digest')
+            self.assertIn('STAGING_VIEW_CACHE_RECOVERY=RETAINED_NO_SEAL', output.getvalue())
+        self.assertEqual(events[-3:], ['probe', 'exchange', 'digest'])
+        recovery = list(self.root.glob('.kmj-stage-views-*/frozen'))
+        self.assertEqual(len(recovery), 1)
+        self.assertTrue((recovery[0] / ('a' * 32 + '.php')).is_file())
+        self.assertTrue((views / 'rendered.php').is_file())
+
+    def test_compilation_source_drift_never_exchanges_the_cache(self):
+        events, views = self.finalizer_run(changed_source=True)
+        self.assertNotIn('exchange', events)
+        self.assertNotIn('probe', events)
+        self.assertTrue((views / 'rendered.php').is_file())
 
 
 if __name__ == "__main__":
