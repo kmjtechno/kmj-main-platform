@@ -3,6 +3,7 @@
 namespace App\Services\ProductStudio;
 
 use App\Services\Commerce\AdminProductManager;
+use App\Services\AiProviders\ModelFabricRouter;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -47,7 +48,31 @@ final class FreeCloudProductDraftGenerator
                 && trim((string) config('product_studio.image.api_token', '')) !== '';
         }
         if ($kind === 'text' && config('product_studio.modelfabric.enabled') === true) {
-            return Str::isUuid((string) config('product_studio.modelfabric.organization_id', ''));
+            $organizationId = (string) config('product_studio.modelfabric.organization_id', '');
+            if (! Str::isUuid($organizationId)) {
+                return false;
+            }
+
+            // A configured organization is NOT evidence of a usable free route.
+            // Perform a read-only policy plan, with no token, model invocation,
+            // quota reservation or outbound request. The execution gateway still
+            // rechecks account/price/quota and billed cost on the real request.
+            try {
+                $plan = app(ModelFabricRouter::class)->plan(
+                    $organizationId,
+                    capability: 'chat',
+                    privateSource: false,
+                    strictFreeCloud: false,
+                    publicPromptsConfirmed: true,
+                    verifiedPublicCloudOnly: true,
+                );
+
+                return $plan['status'] === 'ROUTE_AVAILABLE' && $plan['routes'] !== [];
+            } catch (\Throwable) {
+                // Missing database tables or incomplete provider configuration
+                // must disable the button, not activate a legacy provider path.
+                return false;
+            }
         }
 
         if (! app()->environment('testing')) {
