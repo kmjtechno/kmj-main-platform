@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Draft PR #1346: exact-head resolver run 47381796492 passed strict lock validation, production platform requirements and production security audit. Downloaded artifact and original/result file hashes verified before import. Imported-head application CI, independent approval, staging and signed release remain required.',
     },
     {
+        id: 'age-sidecar-canonical-digest-verifier-20261204',
+        title: 'Backups: canonical V3 AGE sidecar digest verification',
+        state: 'active',
+        detail: 'SOURCE ONLY: reconcile PR #908 with the V3 producer using real 20xx UTC timestamps, <stamp>.sha256 and exactly one lowercase SHA256, two spaces, exact ciphertext basename and LF. Descriptor-relative nofollow and file identity checks remain enforced; digest equality alone does not prove decryption or restore.',
+        evidence:
+            'Original PR #908 passed 30 tests; naming and calendar failures reproduced before correction. Final verifier 40, existing vault 19 and V3 policy 15 tests passed on synthetic nonroot fixtures. Fresh exact-head CI and independent review remain required; no real backup read or production approval.',
+    },
+    {
         id: 'laravel-wildcard-validation-security-20261203',
         title: 'Main Platform: patched Laravel empty-key wildcard validation',
         state: 'active',
