@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-structured-verified-zero-20261205',
+        title: 'ModelFabric: trusted JSON schema and verified zero-cost receipts',
+        state: 'active',
+        detail: 'SOURCE ONLY: official free OpenRouter account, current evidence, public consent, pinned zero-cost receipt and one reserved attempt without ambiguous retry.',
+        evidence:
+            'Stacked on PR #1353. Native Product Studio migration, independent review, exact CI and actual cloud/account verification remain required.',
+    },
+    {
         id: 'modelfabric-verified-public-cloud-admission-20261205',
         title: 'ModelFabric: shared verified public-cloud admission',
         state: 'active',
