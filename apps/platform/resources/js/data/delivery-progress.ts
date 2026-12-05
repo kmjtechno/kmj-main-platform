@@ -11,11 +11,11 @@ export type DeliveryMilestone = {
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
         id: 'kslp-cloudos-reserved-first-party-20261205',
-        title: 'Licensing Hub: reserve first-party CloudOS identity from developer issuers',
+        title: 'Licensing Hub: reserve KMJ first-party identities from developer issuers',
         state: 'active',
-        detail: 'SOURCE ONLY: KMJ_CLOUDOS and official Autonomous IDE product codes are reserved to the owner in delegated registration and issuance. Historical vendor-origin CloudOS records cannot activate an official device or request CloudOS customer device transfer. Legitimate first-party CloudOS remains unchanged; customer transfer is still DEFAULT OFF.',
+        detail: 'SOURCE ONLY: KMJ CloudOS, CodeBridge, OmniDesk, CineCore, Calibration Pro and Autonomous IDE product IDs are reserved to the owner for developer registration, issuance and historical delegated-license activation. Suspended/vendor-origin CloudOS seats cannot request customer device transfers. Legitimate first-party CloudOS remains unchanged and transfer remains DEFAULT OFF.',
         evidence:
-            'PR #1363 RED baseline f3da86c8: PostgreSQL18 confirmed four policy failures including suspended delegated issuer receiving HTTP 200 instead of 409, plus vendor registration/issuance/activation. Fix is scoped to existing KSLP authority, control plane and transfer checks with regression tests. Exact-head CI, independent review, ELITE staging and offsite restore are still required; no signing key or production deployment was changed.',
+            'PR #1363 first RED baseline f3da86c8 caught four CloudOS policy failures; additional RED baseline 945d0ec8 caught two OmniDesk/product-identity impersonation cases (1420 PASS, 2 FAIL). Central first-party ID allowlist is reused by registration, delegated issue and activation guards, with positive vendor and negative legacy-device tests. Exact-head CI, independent review, ELITE staging, signed client and offsite restore are still required; no production or signing key was changed.',
     },
     {
         id: 'kslp-customer-signed-device-transfer-default-off-20261122',
