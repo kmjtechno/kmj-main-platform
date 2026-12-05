@@ -65,14 +65,39 @@ repo="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 [[ -f "$repo/scripts/verify_backup_bundle.sh" ]] || block ARCHIVE_VERIFIER
 tmp="$(mktemp -d "$scratch/kmj-real-offsite-restore.XXXXXXXX")"
 chmod 700 "$tmp"
-pg_started=0
+pg_start_attempted=0
 cleanup() {
-  if (( pg_started )); then
-    "$pgbin/pg_ctl" -D "$tmp/pgdata" -m immediate -w stop >/dev/null 2>&1 || :
+  local rc=$? stop_rc=0 status_rc=0
+  trap - EXIT
+  trap '' INT TERM
+  # A timed-out or interrupted pg_ctl start can still leave a postmaster.
+  # Never remove its data directory unless stop and status both confirm exit.
+  if (( pg_start_attempted )); then
+    "$pgbin/pg_ctl" -D "$tmp/pgdata" -m immediate -w -t 60 stop >/dev/null 2>&1 || stop_rc=$?
+    "$pgbin/pg_ctl" -D "$tmp/pgdata" status >/dev/null 2>&1 || status_rc=$?
+    # pg_ctl status exits 3 specifically when no server is running.
+    # Any other result (including failed stop) is ambiguous: preserve the
+    # private recovery directory, emit only categorical evidence, fail closed.
+    if (( stop_rc != 0 || status_rc != 3 )); then
+      status DISPOSABLE_POSTGRES_CLEANUP BLOCKED
+      status RECOVERY_SCRATCH_PRESERVED YES
+      status SAFE_TO_ACTIVATE_PRODUCTION NOT_PROVEN
+      (( rc != 0 )) || rc=1
+      exit "$rc"
+    fi
+    status DISPOSABLE_POSTGRES_CLEANUP PASS
   fi
-  rm -rf -- "$tmp"
+  if ! rm -rf -- "$tmp"; then
+    status RECOVERY_SCRATCH_CLEANUP FAIL
+    (( rc != 0 )) || rc=1
+    exit "$rc"
+  fi
+  status RECOVERY_SCRATCH_CLEANUP PASS
+  exit "$rc"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir -m 700 "$tmp/socket" "$tmp/extracted" "$tmp/restored-storage"
 status OFFSITE_RETRIEVAL STARTED
 if ! rclone copyto "$BACKUP_REMOTE_OBJECT" "$tmp/encrypted.age" \
@@ -130,12 +155,13 @@ if ! "$pgbin/initdb" -D "$tmp/pgdata" -U kmj_restore_drill \
   status DISPOSABLE_POSTGRES_INIT FAIL; exit 1
 fi
 port=55479
+# Track the attempt before invoking pg_ctl, not just successful startup.
+pg_start_attempted=1
 if ! "$pgbin/pg_ctl" -D "$tmp/pgdata" -l "$tmp/postgres.log" \
     -o "-c listen_addresses='' -c unix_socket_directories='$tmp/socket' -c unix_socket_permissions=0700 -c port=$port" \
     -w start >/dev/null 2>&1; then
   status DISPOSABLE_POSTGRES_START FAIL; exit 1
 fi
-pg_started=1
 [[ -S "$tmp/socket/.s.PGSQL.$port" ]] || { status PRIVATE_SOCKET FAIL; exit 1; }
 if ! "$pgbin/createdb" -h "$tmp/socket" -p "$port" -U kmj_restore_drill kmj_recovered >/dev/null 2>&1; then
   status DISPOSABLE_DATABASE_CREATION FAIL; exit 1

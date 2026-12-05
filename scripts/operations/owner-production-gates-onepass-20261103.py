@@ -98,7 +98,7 @@ def protected_bytes(path: Path, limit: int = 16384) -> bytes | None:
             break
         parent = parent.parent
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except OSError:
         return None
     try:
@@ -177,6 +177,21 @@ def installed_digest_state(path: Path, approved: dict | None, key: str) -> str:
         return "UNVERIFIABLE_APPROVAL"
     return ("PASS" if hashlib.sha256(blob).hexdigest() == approved[key]
             else "DIGEST_MISMATCH")
+
+
+def historical_staging_pin_state(path: Path, record: dict | None, key: str,
+                                 current_production: str) -> str:
+    """Advisory comparison only; a stale approval never authorizes deployment."""
+    if (not isinstance(record, dict)
+            or approval_status(record, "staging", current_production) != "STALE_PRODUCTION"
+            or approval_status(record, "staging", record.get("expectedProductionRelease", "")) != "PASS"):
+        return "NOT_APPLICABLE"
+    state = installed_digest_state(path, record, key)
+    return {
+        "PASS": "MATCH_HISTORICAL_PIN_ONLY",
+        "DIGEST_MISMATCH": "DIFFERS_FROM_HISTORICAL_PIN",
+        "MISSING_OR_UNTRUSTED": "MISSING_OR_UNTRUSTED",
+    }.get(state, "UNVERIFIED")
 
 
 def property(unit: str, key: str) -> str | None:
@@ -319,6 +334,12 @@ def report() -> dict[str, str]:
     trusted = sa if result["STAGING_APPROVAL"] == "PASS" else None
     result["STAGING_RUNNER"] = installed_digest_state(RUNNER, trusted, "runnerSha256")
     result["STAGING_UNIT_FILE"] = installed_digest_state(UNIT_FILE, trusted, "unitSha256")
+    # Preserve the fail-closed approval verdict above. Historical pin equality
+    # is only a repair hint, not a trusted current runner/unit attestation.
+    result["STAGING_RUNNER_HISTORICAL_PIN"] = historical_staging_pin_state(
+        RUNNER, sa, "runnerSha256", prod)
+    result["STAGING_UNIT_HISTORICAL_PIN"] = historical_staging_pin_state(
+        UNIT_FILE, sa, "unitSha256", prod)
     result["STAGING_UNIT_LOAD"] = property(STAGE_UNIT, "LoadState") or "UNKNOWN"
     result["STAGING_UNIT_RELOAD"] = property(STAGE_UNIT, "NeedDaemonReload") or "UNKNOWN"
     result["STAGING_UNIT_ACTIVE"] = property(STAGE_UNIT, "ActiveState") or "UNKNOWN"

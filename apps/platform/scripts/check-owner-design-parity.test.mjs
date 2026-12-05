@@ -61,6 +61,12 @@ void test('one canonical Licensing Hub is shown in the owner sidebar', () => {
     assert.equal((groups.match(/href: '\/operator\/kslp'/g) ?? []).length, 1);
     assert.match(groups, /label: 'KMJ Licensing Hub'/);
     assert.doesNotMatch(groups, /href: '\/developer\/apps'/);
+    // The sole Licensing Hub link uses the normal exact-route active state.
+    // A stale label comparison hid its aria-current indicator.
+    assert.doesNotMatch(
+        shell,
+        /href === '\/operator\/kslp'\s*\?\s*label\s*===/,
+    );
     assert.doesNotMatch(groups, /label: 'Subscriptions & Plans'/);
     const hub = read('resources/js/pages/operator-kslp.tsx');
     assert.match(hub, /<DeveloperAppsWorkspace\s[\s\S]*?embedded/);

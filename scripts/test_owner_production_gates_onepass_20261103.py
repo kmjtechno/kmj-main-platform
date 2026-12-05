@@ -95,6 +95,61 @@ class OnepassOwnerAuditTests(unittest.TestCase):
                                                "platform-574e443a2c75"),
                          "SCHEMA_INVALID")
 
+    def test_stale_staging_approval_reports_historical_pin_without_current_attestation(self):
+        import hashlib
+        old, current = "platform-574e443a2c75", "platform-457481eb652f"
+        runner = b"reviewed runner"
+        unit = b"old unit"
+        record = {
+            "schema": "kmj.main-platform.staging-approval.v1",
+            "approvedSha": "b" * 40, "expectedCurrentSha": "a" * 40,
+            "expectedProductionRelease": old,
+            "runnerSha256": hashlib.sha256(runner).hexdigest(),
+            "unitSha256": hashlib.sha256(unit).hexdigest(),
+            "backupVerified": True, "rollbackVerified": True,
+            "storageVerified": True, "zeroAdditionalCostVerified": True,
+        }
+        with patch.object(audit, "protected_bytes", side_effect=lambda path, _limit:
+                          runner if path == audit.RUNNER else b"changed unit"), \
+             patch.object(audit, "pointer", side_effect=[current, "a" * 40]), \
+             patch.object(audit, "protected_json", side_effect=[None, record]), \
+             patch.object(audit, "property", return_value=None), \
+             patch.object(audit, "offsite_status", return_value=("NOT_EXIT_255", "NOT_APPLICABLE")), \
+             patch.object(audit, "offsite_unit_source_hint", return_value="EXECSTART_NOT_PROVEN"), \
+             patch.object(audit, "quarantine_root_readonly_hints", return_value=("UNVERIFIED", "UNVERIFIED")):
+            result = audit.report()
+        self.assertEqual(result["STAGING_APPROVAL"], "STALE_PRODUCTION")
+        self.assertEqual(result["STAGING_RUNNER"], "UNVERIFIABLE_APPROVAL")
+        self.assertEqual(result["STAGING_UNIT_FILE"], "UNVERIFIABLE_APPROVAL")
+        self.assertEqual(result["STAGING_POINTER_MATCH"], "UNVERIFIABLE_APPROVAL")
+        self.assertEqual(result["STAGING_RUNNER_HISTORICAL_PIN"], "MATCH_HISTORICAL_PIN_ONLY")
+        self.assertEqual(result["STAGING_UNIT_HISTORICAL_PIN"], "DIFFERS_FROM_HISTORICAL_PIN")
+        self.assertEqual(result["BACKUP_RESTORE"], "NOT_ATTESTED_BY_READONLY_AUDIT")
+        self.assertEqual(result["PRODUCTION_MUTATION"], "NONE")
+        with patch.object(audit, "installed_digest_state", side_effect=AssertionError("invalid pin")):
+            for bad in (None, {**record, "backupVerified": False},
+                        {**record, "runnerSha256": "z" * 64}, {**record, "extra": True}):
+                self.assertEqual(audit.historical_staging_pin_state(
+                    audit.RUNNER, bad, "runnerSha256", current), "NOT_APPLICABLE")
+            self.assertEqual(audit.historical_staging_pin_state(
+                audit.RUNNER, record, "runnerSha256", old), "NOT_APPLICABLE")
+        with patch.object(audit, "protected_bytes", return_value=None):
+            self.assertEqual(audit.historical_staging_pin_state(
+                audit.RUNNER, record, "runnerSha256", current), "MISSING_OR_UNTRUSTED")
+
+    def test_protected_file_open_is_nonblocking_before_inode_validation(self):
+        # A FIFO at a protected path must not block before fstat can reject it.
+        from types import SimpleNamespace
+        import stat
+        parent = SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0)
+        with patch.object(audit.os, "lstat", return_value=parent), \
+             patch.object(audit.os, "open", return_value=42) as opened, \
+             patch.object(audit.os, "fstat", return_value=SimpleNamespace(st_mode=stat.S_IFIFO)), \
+             patch.object(audit.os, "close") as closed:
+            self.assertIsNone(audit.protected_bytes(audit.RUNNER))
+        self.assertTrue(opened.call_args.args[1] & os.O_NONBLOCK)
+        closed.assert_called_once_with(42)
+
     def test_duplicate_protected_json_rejected(self):
         with self.assertRaises(ValueError):
             json.loads('{"a":1,"a":2}', object_pairs_hook=audit.unique_pairs)
