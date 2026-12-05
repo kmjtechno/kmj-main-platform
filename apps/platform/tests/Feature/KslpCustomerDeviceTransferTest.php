@@ -6,8 +6,8 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Licensing\Kslp\KslpActivationProof;
-use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
+use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
