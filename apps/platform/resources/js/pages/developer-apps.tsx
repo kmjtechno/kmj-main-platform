@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
+import { formatIstStamp } from '../lib/format-ist-date-time';
 import {
     ArrowRight,
     BookOpen,
@@ -291,7 +292,7 @@ function LicenseKeyDirectoryBrowser({
             <p className="text-muted-foreground mt-1 text-xs">
                 Read-only, tenant-scoped directory. Search by an exact
                 customer reference; records contain masked key prefixes only.
-                Recent password confirmation is required.
+                Recent password confirmation is required. Recorded status is not proof of current access.
             </p>
             <form
                 className="mt-3 flex flex-wrap items-end gap-2"
@@ -370,11 +371,11 @@ function LicenseKeyDirectoryBrowser({
                                 {record.key_revoked_at ||
                                 record.license_revoked_at
                                     ? 'Revoked'
-                                    : record.status}
+                                    : 'Recorded: ' + record.status}
                             </p>
                             {record.expires_at && (
                                 <p className="text-muted-foreground mt-1">
-                                    Expiry recorded: {record.expires_at}
+                                    Expiry recorded: {formatIstStamp(record.expires_at)}
                                 </p>
                             )}
                         </div>
