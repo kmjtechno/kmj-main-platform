@@ -280,6 +280,20 @@ export default function ProductContentEditor({
             );
         });
 
+    let textRouteStatus =
+        'Free cloud key not configured. Manual editing remains available.';
+    if (generation?.modelfabric_enabled) {
+        textRouteStatus =
+            'No eligible verified-free ModelFabric text route. Manual editing remains available.';
+        if (generation.text_configured) {
+            textRouteStatus =
+                'A ModelFabric free route has current policy evidence. Account, quota and billed cost are rechecked on each request.';
+        }
+    } else if (generation?.text_configured) {
+        textRouteStatus =
+            'Free cloud test route configured; live zero-price evidence is checked on each request.';
+    }
+
     return (
         <section
             aria-label="Product content and artwork"
@@ -350,13 +364,7 @@ export default function ProductContentEditor({
                           : 'AI fill all content fields'}
                 </button>
                 <span className="text-muted-foreground text-xs">
-                    {generation?.modelfabric_enabled
-                        ? generation.text_configured
-                          ? 'A ModelFabric free route has current policy evidence. Account, quota and billed cost are rechecked on each request.'
-                          : 'No eligible verified-free ModelFabric text route. Manual editing remains available.'
-                        : generation?.text_configured
-                          ? 'Free cloud test route configured; live zero-price evidence is checked on each request.'
-                          : 'Free cloud key not configured. Manual editing remains available.'}
+                    {textRouteStatus}
                 </span>
             </div>
             {notice && (
