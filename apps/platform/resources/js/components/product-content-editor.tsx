@@ -280,20 +280,6 @@ export default function ProductContentEditor({
             );
         });
 
-    let textRouteStatus =
-        'Free cloud key not configured. Manual editing remains available.';
-    if (generation?.modelfabric_enabled) {
-        textRouteStatus =
-            'No eligible verified-free ModelFabric text route. Manual editing remains available.';
-        if (generation.text_configured) {
-            textRouteStatus =
-                'A ModelFabric free route has current policy evidence. Account, quota and billed cost are rechecked on each request.';
-        }
-    } else if (generation?.text_configured) {
-        textRouteStatus =
-            'Free cloud test route configured; live zero-price evidence is checked on each request.';
-    }
-
     return (
         <section
             aria-label="Product content and artwork"
@@ -364,7 +350,9 @@ export default function ProductContentEditor({
                           : 'AI fill all content fields'}
                 </button>
                 <span className="text-muted-foreground text-xs">
-                    {textRouteStatus}
+                    {generation?.text_configured
+                        ? 'ModelFabric free route eligible; account, quota and billed cost rechecked per request.'
+                        : 'No eligible free ModelFabric route. Manual editing remains available.'}
                 </span>
             </div>
             {notice && (
@@ -657,9 +645,9 @@ export default function ProductContentEditor({
             )}
             {!generation?.image_configured && (
                 <p className="text-muted-foreground text-xs">
-                    Cloud image generation stays disabled until an independently
-                    verified-free ModelFabric image route is qualified. Original
-                    image upload remains available; no paid or local AI fallback.
+                    Cloud image generation requires an independently verified
+                    Workers Free account and spare quota. It stays off until
+                    then; original image upload is available without paid calls.
                 </p>
             )}
             <label className="grid gap-2 text-xs font-semibold">
