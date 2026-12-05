@@ -286,13 +286,12 @@ function LicenseKeyDirectoryBrowser({
             aria-label="Search masked license directory"
             className="rounded-xl border p-3"
         >
-            <h3 className="text-sm font-bold">
-                Browse older customer keys
-            </h3>
+            <h3 className="text-sm font-bold">Browse older customer keys</h3>
             <p className="text-muted-foreground mt-1 text-xs">
-                Read-only, tenant-scoped directory. Search by an exact
-                customer reference; records contain masked key prefixes only.
-                Recent password confirmation is required. Recorded status is not proof of current access.
+                Read-only, tenant-scoped directory. Search by an exact customer
+                reference; records contain masked key prefixes only. Recent
+                password confirmation is required. Recorded status is not proof
+                of current access.
             </p>
             <form
                 className="mt-3 flex flex-wrap items-end gap-2"
@@ -349,8 +348,8 @@ function LicenseKeyDirectoryBrowser({
             {result && (
                 <div className="mt-3 space-y-2" aria-live="polite">
                     <p className="text-muted-foreground text-xs">
-                        Page {result.page} · up to {result.page_size} rows
-                        per page · no plaintext keys
+                        Page {result.page} · up to {result.page_size} rows per
+                        page · no plaintext keys
                     </p>
                     {result.records.length === 0 && (
                         <p className="text-muted-foreground text-xs">
@@ -375,7 +374,8 @@ function LicenseKeyDirectoryBrowser({
                             </p>
                             {record.expires_at && (
                                 <p className="text-muted-foreground mt-1">
-                                    Expiry recorded: {formatIstStamp(record.expires_at)}
+                                    Expiry recorded:{' '}
+                                    {formatIstStamp(record.expires_at)}
                                 </p>
                             )}
                         </div>
@@ -1641,7 +1641,9 @@ export function DeveloperAppsWorkspace({
                             )}
                         </div>
                         <div className="space-y-2">
-                            <LicenseKeyDirectoryBrowser applications={applications} />
+                            <LicenseKeyDirectoryBrowser
+                                applications={applications}
+                            />
                             {applications.length > 0 && (
                                 <section
                                     aria-label="License directory export"
