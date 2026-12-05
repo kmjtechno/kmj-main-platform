@@ -36,12 +36,16 @@ Route::middleware(['auth', 'verified'])->prefix('developer')->name('developer.')
             return redirect('/operator/kslp#developer-workspace');
         }
 
-        return Inertia::render('developer-apps', [
+        $response = Inertia::render('developer-apps', [
             ...$workspace->forUser($actor),
             'canAccessOwnerHub' => false,
             'newKey' => $request->session()->get('developer_license_key'),
             'newKeys' => $request->session()->get('developer_license_batch'),
-        ]);
+        ])->toResponse($request);
+        // This response can contain one-time plaintext bootstrap keys.
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     })->name('apps.index');
 
     Route::post('organizations', function (
