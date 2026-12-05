@@ -82,6 +82,11 @@ return [
     ],
 
     'kmj_developer_licensing' => [
+    // Customer device seat transfers remain disabled until signed native SDK conformance, cooldown and owner rollout acceptance.
+    'kmj_customer_device_transfer' => [
+        'enabled' => (bool) env('KMJ_CUSTOMER_DEVICE_TRANSFER_ENABLED', false),
+    ],
+
         'enabled' => (bool) env('KMJ_DEVELOPER_LICENSING_ENABLED', false),
     ],
 
