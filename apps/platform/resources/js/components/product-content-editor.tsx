@@ -350,9 +350,13 @@ export default function ProductContentEditor({
                           : 'AI fill all content fields'}
                 </button>
                 <span className="text-muted-foreground text-xs">
-                    {generation?.text_configured
-                        ? 'Free cloud configured; live zero-price evidence is checked on each request.'
-                        : 'Free cloud key not configured. Manual editing remains available.'}
+                    {generation?.modelfabric_enabled
+                        ? generation.text_configured
+                            ? 'A ModelFabric free route has current policy evidence. Account, quota and billed cost are rechecked on each request.'
+                            : 'No eligible verified-free ModelFabric text route. Manual editing remains available.'
+                        : generation?.text_configured
+                          ? 'Free cloud test route configured; live zero-price evidence is checked on each request.'
+                          : 'Free cloud key not configured. Manual editing remains available.'}
                 </span>
             </div>
             {notice && (
@@ -645,9 +649,9 @@ export default function ProductContentEditor({
             )}
             {!generation?.image_configured && (
                 <p className="text-muted-foreground text-xs">
-                    Cloud image generation requires an independently verified
-                    Workers Free account and spare quota. It stays off until
-                    then; original image upload is available without paid calls.
+                    Cloud image generation stays disabled until an independently
+                    verified-free ModelFabric image route is qualified. Original
+                    image upload remains available; no paid or local AI fallback.
                 </p>
             )}
             <label className="grid gap-2 text-xs font-semibold">
