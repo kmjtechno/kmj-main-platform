@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\Licensing\Kslp\KslpDeveloperKeys;
+use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class KslpDeveloperDirectoryPaginationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        config()->set('services.kmj_developer_licensing.enabled', true);
+    }
+
+    /** @return array{User, string, string} */
+    private function issuer(string $name): array
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner)->post('/organizations', ['name' => $name]);
+        $organizationId = (string) DB::table('organization_memberships')
+            ->where('user_id', $owner->id)->value('organization_id');
+        app(KslpIssuerSubscriptionAuthority::class)
+            ->subscribe($organizationId, 'professional', 3, 80);
+        $product = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($organizationId, 'VENDOR.DIRECTORY', 'Directory App');
+
+        return [$owner, $organizationId, (string) $product['id']];
+    }
+
+    public function test_directory_enforces_password_tenant_scope_and_masked_no_store_json(): void
+    {
+        [$owner, $organizationId, $productId] = $this->issuer('Directory First Company');
+        $issued = app(KslpDeveloperKeys::class)->issue(
+            $organizationId, 'VENDOR.DIRECTORY', 'customer-A',
+            'trial', (string) $owner->id,
+        );
+
+        [$other, $otherOrganizationId, $otherProductId] = $this->issuer('Directory Other Company');
+        app(KslpDeveloperKeys::class)->issue(
+            $otherOrganizationId, 'VENDOR.DIRECTORY', 'private-other-customer',
+            'trial', (string) $other->id,
+        );
+
+        $url = '/developer/apps/'.$productId.'/keys/directory';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => 0])
+            ->get($url)->assertRedirect(route('password.confirm'));
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $response = $this->get($url)->assertOk()
+            ->assertJsonCount(1, 'records')
+            ->assertJsonPath('records.0.customer_reference', 'customer-A')
+            ->assertJsonPath('page', 1)
+            ->assertJsonPath('has_more', false);
+        self::assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $response->assertDontSee($issued['key'])
+            ->assertDontSee(hash('sha256', $issued['key']))
+            ->assertDontSee('private-other-customer')
+            ->assertJsonMissingPath('records.0.key_digest');
+
+        $this->get('/developer/apps/'.$otherProductId.'/keys/directory')->assertNotFound();
+        $this->get($url.'?customer=customer-A')->assertJsonCount(1, 'records');
+        $this->get($url.'?customer=customer-%')->assertJsonCount(0, 'records');
+        $this->get('/developer/apps/not-a-uuid/keys/directory')->assertNotFound();
+    }
+
+    public function test_directory_pages_are_bounded_deterministic_and_read_only(): void
+    {
+        [$owner, $organizationId, $productId] = $this->issuer('Directory Paging Company');
+        for ($i = 1; $i <= 26; $i++) {
+            app(KslpDeveloperKeys::class)->issue(
+                $organizationId, 'VENDOR.DIRECTORY',
+                sprintf('directory-customer-%03d', $i),
+                'trial', (string) $owner->id,
+            );
+        }
+
+        $url = '/developer/apps/'.$productId.'/keys/directory';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $first = $this->get($url.'?page=1')->assertOk()
+            ->assertJsonCount(25, 'records')
+            ->assertJsonPath('page_size', 25)
+            ->assertJsonPath('has_more', true);
+        $second = $this->get($url.'?page=2')->assertOk()
+            ->assertJsonCount(1, 'records')
+            ->assertJsonPath('has_more', false);
+        $ids = array_merge(
+            array_column($first->json('records'), 'key_id'),
+            array_column($second->json('records'), 'key_id'),
+        );
+        self::assertCount(26, array_unique($ids));
+        self::assertSame(26, DB::table('kslp_license_keys')->count());
+
+        $this->get($url.'?page=41')->assertUnprocessable();
+        $this->get($url.'?page=0')->assertUnprocessable();
+        $this->get($url.'?customer='.str_repeat('x', 129))->assertUnprocessable();
+        self::assertSame(26, DB::table('kslp_license_keys')->count());
+    }
+}
