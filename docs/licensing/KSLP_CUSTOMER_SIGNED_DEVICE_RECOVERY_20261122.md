@@ -75,6 +75,16 @@ fail. PHP sodium independently matches the fixture generated using a separate
 cryptographic implementation. The automated feature test locks these bytes
 to prevent breaking SDK compatibility silently.
 
+The Rust `services/license-core/src/device_transfer.rs` module now exposes
+`binding_message` and `verify_device_transfer_proofs` for native clients.
+It uses the existing `ed25519-dalek` and `base64` dependencies, validates
+both separate canonical unpadded signatures, rejects malformed keys/nonces
+and tampering, and tests the **same static fixture** as PHP. It does not
+hold or generate private keys, issue leases, identify actual hardware,
+grant licenses, or change any running service. This source-only Rust proof
+verifier is a narrow native component, **not a finished signed Rust SDK**
+or proof that C#/.NET and C++/Qt clients have been built or conformance-tested.
+
 This is a **protocol interoperability fixture**, not proof of attested hardware
 hash derivation, device-keystore non-extractability, working native installers,
 commercial entitlement, offline revocation, or successful owner authenticated
