@@ -105,4 +105,62 @@ final class KslpDeveloperDirectoryPaginationTest extends TestCase
         $this->getJson($url.'?customer='.str_repeat('x', 129))->assertUnprocessable();
         self::assertSame(26, DB::table('kslp_license_keys')->count());
     }
+
+    public function test_directory_rejects_corrupted_cross_tenant_and_product_links(): void
+    {
+        [$ownerA, $orgA, $productA] = $this->issuer(
+            'Corrupt Directory A', 'VENDOR.DIRECTORYA',
+        );
+        $issuedA = app(KslpDeveloperKeys::class)->issue(
+            $orgA, 'VENDOR.DIRECTORYA', 'private-owner-a',
+            'trial', (string) $ownerA->id,
+        );
+
+        [$ownerB, $orgB, $productB] = $this->issuer(
+            'Corrupt Directory B', 'VENDOR.DIRECTORYB',
+        );
+        app(KslpDeveloperKeys::class)->issue(
+            $orgB, 'VENDOR.DIRECTORYB', 'customer-b',
+            'trial', (string) $ownerB->id,
+        );
+
+        $keyId = DB::table('kslp_license_keys')
+            ->where('license_id', $issuedA['license_id'])->value('id');
+        self::assertNotNull($keyId);
+
+        // A corrupted issuer association must not make another tenant's
+        // historic customer reference appear in that tenant's directory.
+        DB::table('kslp_license_keys')->where('id', $keyId)
+            ->update(['organization_id' => $orgB]);
+        $this->actingAs($ownerB)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->getJson('/developer/apps/'.$productB.'/keys/directory')
+            ->assertOk()->assertJsonCount(1, 'records')
+            ->assertJsonPath('records.0.customer_reference', 'customer-b');
+
+        // A product mismatch inside the original issuer also fails closed.
+        DB::table('kslp_license_keys')->where('id', $keyId)
+            ->update([
+                'organization_id' => $orgA,
+                'licensed_product_id' => $productB,
+            ]);
+        $this->actingAs($ownerA)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->getJson('/developer/apps/'.$productA.'/keys/directory')
+            ->assertOk()->assertJsonCount(0, 'records');
+
+        // Restore the legitimate relationship, but corrupt the historical
+        // display prefix; the browser may only receive "Unavailable".
+        DB::table('kslp_license_keys')->where('id', $keyId)
+            ->update([
+                'licensed_product_id' => $productA,
+                'display_prefix' => '=malicious-csv',
+            ]);
+        $this->getJson('/developer/apps/'.$productA.'/keys/directory')
+            ->assertOk()->assertJsonCount(1, 'records')
+            ->assertJsonPath('records.0.masked_key', 'Unavailable')
+            ->assertJsonPath('records.0.customer_reference', 'private-owner-a')
+            ->assertDontSee($issuedA['key']);
+    }
+
 }
