@@ -45,6 +45,29 @@ final class KslpCustomerDeviceTransferTest extends TestCase
         return [$challenge['challenge_id'], $challenge['nonce'], $signature];
     }
 
+    /** @param array<string, string> $payload
+     *  @return array<string, string>
+     */
+    private function withDeviceBindingSignature(string $licenseId, string $secret, array $payload): array
+    {
+        $message = implode('|', [
+            'KSLP-DEVICE-TRANSFER-v1',
+            $licenseId,
+            $payload['server_identity'],
+            $payload['machine_hash'],
+            $payload['request_id'],
+            $payload['challenge_id'],
+            $payload['nonce'],
+        ]);
+
+        return [
+            ...$payload,
+            'device_signature' => rtrim(strtr(base64_encode(
+                sodium_crypto_sign_detached($message, $secret),
+            ), '+/', '-_'), '='),
+        ];
+    }
+
     /** @return array{User, string, string, string} */
     private function activeAccount(): array
     {
@@ -129,7 +152,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'],
             $secret,
         )), '+/', '-_'), '=');
-        $payload = [
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
             'server_identity' => $identity,
             'machine_hash' => str_repeat('b', 64),
             'request_id' => (string) Str::uuid(),
@@ -137,7 +160,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'nonce' => $challenge['nonce'],
             'signature' => $signature,
             'reason' => 'Authorized owner workstation replacement',
-        ];
+        ]);
 
         // Device proof never replaces current customer/tenant authorization.
         $other = User::factory()->create(['email_verified_at' => now()]);
@@ -182,7 +205,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'server_identity' => $identity,
         ])->assertOk()->json();
 
-        $payload = [
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
             'server_identity' => $identity,
             'machine_hash' => str_repeat('b', 64),
             'request_id' => (string) Str::uuid(),
@@ -192,7 +215,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
                 'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'], $secret,
             )), '+/', '-_'), '='),
             'reason' => 'Organization owner replacement after approved service incident',
-        ];
+        ]);
 
         DB::table('organization_memberships')
             ->where('user_id', $owner->getKey())
@@ -226,7 +249,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'],
             $secret,
         )), '+/', '-_'), '=');
-        $payload = [
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
             'server_identity' => $identity,
             'machine_hash' => str_repeat('b', 64),
             'request_id' => (string) Str::uuid(),
@@ -234,7 +257,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'nonce' => $challenge['nonce'],
             'signature' => $signature,
             'reason' => 'Customer replaced workstation after disk failure',
-        ];
+        ]);
 
         $first = $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
             ->assertOk()
@@ -264,11 +287,51 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             ->where('action', 'transferred')->count());
     }
 
+    public function test_machine_hash_and_request_key_tampering_cannot_reuse_valid_device_proof(): void
+    {
+        [$user, $licenseId, $original] = $this->activeAccount();
+        $this->signedIn($user);
+        [$identity, $secret] = $this->identity();
+        $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertOk()->json();
+
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('b', 64),
+            'request_id' => (string) Str::uuid(),
+            'challenge_id' => $challenge['challenge_id'],
+            'nonce' => $challenge['nonce'],
+            'signature' => rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
+                'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'], $secret,
+            )), '+/', '-_'), '='),
+            'reason' => 'Customer replacement of an authorized workstation',
+        ]);
+
+        $otherMachine = [...$payload, 'machine_hash' => str_repeat('c', 64)];
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $otherMachine)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $otherRequest = [...$payload, 'request_id' => (string) Str::uuid()];
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $otherRequest)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $original, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_activation_challenges', [
+            'id' => $challenge['challenge_id'], 'used_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
+    }
+
     public function test_invalid_signature_rolls_back_old_seat_and_unconsumed_challenge(): void
     {
         [$user, $licenseId, $original] = $this->activeAccount();
         $this->signedIn($user);
-        [$identity] = $this->identity();
+        [$identity, $secret] = $this->identity();
         [, $wrongSecret] = $this->identity();
 
         $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
@@ -279,7 +342,7 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             $wrongSecret,
         )), '+/', '-_'), '=');
 
-        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", [
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
             'server_identity' => $identity,
             'machine_hash' => str_repeat('b', 64),
             'request_id' => (string) Str::uuid(),
@@ -287,7 +350,9 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'nonce' => $challenge['nonce'],
             'signature' => $signature,
             'reason' => 'Lost device and customer support approved case',
-        ])->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+        ]);
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
 
         $this->assertDatabaseHas('kslp_activations', [
             'id' => $original, 'deactivated_at' => null,
