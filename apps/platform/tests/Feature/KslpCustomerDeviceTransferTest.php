@@ -122,6 +122,45 @@ final class KslpCustomerDeviceTransferTest extends TestCase
         $this->assertDatabaseCount('kslp_activation_challenges', 1);
     }
 
+    public function test_malformed_license_path_is_denied_before_postgresql_uuid_comparison(): void
+    {
+        [$customer, $licenseId, $original] = $this->activeAccount();
+        $this->signedIn($customer);
+        [$identity, $secret] = $this->identity();
+
+        // This is not a 404-only route fixture: exercise the service's
+        // UUID fail-closed check with a valid request body.
+        $this->postJson('/licensing/devices/transfer/not-a-uuid/challenge', [
+            'server_identity' => $identity,
+        ])->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $challenge = app(KslpActivationProof::class)->challenge($licenseId, $identity);
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('b', 64),
+            'request_id' => (string) Str::uuid(),
+            'challenge_id' => $challenge['challenge_id'],
+            'nonce' => $challenge['nonce'],
+            'signature' => rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
+                'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'], $secret,
+            )), '+/', '-_'), '='),
+            'reason' => 'Customer requested a verified workstation replacement',
+        ]);
+
+        $this->postJson('/licensing/devices/transfer/not-a-uuid/complete', $payload)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $original, 'license_id' => $licenseId, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_activation_challenges', [
+            'id' => $challenge['challenge_id'], 'used_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
+    }
+
     public function test_other_customers_cannot_challenge_or_transfer_a_foreign_license(): void
     {
         [, $licenseId, $original] = $this->activeAccount();
