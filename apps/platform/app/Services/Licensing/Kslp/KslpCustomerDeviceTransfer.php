@@ -185,8 +185,8 @@ final class KslpCustomerDeviceTransfer
 
             if ($membership !== null && in_array((string) $membership->role, ['owner', 'admin'], true)) {
                 foreach ($this->organizations->forUser((int) $actor->getKey()) as $org) {
-                if ($org['id'] === $scope
-                    && $this->capabilities->allows((int) $actor->getKey(), $scope, 'license.manage')) {
+                    if ($org['id'] === $scope
+                        && $this->capabilities->allows((int) $actor->getKey(), $scope, 'license.manage')) {
                         $owned = true;
                         break;
                     }
