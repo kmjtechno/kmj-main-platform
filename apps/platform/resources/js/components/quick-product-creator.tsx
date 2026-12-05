@@ -127,10 +127,7 @@ export default function QuickProductCreator({
                                 }
                                 className="mt-1"
                             />
-                            <span>
-                                Public facts only. I approve ModelFabric cloud
-                                processing, with no secrets or customer data.
-                            </span>
+                            <span>Public facts only — I approve ModelFabric cloud processing.</span>
                         </label>
                     )}
                     <button
