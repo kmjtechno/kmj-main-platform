@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\AiProviders;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
@@ -350,7 +351,7 @@ final class OpenAiCompatibleAdapter
 
     /** Single pinned read-only billing witness, never a second inference. */
     private function structuredZeroReceipt(
-        \Illuminate\Http\Client\Response $response,
+        Response $response,
         string $base,
         string $host,
         string $ip,

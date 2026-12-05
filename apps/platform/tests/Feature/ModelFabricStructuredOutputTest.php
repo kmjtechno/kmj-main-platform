@@ -36,7 +36,7 @@ final class ModelFabricStructuredOutputTest extends TestCase
     {
         $this->provider('groq', 'https://api.groq.com/openai/v1', 'groq-free');
         Http::fake();
-        $this->assertSame('structured_policy_required', $this->request(false)['error_code']);
+        $this->assertSame('public_cloud_consent_required', $this->request(false)['error_code']);
         $this->assertSame('NO_FREE_ROUTE_AVAILABLE', $this->request(true)['error_code']);
         Http::assertNothingSent();
         $this->assertDatabaseCount('ai_model_requests', 0);
