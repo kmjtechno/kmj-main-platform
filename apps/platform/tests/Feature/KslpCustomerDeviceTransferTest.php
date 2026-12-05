@@ -279,15 +279,48 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             'actor_id' => 'customer:'.$user->getKey(),
         ]);
 
-        // An exact idempotency retry cannot skip the ACTIVATE signature just
-        // because the previous transfer already consumed its challenge.
-        $forgedActivation = [...$payload, 'signature' => str_repeat('A', 86)];
-        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $forgedActivation)
-            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
-
         $retry = $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
             ->assertOk()->json();
         self::assertSame($first['activation_id'], $retry['activation_id']);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 2]);
+        self::assertSame(1, DB::table('kslp_license_events')->where('license_id', $licenseId)
+            ->where('action', 'transferred')->count());
+    }
+
+    public function test_forged_activation_signature_is_denied_on_existing_idempotent_transfer(): void
+    {
+        [$user, $licenseId] = $this->activeAccount();
+        $this->signedIn($user);
+        [$identity, $secret] = $this->identity();
+        $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertOk()->json();
+        $activationSignature = rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
+            'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'], $secret,
+        )), '+/', '-_'), '=');
+        $payload = $this->withDeviceBindingSignature($licenseId, $secret, [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('b', 64),
+            'request_id' => (string) Str::uuid(),
+            'challenge_id' => $challenge['challenge_id'],
+            'nonce' => $challenge['nonce'],
+            'signature' => $activationSignature,
+            'reason' => 'Customer replaces retired workstation after support review',
+        ]);
+        $first = $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
+            ->assertOk()->json();
+
+        // Third HTTP request stays within the actual 3/minute limit.
+        // The valid transfer signature must not mask a forged activation
+        // signature merely because the idempotency key already exists.
+        $forged = [...$payload, 'signature' => str_repeat('A', 86)];
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $forged)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $first['activation_id'], 'license_id' => $licenseId,
+            'deactivated_at' => null,
+        ]);
         $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 2]);
         self::assertSame(1, DB::table('kslp_license_events')->where('license_id', $licenseId)
             ->where('action', 'transferred')->count());
