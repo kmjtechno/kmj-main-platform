@@ -163,6 +163,55 @@ final class KslpCustomerDeviceTransferTest extends TestCase
             ->assertOk()->assertJsonPath('status', 'device_transfer_recorded_pending_signed_lease');
     }
 
+    public function test_revoked_organization_membership_cannot_complete_earlier_valid_proof(): void
+    {
+        [$owner, $licenseId, $original] = $this->activeAccount();
+        $this->signedIn($owner);
+        $this->post('/organizations', ['name' => 'Revoked Device Recovery Team']);
+        $organization = (string) DB::table('organization_memberships')
+            ->where('user_id', $owner->getKey())->value('organization_id');
+        self::assertNotSame('', $organization);
+
+        // Create an organization-owned license fixture: member authority is
+        // checked afresh on BOTH challenge and transfer completion requests.
+        DB::table('kslp_licenses')->where('id', $licenseId)
+            ->update(['customer_id' => $organization]);
+
+        [$identity, $secret] = $this->identity();
+        $challenge = $this->postJson("/licensing/devices/transfer/{$licenseId}/challenge", [
+            'server_identity' => $identity,
+        ])->assertOk()->json();
+
+        $payload = [
+            'server_identity' => $identity,
+            'machine_hash' => str_repeat('b', 64),
+            'request_id' => (string) Str::uuid(),
+            'challenge_id' => $challenge['challenge_id'],
+            'nonce' => $challenge['nonce'],
+            'signature' => rtrim(strtr(base64_encode(sodium_crypto_sign_detached(
+                'KSLP-ACTIVATE-v1|'.$licenseId.'|'.$challenge['nonce'], $secret,
+            )), '+/', '-_'), '='),
+            'reason' => 'Organization owner replacement after approved service incident',
+        ];
+
+        DB::table('organization_memberships')
+            ->where('user_id', $owner->getKey())
+            ->where('organization_id', $organization)->delete();
+
+        $this->postJson("/licensing/devices/transfer/{$licenseId}/complete", $payload)
+            ->assertStatus(409)->assertJsonPath('error', 'KSLP_DEVICE_TRANSFER_DENIED');
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $original, 'license_id' => $licenseId, 'deactivated_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_activation_challenges', [
+            'id' => $challenge['challenge_id'], 'used_at' => null,
+        ]);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $licenseId, 'sequence' => 1]);
+        self::assertSame(0, DB::table('kslp_license_events')
+            ->where('license_id', $licenseId)->where('action', 'transferred')->count());
+    }
+
     public function test_signed_proof_transfers_one_seat_and_retry_never_redebits_sequence(): void
     {
         [$user, $licenseId, $original] = $this->activeAccount();
