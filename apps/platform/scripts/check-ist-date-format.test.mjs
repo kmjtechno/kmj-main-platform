@@ -139,6 +139,16 @@ void test('Laravel HTML and application presentation config declare Indian local
     assert.match(config, /'timezone' => 'UTC'/);
 });
 
+void test('synthetic owner Operations report verifies the owner-approved DDMMYYYY IST timestamp', () => {
+    const browser = readFileSync(
+        new URL('browser-preview-verify.mjs', import.meta.url),
+        'utf8',
+    );
+    assert.match(browser, /reportText\.includes\('01012026 05:30:00 IST'\)/);
+    assert.match(browser, /Unavailable main hid or changed the report IST time/);
+    assert.doesNotMatch(browser, /reportText\.includes\('01\/01\/2026/);
+});
+
 void test('owner greeting and public copyright use India hour/year, not host timezone', () => {
     assert.equal(getIstHour(new Date('2026-11-25T20:00:00Z')), 1);
     assert.equal(getIstHour(new Date('2026-11-25T04:30:00Z')), 10);

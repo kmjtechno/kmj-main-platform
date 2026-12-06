@@ -53,7 +53,7 @@ try {
         if ((await report.locator('code').innerText()) !== 'a'.repeat(40))
             errors.push('Unavailable main hid or changed the reported SHA');
         const reportText = await report.innerText();
-        if (!reportText.includes('01/01/2026 05:30:00 IST'))
+        if (!reportText.includes('01012026 05:30:00 IST'))
             errors.push('Unavailable main hid or changed the report IST time');
         const unknownComparison =
             'Current main unavailable — comparison unknown';
