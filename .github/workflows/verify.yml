@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+      # Single review-only Main Platform source branch: restore CI coverage
+      # when a GitHub App push does not emit pull_request synchronization.
+      - integration/main-platform-all-features-20261205
   pull_request:
 
 permissions:
@@ -30,7 +33,9 @@ jobs:
       - name: Compile controller
         run: python3 -m compileall controller
       - name: Verify persistent worker safety
-        run: PYTHONPATH=. python3 -m unittest tests.test_persistent_worker tests.test_modelfabric_worker tests.test_worker_retry_recovery tests.test_delivery_control_bridge tests.test_staging_monitor_contract tests.test_live_public_surface_contract tests.test_opencode_free tests.test_router_official_client tests.test_codebridge_github_proxy tests.test_codebridge_github_proxy_http
+        run: |
+          PYTHONPATH=. python3 -m unittest tests.test_persistent_worker tests.test_modelfabric_worker tests.test_worker_retry_recovery tests.test_delivery_control_bridge tests.test_staging_monitor_contract tests.test_live_public_surface_contract tests.test_opencode_free tests.test_router_official_client tests.test_codebridge_github_proxy tests.test_codebridge_github_proxy_http
+          python3 -B -m unittest tests.test_platform_verify_contract
       - name: Verify zero-extra-spend CodeBridge workflow contracts
         run: python3 -m unittest tests.test_codebridge_free_first_workflow_contract
       - name: Verify staging QA failure classification
@@ -133,8 +138,8 @@ jobs:
           grep -q 'production_requires_owner_approval: true' work/backlog.yaml
       - name: Verify delivery progress sync
         env:
-          KMJ_PROGRESS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          KMJ_PROGRESS_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          KMJ_PROGRESS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          KMJ_PROGRESS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 scripts/verify_delivery_progress.py
       - name: Verify public surface inventory
         run: python3 scripts/verify_public_surface.py
