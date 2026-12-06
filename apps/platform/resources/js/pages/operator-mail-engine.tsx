@@ -121,8 +121,8 @@ export default function OperatorMailEngine({
                 <section className="bg-card space-y-4 rounded-2xl border p-5">
                     <h2 className="text-lg font-bold">Native runtime health</h2>
                     <p className="text-muted-foreground text-sm">
-                        Private process and listener evidence at page load.
-                        This is not public mail or restart qualification.
+                        Private process and listener evidence at page load. This
+                        is not public mail or restart qualification.
                     </p>
                     <div className="rounded-xl border p-4" role="status">
                         <strong className="block text-sm">
@@ -161,7 +161,9 @@ export default function OperatorMailEngine({
                     </div>
                 </section>
                 <section className="bg-card space-y-4 rounded-2xl border p-5">
-                    <h2 className="text-lg font-bold">Transport &amp; connection</h2>
+                    <h2 className="text-lg font-bold">
+                        Transport &amp; connection
+                    </h2>
                     <p className="text-muted-foreground text-sm">
                         Current Platform mail transport is separate from native
                         engine qualification. Public routing and historical
