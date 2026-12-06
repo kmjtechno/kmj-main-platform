@@ -3,6 +3,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
+import SubmittedMailAttachments from '@/components/submitted-mail-attachments';
 import '../../css/kmj-mail-approved.css';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -68,6 +69,7 @@ type ThreadItem = {
     body: string;
     draft_revision?: string | null;
     recipient_extras?: { cc: string[]; bcc: string[] };
+    has_submitted_attachments?: boolean;
     at: string;
 };
 type Template = {
@@ -2606,6 +2608,12 @@ export default function MailCenter({
                                             <p className="kmj-mail-message-body text-[15px] leading-7 break-words whitespace-pre-wrap">
                                                 {item.body}
                                             </p>
+                                            {item.from_id === myUserId && item.has_submitted_attachments && (
+                                                <SubmittedMailAttachments
+                                                    key={base + ':' + myUserId + ':' + item.id}
+                                                    endpoint={base + '/messages/' + item.id + '/attachments'}
+                                                />
+                                            )}
                                         </article>
                                     ))}
                                 </div>
