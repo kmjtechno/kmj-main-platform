@@ -49,6 +49,18 @@ final class IndiaDateDisplayTest extends TestCase
         $this->assertSame('26/11/2026 01:30:00 IST', IndiaDateDisplay::stamp('2026-11-25 20:00:00'));
     }
 
+    public function test_human_date_uses_literal_slashes_and_compact_date_never_does(): void
+    {
+        foreach (['2024-02-29', '2000-02-29', '2026-11-25T20:00:00Z'] as $instant) {
+            $readable = IndiaDateDisplay::date($instant);
+            $compact = IndiaDateDisplay::compactDate($instant);
+            $this->assertMatchesRegularExpression('/\\A[0-9]{2}\\/[0-9]{2}\\/[0-9]{4}\\z/', $readable);
+            $this->assertMatchesRegularExpression('/\\A[0-9]{8}\\z/', $compact);
+            $this->assertSame(str_replace('/', '', $readable), $compact);
+            $this->assertStringStartsWith($readable.' ', IndiaDateDisplay::stamp($instant));
+        }
+    }
+
     public function test_date_rollover_and_bad_inputs_do_not_use_host_browser_timezone(): void
     {
         $this->assertSame('01/01/2027', IndiaDateDisplay::date('2026-12-31T20:00:00Z'));

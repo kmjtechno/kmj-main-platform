@@ -170,7 +170,7 @@ fi
 # Separate, nonproduction populated-prior-schema rehearsal is independent of
 # a fresh migrate + Feature pass. Never report a historical upgrade from
 # running migrations on an empty database alone.
-if [[ "$failures" == 0 ]] && bash scripts/ci/verify-postgres18-populated-upgrade.sh "$sha" "$container_name" "$socket"; then
+if [[ "$failures" == 0 ]] && bash "$repo/scripts/ci/verify-postgres18-populated-upgrade.sh" "$sha" "$container_name" "$socket"; then
   echo 'PG18_POPULATED_UPGRADE_ISOLATED=PASS'
 else
   echo 'PG18_POPULATED_UPGRADE_ISOLATED=FAIL_OR_SKIPPED'
