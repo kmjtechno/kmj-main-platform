@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-authenticated-dashboard-regressions-20261206',
+        title: 'Super Admin: truthful counts, artwork and system health',
+        state: 'active',
+        detail: 'SOURCE ONLY: count customer profiles rather than all accounts, keep canonical product artwork identity and readable unavailable-art placeholders, display real observed health states and IST dates, and distinguish intentionally disabled staging mail from delivery readiness. No Mail Engine access policy or production activation is changed.',
+        evidence:
+            'PR #1370: b4d5f7cc exact-head Laravel suite reported 1442 passed and 4 skipped, with one frontend formatting issue and a missing delivery-progress entry. Exact pinned formatter output applied in f4d3fb80. Final CI, independent review, actual owner-browser 403 remediation and protected production acceptance remain required.',
+    },
+    {
         id: 'mail-engine-separated-owner-staff-workspaces-20261206',
         title: 'KMJ Mail: separated owner engine and private mailboxes',
         state: 'active',
