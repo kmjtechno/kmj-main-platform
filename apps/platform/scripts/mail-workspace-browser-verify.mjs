@@ -215,7 +215,9 @@ try {
             await frame.waitFor();
             assert.equal(await frame.getAttribute('sandbox'), '');
             const recipientView = composer.frameLocator('iframe');
-            await recipientView.getByRole('heading', { name: 'KMJ branded test preview' }).waitFor();
+            await recipientView
+                .getByRole('heading', { name: 'KMJ branded test preview' })
+                .waitFor();
             assert.equal(await recipientView.locator('a[href]').count(), 0);
             assert.ok(previews.length >= 1);
             for (const payload of previews) {
@@ -230,7 +232,9 @@ try {
                 await composer.locator('.kmj-mail-preview-text').innerText(),
                 'KMJ branded test preview',
             );
-            await composer.getByRole('button', { name: 'Close preview' }).click();
+            await composer
+                .getByRole('button', { name: 'Close preview' })
+                .click();
             if (width <= 1120) {
                 await composer
                     .getByRole('button', { name: 'Show message list' })
