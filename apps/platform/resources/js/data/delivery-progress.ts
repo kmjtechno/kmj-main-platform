@@ -66,6 +66,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. The owner JMAP pilot now additionally requires the exact configured Mail Engine owner and mail.admin scope at both the route and service; staff may only open their own mailbox and never owner settings. Real protocol authorization, production approval and deployment remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending. Source-only PR #1367 adds a controller/service owner-identity guard and explicit staff-denied-settings tests; the initial CI proved wrong-owner JMAP returned 503 instead of 403, while the staff-only mailbox test PASSED. Full exact-head CI, independent approval and live security acceptance remain required.',
     },
     {
+        id: 'elite-prepare-report-identity-20261202',
+        title: 'Elite release: exact broker report identity',
+        state: 'active',
+        detail: 'SOURCE ONLY: the owner Ops page separates the current main candidate from the reported broker SHA and IST timestamp. Comparison remains unknown when current main is unavailable. Impossible report timestamps are rejected. Busy-job protection and protected release authority remain unchanged.',
+        evidence:
+            'Issue #945: historical report and timestamp regressions plus an unknown-main browser scenario; exact-head CI, independent review and real installed release acceptance pending.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
