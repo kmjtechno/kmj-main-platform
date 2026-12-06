@@ -115,7 +115,8 @@ export function useMailDraftAutosave({
                 }
                 if (!response.ok) throw new Error('Draft save failed');
                 const receipt: unknown = await response.json();
-                if (!isReceipt(receipt)) throw new Error('Invalid draft receipt');
+                if (!isReceipt(receipt))
+                    throw new Error('Invalid draft receipt');
                 setDraftId(receipt.draft_id);
                 setRevision(receipt.draft_revision);
                 setSaved(
