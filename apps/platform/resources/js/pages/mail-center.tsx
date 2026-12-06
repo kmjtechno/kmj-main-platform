@@ -209,10 +209,11 @@ export default function MailCenter({
                 recipientType === 'internal' && recipientId
                     ? Number(recipientId)
                     : null,
+            reply_to_id: replyId,
             subject,
             body,
         }),
-        [recipientType, recipientEmail, recipientId, subject, body],
+        [recipientType, recipientEmail, recipientId, replyId, subject, body],
     );
     const draftAutosave = useMailDraftAutosave({
         base,
@@ -220,7 +221,6 @@ export default function MailCenter({
         clientKey,
         active: view === 'compose',
         busy,
-        reply: replyId !== null,
     });
     const draftId = draftAutosave.draftId;
     const draftBlocked =
@@ -302,7 +302,10 @@ export default function MailCenter({
     };
 
     const startReply = () => {
-        const latest = selectedThread?.items.at(-1);
+        const eligible = selectedThread?.items.filter((item) =>
+            ['inbox', 'sent', 'archive'].includes(item.folder),
+        );
+        const latest = eligible?.find((item) => item.id === selectedMessageId) ?? eligible?.at(-1);
         if (!latest) return;
         const other =
             latest.from_id === myUserId ? latest.to_id : latest.from_id;
@@ -335,9 +338,8 @@ export default function MailCenter({
     };
 
     const editDraft = () => {
-        const selected = selectedThread?.items.find(
-            (item) => item.folder === 'drafts',
-        );
+        const drafts = selectedThread?.items.filter((item) => item.folder === 'drafts');
+        const selected = drafts?.find((item) => item.id === selectedMessageId) ?? drafts?.at(-1);
         if (!selected) return;
         const type =
             selected.recipient_email || selected.to_id === null
@@ -353,6 +355,7 @@ export default function MailCenter({
             recipient_type: type,
             recipient_email: selected.recipient_email,
             recipient_id: selected.to_id,
+            reply_to_id: null,
             subject: selected.subject,
             body: selected.body,
         });
@@ -424,6 +427,7 @@ export default function MailCenter({
                       ...(action === 'send' && draftAutosave.revision
                           ? { draft_revision: draftAutosave.revision }
                           : {}),
+                      ...(replyId ? { reply_to_id: replyId } : {}),
                       subject,
                       body,
                   };
@@ -1509,6 +1513,11 @@ export default function MailCenter({
                                                 <p className="mb-2 text-xs font-semibold">
                                                     Send to
                                                 </p>
+                                                {replyId !== null && (
+                                                    <p className="text-muted-foreground mb-2 text-xs">
+                                                        Replying in the original conversation. Use Forward to choose another recipient.
+                                                    </p>
+                                                )}
                                                 <div className="flex flex-wrap gap-2">
                                                     <button
                                                         type="button"
@@ -1516,6 +1525,7 @@ export default function MailCenter({
                                                             recipientType ===
                                                             'external'
                                                         }
+                                                        disabled={replyId !== null}
                                                         onClick={() =>
                                                             setRecipientType(
                                                                 'external',
@@ -1537,6 +1547,7 @@ export default function MailCenter({
                                                             recipientType ===
                                                             'internal'
                                                         }
+                                                        disabled={replyId !== null}
                                                         onClick={() =>
                                                             setRecipientType(
                                                                 'internal',
@@ -1562,6 +1573,7 @@ export default function MailCenter({
                                                         <input
                                                             type="email"
                                                             aria-label="External recipient email address"
+                                                            readOnly={replyId !== null}
                                                             inputMode="email"
                                                             autoComplete="email"
                                                             maxLength={254}
@@ -1595,6 +1607,7 @@ export default function MailCenter({
                                                     To · verified KMJ colleague
                                                     <select
                                                         aria-label="KMJ recipient"
+                                                        disabled={replyId !== null}
                                                         value={recipientId}
                                                         onChange={(event) =>
                                                             setRecipientId(
@@ -1755,7 +1768,7 @@ export default function MailCenter({
                                                 id="kmj-mail-draft-status"
                                             >
                                                 {!draftAutosave.supported
-                                                    ? 'Automatic draft saving is unavailable for this reply or draft.'
+                                                    ? 'Automatic draft saving is unavailable for this draft.'
                                                     : draftAutosave.status ===
                                                         'saving'
                                                       ? 'Saving private draft…'
