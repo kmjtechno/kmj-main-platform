@@ -624,6 +624,24 @@ final class NativeExternalMailFlowTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonCount(1, 'attachments')
             ->assertJsonMissingPath('attachments.0.encrypted_bytes')
             ->assertJsonMissingPath('attachments.0.encrypted_name');
+        $download = $url.'/'.$id.'/download';
+        $this->get($download)->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertSee($bytes, false);
+        $scanner->verdict = 'unavailable';
+        $this->get($download)->assertStatus(503);
+        $scanner->verdict = 'infected';
+        $this->get($download)->assertUnprocessable();
+        $scanner->verdict = 'clean';
+        DB::table('kmj_mail_draft_attachments')->where('id', $id)->update([
+            'encrypted_bytes' => Crypt::encryptString(base64_encode('Tampered bytes.')),
+        ]);
+        $this->get($download)->assertConflict();
+        DB::table('kmj_mail_draft_attachments')->where('id', $id)->update([
+            'encrypted_bytes' => $row->encrypted_bytes,
+        ]);
+        $this->get($download)->assertOk()->assertSee($bytes, false);
         $this->activateOutbound();
         $this->post('/operator/mail/drafts/'.$draftId.'/send')->assertConflict();
         Queue::assertNotPushed(SubmitNativeExternalMail::class);

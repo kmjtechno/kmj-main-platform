@@ -80,6 +80,9 @@ final class NativeMailController
                 && config('kmj-mail-inbound.publish_text') === true
                 && (int) config('kmj-mail-inbound.owner_id') === (int) $user->getKey(),
             'externalOutbound' => $this->external->capability($user),
+            'attachmentStorageReady' => Schema::hasTable('kmj_mail_draft_attachments'),
+            'attachmentIntakeEnabled' => Schema::hasTable('kmj_mail_draft_attachments')
+                && config('kmj-mail-attachments.intake_enabled') === true,
             'transportCanAttempt' => app(RegistrationMailReadiness::class)->canAttemptDelivery(),
             'testEnabled' => config('services.kmj_workforce_mail.preview_enabled', false) === true,
         ]);

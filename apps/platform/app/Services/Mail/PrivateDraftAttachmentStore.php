@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Clean intake only. Unscanned or infected uploads are never persisted.
@@ -109,6 +110,43 @@ final class PrivateDraftAttachmentStore
             ->orderBy('created_at')->orderBy('id')
             ->get(['id', 'encrypted_name', 'mime', 'byte_size', 'sha256'])
             ->map(fn (object $row): array => $this->receipt($row))->all());
+    }
+
+    /**
+     * Return a verified copy for an authorized sender only. No preview, public
+     * URL, or storage path is exposed. Rescan the exact bytes before release.
+     *
+     * @return array{name:string,mime:string,bytes:string}
+     */
+    public function download(User $user, int $messageId, string $attachmentId): array
+    {
+        $this->requireDraft($user, $messageId);
+        $row = DB::table(self::TABLE)->where('owner_user_id', (int) $user->getKey())
+            ->where('message_id', $messageId)->where('id', $attachmentId)->first();
+        abort_if($row === null, 404);
+
+        try {
+            $name = Crypt::decryptString((string) $row->encrypted_name);
+            $bytes = base64_decode(Crypt::decryptString((string) $row->encrypted_bytes), true);
+            $meta = is_string($bytes) ? $this->policy->inspect($name, $bytes) : null;
+        } catch (Throwable) {
+            abort(409, 'Attachment integrity verification failed.');
+        }
+        abort_unless(is_string($bytes) && $meta !== null
+            && hash_equals((string) $row->sha256, $meta['sha256'])
+            && (int) $row->byte_size === $meta['bytes']
+            && (string) $row->mime === $meta['mime'], 409, 'Attachment integrity verification failed.');
+
+        $verdict = $this->scanner->scan($bytes);
+        abort_if($verdict === 'infected' || $verdict === 'invalid', 422, 'Attachment was rejected.');
+        abort_unless($verdict === 'clean', 503, 'Attachment scanning is unavailable.');
+        // Recheck eligibility after the bounded scan.
+        $this->requireDraft($user->fresh() ?? $user, $messageId);
+        abort_unless(DB::table(self::TABLE)->where('owner_user_id', (int) $user->getKey())
+            ->where('message_id', $messageId)->where('id', $attachmentId)
+            ->where('sha256', $meta['sha256'])->exists(), 404);
+
+        return ['name' => $name, 'mime' => $meta['mime'], 'bytes' => $bytes];
     }
 
     public function remove(User $user, int $messageId, string $attachmentId): void

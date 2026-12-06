@@ -210,7 +210,9 @@ void test('focused mail composer preserves recipients, removes old thread underl
     assert.match(page, /data-compose-focus=/);
     assert.match(page, /sendBlockReason/);
     assert.match(page, /aria-describedby="kmj-mail-send-status"/);
-    assert.match(page, /if \(view !== 'compose'\) startCompose\(\)/);
+    assert.match(page, /if \(view !== 'compose' && !startCompose\(\)\) return/);
+    assert.match(page, /if \(!canLeaveComposer\(\)\) return false/);
+    assert.match(page, /attachments\.isRunning\(\)/);
     assert.match(page, /canLeaveComposer/);
     assert.match(page, /draftAutosave\.dirty/);
     assert.match(page, /window\.confirm\(/);

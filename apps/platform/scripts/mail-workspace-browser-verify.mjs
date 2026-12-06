@@ -33,6 +33,8 @@ try {
         const mutations = [];
         const previews = [];
         const autosaves = [];
+        const attachments = [];
+        const attachmentId = '10000000-0000-4000-8000-000000000001';
         page.on('pageerror', (error) => errors.push(error.message));
         await page.route('**/*', async (route) => {
             const request = route.request();
@@ -63,6 +65,41 @@ try {
                         draft_revision: 'a'.repeat(64),
                     },
                 });
+                return;
+            }
+            if (
+                url.origin === base.origin &&
+                url.pathname === '/operator/mail/drafts/42/attachments'
+            ) {
+                if (request.method() === 'GET') {
+                    await route.fulfill({ json: { attachments } });
+                    return;
+                }
+                if (request.method() === 'POST') {
+                    assert.ok(
+                        request.postData()?.includes('Synthetic file content'),
+                    );
+                    const item = {
+                        id: attachmentId,
+                        name: 'qa-report.txt',
+                        mime: 'text/plain',
+                        bytes: 22,
+                        sha256: 'a'.repeat(64),
+                        state: 'clean_private',
+                    };
+                    attachments.push(item);
+                    await route.fulfill({ json: { attachment: item } });
+                    return;
+                }
+            }
+            if (
+                url.origin === base.origin &&
+                url.pathname ===
+                    '/operator/mail/drafts/42/attachments/' + attachmentId &&
+                request.method() === 'DELETE'
+            ) {
+                attachments.splice(0);
+                await route.fulfill({ json: { removed: true } });
                 return;
             }
             if (request.method() !== 'GET') {
@@ -297,6 +334,45 @@ try {
                 'blind@example.invalid',
             ]);
             assert.equal(await composer.isVisible(), true);
+            const attachmentRegion = composer.getByRole('region', {
+                name: 'Draft attachments',
+            });
+            const input = attachmentRegion.getByLabel('Add attachment', {
+                exact: true,
+            });
+            await input.waitFor();
+            await input.setInputFiles({
+                name: 'qa-report.txt',
+                mimeType: 'text/plain',
+                buffer: Buffer.from('Synthetic file content'),
+            });
+            await attachmentRegion
+                .getByText('qa-report.txt', { exact: true })
+                .waitFor();
+            assert.equal(attachments.length, 1);
+            assert.match(
+                await composer.locator('#kmj-mail-send-status').innerText(),
+                /Attachment delivery is not enabled/,
+            );
+            assert.equal(
+                await attachmentRegion
+                    .getByRole('link', { name: 'Download' })
+                    .getAttribute('href'),
+                '/operator/mail/drafts/42/attachments/' +
+                    attachmentId +
+                    '/download',
+            );
+            assert.ok(
+                (await overflow()) <= 1,
+                'Attachment composer overflow at ' + width,
+            );
+            await attachmentRegion
+                .getByRole('button', { name: 'Remove', exact: true })
+                .click();
+            await attachmentRegion
+                .getByText('qa-report.txt', { exact: true })
+                .waitFor({ state: 'hidden' });
+            assert.equal(attachments.length, 0);
             await composer
                 .getByRole('textbox', { name: 'Message body' })
                 .fill('Unsaved local edit');
@@ -316,6 +392,7 @@ try {
                 brandedPreview: 'PASS',
                 draftAutosave: 'PASS',
                 recipientFields: 'PASS',
+                privateAttachments: 'PASS',
                 providerCalls: 0,
             });
         } finally {
