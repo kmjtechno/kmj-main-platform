@@ -44,7 +44,7 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import ProductArtwork from '@/components/product-artwork';
 import KristiOwnerAssistant from '@/components/kristi-owner-assistant';
 import { ownerGreetingForHour } from '@/components/owner-greeting.mjs';
-import { getIstHour } from '@/lib/format-ist-date-time';
+import { formatIstDateTime, getIstHour } from '@/lib/format-ist-date-time';
 import '../../css/owner-lock.css';
 
 type Product = {
@@ -56,6 +56,7 @@ type Product = {
     is_public: boolean;
     purchase_enabled: boolean;
     licensing_enabled: boolean;
+    image_path?: string | null;
 };
 type Order = {
     id: string;
@@ -89,6 +90,7 @@ type Props = {
     systemHealth?: OwnerHealthSnapshot | null;
     metrics: {
         users: number;
+        customers?: number;
         organizations: number;
         entitlements: number;
         orders: number;
@@ -112,6 +114,21 @@ const art: Record<string, string> = {
     'kmj-creative-studio': 'studio',
     'kmj-licensing-hub': 'licensing',
 };
+// Only same-origin artwork paths; no external URLs or traversal segments.
+function ownerArtworkPath(product: Product): string | null {
+    const path = product.image_path?.trim() ?? '';
+
+    if (
+        /^\/(?:assets|product-artwork)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|webp|gif|avif|svg)$/i.test(path)
+    ) {
+        return path;
+    }
+
+    return art[product.slug]
+        ? '/assets/locked/' + art[product.slug] + '.webp'
+        : null;
+}
+
 const groups = [
     {
         title: 'BUSINESS',
@@ -239,11 +256,9 @@ function SystemHealthRows({
         const detail = evidence?.detail ?? 'No operational evidence available';
         const statusLabel = evidence?.label ?? 'Not verified';
         const observed = evidence?.observed_at
-            ? new Date(evidence.observed_at).toLocaleString('en-IN', {
-                  timeZone: 'Asia/Kolkata',
-              })
+            ? formatIstDateTime(evidence.observed_at)
             : null;
-        const description = observed ? `${detail} · ${observed} IST` : detail;
+        const description = observed ? `${detail} · ${observed}` : detail;
 
         return (
             <Link
@@ -261,6 +276,43 @@ function SystemHealthRows({
     });
 }
 
+function ownerHealthSummary(snapshot?: OwnerHealthSnapshot | null) {
+    const rows = healthRows.map(
+        ([id]) => snapshot?.rows[id]?.status ?? 'unverified',
+    );
+    const degraded = rows.filter((status) => status === 'degraded').length;
+    const unverified = rows.filter((status) => status === 'unverified').length;
+    const partial = rows.filter((status) => status === 'partial').length;
+
+    if (degraded > 0) {
+        return {
+            label: 'Needs review',
+            detail: degraded + ' checks degraded',
+            tone: 'red',
+        };
+    }
+    if (unverified === rows.length) {
+        return {
+            label: 'Not verified',
+            detail: 'No trusted observations',
+            tone: 'neutral',
+        };
+    }
+    if (unverified > 0 || partial > 0) {
+        return {
+            label: 'Partial evidence',
+            detail: unverified + partial + ' checks incomplete',
+            tone: 'amber',
+        };
+    }
+
+    return {
+        label: 'Checks complete',
+        detail: 'Observed checks only',
+        tone: 'green',
+    };
+}
+
 export default function OperatorCommandOs({
     metrics,
     catalogProducts,
@@ -269,6 +321,7 @@ export default function OperatorCommandOs({
     systemHealth,
 }: Props) {
     const { auth } = usePage().props;
+    const healthSummary = ownerHealthSummary(systemHealth);
     const name = auth.user?.name?.trim() || 'Platform Owner';
     const nameParts = name.split(/\s+/);
     const initials = (
@@ -515,8 +568,8 @@ export default function OperatorCommandOs({
                             [
                                 Users,
                                 'Total Customers',
-                                metrics.users.toLocaleString('en-IN'),
-                                'Platform user records',
+                                metrics.customers?.toLocaleString('en-IN') ?? '—',
+                                'Customer accounts (not staff or owner)',
                                 'purple',
                             ],
                             [
@@ -539,9 +592,9 @@ export default function OperatorCommandOs({
                             [
                                 ShieldCheck,
                                 'System Health',
-                                'Not verified',
-                                'Open system checks',
-                                'green',
+                                healthSummary.label,
+                                healthSummary.detail,
+                                healthSummary.tone,
                             ],
                         ].map(([Icon, label, value, caption, tone]) => {
                             const I = Icon as typeof Home;
@@ -587,13 +640,7 @@ export default function OperatorCommandOs({
                                         href={`/operator/products?product=${encodeURIComponent(p.slug)}`}
                                     >
                                         <ProductArtwork
-                                            src={
-                                                art[p.slug]
-                                                    ? '/assets/locked/' +
-                                                      art[p.slug] +
-                                                      '.webp'
-                                                    : null
-                                            }
+                                            src={ownerArtworkPath(p)}
                                             name={p.name}
                                             fallbackClassName="owner-product-art-unavailable"
                                             fallbackText="Artwork pending"

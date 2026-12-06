@@ -163,6 +163,7 @@ final class PlatformOwnerConsoleTest extends TestCase
         $response->assertInertia(fn (Assert $page) => $page
             ->component('operator')
             ->where('metrics.users', 1)
+            ->where('metrics.customers', 0)
             ->where('metrics.organizations', 0)
             ->where('metrics.entitlements', 0)
             ->where('metrics.orders', 0)
@@ -191,7 +192,8 @@ final class PlatformOwnerConsoleTest extends TestCase
             ->has('catalogProducts.0.lifecycle')
             ->has('catalogProducts.0.is_public')
             ->has('catalogProducts.0.purchase_enabled')
-            ->has('catalogProducts.0.licensing_enabled'));
+            ->has('catalogProducts.0.licensing_enabled')
+            ->has('catalogProducts.0.image_path'));
     }
 
     public function test_customer_dashboard_separates_public_catalog_from_owned_entitlements(): void
