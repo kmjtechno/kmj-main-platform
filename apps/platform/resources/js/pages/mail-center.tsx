@@ -270,7 +270,8 @@ export default function MailCenter({
         draftAutosave.status === 'conflict';
     const canLeaveComposer = () => {
         if (view !== 'compose') return true;
-        if (busy || draftAutosave.isSaving() || attachments.isRunning()) return false;
+        if (busy || draftAutosave.isSaving() || attachments.isRunning())
+            return false;
         return (
             (!draftAutosave.dirty && !draftBlocked && !attachments.retry) ||
             window.confirm(
@@ -279,7 +280,13 @@ export default function MailCenter({
         );
     };
     useEffect(() => {
-        if (view !== 'compose' || (!draftAutosave.dirty && !draftBlocked && !attachments.busy && !attachments.retry))
+        if (
+            view !== 'compose' ||
+            (!draftAutosave.dirty &&
+                !draftBlocked &&
+                !attachments.busy &&
+                !attachments.retry)
+        )
             return;
         const warn = (event: BeforeUnloadEvent) => {
             event.preventDefault();
@@ -287,7 +294,13 @@ export default function MailCenter({
         };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [view, draftAutosave.dirty, draftBlocked, attachments.busy, attachments.retry]);
+    }, [
+        view,
+        draftAutosave.dirty,
+        draftBlocked,
+        attachments.busy,
+        attachments.retry,
+    ]);
     const [templateKind, setTemplateKind] = useState(templates[0]?.kind ?? '');
     const [templateQuery, setTemplateQuery] = useState('');
     const activeTemplate = templates.find((t) => t.kind === templateKind);
@@ -434,25 +447,27 @@ export default function MailCenter({
               ? 'Verify the private attachment list before sending.'
               : attachments.items.length > 0
                 ? 'Attachment delivery is not enabled. Remove attachments before sending.'
-            : draftAutosave.status === 'error' ||
-                draftAutosave.status === 'conflict'
-              ? 'Resolve the draft save before sending.'
-              : recipientType === 'external' &&
-                  externalOutbound.state !== 'ready_to_queue'
-                ? 'External sending is not activated. You can save a draft.'
-                : recipientType === 'external' &&
-                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
-                  ? 'Enter a valid recipient email address.'
+                : draftAutosave.status === 'error' ||
+                    draftAutosave.status === 'conflict'
+                  ? 'Resolve the draft save before sending.'
                   : recipientType === 'external' &&
-                      recipientListIssue(draftFields)
-                    ? recipientListIssue(draftFields)
-                    : recipientType === 'internal' && !recipientId
-                      ? 'Choose an approved colleague.'
-                      : !subject.trim()
-                        ? 'Enter a subject.'
-                        : !body.trim()
-                          ? 'Write your message.'
-                          : null;
+                      externalOutbound.state !== 'ready_to_queue'
+                    ? 'External sending is not activated. You can save a draft.'
+                    : recipientType === 'external' &&
+                        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+                            recipientEmail.trim(),
+                        )
+                      ? 'Enter a valid recipient email address.'
+                      : recipientType === 'external' &&
+                          recipientListIssue(draftFields)
+                        ? recipientListIssue(draftFields)
+                        : recipientType === 'internal' && !recipientId
+                          ? 'Choose an approved colleague.'
+                          : !subject.trim()
+                            ? 'Enter a subject.'
+                            : !body.trim()
+                              ? 'Write your message.'
+                              : null;
 
     const closeComposer = () => {
         if (!canLeaveComposer()) return;
@@ -1837,62 +1852,221 @@ export default function MailCenter({
                                                 </span>
                                             </label>
                                             {attachmentStorageReady && (
-                                                <section className="rounded-xl border p-3" aria-label="Draft attachments">
+                                                <section
+                                                    className="rounded-xl border p-3"
+                                                    aria-label="Draft attachments"
+                                                >
                                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                                        <strong className="text-sm">Private attachments</strong>
+                                                        <strong className="text-sm">
+                                                            Private attachments
+                                                        </strong>
                                                         <span className="text-muted-foreground text-xs">
-                                                            {attachments.items.length}/3 files · 16 MiB total
+                                                            {
+                                                                attachments
+                                                                    .items
+                                                                    .length
+                                                            }
+                                                            /3 files · 16 MiB
+                                                            total
                                                         </span>
                                                     </div>
                                                     <p className="text-muted-foreground mt-1 text-xs">
-                                                        Files are scanned and encrypted in your private draft. Attachment delivery is not enabled yet.
+                                                        Files are scanned and
+                                                        encrypted in your
+                                                        private draft.
+                                                        Attachment delivery is
+                                                        not enabled yet.
                                                     </p>
                                                     {!draftId ? (
-                                                        <p className="mt-2 text-xs">Save the draft before attaching files.</p>
+                                                        <p className="mt-2 text-xs">
+                                                            Save the draft
+                                                            before attaching
+                                                            files.
+                                                        </p>
                                                     ) : !attachments.ready ? (
                                                         <div className="mt-2 flex items-center gap-2">
-                                                            <span role="status" className="text-xs">
-                                                                {attachments.loadFailed ? 'Attachment list unavailable.' : 'Checking attachments…'}
+                                                            <span
+                                                                role="status"
+                                                                className="text-xs"
+                                                            >
+                                                                {attachments.loadFailed
+                                                                    ? 'Attachment list unavailable.'
+                                                                    : 'Checking attachments…'}
                                                             </span>
                                                             {attachments.loadFailed && (
-                                                                <button type="button" onClick={attachments.reload} className="rounded-lg border px-3 py-2 text-xs">Reload</button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={
+                                                                        attachments.reload
+                                                                    }
+                                                                    className="rounded-lg border px-3 py-2 text-xs"
+                                                                >
+                                                                    Reload
+                                                                </button>
                                                             )}
                                                         </div>
                                                     ) : (
                                                         <>
-                                                            {attachments.items.map((item) => (
-                                                                <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
-                                                                    <div className="min-w-0 flex-1">
-                                                                        <p className="break-all text-xs font-semibold">{item.name}</p>
-                                                                        <p className="text-muted-foreground text-xs">{Math.ceil(item.bytes / 1024)} KiB · scanned at intake</p>
+                                                            {attachments.items.map(
+                                                                (item) => (
+                                                                    <div
+                                                                        key={
+                                                                            item.id
+                                                                        }
+                                                                        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2"
+                                                                    >
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <p className="text-xs font-semibold break-all">
+                                                                                {
+                                                                                    item.name
+                                                                                }
+                                                                            </p>
+                                                                            <p className="text-muted-foreground text-xs">
+                                                                                {Math.ceil(
+                                                                                    item.bytes /
+                                                                                        1024,
+                                                                                )}{' '}
+                                                                                KiB
+                                                                                ·
+                                                                                scanned
+                                                                                at
+                                                                                intake
+                                                                            </p>
+                                                                        </div>
+                                                                        <a
+                                                                            className="rounded-lg border px-2 py-1 text-xs"
+                                                                            href={
+                                                                                attachments.scope +
+                                                                                '/' +
+                                                                                item.id +
+                                                                                '/download'
+                                                                            }
+                                                                            download
+                                                                        >
+                                                                            Download
+                                                                        </a>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={
+                                                                                busy ||
+                                                                                attachments.busy ||
+                                                                                !!attachments.retry
+                                                                            }
+                                                                            onClick={() =>
+                                                                                void attachments.remove(
+                                                                                    item.id,
+                                                                                )
+                                                                            }
+                                                                            className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
+                                                                        >
+                                                                            Remove
+                                                                        </button>
                                                                     </div>
-                                                                    <a className="rounded-lg border px-2 py-1 text-xs" href={attachments.scope + '/' + item.id + '/download'} download>Download</a>
-                                                                    <button type="button" disabled={busy || attachments.busy || !!attachments.retry} onClick={() => void attachments.remove(item.id)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">Remove</button>
-                                                                </div>
-                                                            ))}
+                                                                ),
+                                                            )}
                                                             {attachmentIntakeEnabled ? (
                                                                 <label className="mt-3 block text-xs font-semibold">
-                                                                    Add attachment
-                                                                    <input type="file" aria-label="Add attachment" accept=".pdf,.png,.jpg,.jpeg,.txt,.csv" disabled={busy || attachments.busy || !!attachments.retry || attachments.items.length >= 3} onChange={(event) => {
-                                                                        const file = event.target.files?.[0];
-                                                                        event.target.value = '';
-                                                                        if (file) void attachments.upload(file);
-                                                                    }} className="mt-2 block w-full text-xs disabled:opacity-40" />
+                                                                    Add
+                                                                    attachment
+                                                                    <input
+                                                                        type="file"
+                                                                        aria-label="Add attachment"
+                                                                        accept=".pdf,.png,.jpg,.jpeg,.txt,.csv"
+                                                                        disabled={
+                                                                            busy ||
+                                                                            attachments.busy ||
+                                                                            !!attachments.retry ||
+                                                                            attachments
+                                                                                .items
+                                                                                .length >=
+                                                                                3
+                                                                        }
+                                                                        onChange={(
+                                                                            event,
+                                                                        ) => {
+                                                                            const file =
+                                                                                event
+                                                                                    .target
+                                                                                    .files?.[0];
+                                                                            event.target.value =
+                                                                                '';
+                                                                            if (
+                                                                                file
+                                                                            )
+                                                                                void attachments.upload(
+                                                                                    file,
+                                                                                );
+                                                                        }}
+                                                                        className="mt-2 block w-full text-xs disabled:opacity-40"
+                                                                    />
                                                                 </label>
                                                             ) : (
-                                                                <p className="mt-2 text-xs">New attachment intake is disabled until scanner qualification.</p>
+                                                                <p className="mt-2 text-xs">
+                                                                    New
+                                                                    attachment
+                                                                    intake is
+                                                                    disabled
+                                                                    until
+                                                                    scanner
+                                                                    qualification.
+                                                                </p>
                                                             )}
                                                         </>
                                                     )}
-                                                    {attachments.busy && <p role="status" className="mt-2 text-xs">Checking private attachment…</p>}
-                                                    {attachments.error && <p role="alert" className="mt-2 text-xs text-amber-300">{attachments.error}</p>}
+                                                    {attachments.busy && (
+                                                        <p
+                                                            role="status"
+                                                            className="mt-2 text-xs"
+                                                        >
+                                                            Checking private
+                                                            attachment…
+                                                        </p>
+                                                    )}
+                                                    {attachments.error && (
+                                                        <p
+                                                            role="alert"
+                                                            className="mt-2 text-xs text-amber-300"
+                                                        >
+                                                            {attachments.error}
+                                                        </p>
+                                                    )}
                                                     {attachments.retry && (
                                                         <div className="mt-2 flex flex-wrap gap-2">
-                                                            <button type="button" disabled={busy || attachments.busy || !attachments.ready || !attachmentIntakeEnabled} onClick={() => {
-                                                                const request = attachments.retry;
-                                                                if (request) void attachments.upload(request.file, request.key);
-                                                            }} className="rounded-lg border px-3 py-2 text-xs">Retry same file</button>
-                                                            <button type="button" disabled={attachments.busy} onClick={attachments.discardRetry} className="rounded-lg border px-3 py-2 text-xs">Discard pending upload and reload</button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    busy ||
+                                                                    attachments.busy ||
+                                                                    !attachments.ready ||
+                                                                    !attachmentIntakeEnabled
+                                                                }
+                                                                onClick={() => {
+                                                                    const request =
+                                                                        attachments.retry;
+                                                                    if (request)
+                                                                        void attachments.upload(
+                                                                            request.file,
+                                                                            request.key,
+                                                                        );
+                                                                }}
+                                                                className="rounded-lg border px-3 py-2 text-xs"
+                                                            >
+                                                                Retry same file
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    attachments.busy
+                                                                }
+                                                                onClick={
+                                                                    attachments.discardRetry
+                                                                }
+                                                                className="rounded-lg border px-3 py-2 text-xs"
+                                                            >
+                                                                Discard pending
+                                                                upload and
+                                                                reload
+                                                            </button>
                                                         </div>
                                                     )}
                                                 </section>
