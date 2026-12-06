@@ -170,6 +170,23 @@ def approval_status(record: dict | None, kind: str, prod_release: str) -> str:
              "zeroAdditionalCostVerified")) else "OWNER_FLAGS_FALSE")
 
 
+def approved_target_relation(record: dict | None, live: str) -> str:
+    """Advisory only: a 12-char release name cannot authenticate 40-char SHA.
+
+    Distinguish an apparently ALREADY-LIVE approval for an earlier cutover
+    from a newly approved, not-yet-live candidate. Never rewrite the protected
+    expected-current predecessor or turn a stale manifest into release PASS.
+    """
+    if (record is None or approval_status(record, "production", live)
+            in ("MISSING_OR_UNTRUSTED", "SCHEMA_INVALID")):
+        return "APPROVAL_MISSING_OR_UNTRUSTED"
+    if not isinstance(live, str) or not RELEASE.fullmatch(live):
+        return "LIVE_POINTER_UNVERIFIED"
+    if live == "platform-" + record["approvedSha"][:12]:
+        return "APPROVED_SHA_PREFIX_ALREADY_LIVE_HINT_ONLY"
+    return "APPROVED_SHA_PREFIX_DIFFERS_HINT_ONLY"
+
+
 def installed_digest_state(path: Path, approved: dict | None, key: str) -> str:
     blob = protected_bytes(path, 131072 if path == RUNNER else 16384)
     if blob is None:
@@ -354,6 +371,7 @@ def report() -> dict[str, str]:
     sa = protected_json(STAGE_APPROVAL)
     result["PRODUCTION_RELEASE"] = prod
     result["PRODUCTION_APPROVAL"] = approval_status(pa, "production", prod)
+    result["PRODUCTION_TARGET_RELATION"] = approved_target_relation(pa, prod)
     result["STAGING_POINTER"] = stage
     result["STAGING_APPROVAL"] = approval_status(sa, "staging", prod)
     # Never credit a checksum from an invalid/missing owner approval.

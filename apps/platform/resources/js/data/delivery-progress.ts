@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-live-old-approval-prefix-readonly-20261206',
+        title: 'P0 release: distinguish old live approval from pending cutover',
+        state: 'active',
+        detail: 'SOURCE ONLY: a bounded owner audit reports when the current 12-character production release label matches an older approved target prefix but the protected expected predecessor is stale. This is explicitly HINT_ONLY, never proof of full-SHA identity or authorization to reactivate a stale release manifest.',
+        evidence:
+            'The ELITE read-only status on 6 Dec shows current platform-457481eb652f with old approved SHA 457481eb652f..., but expected predecessor platform-72e7c9ada190. Offline regressions keep PRODUCTION_APPROVAL=STALE_CURRENT even for a matching prefix. A fresh owner-approved candidate SHA, current-predecessor witness, independent restore and signed-in QA remain mandatory. No manifest, symlink or service changed.',
+    },
+    {
         id: 'p0-offsite-timer-readonly-audit-20261206',
         title: 'P0 backup: classify inactive offsite timer separately',
         state: 'active',

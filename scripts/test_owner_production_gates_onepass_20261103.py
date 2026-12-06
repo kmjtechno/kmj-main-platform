@@ -73,6 +73,69 @@ class OnepassOwnerAuditTests(unittest.TestCase):
                                                "platform-574e443a2c75"),
                          "SCHEMA_INVALID")
 
+    def test_old_live_target_does_not_reenable_stale_protected_approval(self):
+        previous = "platform-72e7c9ada190"
+        live = "platform-457481eb652f"
+        old_target = {
+            "approvedSha": "457481eb652f92cfa016aee022f43fe64c4396b3",
+            "expectedCurrentRelease": previous,
+            "backupVerified": True, "rollbackVerified": True,
+        }
+        self.assertEqual(audit.approval_status(old_target, "production", live),
+                         "STALE_CURRENT")
+        self.assertEqual(audit.approved_target_relation(old_target, live),
+                         "APPROVED_SHA_PREFIX_ALREADY_LIVE_HINT_ONLY")
+        self.assertEqual(audit.approved_target_relation(
+            {**old_target, "approvedSha": "e" * 40}, live),
+            "APPROVED_SHA_PREFIX_DIFFERS_HINT_ONLY")
+        # The 12-char prefix is a diagnostic hint, never a signed witness
+        # permitting a subsequent deployment or claiming restored backups.
+        self.assertNotEqual(audit.approval_status(old_target, "production", live),
+                            "PASS")
+
+    def test_target_relation_rejects_missing_bad_schema_and_invalid_pointer(self):
+        live = "platform-457481eb652f"
+        record = {
+            "approvedSha": "457481eb652f92cfa016aee022f43fe64c4396b3",
+            "expectedCurrentRelease": "platform-72e7c9ada190",
+            "backupVerified": True, "rollbackVerified": True,
+        }
+        self.assertEqual(audit.approved_target_relation(None, live),
+                         "APPROVAL_MISSING_OR_UNTRUSTED")
+        self.assertEqual(audit.approved_target_relation(
+            {**record, "bad": "injection"}, live), "APPROVAL_MISSING_OR_UNTRUSTED")
+        self.assertEqual(audit.approved_target_relation(
+            {**record, "backupVerified": "yes"}, live),
+            "APPROVAL_MISSING_OR_UNTRUSTED")
+        self.assertEqual(audit.approved_target_relation(record, "NONCANONICAL_LINK"),
+                         "LIVE_POINTER_UNVERIFIED")
+        self.assertEqual(audit.approved_target_relation(record, ""),
+                         "LIVE_POINTER_UNVERIFIED")
+
+    def test_onepass_report_target_advisory_does_not_change_protected_gate(self):
+        record = {
+            "approvedSha": "457481eb652f92cfa016aee022f43fe64c4396b3",
+            "expectedCurrentRelease": "platform-72e7c9ada190",
+            "backupVerified": True, "rollbackVerified": True,
+        }
+        with patch.object(audit, "pointer",
+                          side_effect=["platform-457481eb652f", "a" * 40]), \
+             patch.object(audit, "protected_json", side_effect=[record, None]), \
+             patch.object(audit, "property", return_value=None), \
+             patch.object(audit, "offsite_status",
+                          return_value=("NOT_EXIT_255", "NOT_APPLICABLE")), \
+             patch.object(audit, "offsite_timer_state", return_value="TIMER_INACTIVE"), \
+             patch.object(audit, "offsite_unit_source_hint",
+                          return_value="EXECSTART_NOT_PROVEN"), \
+             patch.object(audit, "quarantine_root_readonly_hints",
+                          return_value=("UNVERIFIED", "UNVERIFIED")):
+            result = audit.report()
+        self.assertEqual(result["PRODUCTION_TARGET_RELATION"],
+                         "APPROVED_SHA_PREFIX_ALREADY_LIVE_HINT_ONLY")
+        self.assertEqual(result["PRODUCTION_APPROVAL"], "STALE_CURRENT")
+        self.assertEqual(result["BACKUP_RESTORE"], "NOT_ATTESTED_BY_READONLY_AUDIT")
+        self.assertEqual(result["PRODUCTION_MUTATION"], "NONE")
+
     def test_staging_approval_must_have_all_signed_provenance(self):
         record = {
             "schema": "kmj.main-platform.staging-approval.v1",
