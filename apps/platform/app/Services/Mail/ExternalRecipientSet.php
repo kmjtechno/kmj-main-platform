@@ -17,8 +17,8 @@ final readonly class ExternalRecipientSet
     public const MAX_RECIPIENTS = 5;
 
     /**
-     * @param list<string> $cc
-     * @param list<string> $bcc
+     * @param  list<string>  $cc
+     * @param  list<string>  $bcc
      */
     private function __construct(
         public string $to,
@@ -39,8 +39,8 @@ final readonly class ExternalRecipientSet
     }
 
     /**
-     * @param array<mixed> $cc
-     * @param array<mixed> $bcc
+     * @param  array<mixed>  $cc
+     * @param  array<mixed>  $bcc
      */
     public static function fromAddresses(string $to, array $cc = [], array $bcc = []): self
     {
@@ -51,25 +51,30 @@ final readonly class ExternalRecipientSet
 
         $primary = self::normalizeAddress($to);
         $seen = [$primary => true];
-        /** @param list<mixed> $values @return list<string> */
-        $normalize = static function (array $values) use (&$seen): array {
-            $result = [];
-            foreach ($values as $value) {
-                if (! is_string($value)) {
-                    throw ValidationException::withMessages(['recipients' => 'Every recipient must be a single email address.']);
-                }
-                $email = self::normalizeAddress($value);
-                if (isset($seen[$email])) {
-                    throw ValidationException::withMessages(['recipients' => 'A recipient can appear only once across To, Cc and Bcc.']);
-                }
-                $seen[$email] = true;
-                $result[] = $email;
+        return new self($primary, self::normalizeList($cc, $seen), self::normalizeList($bcc, $seen));
+    }
+
+    /**
+     * @param  list<mixed>  $values
+     * @param  array<string, bool>  $seen
+     * @return list<string>
+     */
+    private static function normalizeList(array $values, array &$seen): array
+    {
+        $result = [];
+        foreach ($values as $value) {
+            if (! is_string($value)) {
+                throw ValidationException::withMessages(['recipients' => 'Every recipient must be a single email address.']);
             }
+            $email = self::normalizeAddress($value);
+            if (isset($seen[$email])) {
+                throw ValidationException::withMessages(['recipients' => 'A recipient can appear only once across To, Cc and Bcc.']);
+            }
+            $seen[$email] = true;
+            $result[] = $email;
+        }
 
-            return $result;
-        };
-
-        return new self($primary, $normalize($cc), $normalize($bcc));
+        return $result;
     }
 
     public function deliveryCount(): int
