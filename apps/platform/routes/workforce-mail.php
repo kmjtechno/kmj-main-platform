@@ -31,6 +31,10 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->whereIn('portal', ['operator', 'team'])
         ->middleware('throttle:15,1')
         ->name('kmj-mail.draft');
+    Route::post('{portal}/mail/drafts/autosave', [NativeMailController::class, 'autosaveDraft'])
+        ->whereIn('portal', ['operator', 'team'])
+        ->middleware('throttle:15,1,kmj-mail-autosave')
+        ->name('kmj-mail.draft-autosave');
     Route::post('{portal}/mail/drafts/{message}/send', [NativeMailController::class, 'sendDraft'])
         ->whereIn('portal', ['operator', 'team'])
         ->whereNumber('message')
