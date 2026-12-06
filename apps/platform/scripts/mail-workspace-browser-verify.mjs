@@ -75,7 +75,9 @@ try {
                     await route.fulfill({
                         json: {
                             attachments,
-                            manifest: attachments.length ? 'b'.repeat(64) : null,
+                            manifest: attachments.length
+                                ? 'b'.repeat(64)
+                                : null,
                         },
                     });
                     return;
