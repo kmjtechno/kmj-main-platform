@@ -32,6 +32,7 @@ try {
         const errors = [];
         const mutations = [];
         const previews = [];
+        const autosaves = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.route('**/*', async (route) => {
             const request = route.request();
@@ -46,6 +47,20 @@ try {
                     json: {
                         html: '<!doctype html><html><head></head><body><h1>KMJ branded test preview</h1><a href="https://example.invalid">Preview link</a></body></html>',
                         text: 'KMJ branded test preview',
+                    },
+                });
+                return;
+            }
+            if (
+                url.origin === base.origin &&
+                url.pathname === '/operator/mail/drafts/autosave' &&
+                request.method() === 'POST'
+            ) {
+                autosaves.push(request.postDataJSON());
+                await route.fulfill({
+                    json: {
+                        draft_id: 42,
+                        draft_revision: 'a'.repeat(64),
                     },
                 });
                 return;
@@ -257,6 +272,20 @@ try {
                 await page.locator('.kmj-mail-list').isVisible(),
                 false,
             );
+            if (width !== 1920) {
+                await composer.getByRole('button', { name: 'Save draft' }).click();
+            }
+            await composer
+                .getByText('Saved in your private KMJ mailbox', { exact: true })
+                .waitFor({ timeout: 15000 });
+            assert.ok(autosaves.length >= 1);
+            assert.equal(autosaves[0].subject, 'Synthetic draft');
+            assert.equal(autosaves[0].body, 'Private test text');
+            assert.equal(autosaves[0].recipient_email, 'qa@example.invalid');
+            assert.equal(await composer.isVisible(), true);
+            await composer
+                .getByRole('textbox', { name: 'Message body' })
+                .fill('Unsaved local edit');
             page.once('dialog', (dialog) => dialog.dismiss());
             await composer
                 .getByRole('button', { name: 'Close compose window' })
@@ -271,6 +300,7 @@ try {
                 sent: 'PASS',
                 compose: 'PASS',
                 brandedPreview: 'PASS',
+                draftAutosave: 'PASS',
                 providerCalls: 0,
             });
         } finally {
