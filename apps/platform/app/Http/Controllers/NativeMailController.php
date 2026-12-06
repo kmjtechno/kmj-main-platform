@@ -58,6 +58,8 @@ final class NativeMailController
             'audience' => $portal === 'operator' ? 'owner' : 'staff',
             'templates' => WorkforceMailCatalog::forAudience($portal === 'operator' ? 'owner' : 'team'),
             'workspaceMode' => 'native_internal',
+            'deliveryMode' => app()->environment('staging') && config('mail.default') === 'log'
+                ? 'isolated_staging' : 'standard',
             'mailbox' => $mailbox,
             'recentSent' => null, // Compatibility only; no cross-folder data.
             'mailMetrics' => $this->mail->summary($user),
