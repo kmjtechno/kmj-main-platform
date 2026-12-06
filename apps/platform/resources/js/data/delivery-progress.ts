@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-authenticated-dashboard-regressions-20261206',
+        title: 'Super Admin: truthful counts, artwork and system health',
+        state: 'active',
+        detail: 'SOURCE ONLY: count customer profiles rather than all accounts, keep canonical product artwork identity and readable unavailable-art placeholders, display real observed health states and IST dates, and distinguish intentionally disabled staging mail from delivery readiness. Existing platform owners cannot create or overwrite a customer profile through onboarding, including stale concurrent requests. No Mail Engine access policy or production activation is changed.',
+        evidence:
+            'PR #1370: b4d5f7cc Laravel suite reported 1442 passed and 4 skipped; exact formatter correction and owner UUID-artwork tests added. Actual ELITE staging 44cc7266 diagnostic confirmed CUSTOMER_PROFILE_CONFLICT for the sole configured verified passkey owner; both mail policies deny while private engine health is verified. Owner onboarding guard and regression added. Separate guarded, private archive and staging-only detach still require actual execution and browser verification. Production remains unchanged.',
+    },
+    {
         id: 'mail-engine-separated-owner-staff-workspaces-20261206',
         title: 'KMJ Mail: separated owner engine and private mailboxes',
         state: 'active',

@@ -42,6 +42,7 @@ type CatalogProduct = {
     is_public: boolean;
     purchase_enabled: boolean;
     licensing_enabled: boolean;
+    image_path?: string | null;
     active_policy_count: number;
     active_entitlement_count: number;
 };
@@ -51,6 +52,7 @@ type OperatorProps = {
     ownerView: 'dashboard' | 'command-center';
     metrics: {
         users: number;
+        customers?: number;
         organizations: number;
         entitlements: number;
         orders: number;
