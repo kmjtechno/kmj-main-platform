@@ -98,7 +98,10 @@ export default function MailHtmlPreview({
     }, [base, mode, kind, subject, body]);
 
     return (
-        <div className="kmj-mail-html-preview min-w-0" aria-label="Branded email preview">
+        <div
+            className="kmj-mail-html-preview min-w-0"
+            aria-label="Branded email preview"
+        >
             <div className="kmj-mail-preview-tools">
                 <div>
                     <strong>Recipient view</strong>
