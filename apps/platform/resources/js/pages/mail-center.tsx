@@ -75,6 +75,7 @@ type View = 'mail' | 'compose' | 'templates';
 type Props = {
     audience: 'owner' | 'staff';
     workspaceMode: 'native_internal';
+    deliveryMode?: 'isolated_staging' | 'standard';
     templates: Template[];
     mailbox: {
         items: MailItem[];
@@ -137,6 +138,7 @@ const folderDefs: { id: Folder; label: string; icon: typeof Inbox }[] = [
 
 export default function MailCenter({
     audience,
+    deliveryMode = 'standard',
     templates,
     mailbox,
     mailMetrics,
@@ -167,6 +169,8 @@ export default function MailCenter({
             : null;
 
     const isOwner = audience === 'owner';
+    const isolatedStaging = deliveryMode === 'isolated_staging';
+    const externalReady = externalOutbound.state === 'ready_to_queue';
     const base = isOwner ? '/operator/mail' : '/team/mail';
     const [view, setView] = useState<View>('mail');
     const [mailTab, setMailTab] = useState<
@@ -174,6 +178,7 @@ export default function MailCenter({
     >('primary');
     const [composerMinimized, setComposerMinimized] = useState(false);
     const [composerFocused, setComposerFocused] = useState(true);
+    const [composerPreview, setComposerPreview] = useState(false);
     const [search, setSearch] = useState(q);
     const activeSearch = q.trim();
     const [busy, setBusy] = useState(false);
@@ -237,6 +242,7 @@ export default function MailCenter({
         setReplyId(null);
         setComposerMinimized(false);
         setComposerFocused(true);
+        setComposerPreview(false);
         setView('compose');
     };
 
@@ -269,6 +275,7 @@ export default function MailCenter({
         setReplyId(latest.id);
         setComposerMinimized(false);
         setComposerFocused(true);
+        setComposerPreview(false);
         setView('compose');
     };
 
@@ -287,6 +294,7 @@ export default function MailCenter({
         setReplyId(null);
         setComposerMinimized(false);
         setComposerFocused(true);
+        setComposerPreview(false);
         setView('compose');
     };
 
@@ -294,7 +302,9 @@ export default function MailCenter({
         ? 'A mail action is in progress.'
         : recipientType === 'external' &&
             externalOutbound.state !== 'ready_to_queue'
-          ? 'External sending is not activated. You can save a draft.'
+          ? isolatedStaging
+              ? 'External sending is not activated in isolated staging. Save a draft or contact the owner.'
+              : 'External sending is not activated. You can save a draft.'
           : recipientType === 'external' &&
               !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
             ? 'Enter a valid recipient email address.'
@@ -440,6 +450,7 @@ export default function MailCenter({
         setReplyId(null);
         setComposerMinimized(false);
         setComposerFocused(true);
+        setComposerPreview(false);
         setView('compose');
     };
 
@@ -496,7 +507,7 @@ export default function MailCenter({
                 data-compose-focus={
                     view === 'compose' && composerFocused && !composerMinimized
                 }
-                className="owner-admin-page kmj-admin-shell kmj-mail-approved-shell mx-auto flex w-full max-w-[1720px] min-w-0 flex-col gap-3 px-3 py-4 sm:px-5 lg:px-6"
+                className="owner-admin-page kmj-admin-shell kmj-mail-approved-shell kmj-mail-v3 mx-auto flex w-full max-w-[1720px] min-w-0 flex-col gap-3 px-3 py-4 sm:px-5 lg:px-6"
             >
                 <header
                     className="kmj-mail-hero"
@@ -516,8 +527,7 @@ export default function MailCenter({
                                     KMJ Mail <span>Enterprise</span>
                                 </h1>
                                 <p className="kmj-mail-hero-subtitle">
-                                    Secure, private and AI-powered team mail for
-                                    your organization.
+                                    Your private workspace for conversations, correspondence and AI-assisted writing.
                                 </p>
                             </div>
                         </div>
@@ -591,7 +601,9 @@ export default function MailCenter({
                                     />
                                     {externalOutbound.state === 'ready_to_queue'
                                         ? 'SMTP ready'
-                                        : 'Not activated'}
+                                        : isolatedStaging
+                                          ? 'Staging · draft only'
+                                          : 'Setup required'}
                                 </strong>
                                 <em>Acceptance ≠ inbox delivery</em>
                             </div>
@@ -1411,13 +1423,14 @@ export default function MailCenter({
                                                 </button>
                                             </div>
                                         </div>
-                                        <div className="space-y-4">
+                                        <div className="kmj-mail-compose-fields space-y-4">
                                             <div
+                                                className="kmj-mail-compose-mode"
                                                 role="group"
                                                 aria-label="Recipient type"
                                             >
                                                 <p className="mb-2 text-xs font-semibold">
-                                                    Send to
+                                                    Delivery channel
                                                 </p>
                                                 <div className="flex flex-wrap gap-2">
                                                     <button
@@ -1488,7 +1501,7 @@ export default function MailCenter({
                                                             className="bg-background mt-2 min-h-12 w-full rounded-xl border px-3 text-sm"
                                                         />
                                                     </label>
-                                                    <div className="text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-xs leading-5">
+                                                    <div className="kmj-mail-sender-card text-muted-foreground rounded-xl border px-4 py-3 text-xs leading-5" data-ready={externalReady}>
                                                         <strong className="text-foreground block">
                                                             From:{' '}
                                                             {externalOutbound.from ??
@@ -1497,7 +1510,19 @@ export default function MailCenter({
                                                         {externalOutbound.state ===
                                                         'ready_to_queue'
                                                             ? 'Ready to queue · server acceptance is not inbox delivery.'
-                                                            : 'Sending not activated · drafts are available.'}
+                                                            : isolatedStaging
+                                                              ? 'Isolated staging · external delivery is intentionally disabled.'
+                                                              : 'Outbound setup required · drafts are available.'}
+                                                        {!externalReady && isOwner && (
+                                                            <a
+                                                                href="/operator/mail-engine"
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="kmj-mail-setup-link"
+                                                            >
+                                                                Review Mail Engine setup <ChevronRight size={14} />
+                                                            </a>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ) : (
@@ -1556,19 +1581,37 @@ export default function MailCenter({
                                                     className="bg-background mt-2 min-h-12 w-full rounded-xl border px-3 text-sm"
                                                 />
                                             </label>
-                                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fuchsia-500/25 bg-fuchsia-500/5 p-2">
+                                            <div className="kmj-mail-editor-toolbar flex flex-wrap items-center justify-between gap-2 rounded-lg border border-fuchsia-500/25 bg-fuchsia-500/5 p-2">
                                                 <span className="flex items-center gap-2 text-xs font-bold text-fuchsia-200">
                                                     <Sparkles className="size-4" />{' '}
                                                     KMJ AI · Write with AI
                                                 </span>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={composerPreview}
+                                                    onClick={() => setComposerPreview((old) => !old)}
+                                                    className="kmj-mail-preview-toggle"
+                                                >
+                                                    {composerPreview ? 'Edit message' : 'Preview message'}
+                                                </button>
                                                 <a
                                                     href="#kmj-ai-copilot"
                                                     className="rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/20 px-3 py-1.5 text-xs font-semibold text-fuchsia-100"
                                                 >
                                                     Open Copilot
                                                 </a>
+                                                </div>
                                             </div>
-                                            <label className="block text-xs font-semibold">
+                                            {composerPreview ? (
+                                                <section className="kmj-mail-message-preview" aria-label="Message preview">
+                                                    <p className="kmj-mail-preview-caption">Plain-text message preview · not sent</p>
+                                                    <h2>{subject.trim() || 'No subject'}</h2>
+                                                    <p className="kmj-mail-preview-recipient">To: {recipientType === 'external' ? recipientEmail.trim() || 'No recipient' : recipientId ? contactName(Number(recipientId)) : 'No recipient'}</p>
+                                                    <div className="kmj-mail-preview-body">{body || 'Your message will appear here.'}</div>
+                                                </section>
+                                            ) : (
+                                            <label className="kmj-mail-editor block text-xs font-semibold">
                                                 Message
                                                 <textarea
                                                     value={body}
@@ -1582,10 +1625,11 @@ export default function MailCenter({
                                                     className="bg-background mt-2 w-full resize-y rounded-xl border p-4 text-sm leading-6"
                                                 />
                                                 <span className="text-muted-foreground mt-1 block text-right text-[11px]">
-                                                    {body.length}/12,000
+                                                    {body.length.toLocaleString(INDIA_DISPLAY_LOCALE)}/12,000
                                                 </span>
                                             </label>
-                                            <p className="text-muted-foreground text-xs leading-5">
+                                            )}
+                                            <p className="kmj-mail-format-note text-muted-foreground text-xs leading-5">
                                                 One external recipient per
                                                 message. CC/BCC and attachments
                                                 are not supported yet.
@@ -1599,7 +1643,8 @@ export default function MailCenter({
                                                 {sendBlockReason ??
                                                     'Ready for your review. Nothing is sent until you choose Send.'}
                                             </p>
-                                            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3">
+                                            <div className="kmj-mail-compose-actions flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-3">
+                                                <span className="kmj-mail-compose-privacy"><LockKeyhole size={15} /> Private until you send</span>
                                                 <button
                                                     type="button"
                                                     onClick={() =>
@@ -1625,7 +1670,7 @@ export default function MailCenter({
                                                     disabled={busy}
                                                     className="min-h-11 rounded-xl border px-5 text-sm font-semibold"
                                                 >
-                                                    Save draft
+                                                    <FileText size={16} /> Save draft
                                                 </button>
                                             </div>
                                         </div>
