@@ -608,6 +608,7 @@ final class NativeExternalMailFlowTest extends TestCase
         $this->post($url, $upload(), ['Accept' => 'application/json'])->assertUnprocessable();
         $this->assertDatabaseCount('kmj_mail_draft_attachments', 0);
 
+        $this->travel(61)->seconds();
         $scanner->verdict = 'clean';
         $saved = $this->post($url, $upload(), ['Accept' => 'application/json'])->assertOk()
             ->assertJsonPath('attachment.state', 'clean_private');
