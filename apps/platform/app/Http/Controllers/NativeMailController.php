@@ -83,6 +83,9 @@ final class NativeMailController
             'attachmentStorageReady' => Schema::hasTable('kmj_mail_draft_attachments'),
             'attachmentIntakeEnabled' => Schema::hasTable('kmj_mail_draft_attachments')
                 && config('kmj-mail-attachments.intake_enabled') === true,
+            'attachmentExternalDeliveryEnabled' => Schema::hasColumn('kmj_mail_messages', 'attachment_manifest_sha256')
+                && config('kmj-mail-attachments.external_delivery_enabled') === true
+                && app(OwnerNativeSmtpSettings::class)->activeProfile() === 'loopback',
             'transportCanAttempt' => app(RegistrationMailReadiness::class)->canAttemptDelivery(),
             'testEnabled' => config('services.kmj_workforce_mail.preview_enabled', false) === true,
         ]);
@@ -353,6 +356,7 @@ final class NativeMailController
             'subject' => ['required', 'string', 'min:1', 'max:180'],
             'body' => ['required', 'string', 'min:1', 'max:12000'],
             'draft_revision' => ['sometimes', 'nullable', 'regex:/^[a-f0-9]{64}$/D'],
+            'attachment_manifest' => ['sometimes', 'nullable', 'regex:/^[a-f0-9]{64}$/D'],
             'reply_to_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
         ]);
         $external = $input['recipient_type'] === 'external';
@@ -364,8 +368,10 @@ final class NativeMailController
         abort_if($subject === '' || $body === '', 422);
 
         $revision = $input['draft_revision'] ?? null;
+        $manifest = $input['attachment_manifest'] ?? null;
+        abort_if(! $external && $manifest !== null, 422);
         $replyToId = isset($input['reply_to_id']) ? (int) $input['reply_to_id'] : null;
-        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body, $revision, $replyToId, $set): void {
+        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body, $revision, $replyToId, $set, $manifest): void {
             $id = (int) $user->getKey();
             // Keep the sender-before-message lock order used by external quota
             // and submission. All edits roll back if the send is rejected.
@@ -383,6 +389,7 @@ final class NativeMailController
                 abort_unless($draft->recipient_email === $email
                     && ($draft->recipient_user_id === null ? null : (int) $draft->recipient_user_id) === $recipient
                     && $draft->external_recipient_extras === $set?->storedExtras()
+                    && ($draft->attachment_manifest_sha256 ?? null) === $manifest
                     && $draft->subject === $subject && $draft->body === $body, 409);
 
                 return;
@@ -392,7 +399,7 @@ final class NativeMailController
 
             if ($external) {
                 $this->external->saveDraft($user, $message, $email, $subject, $body, $replyToId, $set);
-                $this->external->sendDraft($user, $message);
+                $this->external->sendDraft($user, $message, $manifest);
             } else {
                 $this->mail->saveDraft($user, $message, $recipient, $subject, $body, $replyToId);
                 $this->mail->sendDraft($user, $message);
