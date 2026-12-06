@@ -566,6 +566,72 @@ final class NativeMailFlowTest extends TestCase
         $this->postJson($url, $update)->assertConflict();
     }
 
+    public function test_reply_autosave_preserves_private_conversation_and_rejects_foreign_anchors(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send', [
+                'recipient_id' => $staff->id, 'subject' => 'Original', 'body' => 'Original message',
+                'client_key' => (string) Str::uuid(),
+            ])->assertRedirect('/operator/mail?folder=sent');
+        $inbox = DB::table('kmj_mail_messages')->where('mailbox_user_id', $staff->id)->first();
+        $foreign = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $url = '/team/mail/drafts/autosave';
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'internal',
+            'recipient_id' => $owner->id, 'reply_to_id' => $inbox->id,
+            'subject' => 'Re: Original', 'body' => 'Private reply',
+        ];
+
+        $this->postJson($url, array_replace($payload, ['reply_to_id' => $foreign->id]))
+            ->assertNotFound();
+        $this->postJson($url, array_replace($payload, ['recipient_id' => $staff->id]))
+            ->assertForbidden();
+        $saved = $this->postJson($url, $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $this->postJson($url, $payload)->assertOk()->assertExactJson($saved->json());
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'thread_id' => $inbox->thread_id,
+        ]);
+        $this->assertDatabaseCount('kmj_mail_messages', 3);
+        $this->post('/team/mail/drafts/'.$id.'/send', array_replace($payload, [
+            'draft_revision' => $saved->json('draft_revision'), 'body' => 'Final reply',
+        ]))->assertRedirect('/team/mail?folder=sent');
+        $this->assertDatabaseCount('kmj_mail_messages', 4);
+        self::assertSame(1, DB::table('kmj_mail_messages')->distinct()->count('thread_id'));
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'mailbox_user_id' => $owner->id, 'folder' => 'inbox', 'body' => 'Final reply',
+        ]);
+    }
+
+    public function test_reopened_reply_draft_with_changed_correspondent_starts_new_thread(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send', [
+                'recipient_id' => $staff->id, 'subject' => 'Original', 'body' => 'Original message',
+                'client_key' => (string) Str::uuid(),
+            ])->assertRedirect('/operator/mail?folder=sent');
+        $inbox = DB::table('kmj_mail_messages')->where('mailbox_user_id', $staff->id)->first();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'internal',
+            'recipient_id' => $owner->id, 'reply_to_id' => $inbox->id,
+            'subject' => 'Re: Original', 'body' => 'Draft body',
+        ];
+        $saved = $this->postJson('/team/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $changed = array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $saved->json('draft_revision'),
+            'recipient_id' => $staff->id, 'reply_to_id' => null,
+        ]);
+        $this->postJson('/team/mail/drafts/autosave', $changed)->assertOk();
+        $draft = DB::table('kmj_mail_messages')->where('id', $id)->first();
+        self::assertNotSame($inbox->thread_id, $draft->thread_id);
+        $this->assertDatabaseCount('kmj_mail_messages', 3);
+    }
+
     public function test_trash_and_restore_only_mutate_the_current_mailbox_copy(): void
     {
         [$owner, $staff] = $this->ownerAndStaff();

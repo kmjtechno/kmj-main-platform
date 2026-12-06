@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-threaded-drafts-20261206',
+        title: 'KMJ Mail: thread-preserving reply drafts',
+        state: 'active',
+        detail: 'SOURCE ONLY: reply autosave and submission use a mailbox-scoped original message, with correspondent validation and a separate thread when a reopened draft changes recipient. Existing conversation identifiers remain local to the Platform; external MIME reply headers and native JMAP writes are not implemented here.',
+        evidence:
+            'Internal and external draft regressions cover cross-mailbox anchors, mismatched correspondents, original thread continuity, replay and detached recipient changes. Exact-head CI and real browser acceptance remain required.',
+    },
+    {
         id: 'enterprise-mail-private-draft-autosave-20261206',
         title: 'KMJ Mail: private autosave and conflict-safe draft editing',
         state: 'active',

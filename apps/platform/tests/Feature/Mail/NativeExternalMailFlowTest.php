@@ -549,6 +549,30 @@ final class NativeExternalMailFlowTest extends TestCase
         Queue::assertPushed(SubmitNativeExternalMail::class, 20);
     }
 
+    public function test_external_reply_draft_preserves_local_thread_only_for_matching_address(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        $originalId = $service->queue($owner, 'client@example.com', 'Original', 'Original body', (string) Str::uuid());
+        $original = DB::table('kmj_mail_messages')->where('id', $originalId)->first();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'external',
+            'recipient_email' => 'client@example.com', 'reply_to_id' => $originalId,
+            'subject' => 'Re: Original', 'body' => 'Private draft',
+        ];
+        $this->postJson('/operator/mail/drafts/autosave', array_replace($payload, [
+            'recipient_email' => 'other@example.com',
+        ]))->assertForbidden();
+        $saved = $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'thread_id' => $original->thread_id,
+        ]);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
     public function test_internal_customer_cannot_send_external_and_staff_needs_explicit_owner_alias(): void
     {
         $owner = $this->owner();

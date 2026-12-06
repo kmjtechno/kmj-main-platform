@@ -158,7 +158,7 @@ final class NativeMailService
             ->where('mailbox_user_id', (int) $user->getKey())
             ->where('thread_id', (string) $anchor->thread_id)
             ->orderBy('id')->limit(100)
-            ->get(['id', 'sender_user_id', 'recipient_user_id', 'folder',
+            ->get(['id', 'sender_user_id', 'recipient_user_id', 'folder', 'thread_id',
                 'subject', 'body', 'recipient_email', 'sender_email', 'delivery_state', 'is_starred',
                 'sent_at', 'created_at']);
 
@@ -195,6 +195,7 @@ final class NativeMailService
         return hash('sha256', json_encode([
             (int) $fields['id'],
             (string) $fields['folder'],
+            (string) $fields['thread_id'],
             $fields['recipient_user_id'] === null ? null : (int) $fields['recipient_user_id'],
             $fields['recipient_email'],
             (string) $fields['subject'],
@@ -202,20 +203,73 @@ final class NativeMailService
         ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
-    public function saveDraft(User $user, ?int $draftId, ?int $recipientId, string $subject, string $body): int
+    /**
+     * Resolve the original conversation only from a message in this actor's
+     * mailbox with the exact same correspondent. Never trust a client thread ID.
+     */
+    public function replyThreadId(User $user, int $replyToId, ?int $recipientId, ?string $recipientEmail): string
+    {
+        $this->requireAllowed($user);
+        $actorId = (int) $user->getKey();
+        $anchor = DB::table('kmj_mail_messages')->where('mailbox_user_id', $actorId)
+            ->where('id', $replyToId)->whereIn('folder', ['inbox', 'sent', 'archive'])->first();
+        abort_if($anchor === null, 404);
+
+        if ($recipientEmail !== null) {
+            abort_unless($recipientId === null && $anchor->recipient_user_id === null
+                && (int) $anchor->sender_user_id === $actorId
+                && $anchor->recipient_email === $recipientEmail, 403);
+        } else {
+            abort_unless($recipientId !== null && $anchor->recipient_email === null
+                && (((int) $anchor->sender_user_id === $actorId && (int) $anchor->recipient_user_id === $recipientId)
+                    || ((int) $anchor->recipient_user_id === $actorId && (int) $anchor->sender_user_id === $recipientId)), 403);
+        }
+
+        return (string) $anchor->thread_id;
+    }
+
+    /** Resolve and lock a draft's conversation inside its save transaction. */
+    public function draftThreadId(User $user, ?int $draftId, ?int $recipientId, ?string $recipientEmail, ?int $replyToId): string
+    {
+        $this->requireAllowed($user);
+        $thread = $replyToId === null ? null : $this->replyThreadId($user, $replyToId, $recipientId, $recipientEmail);
+        if ($draftId === null) {
+            return $thread ?? (string) Str::uuid();
+        }
+
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', (int) $user->getKey())
+            ->where('sender_user_id', (int) $user->getKey())->where('id', $draftId)
+            ->where('folder', 'drafts')->lockForUpdate()->first();
+        abort_if($draft === null, 404);
+        $sameRecipient = ($draft->recipient_user_id === null ? null : (int) $draft->recipient_user_id) === $recipientId
+            && $draft->recipient_email === $recipientEmail;
+
+        if ($thread !== null) {
+            abort_unless($sameRecipient && $draft->thread_id === $thread, 409);
+
+            return $thread;
+        }
+
+        // A changed correspondent starts a separate conversation, even when
+        // reopening an earlier reply draft without its original anchor ID.
+        return $sameRecipient ? (string) $draft->thread_id : (string) Str::uuid();
+    }
+
+    public function saveDraft(User $user, ?int $draftId, ?int $recipientId, string $subject, string $body, ?int $replyToId = null): int
     {
         $this->requireAllowed($user);
         if ($recipientId !== null) {
             $this->validRecipient($recipientId);
         }
 
-        return DB::transaction(function () use ($user, $draftId, $recipientId, $subject, $body): int {
+        return DB::transaction(function () use ($user, $draftId, $recipientId, $subject, $body, $replyToId): int {
+            $thread = $this->draftThreadId($user, $draftId, $recipientId, null, $replyToId);
             $now = now();
             if ($draftId !== null) {
                 $updated = DB::table('kmj_mail_messages')
                     ->where('id', $draftId)->where('mailbox_user_id', (int) $user->getKey())
                     ->where('folder', 'drafts')
-                    ->update(['recipient_user_id' => $recipientId,
+                    ->update(['recipient_user_id' => $recipientId, 'thread_id' => $thread,
                         'recipient_email' => null, 'sender_email' => null,
                         'delivery_state' => null,
                         'subject' => $subject, 'body' => $body, 'updated_at' => $now]);
@@ -228,7 +282,7 @@ final class NativeMailService
                 'mailbox_user_id' => (int) $user->getKey(),
                 'sender_user_id' => (int) $user->getKey(),
                 'recipient_user_id' => $recipientId,
-                'thread_id' => (string) Str::uuid(),
+                'thread_id' => $thread,
                 'folder' => 'drafts',
                 'subject' => $subject,
                 'body' => $body,
@@ -258,18 +312,9 @@ final class NativeMailService
                 return (int) $existing->id;
             }
 
-            $thread = (string) Str::uuid();
-            if ($replyToId !== null) {
-                $anchor = DB::table('kmj_mail_messages')
-                    ->where('mailbox_user_id', $senderId)->where('id', $replyToId)->first();
-                abort_if($anchor === null, 404);
-                abort_unless(
-                    (int) $anchor->sender_user_id === $recipientId
-                    || (int) $anchor->recipient_user_id === $recipientId,
-                    403,
-                );
-                $thread = (string) $anchor->thread_id;
-            }
+            $thread = $replyToId === null
+                ? (string) Str::uuid()
+                : $this->replyThreadId($sender, $replyToId, $recipientId, null);
 
             $now = now();
             $data = [
