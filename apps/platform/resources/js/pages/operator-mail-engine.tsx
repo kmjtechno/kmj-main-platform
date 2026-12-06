@@ -19,6 +19,11 @@ type Props = {
     };
     ownerJmapPilotConfigured: boolean;
     platformSubmissionCounts: Record<string, number> | null;
+    nativeHealth: {
+        status: 'verified' | 'blocked' | 'unavailable';
+        age_seconds: number | null;
+        candidate_pid: number | null;
+    };
 };
 
 export default function OperatorMailEngine({
@@ -26,6 +31,7 @@ export default function OperatorMailEngine({
     legacyTransport,
     ownerJmapPilotConfigured,
     platformSubmissionCounts,
+    nativeHealth,
 }: Props) {
     const page = usePage();
     const [busy, setBusy] = useState(false);
@@ -112,6 +118,48 @@ export default function OperatorMailEngine({
                         {error ?? status}
                     </p>
                 )}
+                <section className="bg-card space-y-4 rounded-2xl border p-5">
+                    <h2 className="text-lg font-bold">Native runtime health</h2>
+                    <p className="text-muted-foreground text-sm">
+                        Private process and listener evidence at page load.
+                        This is not public mail or restart qualification.
+                    </p>
+                    <div className="rounded-xl border p-4" role="status">
+                        <strong className="block text-sm">
+                            {nativeHealth.status === 'verified'
+                                ? 'Private process and listeners verified'
+                                : nativeHealth.status === 'blocked'
+                                  ? 'Native health check blocked'
+                                  : 'No fresh verified health receipt'}
+                        </strong>
+                        {nativeHealth.age_seconds !== null && (
+                            <p className="text-muted-foreground mt-2 text-xs">
+                                Observation age at page load:{' '}
+                                {nativeHealth.age_seconds} seconds
+                            </p>
+                        )}
+                        {nativeHealth.status === 'verified' && (
+                            <p className="mt-2 text-sm">
+                                PID {nativeHealth.candidate_pid} · Private SMTP,
+                                IMAP, JMAP and isolated PostgreSQL verified
+                            </p>
+                        )}
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                                setBusy(true);
+                                router.reload({
+                                    only: ['nativeHealth'],
+                                    onFinish: () => setBusy(false),
+                                });
+                            }}
+                            className="mt-3 min-h-10 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40"
+                        >
+                            Refresh runtime evidence
+                        </button>
+                    </div>
+                </section>
                 <section className="bg-card space-y-4 rounded-2xl border p-5">
                     <h2 className="text-lg font-bold">Transport &amp; connection</h2>
                     <p className="text-muted-foreground text-sm">
