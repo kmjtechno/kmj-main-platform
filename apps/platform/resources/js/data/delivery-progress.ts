@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-multi-recipient-20261206',
+        title: 'KMJ Mail: integrated CC and private BCC correspondence',
+        state: 'active',
+        detail: 'SOURCE ONLY: CC/BCC compose fields, sender-private durable recipient metadata, draft revisions and autosave, per-recipient quota accounting, and worker-side canonical envelope validation. Initial five-recipient bound; reply-all remains unavailable.',
+        evidence:
+            'Additive migration and rollback guard, private thread readback, in-memory MIME and quota regression tests, and responsive composer tests authored. Exact-head CI, independent review and actual native transport qualification remain required.',
+    },
+    {
         id: 'enterprise-mail-recipient-contract-20261206',
         title: 'KMJ Mail: bounded To, Cc and private Bcc recipient contract',
         state: 'active',

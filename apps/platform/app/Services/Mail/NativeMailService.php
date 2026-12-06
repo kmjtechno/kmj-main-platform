@@ -159,7 +159,7 @@ final class NativeMailService
             ->where('thread_id', (string) $anchor->thread_id)
             ->orderBy('id')->limit(100)
             ->get(['id', 'sender_user_id', 'recipient_user_id', 'folder', 'thread_id',
-                'subject', 'body', 'recipient_email', 'sender_email', 'delivery_state', 'is_starred',
+                'subject', 'body', 'recipient_email', 'sender_email', 'delivery_state', 'is_starred', 'external_recipient_extras', 'mailbox_user_id',
                 'sent_at', 'created_at']);
 
         DB::table('kmj_mail_messages')
@@ -182,9 +182,25 @@ final class NativeMailService
                 'subject' => (string) $row->subject,
                 'body' => (string) $row->body,
                 'draft_revision' => $row->folder === 'drafts' ? self::draftRevision($row) : null,
+                'recipient_extras' => self::senderRecipientExtras($row),
                 'at' => (string) ($row->sent_at ?? $row->created_at),
             ])->values()->all()),
         ];
+    }
+
+    /**
+     * @return array{cc:list<string>,bcc:list<string>}
+     */
+    private static function senderRecipientExtras(object $row): array
+    {
+        $fields = get_object_vars($row);
+        if ((int) $fields['mailbox_user_id'] !== (int) $fields['sender_user_id']
+            || ! is_string($fields['recipient_email']) || $fields['external_recipient_extras'] === null) {
+            return ['cc' => [], 'bcc' => []];
+        }
+        $recipients = ExternalRecipientSet::fromStored($fields['recipient_email'], (string) $fields['external_recipient_extras']);
+
+        return ['cc' => $recipients->cc, 'bcc' => $recipients->bcc];
     }
 
     /** Fingerprint the saved draft, not the browser's unsaved text. */
@@ -198,6 +214,7 @@ final class NativeMailService
             (string) $fields['thread_id'],
             $fields['recipient_user_id'] === null ? null : (int) $fields['recipient_user_id'],
             $fields['recipient_email'],
+            $fields['external_recipient_extras'] ?? null,
             (string) $fields['subject'],
             (string) $fields['body'],
         ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
@@ -229,7 +246,7 @@ final class NativeMailService
     }
 
     /** Resolve and lock a draft's conversation inside its save transaction. */
-    public function draftThreadId(User $user, ?int $draftId, ?int $recipientId, ?string $recipientEmail, ?int $replyToId): string
+    public function draftThreadId(User $user, ?int $draftId, ?int $recipientId, ?string $recipientEmail, ?int $replyToId, ?string $recipientExtras = null): string
     {
         $this->requireAllowed($user);
         $thread = $replyToId === null ? null : $this->replyThreadId($user, $replyToId, $recipientId, $recipientEmail);
@@ -242,7 +259,8 @@ final class NativeMailService
             ->where('folder', 'drafts')->lockForUpdate()->first();
         abort_if($draft === null, 404);
         $sameRecipient = ($draft->recipient_user_id === null ? null : (int) $draft->recipient_user_id) === $recipientId
-            && $draft->recipient_email === $recipientEmail;
+            && $draft->recipient_email === $recipientEmail
+            && $draft->external_recipient_extras === $recipientExtras;
 
         if ($thread !== null) {
             abort_unless($sameRecipient && $draft->thread_id === $thread, 409);
@@ -270,7 +288,7 @@ final class NativeMailService
                     ->where('id', $draftId)->where('mailbox_user_id', (int) $user->getKey())
                     ->where('folder', 'drafts')
                     ->update(['recipient_user_id' => $recipientId, 'thread_id' => $thread,
-                        'recipient_email' => null, 'sender_email' => null,
+                        'recipient_email' => null, 'sender_email' => null, 'external_recipient_extras' => null,
                         'delivery_state' => null,
                         'subject' => $subject, 'body' => $body, 'updated_at' => $now]);
                 abort_unless($updated === 1, 404);

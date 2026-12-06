@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeExternalMailService;
@@ -166,6 +167,10 @@ final class NativeMailController
         $user = $this->user($request, $portal);
         $input = $request->validate([
             'recipient_email' => ['required', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['required', 'string', 'min:1', 'max:180'],
             'body' => ['required', 'string', 'min:1', 'max:12000'],
             'client_key' => ['required', 'uuid'],
@@ -178,6 +183,7 @@ final class NativeMailController
             (string) $input['body'],
             (string) $input['client_key'],
             isset($input['reply_to_id']) ? (int) $input['reply_to_id'] : null,
+            $this->recipientSet($input, true, (string) $input['recipient_email']),
         );
 
         return redirect()->to('/'.$portal.'/mail?folder=sent')
@@ -193,10 +199,16 @@ final class NativeMailController
             'recipient_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'recipient_type' => ['sometimes', 'in:internal,external'],
             'recipient_email' => ['sometimes', 'nullable', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['present', 'nullable', 'string', 'max:180'],
             'body' => ['present', 'nullable', 'string', 'max:12000'],
         ]);
-        if (($input['recipient_type'] ?? 'internal') === 'external') {
+        $external = ($input['recipient_type'] ?? 'internal') === 'external';
+        $set = $this->recipientSet($input, $external, isset($input['recipient_email']) ? (string) $input['recipient_email'] : null);
+        if ($external) {
             $this->external->saveDraft(
                 $user,
                 isset($input['draft_id']) ? (int) $input['draft_id'] : null,
@@ -204,6 +216,7 @@ final class NativeMailController
                 trim((string) $input['subject']),
                 (string) $input['body'],
                 isset($input['reply_to_id']) ? (int) $input['reply_to_id'] : null,
+                $set,
             );
         } else {
             $this->mail->saveDraft($user,
@@ -233,12 +246,17 @@ final class NativeMailController
             'recipient_type' => ['required', 'in:internal,external'],
             'recipient_id' => ['exclude_unless:recipient_type,internal', 'nullable', 'integer', 'min:1'],
             'recipient_email' => ['exclude_unless:recipient_type,external', 'nullable', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['present', 'nullable', 'string', 'max:180'],
             'body' => ['present', 'nullable', 'string', 'max:12000'],
         ]);
         $external = $input['recipient_type'] === 'external';
         $email = $external && isset($input['recipient_email'])
             ? $this->external->normalizeRecipient((string) $input['recipient_email']) : null;
+        $set = $this->recipientSet($input, $external, $email);
         $recipient = ! $external && isset($input['recipient_id']) ? (int) $input['recipient_id'] : null;
         $subject = trim((string) $input['subject']);
         $body = (string) $input['body'];
@@ -247,7 +265,7 @@ final class NativeMailController
         $replyToId = isset($input['reply_to_id']) ? (int) $input['reply_to_id'] : null;
         $key = (string) $input['client_key'];
 
-        $receipt = DB::transaction(function () use ($user, $draftId, $revision, $key, $external, $email, $recipient, $subject, $body, $replyToId): array {
+        $receipt = DB::transaction(function () use ($user, $draftId, $revision, $key, $external, $email, $recipient, $subject, $body, $replyToId, $set): array {
             $id = (int) $user->getKey();
             User::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $query = DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
@@ -258,12 +276,14 @@ final class NativeMailController
 
             if ($row !== null) {
                 abort_unless($row->folder === 'drafts', 409);
+                abort_if($external && $row->external_recipient_extras !== null && $set === null, 409);
                 if ($replyToId !== null) {
                     abort_unless($row->thread_id === $this->mail->replyThreadId($user, $replyToId, $recipient, $email), 409);
                 }
                 $current = NativeMailService::draftRevision($row);
                 $same = $row->recipient_email === $email
                     && ($row->recipient_user_id === null ? null : (int) $row->recipient_user_id) === $recipient
+                    && $row->external_recipient_extras === $set?->storedExtras()
                     && $row->subject === $subject && $row->body === $body;
 
                 if ($same) {
@@ -276,7 +296,7 @@ final class NativeMailController
             }
 
             $savedId = $external
-                ? $this->external->saveDraft($user, $draftId, $email, $subject, $body, $replyToId)
+                ? $this->external->saveDraft($user, $draftId, $email, $subject, $body, $replyToId, $set)
                 : $this->mail->saveDraft($user, $draftId, $recipient, $subject, $body, $replyToId);
             if ($row === null) {
                 DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
@@ -323,6 +343,10 @@ final class NativeMailController
             'recipient_type' => ['required', 'in:internal,external'],
             'recipient_id' => ['exclude_unless:recipient_type,internal', 'required', 'integer', 'min:1'],
             'recipient_email' => ['exclude_unless:recipient_type,external', 'required', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['required', 'string', 'min:1', 'max:180'],
             'body' => ['required', 'string', 'min:1', 'max:12000'],
             'draft_revision' => ['sometimes', 'nullable', 'regex:/^[a-f0-9]{64}$/D'],
@@ -330,6 +354,7 @@ final class NativeMailController
         ]);
         $external = $input['recipient_type'] === 'external';
         $email = $external ? $this->external->normalizeRecipient((string) $input['recipient_email']) : null;
+        $set = $this->recipientSet($input, $external, $email);
         $recipient = $external ? null : (int) $input['recipient_id'];
         $subject = trim((string) $input['subject']);
         $body = trim((string) $input['body']);
@@ -337,7 +362,7 @@ final class NativeMailController
 
         $revision = $input['draft_revision'] ?? null;
         $replyToId = isset($input['reply_to_id']) ? (int) $input['reply_to_id'] : null;
-        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body, $revision, $replyToId): void {
+        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body, $revision, $replyToId, $set): void {
             $id = (int) $user->getKey();
             // Keep the sender-before-message lock order used by external quota
             // and submission. All edits roll back if the send is rejected.
@@ -345,6 +370,7 @@ final class NativeMailController
             $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
                 ->where('id', $message)->where('sender_user_id', $id)->lockForUpdate()->first();
             abort_if($draft === null, 404);
+            abort_if($external && $draft->external_recipient_extras !== null && $set === null, 409);
             if ($replyToId !== null) {
                 abort_unless($draft->thread_id === $this->mail->replyThreadId($user, $replyToId, $recipient, $email), 409);
             }
@@ -353,6 +379,7 @@ final class NativeMailController
                 // payload cannot silently become a successful stale send.
                 abort_unless($draft->recipient_email === $email
                     && ($draft->recipient_user_id === null ? null : (int) $draft->recipient_user_id) === $recipient
+                    && $draft->external_recipient_extras === $set?->storedExtras()
                     && $draft->subject === $subject && $draft->body === $body, 409);
 
                 return;
@@ -361,7 +388,7 @@ final class NativeMailController
             abort_if(is_string($revision) && ! hash_equals(NativeMailService::draftRevision($draft), $revision), 409);
 
             if ($external) {
-                $this->external->saveDraft($user, $message, $email, $subject, $body, $replyToId);
+                $this->external->saveDraft($user, $message, $email, $subject, $body, $replyToId, $set);
                 $this->external->sendDraft($user, $message);
             } else {
                 $this->mail->saveDraft($user, $message, $recipient, $subject, $body, $replyToId);
@@ -370,6 +397,27 @@ final class NativeMailController
         });
 
         return $external;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function recipientSet(array $input, bool $external, ?string $email): ?ExternalRecipientSet
+    {
+        $cc = $input['cc_addresses'] ?? [];
+        $bcc = $input['bcc_addresses'] ?? [];
+        abort_unless(is_array($cc) && is_array($bcc), 422);
+        abort_if((! $external || $email === null) && ($cc !== [] || $bcc !== []), 422);
+        if (! $external || $email === null) {
+            return null;
+        }
+        if (! array_key_exists('cc_addresses', $input) && ! array_key_exists('bcc_addresses', $input)) {
+            return null;
+        }
+        $set = ExternalRecipientSet::fromAddresses($email, $cc, $bcc);
+        abort_if(isset($input['reply_to_id']) && $set->deliveryCount() !== 1, 422);
+
+        return $set;
     }
 
     public function trash(Request $request, string $portal, int $message): RedirectResponse

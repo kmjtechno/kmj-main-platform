@@ -74,7 +74,10 @@ class PG18Contract(unittest.TestCase):
             "PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=PASS",
             "PG18_POPULATED_PRIOR_SCHEMA_UPGRADE=PASS",
             "VENDOR.PREUPGRADE.A", "VENDOR.PREUPGRADE.B",
-            "latest", "expected", "migrate:rollback --step=5",
+            "latest", "expected", "migrate:rollback --step=6",
+            "2026_12_06_190000_add_external_mail_recipient_extras",
+            "PG18_UPGRADE_PRESERVED_LEGACY_MAIL=PASS",
+            "PG18_UPGRADE_ROLLBACK_PRESERVED_LEGACY_MAIL=PASS",
         ):
             self.assertIn(marker, self.upgrade, marker)
         self.assertIn("--network none", self.script)

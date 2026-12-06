@@ -203,6 +203,12 @@ try {
                 })
                 .fill('qa@example.invalid');
             await composer
+                .getByRole('textbox', { name: 'Cc addresses', exact: true })
+                .fill('copy@example.invalid');
+            await composer
+                .getByRole('textbox', { name: 'Bcc addresses', exact: true })
+                .fill('blind@example.invalid');
+            await composer
                 .getByRole('textbox', { name: 'Mail subject' })
                 .fill('Synthetic draft');
             await composer
@@ -284,6 +290,12 @@ try {
             assert.equal(autosaves[0].subject, 'Synthetic draft');
             assert.equal(autosaves[0].body, 'Private test text');
             assert.equal(autosaves[0].recipient_email, 'qa@example.invalid');
+            assert.deepEqual(autosaves[0].cc_addresses, [
+                'copy@example.invalid',
+            ]);
+            assert.deepEqual(autosaves[0].bcc_addresses, [
+                'blind@example.invalid',
+            ]);
             assert.equal(await composer.isVisible(), true);
             await composer
                 .getByRole('textbox', { name: 'Message body' })
@@ -303,6 +315,7 @@ try {
                 compose: 'PASS',
                 brandedPreview: 'PASS',
                 draftAutosave: 'PASS',
+                recipientFields: 'PASS',
                 providerCalls: 0,
             });
         } finally {
