@@ -122,24 +122,44 @@ final class NativeMailFlowTest extends TestCase
 
         $this->get('/operator/mail-engine')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-            ->component('operator-mail-engine')
-            ->has('staff', 1)
-            ->where('staff.0.user_id', $staff->id)
-            ->missing('mailbox')
-            ->missing('externalInbox')
-            ->missing('selectedThread'));
+                ->component('operator-mail-engine')
+                ->has('staff', 1)
+                ->where('staff.0.user_id', $staff->id)
+                ->missing('mailbox')
+                ->missing('externalInbox')
+                ->missing('selectedThread'));
 
         $this->get('/operator/mail-engine/smtp')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-            ->component('operator-mail-smtp')
-            ->has('smtp')
-            ->missing('mailbox'));
+                ->component('operator-mail-smtp')
+                ->has('smtp')
+                ->missing('mailbox'));
 
         $this->actingAs($staff)->get('/operator/mail-engine')->assertForbidden();
         $this->get('/operator/mail-engine/smtp')->assertForbidden();
         $this->post('/operator/mail-engine/staff', ['target_user_id' => $owner->id])->assertForbidden();
         $this->post('/operator/mail-engine/smtp/pause')->assertForbidden();
-        $this->get('/team/mail')->assertOk();
+        $this->post('/operator/mail-engine/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'staff@kmjtechno.com'])->assertForbidden();
+        $this->post('/operator/mail-engine/staff/'.$staff->id.'/revoke')->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/theme', ['theme' => 'default'])->assertForbidden();
+        $this->get('/team/mail')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('mail-center')
+                ->where('audience', 'staff')
+                ->has('mailbox')
+                ->has('staff', 0)
+                ->where('jmapOwnerInboxEnabled', false)
+                ->where('externalInbox', null)
+                ->missing('legacyTransport'));
+        $this->postJson('/operator/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Write an email',
+            'consent_to_ai_processing' => true,
+        ])->assertForbidden();
+        $this->postJson('/team/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Write an email',
+        ])->assertUnprocessable()->assertJsonValidationErrors('consent_to_ai_processing');
     }
 
     public function test_engine_staff_admin_actions_return_to_engine_not_mailbox(): void
