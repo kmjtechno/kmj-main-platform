@@ -31,10 +31,25 @@ try {
         });
         const errors = [];
         const mutations = [];
+        const previews = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.route('**/*', async (route) => {
             const request = route.request();
             const url = new URL(request.url());
+            if (
+                url.origin === base.origin &&
+                url.pathname === '/operator/mail/templates/render' &&
+                request.method() === 'POST'
+            ) {
+                previews.push(request.postDataJSON());
+                await route.fulfill({
+                    json: {
+                        html: '<!doctype html><html><head></head><body><h1>KMJ branded test preview</h1><a href="https://example.invalid">Preview link</a></body></html>',
+                        text: 'KMJ branded test preview',
+                    },
+                });
+                return;
+            }
             if (request.method() !== 'GET') {
                 mutations.push(request.method());
                 await route.abort();
@@ -165,7 +180,7 @@ try {
             );
             assert.equal(
                 await page.locator('.kmj-mail-list').isVisible(),
-                false,
+                width > 1120,
             );
             await composer
                 .getByRole('textbox', {
@@ -194,8 +209,33 @@ try {
                 fullPage: true,
             });
             await composer
-                .getByRole('button', { name: 'Show message list' })
+                .getByRole('button', { name: 'Preview HTML', exact: true })
                 .click();
+            const frame = composer.locator('iframe');
+            await frame.waitFor();
+            assert.equal(await frame.getAttribute('sandbox'), '');
+            const recipientView = composer.frameLocator('iframe');
+            await recipientView.getByRole('heading', { name: 'KMJ branded test preview' }).waitFor();
+            assert.equal(await recipientView.locator('a[href]').count(), 0);
+            assert.ok(previews.length >= 1);
+            for (const payload of previews) {
+                assert.deepEqual(payload, {
+                    mode: 'compose',
+                    subject: 'Synthetic draft',
+                    body: 'Private test text',
+                });
+            }
+            await composer.getByRole('button', { name: 'Plain text' }).click();
+            assert.equal(
+                await composer.locator('.kmj-mail-preview-text').innerText(),
+                'KMJ branded test preview',
+            );
+            await composer.getByRole('button', { name: 'Close preview' }).click();
+            if (width <= 1120) {
+                await composer
+                    .getByRole('button', { name: 'Show message list' })
+                    .click();
+            }
             assert.equal(
                 await page.locator('.kmj-mail-list').isVisible(),
                 true,
@@ -226,6 +266,7 @@ try {
                 ai: 'PASS',
                 sent: 'PASS',
                 compose: 'PASS',
+                brandedPreview: 'PASS',
                 providerCalls: 0,
             });
         } finally {
