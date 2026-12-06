@@ -80,7 +80,8 @@ export function usePrivateDraftAttachments(
                     headers: headers(),
                     signal: controller.signal,
                 });
-                if (!response.ok) throw new Error('Attachment list unavailable');
+                if (!response.ok)
+                    throw new Error('Attachment list unavailable');
                 const data: unknown = await response.json();
                 if (
                     !data ||
@@ -151,7 +152,9 @@ export function usePrivateDraftAttachments(
                 return;
             }
             if (response.status === 503) {
-                setError('Attachment scanning or intake is unavailable. Retry later.');
+                setError(
+                    'Attachment scanning or intake is unavailable. Retry later.',
+                );
                 return;
             }
             if (!response.ok) throw new Error('Upload not confirmed');
@@ -170,14 +173,18 @@ export function usePrivateDraftAttachments(
                 status: 'ready',
                 items: [
                     ...(previous?.scope === scope
-                        ? previous.items.filter((item) => item.id !== attachment.id)
+                        ? previous.items.filter(
+                              (item) => item.id !== attachment.id,
+                          )
                         : []),
                     attachment,
                 ],
             }));
             setPending(null);
         } catch {
-            setError('Upload not confirmed. Retry the same file or reload the list.');
+            setError(
+                'Upload not confirmed. Retry the same file or reload the list.',
+            );
         } finally {
             running.current = false;
             setBusy(false);
@@ -200,9 +207,10 @@ export function usePrivateDraftAttachments(
             setReceipt((previous) => ({
                 scope,
                 status: 'ready',
-                items: previous?.scope === scope
-                    ? previous.items.filter((item) => item.id !== id)
-                    : [],
+                items:
+                    previous?.scope === scope
+                        ? previous.items.filter((item) => item.id !== id)
+                        : [],
             }));
         } catch {
             setError('Removal not confirmed. Reload the attachment list.');
