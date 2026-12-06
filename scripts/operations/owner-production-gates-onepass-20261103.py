@@ -24,6 +24,7 @@ STAGE_APPROVAL = Path("/etc/kmj-codebridge/main-platform-staging-approval.json")
 RUNNER = Path("/usr/local/libexec/kmj-codebridge/kmj-main-platform-staging-deploy.sh")
 UNIT_FILE = Path("/etc/systemd/system/kmj-main-platform-staging-deploy.service")
 OFFSITE_UNIT = "kmj-elite-offsite-backup.service"
+OFFSITE_TIMER_UNIT = "kmj-elite-offsite-backup.timer"
 STAGE_UNIT = "kmj-main-platform-staging-deploy.service"
 PROD_UNIT = "kmj-main-platform-production-release.service"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -195,10 +196,17 @@ def historical_staging_pin_state(path: Path, record: dict | None, key: str,
 
 
 def property(unit: str, key: str) -> str | None:
-    if unit not in {OFFSITE_UNIT, STAGE_UNIT, PROD_UNIT} or key not in {
-        "LoadState", "ActiveState", "Result", "ExecMainStatus", "InvocationID",
-        "NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart",
-    }:
+    if unit == OFFSITE_TIMER_UNIT:
+        # Only timer readiness metadata, never a caller-selected unit/key.
+        allowed = {"LoadState", "ActiveState", "UnitFileState"}
+    elif unit in {OFFSITE_UNIT, STAGE_UNIT, PROD_UNIT}:
+        allowed = {
+            "LoadState", "ActiveState", "Result", "ExecMainStatus", "InvocationID",
+            "NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart",
+        }
+    else:
+        return None
+    if key not in allowed:
         return None
     try:
         output = subprocess.run(
@@ -244,6 +252,24 @@ def offsite_unit_source_hint() -> str:
     return ("CONFIG_PATH_REFERENCED_ONLY"
             if PINNED_SFTP_CONFIG in content else
             "PINNED_CONFIG_NOT_REFERENCED")
+
+
+def offsite_timer_state() -> str:
+    """Classify fixed offsite schedule only; never infer remote backup proof.
+
+    A one-shot backup service can exit 0 while its recurring timer is disabled.
+    Fail closed on missing/ambiguous state and never start/enable anything.
+    """
+    if property(OFFSITE_TIMER_UNIT, "LoadState") != "loaded":
+        return "TIMER_MISSING_OR_UNVERIFIED"
+    active = property(OFFSITE_TIMER_UNIT, "ActiveState")
+    if active == "inactive":
+        return "TIMER_INACTIVE"
+    if active != "active":
+        return "TIMER_ACTIVE_NOT_PROVEN"
+    if property(OFFSITE_TIMER_UNIT, "UnitFileState") != "enabled":
+        return "TIMER_ENABLE_NOT_PROVEN"
+    return "SCHEDULE_ACTIVE_NOT_REMOTE_VERIFIED"
 
 
 def offsite_status() -> tuple[str, str]:
@@ -350,6 +376,7 @@ def report() -> dict[str, str]:
     else:
         result["STAGING_POINTER_MATCH"] = "UNVERIFIABLE_APPROVAL"
     result["OFFSITE_EXIT"], result["OFFSITE_FAILURE_CLASS"] = offsite_status()
+    result["OFFSITE_TIMER_SCHEDULE"] = offsite_timer_state()
     result["OFFSITE_EXEC_SOURCE_HINT"] = offsite_unit_source_hint()
     result["OFFSITE_EFFECTIVE_SSH_IDENTITY"] = "NOT_PROVEN"
     result["REMOTE_AUTHORIZATION"] = "NOT_PROVEN"

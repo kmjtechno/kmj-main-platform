@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-offsite-timer-readonly-audit-20261206',
+        title: 'P0 backup: classify inactive offsite timer separately',
+        state: 'active',
+        detail: 'SOURCE ONLY: the root-pinned release-blocker audit now inspects the fixed offsite systemd timer LoadState, ActiveState and UnitFileState, so a successful one-shot service cannot hide an inactive or non-persistent recurring timer. Timer state is a bounded read-only diagnostic, never proof of remote encrypted backup, restore or production release approval.',
+        evidence:
+            'Offline adversarial tests cover inactive, disabled, missing, runtime-only enabled, injected-status and active-timer cases; unknown unit/property access is refused. On 6 Dec ELITE local PGDMP=62 vs encrypted pairs=60 and newest stamps differ; remote SFTP SHA and independent DB+all uploads restore are unverified. Source CI, operator root installation and permission remain separate gates; no timer was changed.',
+    },
+    {
         id: 'modelfabric-private-worker-native-ticket-20261205',
         title: 'ModelFabric: admission-bound autonomous coding worker',
         state: 'active',

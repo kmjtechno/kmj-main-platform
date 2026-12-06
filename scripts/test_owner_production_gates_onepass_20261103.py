@@ -156,6 +156,51 @@ class OnepassOwnerAuditTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads('{"state":NaN}', parse_constant=audit.reject_constant)
 
+    def test_offsite_timer_inactive_is_visible_even_when_one_shot_succeeded(self):
+        cases = (
+            ({"LoadState": "loaded", "ActiveState": "inactive", "UnitFileState": "enabled"},
+             "TIMER_INACTIVE"),
+            ({"LoadState": "loaded", "ActiveState": "active", "UnitFileState": "disabled"},
+             "TIMER_ENABLE_NOT_PROVEN"),
+            ({"LoadState": "loaded", "ActiveState": "active", "UnitFileState": "enabled-runtime"},
+             "TIMER_ENABLE_NOT_PROVEN"),
+            ({"LoadState": "loaded", "ActiveState": "active", "UnitFileState": "enabled"},
+             "SCHEDULE_ACTIVE_NOT_REMOTE_VERIFIED"),
+            ({"LoadState": "not-found", "ActiveState": "active", "UnitFileState": "enabled"},
+             "TIMER_MISSING_OR_UNVERIFIED"),
+            ({"LoadState": "loaded", "ActiveState": "ACTIVE\\nLEAK=SECRET",
+              "UnitFileState": "enabled"}, "TIMER_ACTIVE_NOT_PROVEN"),
+        )
+        for properties, expected in cases:
+            with self.subTest(expected=expected), patch.object(
+                audit, "property",
+                side_effect=lambda unit, key: properties.get(key)
+                if unit == audit.OFFSITE_TIMER_UNIT else None,
+            ):
+                self.assertEqual(audit.offsite_timer_state(), expected)
+                self.assertNotIn("SECRET", audit.offsite_timer_state())
+
+    def test_fixed_timer_property_cannot_read_arbitrary_unit_or_secret_key(self):
+        with patch.object(audit.subprocess, "run",
+                          side_effect=AssertionError("no unknown units or keys")):
+            self.assertIsNone(audit.property("/tmp/caller-controlled.timer", "ActiveState"))
+            self.assertIsNone(audit.property(audit.OFFSITE_TIMER_UNIT, "ExecStart"))
+            self.assertIsNone(audit.property(audit.OFFSITE_TIMER_UNIT, "Environment"))
+            self.assertIsNone(audit.property(audit.OFFSITE_UNIT, "UnitFileState"))
+
+    def test_report_does_not_confuse_timer_with_remote_restore_attestation(self):
+        with patch.object(audit, "pointer", return_value="MISSING_OR_NOT_LINK"), \
+             patch.object(audit, "protected_json", return_value=None), \
+             patch.object(audit, "property", return_value=None), \
+             patch.object(audit, "offsite_status", return_value=("NOT_EXIT_255", "NOT_APPLICABLE")), \
+             patch.object(audit, "offsite_timer_state", return_value="TIMER_INACTIVE"), \
+             patch.object(audit, "offsite_unit_source_hint", return_value="EXECSTART_NOT_PROVEN"), \
+             patch.object(audit, "quarantine_root_readonly_hints", return_value=("UNVERIFIED", "UNVERIFIED")):
+            report = audit.report()
+        self.assertEqual(report["OFFSITE_TIMER_SCHEDULE"], "TIMER_INACTIVE")
+        self.assertEqual(report["BACKUP_RESTORE"], "NOT_ATTESTED_BY_READONLY_AUDIT")
+        self.assertEqual(report["PRODUCTION_MUTATION"], "NONE")
+
     def test_runtime_ssh_diagnostics_never_emit_journal_raw_values(self):
         payload = "Access denied! TOKEN=SECRET Permission denied (publickey)"
         self.assertEqual(audit.classify_ssh_failure(payload), "PUBLICKEY_AUTH_DENIED")
