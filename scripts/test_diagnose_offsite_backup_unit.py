@@ -107,7 +107,16 @@ class DiagnoseOffsiteBackupUnit(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("journal_scope=UNAVAILABLE", result.stdout)
-        self.assertIn("failure_class=UNKNOWN_EXIT_255_NEEDS_LOG", result.stdout)
+        self.assertIn("failure_class=NOT_EXIT_255", result.stdout)
+        self.assertNotIn("SSH_AUTH_KEY_REJECTED", result.stdout)
+
+    def test_non_255_failed_exit_does_not_claim_exit_255(self):
+        result = run("Permission denied (publickey).", status="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("journal_scope=UNAVAILABLE", result.stdout)
+        self.assertIn("failure_class=NOT_EXIT_255", result.stdout)
+        self.assertNotIn("SSH_AUTH_KEY_REJECTED", result.stdout)
+        self.assertIn("mutations=NONE", result.stdout)
 
     def test_script_is_read_only(self):
         code = "\n".join(

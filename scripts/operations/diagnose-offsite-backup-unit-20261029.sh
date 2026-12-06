@@ -67,7 +67,15 @@ fi
 kv journal_scope "$scope"
 kv journal_lines_scanned "$(printf '%s' "$log" | grep -c '' || true)"
 
+# A known completed non-255 invocation has no exit-255 cause to classify.
+# This is status metadata only, never a backup or remote integrity claim.
 class=UNKNOWN_EXIT_255_NEEDS_LOG
+observed_status="$(show_status)"
+observed_result="$(show_enum Result)"
+if [[ "$observed_status" =~ ^[0-9]{1,3}$ && "$observed_status" != 255 &&
+      "$observed_result" =~ ^(success|exit-code|signal|timeout)$ ]]; then
+  class=NOT_EXIT_255
+fi
 match() { printf '%s\n' "$log" | grep -Eiq "$1"; }
 if [[ "$scope" == EXACT_INVOCATION && -n "$log" ]]; then
   if   match 'Permission denied \(publickey|Too many authentication failures|no mutual signature'; then class=SSH_AUTH_KEY_REJECTED
