@@ -512,15 +512,23 @@ final class AiProviderManagerTest extends TestCase
             'pricing' => ['prompt' => '0', 'completion' => '0'],
             'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']],
         ];
-        Http::fake(['ai-gateway.kilo.ai/*' => Http::response(['data' => [
+        Http::fake(['ai-gateway.kilo.ai/*' => Http::response(json_encode(['data' => [
             ['id' => 'sample/public:free'] + $free,
             ['id' => 'reflection/beam-free'] + $free,
             ['id' => 'sample/paid'],
             ['id' => 'sample/unverified:free'],
             ['id' => 'sample/billed:free', 'pricing' => ['prompt' => '0.01', 'completion' => '0']] + $free,
+            ['id' => 'sample/underflow:free', 'pricing' => ['prompt' => '1e-9999', 'completion' => '0']] + $free,
+            ['id' => 'sample/negative-underflow:free', 'pricing' => ['prompt' => '0', 'completion' => '-1e-9999']] + $free,
+            ['id' => 'sample/ambiguous:free', 'pricing' => ['prompt' => 0.0, 'completion' => '0']] + $free,
+            ['id' => 'sample/duplicate:free'] + $free,
+            ['id' => 'sample/duplicate:free', 'pricing' => ['prompt' => '0.01', 'completion' => '0']] + $free,
+            ['id' => 'sample/reverse:free', 'pricing' => ['prompt' => '0.01', 'completion' => '0']] + $free,
+            ['id' => 'sample/reverse:free'] + $free,
+            ['id' => 'sample/exact-zero:free', 'pricing' => ['prompt' => '0e-9999', 'completion' => '0.000']] + $free,
             ['id' => 'sample/trial:free', 'description' => 'Trial use only'] + $free,
             ['id' => 'nvidia/trial:free'] + $free,
-        ]], 200)]);
+        ]], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), 200, ['Content-Type' => 'application/json'])]);
 
         $url = '/services/kmj-codebridge/ai-providers/connect/kilo-free';
         $this->confirmed($this->owner)->post($url)->assertSessionHasErrors('public_prompts_confirmed');
@@ -530,7 +538,7 @@ final class AiProviderManagerTest extends TestCase
 
         $this->assertDatabaseCount('ai_providers', 1);
         $provider = AiProvider::query()->firstOrFail();
-        $this->assertSame(['reflection/beam-free', 'sample/public:free'], app(ProviderManager::class)->admittedFreeModels($provider));
+        $this->assertSame(['reflection/beam-free', 'sample/exact-zero:free', 'sample/public:free'], app(ProviderManager::class)->admittedFreeModels($provider));
         Http::assertSentCount(1);
         Http::assertSent(fn ($request): bool => $request->method() === 'GET' && ! $request->hasHeader('Authorization'));
         $this->assertSame([], app(ModelFabricRouter::class)->plan($this->orgA, 'code', true)['routes']);

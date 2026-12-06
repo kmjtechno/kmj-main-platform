@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-kilo-catalog-exact-zero-20261205',
+        title: 'ModelFabric: exact catalog prices and unambiguous model IDs',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject nonzero decimal prices that underflow in PHP, ambiguous decoded floats and duplicate keyless catalog IDs; no paid or local inference route added.',
+        evidence:
+            'Fake keyless catalog regression includes underflow, conflicting duplicates in both orders, ambiguous numeric prices and valid exact zero strings. Exact-head CI and review remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
