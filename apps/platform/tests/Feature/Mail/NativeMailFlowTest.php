@@ -652,6 +652,7 @@ final class NativeMailFlowTest extends TestCase
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
         $url = '/team/mail/drafts/'.$draftId.'/attachments';
         $this->getJson($url)->assertNotFound();
+        $this->get($url.'/'.$receipt['id'].'/download')->assertNotFound();
         $this->deleteJson($url.'/'.$receipt['id'])->assertNotFound();
         $this->post($url, [
             'client_key' => (string) Str::uuid(),
