@@ -217,6 +217,7 @@ final class NativeExternalMailService
             }
 
             abort_unless($row->folder === 'drafts' && $row->recipient_email !== null, 409);
+            PrivateDraftAttachmentStore::blockUnsupportedSend($userId, $messageId);
             $recipients = ExternalRecipientSet::fromStored((string) $row->recipient_email, $row->external_recipient_extras);
             $this->checkContent((string) $row->subject, (string) $row->body);
             $this->enforceDailyQuota($sender, $recipients->deliveryCount());
