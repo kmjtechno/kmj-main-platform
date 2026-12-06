@@ -444,13 +444,15 @@ export default function MailCenter({
         return true;
     };
 
-    const attachmentCanSend = recipientType === 'external' && attachmentExternalDeliveryEnabled;
+    const attachmentCanSend =
+        recipientType === 'external' && attachmentExternalDeliveryEnabled;
     const sendBlockReason =
         busy || draftAutosave.status === 'saving' || attachments.busy
             ? 'A mail action is in progress.'
             : !attachments.ready || attachments.retry
               ? 'Verify the private attachment list before sending.'
-              : attachments.items.length > 0 && (!attachmentCanSend || !attachments.manifest)
+              : attachments.items.length > 0 &&
+                  (!attachmentCanSend || !attachments.manifest)
                 ? 'Attachment delivery is not enabled for this draft. Remove attachments before sending.'
                 : draftAutosave.status === 'error' ||
                     draftAutosave.status === 'conflict'
@@ -1882,7 +1884,9 @@ export default function MailCenter({
                                                         Files are scanned and
                                                         encrypted in your
                                                         private draft.
-                                                        {attachmentCanSend ? 'Verified files are rescanned before native mail submission.' : 'Attachment delivery is not enabled for this draft.'}
+                                                        {attachmentCanSend
+                                                            ? 'Verified files are rescanned before native mail submission.'
+                                                            : 'Attachment delivery is not enabled for this draft.'}
                                                     </p>
                                                     {!draftId ? (
                                                         <p className="mt-2 text-xs">
@@ -2149,7 +2153,9 @@ export default function MailCenter({
                                             <p className="text-muted-foreground text-xs leading-5">
                                                 Up to five external recipients
                                                 including Cc and Bcc. Reply-all
-                                                is not supported yet. Attachment delivery depends on the qualified native transport.
+                                                is not supported yet. Attachment
+                                                delivery depends on the
+                                                qualified native transport.
                                             </p>
                                             <p
                                                 role="status"
@@ -2608,12 +2614,24 @@ export default function MailCenter({
                                             <p className="kmj-mail-message-body text-[15px] leading-7 break-words whitespace-pre-wrap">
                                                 {item.body}
                                             </p>
-                                            {item.from_id === myUserId && item.has_submitted_attachments && (
-                                                <SubmittedMailAttachments
-                                                    key={base + ':' + myUserId + ':' + item.id}
-                                                    endpoint={base + '/messages/' + item.id + '/attachments'}
-                                                />
-                                            )}
+                                            {item.from_id === myUserId &&
+                                                item.has_submitted_attachments && (
+                                                    <SubmittedMailAttachments
+                                                        key={
+                                                            base +
+                                                            ':' +
+                                                            myUserId +
+                                                            ':' +
+                                                            item.id
+                                                        }
+                                                        endpoint={
+                                                            base +
+                                                            '/messages/' +
+                                                            item.id +
+                                                            '/attachments'
+                                                        }
+                                                    />
+                                                )}
                                         </article>
                                     ))}
                                 </div>
