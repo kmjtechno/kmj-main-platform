@@ -122,7 +122,8 @@ export default function OperatorMailEngine({
                                       : 'Paused / unavailable'}
                             </strong>
                             <p className="text-muted-foreground mt-2 text-xs break-all">
-                                {legacyTransport.sender || 'Sender not configured'}
+                                {legacyTransport.sender ||
+                                    'Sender not configured'}
                             </p>
                         </div>
                         <div className="rounded-xl border p-4">
@@ -159,7 +160,10 @@ export default function OperatorMailEngine({
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                             {[
                                 ['queued', 'Queued'],
-                                ['submitting', 'Submission in progress / unknown'],
+                                [
+                                    'submitting',
+                                    'Submission in progress / unknown',
+                                ],
                                 ['mta_accepted', 'Server accepted'],
                                 ['failed', 'Failed'],
                                 ['blocked', 'Blocked'],
