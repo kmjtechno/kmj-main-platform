@@ -79,7 +79,7 @@ final class NativeExternalMailService
             $existing = DB::table('kmj_mail_messages')
                 ->where('mailbox_user_id', $id)->where('client_key', $clientKey)->first();
             if ($existing !== null) {
-                if ($existing->recipient_email !== $email || $existing->subject !== $subject
+                if ($existing->folder !== 'sent' || $existing->recipient_email !== $email || $existing->subject !== $subject
                     || $existing->body !== $body || $existing->sender_email !== $from) {
                     throw ValidationException::withMessages(['client_key' => 'This submission key is already used for another message.']);
                 }
