@@ -77,6 +77,39 @@ final readonly class ExternalRecipientSet
         return $result;
     }
 
+    /** A canonical sender-private payload; null preserves legacy rows. */
+    public function storedExtras(): ?string
+    {
+        if ($this->cc === [] && $this->bcc === []) {
+            return null;
+        }
+
+        return json_encode(['cc' => $this->cc, 'bcc' => $this->bcc], JSON_THROW_ON_ERROR);
+    }
+
+    public static function fromStored(string $to, ?string $extras): self
+    {
+        if ($extras === null) {
+            return self::fromAddresses($to);
+        }
+
+        if (strlen($extras) > 4096) {
+            throw ValidationException::withMessages(['recipients' => 'Stored recipient metadata is invalid.']);
+        }
+        $decoded = json_decode($extras, true, 8, JSON_THROW_ON_ERROR);
+        if (! is_array($decoded) || array_keys($decoded) !== ['cc', 'bcc']
+            || ! is_array($decoded['cc']) || ! is_array($decoded['bcc'])) {
+            throw ValidationException::withMessages(['recipients' => 'Stored recipient metadata is invalid.']);
+        }
+
+        $set = self::fromAddresses($to, $decoded['cc'], $decoded['bcc']);
+        if ($set->storedExtras() !== $extras) {
+            throw ValidationException::withMessages(['recipients' => 'Stored recipient metadata is not canonical.']);
+        }
+
+        return $set;
+    }
+
     public function deliveryCount(): int
     {
         return 1 + count($this->cc) + count($this->bcc);
