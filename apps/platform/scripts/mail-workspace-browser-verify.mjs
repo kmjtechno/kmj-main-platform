@@ -290,8 +290,12 @@ try {
             assert.equal(autosaves[0].subject, 'Synthetic draft');
             assert.equal(autosaves[0].body, 'Private test text');
             assert.equal(autosaves[0].recipient_email, 'qa@example.invalid');
-            assert.deepEqual(autosaves[0].cc_addresses, ['copy@example.invalid']);
-            assert.deepEqual(autosaves[0].bcc_addresses, ['blind@example.invalid']);
+            assert.deepEqual(autosaves[0].cc_addresses, [
+                'copy@example.invalid',
+            ]);
+            assert.deepEqual(autosaves[0].bcc_addresses, [
+                'blind@example.invalid',
+            ]);
             assert.equal(await composer.isVisible(), true);
             await composer
                 .getByRole('textbox', { name: 'Message body' })
