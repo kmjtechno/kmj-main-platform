@@ -45,6 +45,7 @@ import ProductArtwork from '@/components/product-artwork';
 import KristiOwnerAssistant from '@/components/kristi-owner-assistant';
 import { ownerGreetingForHour } from '@/components/owner-greeting.mjs';
 import { formatIstDateTime, getIstHour } from '@/lib/format-ist-date-time';
+import { productImageForSlug } from '@/lib/product-image-identity';
 import '../../css/owner-lock.css';
 
 type Product = {
@@ -114,19 +115,15 @@ const art: Record<string, string> = {
     'kmj-creative-studio': 'studio',
     'kmj-licensing-hub': 'licensing',
 };
-// Only same-origin artwork paths; no external URLs or traversal segments.
+// Reuse the product identity boundary used by the public catalog.
 function ownerArtworkPath(product: Product): string | null {
-    const path = product.image_path?.trim() ?? '';
-
-    if (
-        /^\/(?:assets|product-artwork)\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:png|jpe?g|webp|gif|avif|svg)$/i.test(path)
-    ) {
-        return path;
+    const managed = productImageForSlug(product.slug, product.image_path);
+    if (managed) {
+        return managed;
     }
 
-    return art[product.slug]
-        ? '/assets/locked/' + art[product.slug] + '.webp'
-        : null;
+    const locked = art[product.slug];
+    return locked ? '/assets/locked/' + locked + '.webp' : null;
 }
 
 const groups = [
@@ -283,6 +280,7 @@ function ownerHealthSummary(snapshot?: OwnerHealthSnapshot | null) {
     const degraded = rows.filter((status) => status === 'degraded').length;
     const unverified = rows.filter((status) => status === 'unverified').length;
     const partial = rows.filter((status) => status === 'partial').length;
+    const disabled = rows.filter((status) => status === 'disabled').length;
 
     if (degraded > 0) {
         return {
@@ -303,6 +301,14 @@ function ownerHealthSummary(snapshot?: OwnerHealthSnapshot | null) {
             label: 'Partial evidence',
             detail: unverified + partial + ' checks incomplete',
             tone: 'amber',
+        };
+    }
+
+    if (disabled > 0) {
+        return {
+            label: 'Services disabled',
+            detail: disabled + ' checks disabled',
+            tone: 'neutral',
         };
     }
 
