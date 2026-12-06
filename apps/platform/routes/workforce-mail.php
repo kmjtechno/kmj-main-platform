@@ -59,6 +59,12 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->middleware('throttle:20,1')
         ->name('kmj-mail.restore');
 
+    // Render-only preview: no queue, external mail or administrative side effects.
+    Route::post('{portal}/mail/templates/render', [NativeMailController::class, 'renderHtmlPreview'])
+        ->whereIn('portal', ['operator', 'team'])
+        ->middleware('throttle:20,1,kmj-mail-template-render')
+        ->name('kmj-mail.template-render');
+
     // Preview-only external transport retains a separate default-off gate.
     Route::post('{portal}/mail/preview', [NativeMailController::class, 'preview'])
         ->whereIn('portal', ['operator', 'team'])
