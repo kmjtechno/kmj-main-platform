@@ -6,6 +6,14 @@ return [
     'hosted_metering_pilot_tenant' => env('CODEBRIDGE_HOSTED_METERING_PILOT_TENANT', ''),
     'hosted_metering_pilot_token_hash' => env('CODEBRIDGE_HOSTED_METERING_PILOT_TOKEN_HASH', ''),
     'enabled' => (bool) env('CODEBRIDGE_LICENSE_API_ENABLED', false),
+
+    // Internal-only, explicit one-device ModelFabric provisioning pilot. No HTTP
+    // route or inference authorization is enabled by these settings.
+    'modelfabric_device_credential_enabled' => (bool) env('CODEBRIDGE_MODELFABRIC_DEVICE_CREDENTIAL_ENABLED', false),
+    'modelfabric_device_credential_tenant' => env('CODEBRIDGE_MODELFABRIC_DEVICE_CREDENTIAL_TENANT', ''),
+    'modelfabric_device_credential_device' => env('CODEBRIDGE_MODELFABRIC_DEVICE_CREDENTIAL_DEVICE', ''),
+    'modelfabric_device_credential_project' => env('CODEBRIDGE_MODELFABRIC_DEVICE_CREDENTIAL_PROJECT', ''),
+    'modelfabric_device_credential_scope_sha256' => env('CODEBRIDGE_MODELFABRIC_DEVICE_CREDENTIAL_SCOPE_SHA256', ''),
     // Dedicated Elite-local renewal broker; no key in PHP-FPM and no fallback.
     'renewal_broker_enabled' => (bool) env('CODEBRIDGE_RENEWAL_BROKER_ENABLED', false),
     // Private Elite loopback reader only. Never pass this token to the browser.
