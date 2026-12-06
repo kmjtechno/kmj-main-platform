@@ -715,6 +715,23 @@ final class NativeExternalMailFlowTest extends TestCase
         self::assertSame($bytes, $file->getBody());
         self::assertSame(2, $scanner->scans);
         $this->assertDatabaseHas('kmj_mail_messages', ['id' => $draftId, 'delivery_state' => 'mta_accepted']);
+        $submitted = '/operator/mail/messages/'.$draftId.'/attachments';
+        $readback = $this->getJson($submitted)->assertOk()->assertJsonCount(1, 'attachments');
+        $attachmentId = (string) $readback->json('attachments.0.id');
+        $readback->assertJsonMissingPath('attachments.0.encrypted_bytes');
+        $this->get($submitted.'/'.$attachmentId.'/download')->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')->assertSee($bytes, false);
+        self::assertSame(3, $scanner->scans);
+        $this->get('/operator/mail?folder=sent&message='.$draftId)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('selectedThread.items.0.has_submitted_attachments', true));
+        $this->deleteJson($url.'/attachments/'.$attachmentId)->assertNotFound();
+        DB::table('kmj_mail_messages')->where('id', $draftId)->update(['folder' => 'archive']);
+        $this->getJson($submitted)->assertOk()->assertJsonCount(1, 'attachments');
+        DB::table('kmj_mail_draft_attachments')->where('id', $attachmentId)->update([
+            'sha256' => str_repeat('f', 64),
+        ]);
+        $this->getJson($submitted)->assertConflict();
+        $this->get($submitted.'/'.$attachmentId.'/download')->assertConflict();
     }
 
     public function test_queued_attachment_is_blocked_when_fresh_antivirus_fails(): void
