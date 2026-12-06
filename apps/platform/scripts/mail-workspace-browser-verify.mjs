@@ -188,6 +188,22 @@ try {
                 await composer.locator('#kmj-mail-send-status').innerText(),
                 /External sending is not activated/,
             );
+            await composer
+                .getByRole('button', { name: 'Preview message' })
+                .click();
+            const preview = composer.getByRole('region', {
+                name: 'Message preview',
+            });
+            assert.equal(await preview.isVisible(), true);
+            assert.match(await preview.innerText(), /Synthetic draft/);
+            assert.match(await preview.innerText(), /Private test text/);
+            await composer
+                .getByRole('button', { name: 'Edit message' })
+                .click();
+            assert.equal(
+                await composer.getByRole('textbox', { name: 'Message body' }).inputValue(),
+                'Private test text',
+            );
             assert.ok((await overflow()) <= 1, 'Composer overflow at ' + width);
             await page.screenshot({
                 path: out + '/compose-' + width + '.png',
