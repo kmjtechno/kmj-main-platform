@@ -459,6 +459,44 @@ final class NativeExternalMailFlowTest extends TestCase
         Queue::assertPushed(SubmitNativeExternalMail::class, 1);
     }
 
+    public function test_edited_external_draft_rolls_back_when_transport_is_disabled_and_queues_once(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts', [
+                'recipient_type' => 'external', 'recipient_email' => 'old@example.com',
+                'subject' => 'Old subject', 'body' => 'Old body',
+            ])->assertRedirect('/operator/mail?folder=drafts');
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $payload = [
+            'recipient_type' => 'external', 'recipient_email' => 'new@example.com',
+            'subject' => 'Final subject', 'body' => 'Final body',
+        ];
+
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertSessionHasErrors('recipient_email');
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draft->id, 'folder' => 'drafts', 'recipient_email' => 'old@example.com',
+            'body' => 'Old body',
+        ]);
+        Queue::assertNotPushed(SubmitNativeExternalMail::class);
+
+        $this->activateOutbound();
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', array_replace($payload, ['recipient_email' => 'other@example.com']))
+            ->assertConflict();
+
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draft->id, 'folder' => 'sent', 'recipient_email' => 'new@example.com',
+            'subject' => 'Final subject', 'body' => 'Final body', 'delivery_state' => 'queued',
+        ]);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
     public function test_internal_customer_cannot_send_external_and_staff_needs_explicit_owner_alias(): void
     {
         $owner = $this->owner();
