@@ -1330,7 +1330,6 @@ export default function MailCenter({
                                 </div>
                             </>
                         )}
-
                     </section>
 
                     <section
