@@ -38,7 +38,7 @@ final class IndiaDateDisplay
 
     public static function date(DateTimeInterface|string|null $value, string $fallback = '—'): string
     {
-        return self::indiaTime($value)?->format('d/m/Y') ?? $fallback;
+        return self::indiaTime($value)?->format('dmY') ?? $fallback;
     }
 
     public static function compactDate(DateTimeInterface|string|null $value, string $fallback = '—'): string
@@ -50,6 +50,6 @@ final class IndiaDateDisplay
     {
         $time = self::indiaTime($value);
 
-        return $time === null ? $fallback : $time->format('d/m/Y H:i:s').' IST';
+        return $time === null ? $fallback : $time->format('dmY H:i:s').' IST';
     }
 }
