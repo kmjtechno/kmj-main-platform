@@ -31,10 +31,10 @@ final class ModelFabricDeviceCredential
      *
      * @return array{token: string, expires_at_epoch: int, scope_digest: string}|null
      */
-    public function issue(string $credential): ?array
+    public function issue(#[\SensitiveParameter] string $credential, ?string $expectedScope = null): ?array
     {
         $scope = $this->scope();
-        if ($scope === null) {
+        if ($scope === null || ($expectedScope !== null && ! hash_equals($scope['digest'], $expectedScope))) {
             return null;
         }
         $binding = $this->consent($scope, $credential);
@@ -88,7 +88,7 @@ final class ModelFabricDeviceCredential
      * Verify only the current credential binding; this is not a route or
      * quota admission. The device credential must still be valid and exact.
      */
-    public function verify(string $credential, string $plain): ?AiModelToken
+    public function verify(#[\SensitiveParameter] string $credential, #[\SensitiveParameter] string $plain): ?AiModelToken
     {
         $scope = $this->scope();
         if ($scope === null || preg_match('/\Akmjmd_[A-Za-z0-9]{48}\z/D', $plain) !== 1) {
@@ -147,12 +147,12 @@ final class ModelFabricDeviceCredential
      * @param  array{tenant: string, device: string, project: string, digest: string}  $scope
      * @return array{consent_id: string, activation_id: string, approved_by: int, expires_at_epoch: int}|null
      */
-    private function consent(array $scope, string $credential): ?array
+    private function consent(array $scope, #[\SensitiveParameter] string $credential): ?array
     {
         return $this->consents->binding($credential, $scope['tenant'], $scope['device'], $scope['project'], $scope['digest']);
     }
 
-    private function credentialBinding(string $credential): string
+    private function credentialBinding(#[\SensitiveParameter] string $credential): string
     {
         return hash('sha256', "kmj-modelfabric-device-credential-v1\n".$credential);
     }
