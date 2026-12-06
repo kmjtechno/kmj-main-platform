@@ -172,6 +172,32 @@ final class NativeMailFlowTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('consent_to_ai_processing');
     }
 
+    public function test_isolated_staging_mailbox_reports_draft_only_and_preserves_external_send_guard(): void
+    {
+        $owner = $this->owner();
+        $this->app->instance('env', 'staging');
+        config()->set('mail.default', 'log');
+        config()->set('services.kmj_native_external_mail.enabled', true);
+        config()->set('services.kmj_native_external_mail.transport', 'loopback_smtp');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('mail-center')
+                ->where('deliveryMode', 'isolated_staging')
+                ->where('externalOutbound.state', 'not_activated')
+                ->where('externalOutbound.from', null));
+
+        $this->post('/operator/mail/send-external', [
+            'recipient_email' => 'recipient@example.invalid',
+            'subject' => 'Must not leave staging',
+            'body' => 'Synthetic test text',
+            'client_key' => (string) Str::uuid(),
+        ])->assertSessionHasErrors('recipient_email');
+
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+    }
+
     public function test_engine_staff_admin_actions_return_to_engine_not_mailbox(): void
     {
         [$owner, $staff] = $this->ownerAndStaff();
