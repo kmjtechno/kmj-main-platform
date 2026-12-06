@@ -4,6 +4,8 @@ export type DraftFields = {
     recipient_type: 'external' | 'internal';
     recipient_email: string | null;
     recipient_id: number | null;
+    cc_addresses: string[];
+    bcc_addresses: string[];
     reply_to_id: number | null;
     subject: string;
     body: string;
@@ -24,6 +26,31 @@ type Options = {
     active: boolean;
     busy: boolean;
 };
+
+export function recipientListIssue(fields: DraftFields): string | null {
+    const extra = [...fields.cc_addresses, ...fields.bcc_addresses];
+    if (!fields.recipient_email && extra.length > 0) {
+        return 'Enter the primary recipient before adding Cc or Bcc.';
+    }
+    const addresses = fields.recipient_email
+        ? [fields.recipient_email, ...extra]
+        : [];
+    if (addresses.length > 5) return 'Choose no more than five recipients.';
+    if (
+        addresses.some(
+            (email) => !/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(email),
+        )
+    ) {
+        return 'Enter valid email addresses separated by commas.';
+    }
+    if (
+        new Set(addresses.map((email) => email.toLowerCase())).size !==
+        addresses.length
+    ) {
+        return 'Each address can appear only once in To, Cc or Bcc.';
+    }
+    return null;
+}
 
 const fingerprint = (fields: DraftFields) => JSON.stringify(fields);
 
@@ -60,14 +87,14 @@ export function useMailDraftAutosave({
     const hasContent = !!(
         fields.recipient_email ||
         fields.recipient_id ||
+        fields.cc_addresses.length ||
+        fields.bcc_addresses.length ||
         fields.subject ||
         fields.body
     );
     const dirty = saved === null ? hasContent : snapshot !== saved;
     const supported = draftId === null || revision !== null;
-    const valid =
-        !fields.recipient_email ||
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.recipient_email);
+    const valid = recipientListIssue(fields) === null;
 
     const reset = (
         id: number | null = null,
@@ -123,6 +150,8 @@ export function useMailDraftAutosave({
                         recipient_type: request.recipient_type,
                         recipient_email: request.recipient_email,
                         recipient_id: request.recipient_id,
+                        cc_addresses: request.cc_addresses,
+                        bcc_addresses: request.bcc_addresses,
                         reply_to_id: request.reply_to_id,
                         subject: request.subject,
                         body: request.body,
