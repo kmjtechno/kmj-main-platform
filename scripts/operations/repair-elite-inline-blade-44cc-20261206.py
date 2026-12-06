@@ -241,8 +241,18 @@ def main():
                 else:
                     fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o444)
                     with os.fdopen(fd,"wb") as f:
-                        f.write(b);f.flush();os.fsync(f.fileno())
+                        f.write(b)
+                        f.flush()
+                        # The root repair runs with umask 077. An open(0444)
+                        # alone therefore produces 0400, which the immutable
+                        # staging seal rejects and the stage worker cannot read.
+                        os.fchmod(f.fileno(),0o444)
+                        os.fsync(f.fileno())
                     added+=1
+                st=p.lstat()
+                require(stat.S_ISREG(st.st_mode) and st.st_uid==0
+                        and st.st_nlink==1 and stat.S_IMODE(st.st_mode)==0o444,
+                        "GENERATED_VIEW_MODE")
             # Laravel considers equal source/compiled mtimes expired.
             now=int(time.time())
             os.utime(target/names[0],(now-2,now-2))
@@ -250,11 +260,11 @@ def main():
             run(["/usr/bin/php8.4","-n","-l",target/names[1]])
         require(1<=added<=4,"NO_MISSING_GENERATED_FILES")
         print("GENERATED_FILES_ADDED="+str(added),flush=True)
+        print("GENERATED_VIEW_PERMISSIONS=ROOT_0444_PASS",flush=True)
         scope()
         require(helper["seal_sha"](APP)==old.decode().strip(),"PRE_SWAP_SEAL")
         run(["systemctl","stop",UNIT])
         swapped=False
-        updated=False
         new=None
         try:
             helper["exchange_view_directories"](VIEWS,target)
@@ -275,7 +285,6 @@ def main():
             require(helper["seal_sha"](APP)==new.decode().strip(),"POST_QA_SEAL_DRIFT")
             scope()
             atomic_seal(old,new)
-            updated=True
             require(secure_regular(SEAL,65)==new,"NEW_SEAL_READBACK")
             for service in ("kmj-stage-a892-fpm.service","php8.4-fpm.service","nginx.service",UNIT):
                 require(run(["systemctl","is-active",service]).stdout.strip()==b"active","SERVICE_NOT_ACTIVE")
@@ -287,8 +296,13 @@ def main():
             run(["systemctl","stop",UNIT],check=False)
             if swapped:
                 helper["exchange_view_directories"](VIEWS,target)
-            if updated:
+            # Inspect actual protected bytes, including an interrupted
+            # atomic publication between rename and the caller's readback.
+            current_seal=secure_regular(SEAL,65)
+            if new is not None and current_seal==new:
                 atomic_seal(new,old)
+            else:
+                require(current_seal==old,"ROLLBACK_EXTERNAL_SEAL_DRIFT")
             require(helper["seal_sha"](APP)==old.decode().strip(),"ROLLBACK_SEAL_MISMATCH")
             require(secure_regular(SEAL,65)==old,"ROLLBACK_PROTECTED_SEAL_MISMATCH")
             print("REPAIR_ROLLBACK=ORIGINAL_CACHE_AND_SEAL_RESTORED",flush=True)
