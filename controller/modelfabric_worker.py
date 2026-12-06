@@ -58,7 +58,7 @@ class ModelFabricOnlyClient:
         if not isinstance(plan, dict) or plan.get("policy") != "strict-free-cloud" \
                 or plan.get("scope") != "private-source-coding" \
                 or plan.get("status") != "ROUTE_AVAILABLE" \
-                or not isinstance(plan.get("free_routes"), int) \
+                or type(plan.get("free_routes")) is not int \
                 or plan["free_routes"] < 1:
             raise NoFreeRouteAvailable("NO_CONFIDENTIAL_FREE_ROUTE_AVAILABLE")
         if digest is not None:
@@ -66,7 +66,7 @@ class ModelFabricOnlyClient:
             if not isinstance(ticket, dict) \
                     or ticket.get("source") != "kmj_native_provider_admission" \
                     or ticket.get("request_digest") != digest \
-                    or not isinstance(ticket.get("requests_remaining"), int) \
+                    or type(ticket.get("requests_remaining")) is not int \
                     or ticket["requests_remaining"] < 1 \
                     or not isinstance(ticket.get("ticket"), str) \
                     or re.fullmatch(r"[A-Za-z0-9]{64}", ticket["ticket"]) is None:

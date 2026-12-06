@@ -137,6 +137,39 @@ class ModelFabricOnlyWorkerTests(unittest.TestCase):
                     asyncio.run(ModelFabricOnlyClient(httpx.MockTransport(handler)).complete(self._messages()))
             self.assertEqual(calls, ["GET"])
 
+    def test_boolean_or_noninteger_quota_never_admits_private_source(self):
+        # Python bool subclasses int: True must never pass as one free route
+        # or one remaining single-use native-admission request.
+        invalid_pairs = (
+            (True, 1), (False, 1), (1, True), (1, False),
+            ("1", 1), (1, "1"), (1.0, 1), (1, 1.0),
+        )
+        for free_routes, remaining in invalid_pairs:
+            seen = []
+            def handler(request):
+                seen.append(request.method)
+                self.assertEqual(request.method, "GET")
+                digest = request.headers["X-ModelFabric-Request-Digest"]
+                return httpx.Response(200, json={"modelfabric": {
+                    "policy": "strict-free-cloud",
+                    "scope": "private-source-coding",
+                    "status": "ROUTE_AVAILABLE",
+                    "free_routes": free_routes,
+                    "native_admission": {
+                        "source": "kmj_native_provider_admission",
+                        "request_digest": digest,
+                        "requests_remaining": remaining,
+                        "ticket": "C" * 64,
+                    },
+                }})
+            with self.subTest(free_routes=free_routes, remaining=remaining), self._env():
+                client = ModelFabricOnlyClient(httpx.MockTransport(handler))
+                state = asyncio.run(client.status())
+                self.assertEqual(state["eligible_confidential_verified_zero"], 0)
+                with self.assertRaises(NoFreeRouteAvailable):
+                    asyncio.run(client.complete(self._messages()))
+            self.assertEqual(seen, ["GET", "GET"])
+
     def test_no_free_route_or_wrong_scope_does_not_post(self):
         for policy in [
             {"status": "NO_FREE_ROUTE_AVAILABLE", "scope": "private-source-coding",
