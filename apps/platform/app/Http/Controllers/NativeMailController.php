@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\NativeInboundTextPilot;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 final class NativeMailController
 {
@@ -116,6 +118,25 @@ final class NativeMailController
             'ownerJmapPilotConfigured' => config('kmj-mail-engine.pilot_enabled') === true
                 && $owner->getKey() === config('kmj-mail-engine.pilot_owner_id'),
         ]);
+    }
+
+    public function checkEngineConnection(Request $request, JmapOwnerPilot $pilot): RedirectResponse
+    {
+        $owner = $this->user($request, 'operator');
+        abort_unless($request->except('_token') === [], 422);
+
+        try {
+            // Reuse the exact account-bound, read-only pilot transport. Discard
+            // all mailbox metadata; the administration screen gets status only.
+            $pilot->mailboxes($owner);
+        } catch (RuntimeException) {
+            return redirect()->to('/operator/mail-engine')->withErrors([
+                'connection' => 'Owner JMAP connection unavailable. Verify the scoped pilot configuration.',
+            ]);
+        }
+
+        return redirect()->to('/operator/mail-engine')->with('status',
+            'Owner JMAP account and read-only connection verified. Runtime, restart and public delivery are not verified by this check.');
     }
 
     public function send(Request $request, string $portal): RedirectResponse
