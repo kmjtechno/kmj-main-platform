@@ -5,7 +5,10 @@ import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
 import '../../css/kmj-mail-approved.css';
 import { useEffect, useMemo, useState } from 'react';
-import { recipientListIssue, useMailDraftAutosave } from '@/hooks/use-mail-draft-autosave';
+import {
+    recipientListIssue,
+    useMailDraftAutosave,
+} from '@/hooks/use-mail-draft-autosave';
 import type { DraftFields } from '@/hooks/use-mail-draft-autosave';
 import {
     Archive,
@@ -212,13 +215,34 @@ export default function MailCenter({
                 recipientType === 'internal' && recipientId
                     ? Number(recipientId)
                     : null,
-            cc_addresses: recipientType === 'external' && replyId === null ? ccText.split(',').map((value) => value.trim()).filter(Boolean) : [],
-            bcc_addresses: recipientType === 'external' && replyId === null ? bccText.split(',').map((value) => value.trim()).filter(Boolean) : [],
+            cc_addresses:
+                recipientType === 'external' && replyId === null
+                    ? ccText
+                          .split(',')
+                          .map((value) => value.trim())
+                          .filter(Boolean)
+                    : [],
+            bcc_addresses:
+                recipientType === 'external' && replyId === null
+                    ? bccText
+                          .split(',')
+                          .map((value) => value.trim())
+                          .filter(Boolean)
+                    : [],
             reply_to_id: replyId,
             subject,
             body,
         }),
-        [recipientType, recipientEmail, recipientId, ccText, bccText, replyId, subject, body],
+        [
+            recipientType,
+            recipientEmail,
+            recipientId,
+            ccText,
+            bccText,
+            replyId,
+            subject,
+            body,
+        ],
     );
     const draftAutosave = useMailDraftAutosave({
         base,
@@ -397,15 +421,16 @@ export default function MailCenter({
                 : recipientType === 'external' &&
                     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
                   ? 'Enter a valid recipient email address.'
-                  : recipientType === 'external' && recipientListIssue(draftFields)
+                  : recipientType === 'external' &&
+                      recipientListIssue(draftFields)
                     ? recipientListIssue(draftFields)
                     : recipientType === 'internal' && !recipientId
-                    ? 'Choose an approved colleague.'
-                    : !subject.trim()
-                      ? 'Enter a subject.'
-                      : !body.trim()
-                        ? 'Write your message.'
-                        : null;
+                      ? 'Choose an approved colleague.'
+                      : !subject.trim()
+                        ? 'Enter a subject.'
+                        : !body.trim()
+                          ? 'Write your message.'
+                          : null;
 
     const closeComposer = () => {
         if (!canLeaveComposer()) return;
@@ -426,7 +451,11 @@ export default function MailCenter({
         setClientKey(key);
         setBusy(true);
         const destination = external
-            ? { recipient_email: recipientEmail.trim(), cc_addresses: draftFields.cc_addresses, bcc_addresses: draftFields.bcc_addresses }
+            ? {
+                  recipient_email: recipientEmail.trim(),
+                  cc_addresses: draftFields.cc_addresses,
+                  bcc_addresses: draftFields.bcc_addresses,
+              }
             : recipientId
               ? { recipient_id: Number(recipientId) }
               : {};
@@ -1581,7 +1610,9 @@ export default function MailCenter({
                                                         onClick={() => {
                                                             setCcText('');
                                                             setBccText('');
-                                                            setRecipientType('internal');
+                                                            setRecipientType(
+                                                                'internal',
+                                                            );
                                                         }}
                                                         className={
                                                             'min-h-11 rounded-xl border px-4 text-sm font-semibold ' +
@@ -1625,29 +1656,60 @@ export default function MailCenter({
                                                     {replyId === null && (
                                                         <div className="grid gap-2 sm:grid-cols-2">
                                                             <label className="block text-xs font-semibold">
-                                                                Cc · visible copies
+                                                                Cc · visible
+                                                                copies
                                                                 <input
                                                                     aria-label="Cc addresses"
-                                                                    value={ccText}
-                                                                    onChange={(event) => setCcText(event.target.value)}
-                                                                    maxLength={1024}
+                                                                    value={
+                                                                        ccText
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setCcText(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    maxLength={
+                                                                        1024
+                                                                    }
                                                                     placeholder="copy@example.com"
                                                                     className="bg-background mt-2 min-h-10 w-full rounded-xl border px-3 text-sm"
                                                                 />
                                                             </label>
                                                             <label className="block text-xs font-semibold">
-                                                                Bcc · blind copies
+                                                                Bcc · blind
+                                                                copies
                                                                 <input
                                                                     aria-label="Bcc addresses"
-                                                                    value={bccText}
-                                                                    onChange={(event) => setBccText(event.target.value)}
-                                                                    maxLength={1024}
+                                                                    value={
+                                                                        bccText
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setBccText(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    maxLength={
+                                                                        1024
+                                                                    }
                                                                     placeholder="private@example.com"
                                                                     className="bg-background mt-2 min-h-10 w-full rounded-xl border px-3 text-sm"
                                                                 />
                                                             </label>
                                                             <p className="text-muted-foreground text-xs sm:col-span-2">
-                                                                Comma-separated addresses. Five total recipients. Bcc is private to the sender.
+                                                                Comma-separated
+                                                                addresses. Five
+                                                                total
+                                                                recipients. Bcc
+                                                                is private to
+                                                                the sender.
                                                             </p>
                                                         </div>
                                                     )}
@@ -1820,7 +1882,10 @@ export default function MailCenter({
                                                 </>
                                             )}
                                             <p className="text-muted-foreground text-xs leading-5">
-                                                Up to five external recipients including Cc and Bcc. Reply-all and attachments are not supported yet.
+                                                Up to five external recipients
+                                                including Cc and Bcc. Reply-all
+                                                and attachments are not
+                                                supported yet.
                                             </p>
                                             <p
                                                 role="status"
@@ -2214,13 +2279,30 @@ export default function MailCenter({
                                                                 item.to_id,
                                                             )}
                                                     </span>
-                                                    {item.from_id === myUserId && (
+                                                    {item.from_id ===
+                                                        myUserId && (
                                                         <>
-                                                            {!!item.recipient_extras?.cc.length && (
-                                                                <span className="text-muted-foreground block">Cc: {item.recipient_extras.cc.join(', ')}</span>
+                                                            {!!item
+                                                                .recipient_extras
+                                                                ?.cc.length && (
+                                                                <span className="text-muted-foreground block">
+                                                                    Cc:{' '}
+                                                                    {item.recipient_extras.cc.join(
+                                                                        ', ',
+                                                                    )}
+                                                                </span>
                                                             )}
-                                                            {!!item.recipient_extras?.bcc.length && (
-                                                                <span className="text-muted-foreground block">Bcc (private): {item.recipient_extras.bcc.join(', ')}</span>
+                                                            {!!item
+                                                                .recipient_extras
+                                                                ?.bcc
+                                                                .length && (
+                                                                <span className="text-muted-foreground block">
+                                                                    Bcc
+                                                                    (private):{' '}
+                                                                    {item.recipient_extras.bcc.join(
+                                                                        ', ',
+                                                                    )}
+                                                                </span>
                                                             )}
                                                         </>
                                                     )}
