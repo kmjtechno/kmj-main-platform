@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\User;
+use App\Services\Mail\AttachmentVirusScanner;
 use App\Services\Mail\NativeMailService;
+use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -630,6 +633,40 @@ final class NativeMailFlowTest extends TestCase
         $draft = DB::table('kmj_mail_messages')->where('id', $id)->first();
         self::assertNotSame($inbox->thread_id, $draft->thread_id);
         $this->assertDatabaseCount('kmj_mail_messages', 3);
+    }
+
+    public function test_attachment_intake_cannot_cross_mailbox_or_silently_send_internal_draft(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        config(['kmj-mail-attachments.intake_enabled' => true]);
+        $this->app->instance(AttachmentVirusScanner::class, new class implements AttachmentVirusScanner
+        {
+            public function scan(string $bytes): string
+            {
+                return 'clean';
+            }
+        });
+        $draftId = app(NativeMailService::class)->saveDraft($owner, null, $staff->id, 'Draft', 'Private body');
+        $store = app(PrivateDraftAttachmentStore::class);
+        $receipt = $store->add($owner, $draftId, (string) Str::uuid(), 'Report.txt', "Synthetic private text.\n");
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $url = '/team/mail/drafts/'.$draftId.'/attachments';
+        $this->getJson($url)->assertNotFound();
+        $this->deleteJson($url.'/'.$receipt['id'])->assertNotFound();
+        $this->post($url, [
+            'client_key' => (string) Str::uuid(),
+            'file' => UploadedFile::fake()->createWithContent('Foreign.txt', "Synthetic private text.\n"),
+        ], ['Accept' => 'application/json'])->assertNotFound();
+        $this->assertDatabaseCount('kmj_mail_draft_attachments', 1);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draftId.'/send')->assertConflict();
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $draftId, 'folder' => 'drafts']);
+
+        $store->remove($owner, $draftId, $receipt['id']);
+        $this->post('/operator/mail/drafts/'.$draftId.'/send')->assertRedirect('/operator/mail?folder=sent');
+        $this->assertDatabaseCount('kmj_mail_messages', 2);
     }
 
     public function test_trash_and_restore_only_mutate_the_current_mailbox_copy(): void
