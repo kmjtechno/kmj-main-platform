@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-attachment-scan-20261206',
+        title: 'KMJ Mail: private attachment admission and local antivirus foundation',
+        state: 'active',
+        detail: 'SOURCE ONLY: fixed local ClamAV socket, bounded INSTREAM framing, monotonic deadline, fail-closed verdicts, actual byte MIME and digest, conservative document/image allowlist, safe filenames and file/batch size limits. No upload endpoint, quarantine persistence or outgoing attachment delivery enabled.',
+        evidence:
+            'Deterministic local socket-pair protocol and policy tests authored. Exact-head CI and real isolated ClamAV clean/infected/unavailable qualification remain required before wiring storage and delivery.',
+    },
+    {
         id: 'enterprise-mail-multi-recipient-20261206',
         title: 'KMJ Mail: integrated CC and private BCC correspondence',
         state: 'active',
