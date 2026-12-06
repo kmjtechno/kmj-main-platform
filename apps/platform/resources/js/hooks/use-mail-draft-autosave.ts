@@ -4,6 +4,7 @@ export type DraftFields = {
     recipient_type: 'external' | 'internal';
     recipient_email: string | null;
     recipient_id: number | null;
+    reply_to_id: number | null;
     subject: string;
     body: string;
 };
@@ -22,7 +23,6 @@ type Options = {
     clientKey: string;
     active: boolean;
     busy: boolean;
-    reply: boolean;
 };
 
 const fingerprint = (fields: DraftFields) => JSON.stringify(fields);
@@ -47,7 +47,6 @@ export function useMailDraftAutosave({
     clientKey,
     active,
     busy,
-    reply,
 }: Options) {
     const [draftId, setDraftId] = useState<number | null>(null);
     const [revision, setRevision] = useState<string | null>(null);
@@ -65,7 +64,7 @@ export function useMailDraftAutosave({
         fields.body
     );
     const dirty = saved === null ? hasContent : snapshot !== saved;
-    const supported = !reply && (draftId === null || revision !== null);
+    const supported = draftId === null || revision !== null;
     const valid =
         !fields.recipient_email ||
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.recipient_email);
@@ -124,6 +123,7 @@ export function useMailDraftAutosave({
                         recipient_type: request.recipient_type,
                         recipient_email: request.recipient_email,
                         recipient_id: request.recipient_id,
+                        reply_to_id: request.reply_to_id,
                         subject: request.subject,
                         body: request.body,
                     }),
