@@ -22,15 +22,20 @@ rollback revokes bound tokens before dropping the binding table.
 
 The dedicated credential prefix is not accepted by the existing general
 ModelFabric bearer middleware, including after rollback to an older runtime.
-This is deliberate: the trusted internal issuer is **not** a public exchange
-endpoint and is **not** an inference authorization mechanism.
+The separately gated machine-only exchange at the fixed first-party HTTPS
+origin accepts the original enrolled device credential as bearer authentication
+and the expected reviewed digest in `X-ModelFabric-Scope-Digest`. It accepts
+no body, URL query, browser origin or caller-selected scope. The no-store
+response is credential-only and explicitly sets `inference_authorized` false.
+No redirect or browser exchange is supported. The exchange is disabled by
+default and is **not** an inference authorization mechanism.
 
 ## Remaining integration gates
 
 - Independently reviewed, owner-authorized exact source recipe and protected
   consent setup, including actual source filtering on the enrolled worker.
-- Protected first-party credential exchange and client in-memory custody,
-  rotation/expiry handling and bounded failure reconciliation. Never expose
+- Independently qualify the first-party exchange and implement client in-memory
+  custody, rotation/expiry handling and bounded failure reconciliation. Never expose
   a credential through a browser, chat, logs, command-line or project files.
 - Device-aware dispatcher: validate the current exact binding at ticket
   issuance and consumption, revalidate revocation immediately before
