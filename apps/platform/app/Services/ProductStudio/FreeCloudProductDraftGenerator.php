@@ -89,7 +89,7 @@ final class FreeCloudProductDraftGenerator
             throw new RuntimeException('PRICE_NOT_VERIFIED_ZERO');
         }
         foreach ($pricing as $price) {
-            if (! is_numeric($price) || (float) $price !== 0.0) {
+            if (! self::isExactZero($price)) {
                 throw new RuntimeException('PRICE_NOT_VERIFIED_ZERO');
             }
         }
@@ -195,7 +195,7 @@ final class FreeCloudProductDraftGenerator
     {
         $inlineCost = $response->json('usage.cost');
         if (is_numeric($inlineCost)) {
-            if ((float) $inlineCost !== 0.0) {
+            if (! self::isExactZero($inlineCost)) {
                 throw new RuntimeException('RESPONSE_COST_REPORTED_NONZERO');
             }
 
@@ -235,7 +235,7 @@ final class FreeCloudProductDraftGenerator
             if (! is_numeric($cost) || ($usage !== null && ! is_numeric($usage))) {
                 throw new RuntimeException('RESPONSE_COST_NOT_VERIFIED_ZERO');
             }
-            if ((float) $cost !== 0.0 || ($usage !== null && (float) $usage !== 0.0)) {
+            if (! self::isExactZero($cost) || ($usage !== null && ! self::isExactZero($usage))) {
                 throw new RuntimeException('RESPONSE_COST_REPORTED_NONZERO');
             }
 
@@ -243,6 +243,19 @@ final class FreeCloudProductDraftGenerator
         }
 
         throw new RuntimeException('RESPONSE_COST_NOT_VERIFIED_ZERO');
+    }
+
+    /**
+     * Provider decimal strings must be mathematically zero, not merely round
+     * to zero in a PHP double (e.g. a nonzero "1e-9999" underflows to 0.0).
+     */
+    private static function isExactZero(mixed $value): bool
+    {
+        if (is_string($value)) {
+            return preg_match('/\A[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?[0-9]+)?\z/', $value) === 1;
+        }
+
+        return $value === 0 || $value === 0.0;
     }
 
     /** @return array<string, mixed> */
