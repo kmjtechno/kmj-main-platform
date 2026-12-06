@@ -34,7 +34,7 @@ final class MailAttachmentScannerTest extends TestCase
         foreach ([
             ["stream: Synthetic.Test FOUND\0", 'infected'],
             ["stream: INSTREAM size limit exceeded. ERROR\0", 'unavailable'],
-            ["stream: OK", 'unavailable'],
+            ['stream: OK', 'unavailable'],
             ["stream: OK\0unexpected", 'unavailable'],
             ["OK\0", 'unavailable'],
             ['', 'unavailable'],
