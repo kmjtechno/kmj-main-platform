@@ -91,6 +91,25 @@ query "INSERT INTO organizations (id,name,created_at,updated_at) VALUES
  VALUES
  ('70000000-0000-4000-8000-000000000007','qa-synthetic-a','VENDOR.PREUPGRADE.A','trial','active','10000000-0000-4000-8000-000000000001',NOW(),NOW()+INTERVAL '30 days',NOW(),NOW()),
  ('80000000-0000-4000-8000-000000000008','qa-synthetic-b','VENDOR.PREUPGRADE.B','trial','active','20000000-0000-4000-8000-000000000002',NOW(),NOW()+INTERVAL '30 days',NOW(),NOW());" >/dev/null
+# A synthetic legacy mail draft must survive both directions with its body,
+# primary recipient and private mailbox owner unchanged.
+query "WITH actor AS (
+ INSERT INTO users (name,email,password,created_at,updated_at)
+ VALUES ('Synthetic mail owner','mail-upgrade@example.invalid','not-a-login-hash',NOW(),NOW())
+ RETURNING id
+ )
+ INSERT INTO kmj_mail_messages
+ (mailbox_user_id,sender_user_id,thread_id,folder,subject,body,recipient_email,created_at,updated_at)
+ SELECT id,id,'90000000-0000-4000-8000-000000000009','drafts','Synthetic legacy draft','Synthetic body','receiver@example.invalid',NOW(),NOW() FROM actor;" >/dev/null
+mail_fingerprint="SELECT md5(string_agg(m.mailbox_user_id::text || ':' || m.sender_user_id::text ||
+ ':' || m.thread_id::text || ':' || m.folder || ':' || m.subject || ':' || m.body ||
+ ':' || m.recipient_email, '|' ORDER BY m.id))
+ FROM kmj_mail_messages m JOIN users u ON u.id=m.mailbox_user_id
+ WHERE u.email='mail-upgrade@example.invalid'"
+mail_before="$(query "$mail_fingerprint")"
+[[ "$mail_before" =~ ^[a-f0-9]{32}$ ]] || {
+  echo 'PG18_UPGRADE_BLOCKED=NO_MAIL_FIXTURE'; exit 2;
+}
 fingerprint="SELECT md5(string_agg(
  o.id::text || ':' || p.product_code || ':' || l.id::text,
  '|' ORDER BY o.id, p.product_code, l.id))
@@ -124,6 +143,11 @@ php artisan migrate --force --no-interaction --no-ansi >/dev/null
   echo 'PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=PASS'
+[[ "$(query "$mail_fingerprint")" == "$mail_before" &&
+   "$(query "SELECT (count(*)=1 AND count(external_recipient_extras)=0)::int FROM kmj_mail_messages WHERE thread_id='90000000-0000-4000-8000-000000000009'")" == 1 ]] || {
+  echo 'PG18_UPGRADE_PRESERVED_LEGACY_MAIL=FAIL'; exit 1;
+}
+echo 'PG18_UPGRADE_PRESERVED_LEGACY_MAIL=PASS'
 
 # Revert the newly applied batch; historical rows must remain intact.
 php artisan migrate:rollback --step=6 --force --no-interaction --no-ansi >/dev/null
@@ -139,6 +163,10 @@ php artisan migrate:rollback --step=6 --force --no-interaction --no-ansi >/dev/n
   echo 'PG18_UPGRADE_ROLLBACK_SCHEMA=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=PASS'
+[[ "$(query "$mail_fingerprint")" == "$mail_before" ]] || {
+  echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_LEGACY_MAIL=FAIL'; exit 1;
+}
+echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_LEGACY_MAIL=PASS'
 
 # Drop only our second empty-of-production, network-isolated synthetic DB.
 docker exec -u postgres "$container" dropdb -h /var/run/postgresql \
