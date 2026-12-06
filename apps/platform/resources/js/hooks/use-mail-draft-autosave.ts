@@ -155,16 +155,19 @@ export function useMailDraftAutosave({
         ) {
             return;
         }
-        const timer = window.setTimeout(() => {
-            void save(
-                pending.current ?? {
-                    ...fields,
-                    client_key: clientKey,
-                    ...(draftId !== null ? { draft_id: draftId } : {}),
-                    ...(revision ? { draft_revision: revision } : {}),
-                },
-            );
-        }, manual ? 0 : 6000);
+        const timer = window.setTimeout(
+            () => {
+                void save(
+                    pending.current ?? {
+                        ...fields,
+                        client_key: clientKey,
+                        ...(draftId !== null ? { draft_id: draftId } : {}),
+                        ...(revision ? { draft_revision: revision } : {}),
+                    },
+                );
+            },
+            manual ? 0 : 6000,
+        );
         return () => window.clearTimeout(timer);
     }, [
         active,
