@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-private-attachment-store-20261206',
+        title: 'KMJ Mail: private encrypted draft attachment intake',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in owner/staff draft attachment intake, local antivirus clean-only admission, encrypted filename and bytes, bounded storage, exact request retry, private metadata readback and authorized removal. Existing draft send is blocked while attachments lack a qualified delivery contract.',
+        evidence:
+            'Additive schema with rollback protection, internal/external authorization and failure tests, and seven-migration PostgreSQL upgrade checks authored. Real scanner, upload UI, download and MIME delivery remain pending.',
+    },
+    {
         id: 'enterprise-mail-attachment-scan-20261206',
         title: 'KMJ Mail: private attachment admission and local antivirus foundation',
         state: 'active',

@@ -10,7 +10,7 @@ namespace App\Services\Mail;
  *
  * A clean verdict is not authorization to publish or send an attachment.
  */
-final class MailAttachmentScanner
+final class MailAttachmentScanner implements AttachmentVirusScanner
 {
     public const MAX_BYTES = 8 * 1024 * 1024;
 

@@ -380,6 +380,7 @@ final class NativeMailService
                 return $draftId; // Idempotent retry: never duplicate inbox delivery.
             }
             abort_unless($draft->folder === 'drafts', 409);
+            PrivateDraftAttachmentStore::blockUnsupportedSend($senderId, $draftId);
             abort_if($draft->recipient_email !== null || $draft->recipient_user_id === null, 422);
             $recipientId = (int) $draft->recipient_user_id;
             $this->validRecipient($recipientId);
