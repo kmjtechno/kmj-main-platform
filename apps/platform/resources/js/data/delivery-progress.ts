@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-scoped-device-credential-20261206',
+        title: 'ModelFabric: device-bound short-lived credential provisioning',
+        state: 'active',
+        detail: 'SOURCE ONLY: an internal default-off issuer binds a short-lived credential to a configured tenant, paired device, project, exact owner-consent digest and original device credential. Revocation, expiry, rotation or changed scope denies verification. Existing generic inference endpoints reject the separate credential prefix.',
+        evidence:
+            'Regression covers a redeemed device, explicit consent, duplicate issuance, secret-free storage, token expiry, revocation and device credential rotation. A protected client exchange, dispatcher and request-time native free-cloud admission still require implementation and independent runtime QA; no production credential or inference is claimed.',
+    },
+    {
         id: 'modelfabric-codebridge-native-admission-contract-20261206',
         title: 'ModelFabric: CodeBridge native free-cloud admission contract',
         state: 'active',
