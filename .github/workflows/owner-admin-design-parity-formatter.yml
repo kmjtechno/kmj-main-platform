@@ -8,6 +8,8 @@ on:
       - 'apps/platform/resources/js/components/ai-provider-connect-hub.tsx'
       - 'apps/platform/resources/js/components/operator-command-os.tsx'
       - 'apps/platform/resources/js/hooks/use-mail-draft-autosave.ts'
+      - 'apps/platform/resources/js/hooks/use-private-draft-attachments.ts'
+      - 'apps/platform/visual/mail-workspace.tsx'
       - 'apps/platform/resources/js/components/mail-html-preview.tsx'
       - 'apps/platform/scripts/check-owner-design-parity.test.mjs'
       - 'apps/platform/scripts/check-modelfabric.test.mjs'
@@ -48,6 +50,8 @@ jobs:
             resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
             resources/js/hooks/use-mail-draft-autosave.ts \
+            resources/js/hooks/use-private-draft-attachments.ts \
+            visual/mail-workspace.tsx \
             resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
@@ -70,6 +74,8 @@ jobs:
             resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
             resources/js/hooks/use-mail-draft-autosave.ts \
+            resources/js/hooks/use-private-draft-attachments.ts \
+            visual/mail-workspace.tsx \
             resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
