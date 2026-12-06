@@ -103,13 +103,21 @@ export function usePrivateDraftAttachments(
                     setReceipt({
                         scope,
                         items: data.attachments,
-                        manifest: typeof data.manifest === 'string' ? data.manifest : null,
+                        manifest:
+                            typeof data.manifest === 'string'
+                                ? data.manifest
+                                : null,
                         status: 'ready',
                     });
                 }
             } catch {
                 if (!controller.signal.aborted) {
-                    setReceipt({ scope, items: [], manifest: null, status: 'error' });
+                    setReceipt({
+                        scope,
+                        items: [],
+                        manifest: null,
+                        status: 'error',
+                    });
                 }
             }
         })();
