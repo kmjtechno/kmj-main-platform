@@ -1148,3 +1148,113 @@
         min-height: 180px;
     }
 }
+
+/* Enterprise V3 — compact split compose and the actual branded email views. */
+.kmj-mail-approved-shell .kmj-mail-template-heading,
+.kmj-mail-approved-shell .kmj-mail-preview-tools,
+.kmj-mail-approved-shell .kmj-mail-compose-preview-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.kmj-mail-approved-shell .kmj-mail-html-preview {
+    overflow: hidden;
+    border: 1px solid #34445b;
+    border-radius: 12px;
+    background: #111c2b;
+}
+.kmj-mail-approved-shell .kmj-mail-reader > .kmj-mail-html-preview {
+    margin: 12px;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools {
+    padding: 12px 14px;
+    border-bottom: 1px solid #34445b;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools strong,
+.kmj-mail-approved-shell .kmj-mail-preview-tools small {
+    display: block;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools strong {
+    color: #f0f4fb;
+    font-size: 13px;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools small {
+    margin-top: 3px;
+    color: #b0bed2;
+    font-size: 11px;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools [role='group'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools button {
+    min-height: 34px;
+    padding: 6px 11px;
+    border: 1px solid #40516a;
+    border-radius: 7px;
+    color: #c3d0e2;
+    font-size: 12px;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-tools button[aria-pressed='true'] {
+    border-color: #ca3655;
+    background: #381e32;
+    color: #fff;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-frame {
+    display: block;
+    width: 100%;
+    min-height: 540px;
+    border: 0;
+    background: #edf0f4;
+}
+.kmj-mail-approved-shell .kmj-mail-preview-text {
+    margin: 0;
+    min-height: 260px;
+    max-height: 620px;
+    padding: 16px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #d8e3f2;
+    font-size: 13px;
+    line-height: 1.65;
+}
+.kmj-mail-approved-shell .kmj-mail-compose-preview-actions {
+    border: 1px solid #34445b;
+    border-radius: 9px;
+    padding: 9px 11px;
+    background: #141f2e;
+}
+@media (min-width: 1121px) {
+    .kmj-mail-approved-shell[data-view='compose'][data-compose-focus='false']
+        .kmj-mail-compose-overlay-layout {
+        padding: 0;
+        background: transparent;
+    }
+    .kmj-mail-approved-shell[data-view='compose'][data-compose-focus='false']
+        .kmj-mail-floating-compose {
+        max-width: none;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+    }
+    .kmj-mail-approved-shell[data-view='compose'][data-compose-focus='false']
+        .kmj-mail-floating-compose > div {
+        padding: 16px;
+    }
+    .kmj-mail-approved-shell[data-view='compose'][data-compose-focus='false']
+        .kmj-mail-floating-compose textarea {
+        min-height: 260px;
+    }
+}
+@media (max-width: 700px) {
+    .kmj-mail-approved-shell .kmj-mail-preview-frame {
+        min-height: 440px;
+    }
+    .kmj-mail-approved-shell .kmj-mail-reader > .kmj-mail-html-preview {
+        margin: 8px;
+    }
+}
