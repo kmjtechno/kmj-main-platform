@@ -16,6 +16,9 @@ on:
       - '.github/workflows/locked-ui-responsive-qa.yml'
       - '.github/workflows/disposable-postgres-release-gate.yml'
       - 'scripts/ci/test_release_action_pins.py'
+      - '.github/workflows/staging-vps-deploy-fixed.yml'
+      - '.github/workflows/kmj-root-stage-source-only.yml'
+      - '.github/workflows/elite-owner-activation-broker.yml'
 
 permissions:
   contents: read
