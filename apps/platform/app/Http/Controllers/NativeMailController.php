@@ -111,6 +111,9 @@ final class NativeMailController
             // Mail Engine queue or proof of delivery to a recipient.
             'platformSubmissionCounts' => $queue,
             'nativeHealth' => $health->snapshot(),
+            'deliveryMode' => app()->environment('staging') && config('mail.default') === 'log'
+                ? 'isolated_staging' : 'standard',
+            'ownerOutboundState' => $this->external->capability($owner)['state'],
             'staff' => $this->mail->activeStaff(),
             'legacyTransport' => [
                 'active' => $smtp['active'],
