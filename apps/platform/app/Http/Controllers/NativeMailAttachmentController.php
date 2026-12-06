@@ -24,8 +24,11 @@ final class NativeMailAttachmentController
 
     public function index(Request $request, string $portal, int $message): JsonResponse
     {
+        $items = $this->attachments->list($this->actor($request, $portal), $message);
+
         return response()->json([
-            'attachments' => $this->attachments->list($this->actor($request, $portal), $message),
+            'attachments' => $items,
+            'manifest' => PrivateDraftAttachmentStore::manifest($items),
         ], 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
