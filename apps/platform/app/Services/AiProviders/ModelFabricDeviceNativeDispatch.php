@@ -74,7 +74,19 @@ final class ModelFabricDeviceNativeDispatch
         return ['messages' => [['role' => 'user', 'content' => $message['content']]], 'max_tokens' => $body['max_tokens'], 'scope' => $scope];
     }
 
-    /** @return array{status: string, content?: string, model?: string} */
+    /**
+     * Every call must re-read live authorization; provider I/O can revoke it.
+     *
+     * @param  \Closure(): bool  $guard
+     *
+     * @phpstan-impure
+     */
+    private function recheck(\Closure $guard): bool
+    {
+        return $guard();
+    }
+
+    /** @return array{status: 'COMPLETED', content: string, model: string}|array{status: 'DENIED'|'NOT_ADMITTED'|'NOT_COMPLETED'} */
     public function complete(
         #[\SensitiveParameter] string $credential,
         #[\SensitiveParameter] string $plain,
@@ -111,17 +123,17 @@ final class ModelFabricDeviceNativeDispatch
         if (DB::table('ai_model_device_consents')->where('id', $consent)
             ->where('source_scope_sha256', $approved['scope'])->whereNull('revoked_at')
             ->where('expires_at', '>', now())->whereNull('native_dispatch_started_at')
-            ->update(['native_dispatch_started_at' => now(), 'updated_at' => now()]) !== 1 || ! $valid()) {
+            ->update(['native_dispatch_started_at' => now(), 'updated_at' => now()]) !== 1 || ! $this->recheck($valid)) {
             return ['status' => 'DENIED'];
         }
 
         $digest = hash('sha256', self::ENDPOINT."\n".$plain."\n".$raw);
         $proof = $this->admission->issue($token, $digest);
-        if ($proof === null || ! is_string($proof['ticket'] ?? null) || ! $valid()) {
+        if ($proof === null || ! is_string($proof['ticket'] ?? null) || ! $this->recheck($valid)) {
             return ['status' => 'NOT_ADMITTED'];
         }
         $route = $this->admission->consume($token, $proof['ticket'], $digest);
-        if ($route === null || ! $valid()) {
+        if ($route === null || ! $this->recheck($valid)) {
             return ['status' => 'NOT_ADMITTED'];
         }
         $result = $this->gateway->complete(
@@ -129,7 +141,7 @@ final class ModelFabricDeviceNativeDispatch
             strictFreeCloud: true, maxCodingTokens: $approved['max_tokens'], nativeRoute: $route,
             dispatchAllowed: $valid,
         );
-        if (! $result['ok'] || ! is_string($result['content']) || ! is_string($result['model']) || ! $valid()) {
+        if (! $result['ok'] || ! is_string($result['content']) || ! is_string($result['model']) || ! $this->recheck($valid)) {
             return ['status' => 'NOT_COMPLETED'];
         }
 
