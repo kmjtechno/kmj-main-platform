@@ -187,6 +187,58 @@ final class PrivateDraftAttachmentStore
     }
 
     /**
+     * Submitted attachments remain sender-private even after moving the mail
+     * to Archive or Trash. Only the frozen manifest may authorize readback.
+     *
+     * @return list<array{id:string,name:string,mime:string,bytes:int,sha256:string,state:string}>
+     */
+    public function submittedList(User $sender, int $messageId): array
+    {
+        $this->access->require($sender, 'mailbox.read');
+        abort_unless(Schema::hasTable(self::TABLE)
+            && Schema::hasColumn('kmj_mail_messages', 'attachment_manifest_sha256'), 404);
+        $ownerId = (int) $sender->getKey();
+        $message = DB::table('kmj_mail_messages')->where('id', $messageId)
+            ->where('mailbox_user_id', $ownerId)->where('sender_user_id', $ownerId)
+            ->whereNotNull('recipient_email')->whereNotNull('attachment_manifest_sha256')
+            ->whereNotNull('delivery_state')->whereIn('folder', ['sent', 'archive', 'trash'])->first();
+        abort_if($message === null, 404);
+        $items = array_values(DB::table(self::TABLE)->where('owner_user_id', $ownerId)
+            ->where('message_id', $messageId)->orderBy('id')->limit(MailAttachmentPolicy::MAX_FILES + 1)
+            ->get(['id', 'encrypted_name', 'mime', 'byte_size', 'sha256'])
+            ->map(fn (object $row): array => $this->receipt($row))->all());
+        abort_unless(self::manifest($items) === $message->attachment_manifest_sha256
+            && $this->policy->permitsBatch(count($items), array_sum(array_column($items, 'bytes'))), 409);
+
+        return $items;
+    }
+
+    /** @return array{name:string,mime:string,bytes:string} */
+    public function submittedDownload(User $sender, int $messageId, string $attachmentId): array
+    {
+        $items = $this->submittedList($sender, $messageId);
+        abort_unless(in_array($attachmentId, array_column($items, 'id'), true), 404);
+        $row = DB::table(self::TABLE)->where('owner_user_id', (int) $sender->getKey())
+            ->where('message_id', $messageId)->where('id', $attachmentId)->first();
+        abort_if($row === null, 404);
+        $file = $this->verifiedFile($row);
+        $fresh = $sender->fresh();
+        abort_unless($fresh instanceof User, 403);
+        $current = $this->submittedList($fresh, $messageId);
+        abort_unless(self::manifest($items) === self::manifest($current), 409);
+        abort_unless(in_array([
+            'id' => $attachmentId,
+            'name' => $file['name'],
+            'mime' => $file['mime'],
+            'bytes' => strlen($file['bytes']),
+            'sha256' => hash('sha256', $file['bytes']),
+            'state' => 'clean_private',
+        ], $current, true), 409);
+
+        return $file;
+    }
+
+    /**
      * Return a verified copy for an authorized sender only. No preview, public
      * URL, or storage path is exposed. Rescan the exact bytes before release.
      *
