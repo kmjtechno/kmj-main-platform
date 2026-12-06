@@ -7,6 +7,8 @@ on:
       - 'apps/platform/resources/js/pages/**'
       - 'apps/platform/resources/js/components/ai-provider-connect-hub.tsx'
       - 'apps/platform/resources/js/components/operator-command-os.tsx'
+      - 'apps/platform/resources/js/hooks/use-mail-draft-autosave.ts'
+      - 'apps/platform/resources/js/components/mail-html-preview.tsx'
       - 'apps/platform/scripts/check-owner-design-parity.test.mjs'
       - 'apps/platform/scripts/check-modelfabric.test.mjs'
       - 'apps/platform/scripts/check-owner-product-editor-state.test.mjs'
@@ -45,6 +47,8 @@ jobs:
             resources/js/pages/operator-mail-smtp.tsx \
             resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
+            resources/js/hooks/use-mail-draft-autosave.ts \
+            resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
             scripts/mail-workspace-browser-verify.mjs \
@@ -65,6 +69,8 @@ jobs:
             resources/js/pages/operator-mail-smtp.tsx \
             resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
+            resources/js/hooks/use-mail-draft-autosave.ts \
+            resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
             scripts/mail-workspace-browser-verify.mjs \

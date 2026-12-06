@@ -214,6 +214,76 @@ final class NativeMailController
             ->with('status', 'Draft saved in your private KMJ mailbox.');
     }
 
+    /**
+     * Save one private draft without navigating away or sending mail. A stable
+     * creation key handles lost responses and the saved revision prevents a
+     * second tab from overwriting a more recent draft.
+     */
+    public function autosaveDraft(Request $request, string $portal): JsonResponse
+    {
+        $user = $this->user($request, $portal);
+        $input = $request->validate([
+            'client_key' => ['required', 'uuid'],
+            'draft_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'draft_revision' => ['required_with:draft_id', 'nullable', 'regex:/^[a-f0-9]{64}$/D'],
+            'recipient_type' => ['required', 'in:internal,external'],
+            'recipient_id' => ['exclude_unless:recipient_type,internal', 'nullable', 'integer', 'min:1'],
+            'recipient_email' => ['exclude_unless:recipient_type,external', 'nullable', 'email', 'max:254'],
+            'subject' => ['present', 'nullable', 'string', 'max:180'],
+            'body' => ['present', 'nullable', 'string', 'max:12000'],
+        ]);
+        $external = $input['recipient_type'] === 'external';
+        $email = $external && isset($input['recipient_email'])
+            ? $this->external->normalizeRecipient((string) $input['recipient_email']) : null;
+        $recipient = ! $external && isset($input['recipient_id']) ? (int) $input['recipient_id'] : null;
+        $subject = trim((string) $input['subject']);
+        $body = (string) $input['body'];
+        $draftId = isset($input['draft_id']) ? (int) $input['draft_id'] : null;
+        $revision = $input['draft_revision'] ?? null;
+        $key = (string) $input['client_key'];
+
+        $receipt = DB::transaction(function () use ($user, $draftId, $revision, $key, $external, $email, $recipient, $subject, $body): array {
+            $id = (int) $user->getKey();
+            User::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            $query = DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
+                ->where('sender_user_id', $id);
+            $row = ($draftId === null ? $query->where('client_key', $key) : $query->where('id', $draftId))
+                ->lockForUpdate()->first();
+            abort_if($draftId !== null && $row === null, 404);
+
+            if ($row !== null) {
+                abort_unless($row->folder === 'drafts', 409);
+                $current = NativeMailService::draftRevision($row);
+                $same = $row->recipient_email === $email
+                    && ($row->recipient_user_id === null ? null : (int) $row->recipient_user_id) === $recipient
+                    && $row->subject === $subject && $row->body === $body;
+
+                if ($same) {
+                    // A retry after a lost response must not create or edit
+                    // another record, even if the previous revision is stale.
+                    return ['draft_id' => (int) $row->id, 'draft_revision' => $current];
+                }
+                abort_unless(is_string($revision) && hash_equals($current, $revision), 409);
+                $draftId = (int) $row->id;
+            }
+
+            $savedId = $external
+                ? $this->external->saveDraft($user, $draftId, $email, $subject, $body)
+                : $this->mail->saveDraft($user, $draftId, $recipient, $subject, $body);
+            if ($row === null) {
+                DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
+                    ->where('id', $savedId)->where('folder', 'drafts')->update(['client_key' => $key]);
+            }
+            $saved = DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
+                ->where('id', $savedId)->where('folder', 'drafts')->first();
+            abort_if($saved === null, 409);
+
+            return ['draft_id' => $savedId, 'draft_revision' => NativeMailService::draftRevision($saved)];
+        });
+
+        return response()->json($receipt, 200, ['Cache-Control' => 'private, no-store, max-age=0']);
+    }
+
     public function sendDraft(Request $request, string $portal, int $message): RedirectResponse
     {
         $user = $this->user($request, $portal);
@@ -247,6 +317,7 @@ final class NativeMailController
             'recipient_email' => ['exclude_unless:recipient_type,external', 'required', 'email', 'max:254'],
             'subject' => ['required', 'string', 'min:1', 'max:180'],
             'body' => ['required', 'string', 'min:1', 'max:12000'],
+            'draft_revision' => ['sometimes', 'nullable', 'regex:/^[a-f0-9]{64}$/D'],
         ]);
         $external = $input['recipient_type'] === 'external';
         $email = $external ? $this->external->normalizeRecipient((string) $input['recipient_email']) : null;
@@ -255,7 +326,8 @@ final class NativeMailController
         $body = trim((string) $input['body']);
         abort_if($subject === '' || $body === '', 422);
 
-        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body): void {
+        $revision = $input['draft_revision'] ?? null;
+        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body, $revision): void {
             $id = (int) $user->getKey();
             // Keep the sender-before-message lock order used by external quota
             // and submission. All edits roll back if the send is rejected.
@@ -273,6 +345,7 @@ final class NativeMailController
                 return;
             }
             abort_unless($draft->folder === 'drafts', 409);
+            abort_if(is_string($revision) && ! hash_equals(NativeMailService::draftRevision($draft), $revision), 409);
 
             if ($external) {
                 $this->external->saveDraft($user, $message, $email, $subject, $body);

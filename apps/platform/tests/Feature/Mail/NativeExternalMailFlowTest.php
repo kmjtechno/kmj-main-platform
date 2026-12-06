@@ -497,6 +497,58 @@ final class NativeExternalMailFlowTest extends TestCase
         Queue::assertPushed(SubmitNativeExternalMail::class, 1);
     }
 
+    public function test_external_autosave_requires_no_transport_and_never_queues_mail(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'external',
+            'recipient_email' => 'client@example.com', 'subject' => 'Draft', 'body' => 'Private',
+        ];
+        $response = $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $response->json('draft_id');
+        $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk()
+            ->assertExactJson($response->json());
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'recipient_email' => 'client@example.com',
+        ]);
+        $this->postJson('/operator/mail/drafts/autosave', array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $response->json('draft_revision'),
+            'recipient_email' => 'invalid address',
+        ]))->assertUnprocessable();
+        Queue::assertNotPushed(SubmitNativeExternalMail::class);
+        Mail::assertNothingSent();
+    }
+
+    public function test_old_drafts_count_toward_today_submission_quota(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        $draftIds = [];
+        for ($i = 0; $i < 21; $i++) {
+            $draftId = $service->saveDraft($owner, null, 'client@example.com', 'Draft '.$i, 'Private body');
+            DB::table('kmj_mail_messages')->where('id', $draftId)->update([
+                'created_at' => now()->subDay(),
+            ]);
+            $draftIds[] = $draftId;
+        }
+
+        foreach (array_slice($draftIds, 0, 20) as $draftId) {
+            $service->sendDraft($owner, $draftId);
+        }
+        $service->sendDraft($owner, $draftIds[0]);
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draftIds[20].'/send')
+            ->assertSessionHasErrors('recipient_email');
+
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $draftIds[20], 'folder' => 'drafts']);
+        self::assertSame(20, DB::table('operator_action_audits')
+            ->where('action', 'kmj_mail_external_queued')->count());
+        Queue::assertPushed(SubmitNativeExternalMail::class, 20);
+    }
+
     public function test_internal_customer_cannot_send_external_and_staff_needs_explicit_owner_alias(): void
     {
         $owner = $this->owner();

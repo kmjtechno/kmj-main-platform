@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-private-draft-autosave-20261206',
+        title: 'KMJ Mail: private autosave and conflict-safe draft editing',
+        state: 'active',
+        detail: 'SOURCE ONLY: six-second server-side autosave for standalone composition, stable draft creation key, saved content revision, exact replay handling and stale-tab edit/send rejection. No private body is written to browser local storage. Explicit save retains the composer. Reply drafts retain manual saving pending thread-preserving integration.',
+        evidence:
+            'Private autosave API, composer state, internal/external no-send and retry regressions, and five-width synthetic browser tests authored. Exact-head CI, authenticated staging QA and native delivery remain required.',
+    },
+    {
         id: 'enterprise-mail-branded-workspace-20261206',
         title: 'KMJ Mail: premium workspace and branded HTML previews',
         state: 'active',

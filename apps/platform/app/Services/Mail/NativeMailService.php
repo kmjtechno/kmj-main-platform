@@ -181,9 +181,25 @@ final class NativeMailService
                 'folder' => (string) $row->folder,
                 'subject' => (string) $row->subject,
                 'body' => (string) $row->body,
+                'draft_revision' => $row->folder === 'drafts' ? self::draftRevision($row) : null,
                 'at' => (string) ($row->sent_at ?? $row->created_at),
             ])->values()->all()),
         ];
+    }
+
+    /** Fingerprint the saved draft, not the browser's unsaved text. */
+    public static function draftRevision(object $row): string
+    {
+        $fields = get_object_vars($row);
+
+        return hash('sha256', json_encode([
+            (int) $fields['id'],
+            (string) $fields['folder'],
+            $fields['recipient_user_id'] === null ? null : (int) $fields['recipient_user_id'],
+            $fields['recipient_email'],
+            (string) $fields['subject'],
+            (string) $fields['body'],
+        ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     public function saveDraft(User $user, ?int $draftId, ?int $recipientId, string $subject, string $body): int
@@ -233,7 +249,7 @@ final class NativeMailService
             $existing = DB::table('kmj_mail_messages')
                 ->where('mailbox_user_id', $senderId)->where('client_key', $clientKey)->first();
             if ($existing !== null) {
-                if ($existing->recipient_email !== null
+                if ($existing->folder !== 'sent' || $existing->recipient_email !== null
                     || (int) $existing->recipient_user_id !== $recipientId
                     || $existing->subject !== $subject || $existing->body !== $body) {
                     throw ValidationException::withMessages(['client_key' => 'This submission key was already used for a different message.']);
