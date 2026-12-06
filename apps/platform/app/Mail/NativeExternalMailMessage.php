@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Services\Mail\ExternalRecipientSet;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
@@ -19,12 +20,16 @@ final class NativeExternalMailMessage extends Mailable
         public readonly string $heading,
         public readonly string $messageBody,
         public readonly string $senderAddress,
+        private readonly ?ExternalRecipientSet $recipientSet = null,
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
             from: new Address($this->senderAddress, 'KMJ TECHNO'),
+            to: $this->recipientSet === null ? [] : [new Address($this->recipientSet->to)],
+            cc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet->cc ?? []),
+            bcc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet->bcc ?? []),
             subject: $this->heading,
         );
     }

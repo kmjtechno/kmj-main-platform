@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Jobs\SubmitNativeExternalMail;
+use App\Mail\NativeExternalMailMessage;
 use App\Models\User;
 use App\Services\Mail\EnterpriseMailTheme;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Mailer;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
@@ -283,6 +286,58 @@ final class NativeExternalMailFlowTest extends TestCase
         $this->assertNull(session()->getOldInput('smtp_login'));
         $this->assertNull(session()->getOldInput('password'));
         Mail::assertNothingOutgoing();
+    }
+
+    public function test_bounded_recipient_set_preserves_blind_copy_privacy_in_mime(): void
+    {
+        $recipients = ExternalRecipientSet::fromAddresses(' TO@example.net ', ['Copy@example.net'], ['Blind@example.net']);
+        self::assertSame(3, $recipients->deliveryCount());
+        self::assertSame(['to' => 'to@example.net', 'cc' => ['copy@example.net']], $recipients->visibleRecipients());
+        self::assertSame(['blind@example.net'], $recipients->senderPrivateRecipients()['bcc']);
+
+        // Entirely in-memory transport, no SMTP network connection.
+        $transport = new ArrayTransport;
+        $mailer = new Mailer('recipient-contract-test', app('view'), $transport, app('events'));
+        $mailer->send(new NativeExternalMailMessage('Recipient privacy test', 'Synthetic message only.', 'info@kmjtechno.com', $recipients));
+        $sent = $transport->messages()->first();
+        self::assertNotNull($sent);
+
+        $envelopeRecipients = array_map(static fn ($address): string => $address->getAddress(), $sent->getEnvelope()->getRecipients());
+        sort($envelopeRecipients);
+        self::assertSame(['blind@example.net', 'copy@example.net', 'to@example.net'], $envelopeRecipients);
+        $wire = $sent->getMessage()->toString();
+        self::assertStringContainsString('copy@example.net', $wire);
+        self::assertStringContainsString('to@example.net', $wire);
+        self::assertStringNotContainsString('blind@example.net', $wire);
+        self::assertDoesNotMatchRegularExpression('/^Bcc:/mi', $wire);
+        self::assertDatabaseCount('kmj_mail_messages', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_recipient_set_rejects_duplicates_malformed_values_and_excess_fanout(): void
+    {
+        $bad = [
+            ['to@example.net', ['TO@example.net'], []],
+            ['to@example.net', ['copy@example.net'], ['COPY@example.net']],
+            ['to@example.net', [], ['Name <blind@example.net>']],
+            ["to@example.net\r\nBcc: injected@example.net", [], []],
+            ['to@example.net', [], ['a@example.net,b@example.net']],
+            ['to@example.net', ['x' => 'copy@example.net'], []],
+            ['to@example.net', [], [123]],
+            ['to@example.net', ['a@example.net', 'b@example.net', 'c@example.net'], ['d@example.net', 'e@example.net']],
+        ];
+
+        foreach ($bad as [$to, $cc, $bcc]) {
+            try {
+                ExternalRecipientSet::fromAddresses($to, $cc, $bcc);
+                self::fail('Invalid recipient set accepted.');
+            } catch (ValidationException) {
+                self::assertTrue(true);
+            }
+        }
+
+        self::assertSame(1, ExternalRecipientSet::fromAddresses('to@example.net')->deliveryCount());
+        Queue::assertNothingPushed();
     }
 
     public function test_native_loopback_smtp_transport_has_automatic_starttls_disabled(): void
