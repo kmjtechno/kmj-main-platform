@@ -142,12 +142,16 @@ final class NativeExternalMailService
             || ($replyToId !== null && $recipients->deliveryCount() !== 1)), 422);
         $extras = $recipients?->storedExtras();
 
-        return DB::transaction(function () use ($user, $draftId, $recipientEmail, $subject, $body, $replyToId, $extras): int {
+        return DB::transaction(function () use ($user, $draftId, $recipientEmail, $subject, $body, $replyToId, $extras, $recipients): int {
             $thread = $this->internal->draftThreadId($user, $draftId, null, $recipientEmail, $replyToId, $extras);
             $userId = (int) $user->getKey();
             $now = now();
 
             if ($draftId !== null) {
+                if ($recipients === null) {
+                    abort_if(DB::table('kmj_mail_messages')->where('id', $draftId)
+                        ->where('mailbox_user_id', $userId)->whereNotNull('external_recipient_extras')->exists(), 409);
+                }
                 $updated = DB::table('kmj_mail_messages')
                     ->where('id', $draftId)
                     ->where('mailbox_user_id', $userId)
@@ -155,7 +159,7 @@ final class NativeExternalMailService
                     ->update([
                         'recipient_user_id' => null,
                         'recipient_email' => $recipientEmail,
-                'external_recipient_extras' => $extras,
+                        'external_recipient_extras' => $extras,
                         'thread_id' => $thread,
                         'subject' => $subject,
                         'body' => $body,
@@ -171,7 +175,7 @@ final class NativeExternalMailService
                 'sender_user_id' => $userId,
                 'recipient_user_id' => null,
                 'recipient_email' => $recipientEmail,
-                        'external_recipient_extras' => $extras,
+                'external_recipient_extras' => $extras,
                 'thread_id' => $thread,
                 'folder' => 'drafts',
                 'subject' => $subject,
