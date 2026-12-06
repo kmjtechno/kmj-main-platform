@@ -203,10 +203,10 @@ try {
                 })
                 .fill('qa@example.invalid');
             await composer
-                .getByRole('textbox', { name: 'Cc addresses' })
+                .getByRole('textbox', { name: 'Cc addresses', exact: true })
                 .fill('copy@example.invalid');
             await composer
-                .getByRole('textbox', { name: 'Bcc addresses' })
+                .getByRole('textbox', { name: 'Bcc addresses', exact: true })
                 .fill('blind@example.invalid');
             await composer
                 .getByRole('textbox', { name: 'Mail subject' })
