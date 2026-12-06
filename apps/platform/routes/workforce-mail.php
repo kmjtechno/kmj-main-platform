@@ -41,6 +41,15 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->whereNumber('message')
         ->middleware('throttle:6,1')
         ->name('kmj-mail.draft-send');
+    Route::get('{portal}/mail/messages/{message}/attachments', [NativeMailAttachmentController::class, 'submittedIndex'])
+        ->whereIn('portal', ['operator', 'team'])->whereNumber('message')
+        ->middleware('throttle:20,1,kmj-mail-submitted-attachment-read')
+        ->name('kmj-mail.submitted-attachment-index');
+    Route::get('{portal}/mail/messages/{message}/attachments/{attachment}/download', [NativeMailAttachmentController::class, 'submittedDownload'])
+        ->whereIn('portal', ['operator', 'team'])->whereNumber('message')->whereUuid('attachment')
+        ->middleware('throttle:6,1,kmj-mail-submitted-attachment-download')
+        ->name('kmj-mail.submitted-attachment-download');
+
     Route::get('{portal}/mail/drafts/{message}/attachments', [NativeMailAttachmentController::class, 'index'])
         ->whereIn('portal', ['operator', 'team'])->whereNumber('message')
         ->middleware('throttle:20,1,kmj-mail-attachment-read')
