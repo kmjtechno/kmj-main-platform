@@ -388,8 +388,11 @@ export default function OwnerModuleShell({
                                 aria-current={
                                     (href.split('#')[0] === url ||
                                         (href === '/operator/mail-engine' &&
-                                            (url.startsWith('/operator/mail-engine/') ||
-                                                url === '/operator/mail/smtp'))) &&
+                                            (url.startsWith(
+                                                '/operator/mail-engine/',
+                                            ) ||
+                                                url ===
+                                                    '/operator/mail/smtp'))) &&
                                     (href.startsWith('/operator/ops#')
                                         ? activeHash
                                             ? href.endsWith(activeHash)
