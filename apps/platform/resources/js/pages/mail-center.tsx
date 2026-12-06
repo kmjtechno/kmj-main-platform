@@ -4,7 +4,9 @@ import JmapOwnerInbox from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
 import '../../css/kmj-mail-approved.css';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useMailDraftAutosave } from '@/hooks/use-mail-draft-autosave';
+import type { DraftFields } from '@/hooks/use-mail-draft-autosave';
 import {
     Archive,
     Mail,
@@ -60,6 +62,7 @@ type ThreadItem = {
     folder: string;
     subject: string;
     body: string;
+    draft_revision?: string | null;
     at: string;
 };
 type Template = {
@@ -195,7 +198,44 @@ export default function MailCenter({
     const [subject, setSubject] = useState('');
     const [body, setBody] = useState('');
     const [replyId, setReplyId] = useState<number | null>(null);
-    const [draftId, setDraftId] = useState<number | null>(null);
+    const draftFields = useMemo<DraftFields>(
+        () => ({
+            recipient_type: recipientType,
+            recipient_email:
+                recipientType === 'external' ? recipientEmail.trim() || null : null,
+            recipient_id:
+                recipientType === 'internal' && recipientId ? Number(recipientId) : null,
+            subject,
+            body,
+        }),
+        [recipientType, recipientEmail, recipientId, subject, body],
+    );
+    const draftAutosave = useMailDraftAutosave({
+        base,
+        fields: draftFields,
+        clientKey,
+        active: view === 'compose',
+        busy,
+        reply: replyId !== null,
+    });
+    const draftId = draftAutosave.draftId;
+    const draftBlocked = draftAutosave.status === 'saving' ||
+        draftAutosave.status === 'error' || draftAutosave.status === 'conflict';
+    const canLeaveComposer = () => {
+        if (view !== 'compose') return true;
+        if (busy || draftAutosave.isSaving()) return false;
+        return !draftAutosave.dirty && !draftBlocked ||
+            window.confirm('Leave the composer? Unsaved edits may be lost. Saved drafts remain in your mailbox.');
+    };
+    useEffect(() => {
+        if (view !== 'compose' || (!draftAutosave.dirty && !draftBlocked)) return;
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [view, draftAutosave.dirty, draftBlocked]);
     const [templateKind, setTemplateKind] = useState(templates[0]?.kind ?? '');
     const [templateQuery, setTemplateQuery] = useState('');
     const activeTemplate = templates.find((t) => t.kind === templateKind);
@@ -218,6 +258,7 @@ export default function MailCenter({
         searchTerm: string = search,
         nextPage = 1,
     ) => {
+        if (!canLeaveComposer()) return;
         setView('mail');
         setSelectedIds([]);
         if (nextFolder !== folder) setMailTab('primary');
@@ -241,7 +282,7 @@ export default function MailCenter({
         setClientKey(crypto.randomUUID());
         setSubject('');
         setBody('');
-        setDraftId(null);
+        draftAutosave.reset();
         setReplyId(null);
         setComposerMinimized(false);
         setComposerFocused(preferredComposerFocus());
@@ -274,7 +315,7 @@ export default function MailCenter({
                 : 'Re: ' + latest.subject,
         );
         setBody('');
-        setDraftId(null);
+        draftAutosave.reset();
         setReplyId(latest.id);
         setComposerMinimized(false);
         setComposerFocused(preferredComposerFocus());
@@ -287,13 +328,20 @@ export default function MailCenter({
             (item) => item.folder === 'drafts',
         );
         if (!selected) return;
-        setRecipientType(selected.recipient_email ? 'external' : 'internal');
+        const type = selected.recipient_email || selected.to_id === null ? 'external' : 'internal';
+        setRecipientType(type);
         setRecipientEmail(selected.recipient_email ?? '');
         setRecipientId(selected.to_id === null ? '' : String(selected.to_id));
         setClientKey(crypto.randomUUID());
         setSubject(selected.subject);
         setBody(selected.body);
-        setDraftId(selected.id);
+        draftAutosave.reset(selected.id, selected.draft_revision ?? null, {
+            recipient_type: type,
+            recipient_email: selected.recipient_email,
+            recipient_id: selected.to_id,
+            subject: selected.subject,
+            body: selected.body,
+        });
         setReplyId(null);
         setComposerMinimized(false);
         setComposerFocused(preferredComposerFocus());
@@ -301,8 +349,10 @@ export default function MailCenter({
         setView('compose');
     };
 
-    const sendBlockReason = busy
+    const sendBlockReason = busy || draftAutosave.status === 'saving'
         ? 'A mail action is in progress.'
+        : draftAutosave.status === 'error' || draftAutosave.status === 'conflict'
+          ? 'Resolve the draft save before sending.'
         : recipientType === 'external' &&
             externalOutbound.state !== 'ready_to_queue'
           ? 'External sending is not activated. You can save a draft.'
@@ -318,22 +368,19 @@ export default function MailCenter({
                   : null;
 
     const closeComposer = () => {
-        if (busy) return;
-        if (
-            (recipientEmail || recipientId || subject || body) &&
-            !window.confirm(
-                'Close without saving? Your unsaved edits will be lost.',
-            )
-        ) {
-            return;
-        }
+        if (!canLeaveComposer()) return;
         setView('mail');
     };
 
     const submit = (action: 'send' | 'draft') => {
-        if (busy) return;
+        if (busy || draftAutosave.isSaving()) return;
+        if (action === 'draft' && draftAutosave.supported) {
+            draftAutosave.saveNow();
+            return;
+        }
         const external = recipientType === 'external';
         if (action === 'send' && sendBlockReason) return;
+        if (!draftAutosave.suspendForSend()) return;
 
         const key = clientKey || crypto.randomUUID();
         setClientKey(key);
@@ -358,6 +405,9 @@ export default function MailCenter({
                       ...(action === 'draft' && draftId
                           ? { draft_id: draftId }
                           : {}),
+                      ...(action === 'send' && draftAutosave.revision
+                          ? { draft_revision: draftAutosave.revision }
+                          : {}),
                       subject,
                       body,
                   };
@@ -373,7 +423,10 @@ export default function MailCenter({
             params,
             {
                 preserveScroll: true,
-                onFinish: () => setBusy(false),
+                onFinish: () => {
+                    draftAutosave.resumeAfterSend();
+                    setBusy(false);
+                },
                 onSuccess: () => setView('mail'),
             },
         );
@@ -451,7 +504,7 @@ export default function MailCenter({
                 .join('\n')
                 .slice(0, 12000),
         );
-        setDraftId(null);
+        draftAutosave.reset();
         setReplyId(null);
         setComposerMinimized(false);
         setComposerFocused(preferredComposerFocus());
@@ -727,7 +780,9 @@ export default function MailCenter({
                         <div className="mt-4 border-t pt-4">
                             <button
                                 type="button"
-                                onClick={() => setView('templates')}
+                                onClick={() => {
+                                    if (canLeaveComposer()) setView('templates');
+                                }}
                                 className="text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm"
                             >
                                 <FileText className="size-4" /> Templates
@@ -1059,6 +1114,7 @@ export default function MailCenter({
                                                 key={item.id}
                                                 type="button"
                                                 onClick={() => {
+                                                    if (!canLeaveComposer()) return;
                                                     setView('mail');
                                                     setSelectedIds([]);
                                                     router.get(
@@ -1677,6 +1733,28 @@ export default function MailCenter({
                                             <p
                                                 role="status"
                                                 aria-live="polite"
+                                                className="text-muted-foreground text-xs"
+                                                id="kmj-mail-draft-status"
+                                            >
+                                                {!draftAutosave.supported
+                                                    ? 'Automatic draft saving is unavailable for this reply or draft.'
+                                                    : draftAutosave.status === 'saving'
+                                                      ? 'Saving private draft…'
+                                                      : draftAutosave.status === 'conflict'
+                                                        ? 'Draft changed in another session. Reopen it before editing or sending.'
+                                                        : draftAutosave.status === 'error'
+                                                          ? 'Draft save not confirmed. Choose Retry save before sending.'
+                                                          : !draftAutosave.valid
+                                                            ? 'Complete or clear the recipient address to save.'
+                                                            : draftAutosave.dirty
+                                                              ? 'Unsaved changes · autosave after 6 seconds'
+                                                              : draftAutosave.status === 'saved' || draftId
+                                                                ? 'Saved in your private KMJ mailbox'
+                                                                : 'Private draft autosave enabled'}
+                                            </p>
+                                            <p
+                                                role="status"
+                                                aria-live="polite"
                                                 id="kmj-mail-send-status"
                                                 className="kmj-mail-send-status text-sm"
                                             >
@@ -1706,10 +1784,12 @@ export default function MailCenter({
                                                     onClick={() =>
                                                         submit('draft')
                                                     }
-                                                    disabled={busy}
+                                                    disabled={busy || draftAutosave.status === 'saving' ||
+                                                        draftAutosave.status === 'conflict' ||
+                                                        (draftAutosave.supported && !draftAutosave.valid)}
                                                     className="min-h-11 rounded-xl border px-5 text-sm font-semibold"
                                                 >
-                                                    Save draft
+                                                    {draftAutosave.status === 'error' ? 'Retry save' : 'Save draft'}
                                                 </button>
                                             </div>
                                         </div>
