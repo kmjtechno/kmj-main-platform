@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\User;
-use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\JmapReadOnlyTransport;
+use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\PlatformOwnerAccess;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
