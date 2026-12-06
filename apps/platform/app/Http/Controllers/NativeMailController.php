@@ -16,6 +16,7 @@ use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Mail\WorkforceMailActions;
 use App\Services\Mail\WorkforceMailCatalog;
 use App\Services\PlatformOwnerAccess;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -216,17 +217,73 @@ final class NativeMailController
     public function sendDraft(Request $request, string $portal, int $message): RedirectResponse
     {
         $user = $this->user($request, $portal);
-        if ($this->external->isExternalDraft($user, $message)) {
-            $this->external->sendDraft($user, $message);
+        // The editor must send the edited draft itself, not create a second
+        // message and leave the stale draft in the Drafts folder.
+        $external = $request->hasAny(['recipient_type', 'recipient_id', 'recipient_email', 'subject', 'body'])
+            ? $this->sendEditedDraft($request, $user, $message)
+            : $this->external->isExternalDraft($user, $message);
+        if ($external) {
+            if (! $request->has('recipient_type')) {
+                $this->external->sendDraft($user, $message);
+            }
 
             return redirect()->to('/'.$portal.'/mail?folder=sent')
                 ->with('status', 'External draft queued for KMJ mail-server submission. Recipient delivery is not confirmed.');
         }
 
-        $this->mail->sendDraft($user, $message);
+        if (! $request->has('recipient_type')) {
+            $this->mail->sendDraft($user, $message);
+        }
 
         return redirect()->to('/'.$portal.'/mail?folder=sent')
             ->with('status', 'Draft delivered to the recipient’s KMJ private inbox.');
+    }
+
+    private function sendEditedDraft(Request $request, User $user, int $message): bool
+    {
+        $input = $request->validate([
+            'recipient_type' => ['required', 'in:internal,external'],
+            'recipient_id' => ['exclude_unless:recipient_type,internal', 'required', 'integer', 'min:1'],
+            'recipient_email' => ['exclude_unless:recipient_type,external', 'required', 'email', 'max:254'],
+            'subject' => ['required', 'string', 'min:1', 'max:180'],
+            'body' => ['required', 'string', 'min:1', 'max:12000'],
+        ]);
+        $external = $input['recipient_type'] === 'external';
+        $email = $external ? $this->external->normalizeRecipient((string) $input['recipient_email']) : null;
+        $recipient = $external ? null : (int) $input['recipient_id'];
+        $subject = trim((string) $input['subject']);
+        $body = trim((string) $input['body']);
+        abort_if($subject === '' || $body === '', 422);
+
+        DB::transaction(function () use ($user, $message, $external, $email, $recipient, $subject, $body): void {
+            $id = (int) $user->getKey();
+            // Keep the sender-before-message lock order used by external quota
+            // and submission. All edits roll back if the send is rejected.
+            User::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $id)
+                ->where('id', $message)->where('sender_user_id', $id)->lockForUpdate()->first();
+            abort_if($draft === null, 404);
+            if ($draft->folder === 'sent') {
+                // Identical retry succeeds without another delivery; a changed
+                // payload cannot silently become a successful stale send.
+                abort_unless($draft->recipient_email === $email
+                    && ($draft->recipient_user_id === null ? null : (int) $draft->recipient_user_id) === $recipient
+                    && $draft->subject === $subject && $draft->body === $body, 409);
+
+                return;
+            }
+            abort_unless($draft->folder === 'drafts', 409);
+
+            if ($external) {
+                $this->external->saveDraft($user, $message, $email, $subject, $body);
+                $this->external->sendDraft($user, $message);
+            } else {
+                $this->mail->saveDraft($user, $message, $recipient, $subject, $body);
+                $this->mail->sendDraft($user, $message);
+            }
+        });
+
+        return $external;
     }
 
     public function trash(Request $request, string $portal, int $message): RedirectResponse
@@ -290,6 +347,46 @@ final class NativeMailController
 
         return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', 'KMJ internal staff-mail access revoked.');
+    }
+
+    /**
+     * Render the actual first-party email views without queuing or sending mail.
+     * The preview is private and never accepts caller HTML, URLs or sender identities.
+     */
+    public function renderHtmlPreview(Request $request, string $portal): JsonResponse
+    {
+        $user = $this->user($request, $portal);
+        $input = $request->validate([
+            'mode' => ['required', 'in:catalog,compose'],
+            'kind' => ['exclude_unless:mode,catalog', 'required', 'string', 'max:80'],
+            'subject' => ['exclude_unless:mode,compose', 'nullable', 'string', 'max:180'],
+            'body' => ['exclude_unless:mode,compose', 'nullable', 'string', 'max:12000'],
+        ]);
+
+        if ($input['mode'] === 'catalog') {
+            $audience = $portal === 'operator' ? 'owner' : 'team';
+            $kind = (string) $input['kind'];
+            $allowed = array_column(WorkforceMailCatalog::forAudience($audience), 'kind');
+            abort_unless(in_array($kind, $allowed, true), 404);
+            $message = WorkforceMailCatalog::previewMessage($kind, $audience, 'KMJ colleague');
+            $html = view('emails.kmj-transactional', $message->viewData)->render();
+            $text = view('emails.kmj-transactional-text', $message->viewData)->render();
+        } else {
+            $data = [
+                'heading' => trim((string) ($input['subject'] ?? '')) ?: 'Your email subject',
+                'body' => (string) ($input['body'] ?? ''),
+                // A sample identity must never be represented as a live sender.
+                'senderAddress' => $this->external->senderAddress($user) ?? 'preview@kmjtechno.invalid',
+            ];
+            $html = view('emails.kmj-native-outgoing', $data)->render();
+            $text = view('emails.kmj-native-outgoing-text', $data)->render();
+        }
+
+        return response()->json(['html' => $html, 'text' => $text], 200, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function preview(Request $request, string $portal): RedirectResponse

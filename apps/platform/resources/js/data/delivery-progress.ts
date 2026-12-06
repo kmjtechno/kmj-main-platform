@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-branded-workspace-20261206',
+        title: 'KMJ Mail: premium workspace and branded HTML previews',
+        state: 'active',
+        detail: 'SOURCE ONLY: responsive split compose on desktop, focused mobile compose, authenticated owner/staff template library rendering real branded HTML and plain-text views, reusable draft content and isolated recipient preview with no external tracking or send side effects. Existing mail delivery authorization remains unchanged.',
+        evidence:
+            'Source changes and regression tests added on the enterprise-mail feature branch. Exact-head CI, actual browser QA and protected staging/native delivery verification remain required. Rich editor, CC/BCC, attachment transport and live native cutover are not completed by this change.',
+    },
+    {
         id: 'owner-authenticated-dashboard-regressions-20261206',
         title: 'Super Admin: truthful counts, artwork and system health',
         state: 'active',
