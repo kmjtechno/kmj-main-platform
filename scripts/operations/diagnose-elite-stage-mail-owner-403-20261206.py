@@ -93,7 +93,7 @@ try {
         $status=$native["status"]??"unavailable";
         echo "PRIVATE_NATIVE_MAIL_HEALTH=".(in_array($status,["verified","blocked","unavailable"],true)?strtoupper($status):"UNKNOWN")."\n";
         echo "STAGE_OUTBOUND_MAIL=LOG_ONLY\n";
-        $products=App\Models\Product::query()->get(["slug","image_path"]);
+        $products=KMJ\MainPlatform\Catalog\Models\Product::query()->get(["slug","image_path"]);
         $count=$products->count();
         $configuredArt=$products->filter(static fn($p)=>is_string($p->image_path) && trim($p->image_path)!=="")->count();
         echo "CATALOG_PRODUCT_COUNT=".$count."\n";
