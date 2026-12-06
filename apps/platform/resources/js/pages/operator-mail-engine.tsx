@@ -45,6 +45,16 @@ export default function OperatorMailEngine({
             ? Object.values(errors).find((value) => typeof value === 'string')
             : null;
 
+    const checkConnection = () => {
+        if (busy || !ownerJmapPilotConfigured) return;
+        setBusy(true);
+        router.post(
+            '/operator/mail-engine/connection/check',
+            {},
+            { preserveScroll: true, onFinish: () => setBusy(false) },
+        );
+    };
+
     const changeStaff = (action: 'grant' | 'revoke', id: number) => {
         if (busy) return;
         setBusy(true);
@@ -138,6 +148,14 @@ export default function OperatorMailEngine({
                             <p className="text-muted-foreground mt-2 text-xs">
                                 Configuration is not proof of live mail delivery.
                             </p>
+                            <button
+                                type="button"
+                                disabled={busy || !ownerJmapPilotConfigured}
+                                onClick={checkConnection}
+                                className="mt-3 min-h-10 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40"
+                            >
+                                Test owner JMAP connection
+                            </button>
                         </div>
                     </div>
                     <Link
