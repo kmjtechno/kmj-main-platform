@@ -56,6 +56,7 @@ final class OwnerSystemHealthSnapshot
      * @param  array<string, mixed>  $server
      * @param  array<string, mixed>  $readiness
      * @param  array<string, mixed>|null  $payments
+     * @param  array<string, mixed>  $privateMail
      * @return array<string, mixed>
      */
     public static function summarize(array $server, array $readiness, ?bool $mail, ?array $payments, string $environment, CarbonImmutable $now, array $privateMail = [], bool $stageLogOnly = false): array
