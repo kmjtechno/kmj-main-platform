@@ -271,7 +271,10 @@ final class KslpIssuerSubscriptionAuthority
             throw new DomainException('KSLP_ISSUER_SUBSCRIPTION_REQUIRED');
         }
 
-        if ($subscription->current_period_end && now()->gt($subscription->current_period_end)) {
+        // Expiry is exclusive: at the period-end instant no issuer mutation
+        // or authorization may succeed. Keep this consistent with the
+        // delegated license issuance guard in KslpLicenseControlPlane.
+        if ($subscription->current_period_end !== null && now()->gte($subscription->current_period_end)) {
             throw new DomainException('KSLP_ISSUER_SUBSCRIPTION_EXPIRED');
         }
     }

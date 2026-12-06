@@ -7,6 +7,7 @@ use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use KMJ\MainPlatform\Organizations\Models\Organization;
@@ -304,6 +305,48 @@ final class KslpIssuerSubscriptionTest extends TestCase
         $this->assertDatabaseHas('kslp_activation_challenges', [
             'id' => $challenge['challenge_id'], 'used_at' => null,
         ]);
+    }
+
+    public function test_issuer_subscription_expires_at_exact_period_end_for_all_issuer_actions(): void
+    {
+        $before = Carbon::parse('2026-12-06 10:00:00', 'UTC');
+        $expires = Carbon::parse('2026-12-06 10:00:01', 'UTC');
+        $this->travelTo($before);
+        $org = Organization::query()->create([
+            'name' => 'Exact Expiry Vendor',
+            'slug' => 'vendor-exact-expiry',
+        ]);
+        $id = (string) $org->id;
+        $authority = app(KslpIssuerSubscriptionAuthority::class);
+        $authority->subscribe($id, 'professional', 3, 10, $expires);
+        $product = $authority->registerProduct($id, 'VENDOR.EXPIRY', 'Before expiry');
+        self::assertSame('VENDOR.EXPIRY', $product['product_code']);
+        self::assertSame('VENDOR.EXPIRY', $authority->authorizeIssue($id, 'VENDOR.EXPIRY')['product_code']);
+
+        // Freeze precisely at the boundary; a one-second grace period must
+        // not let a delegated issuer register, manage, or authorize products.
+        $this->travelTo($expires);
+        $actions = [
+            'register' => fn () => $authority->registerProduct($id, 'VENDOR.LATE', 'At expiry'),
+            'authorize' => fn () => $authority->authorizeIssue($id, 'VENDOR.EXPIRY'),
+            'manage' => fn () => $authority->manageProduct(
+                $id, (string) $product['id'], 'resume', null, 'Expired issuer cannot resume', 1,
+            ),
+            'issue' => fn () => app(KslpLicenseControlPlane::class)->issueDelegated(
+                $id, 'customer-expiry', 'VENDOR.EXPIRY', 'trial', 'owner',
+            ),
+        ];
+        foreach ($actions as $name => $attempt) {
+            try {
+                $attempt();
+                self::fail('Expired issuer action unexpectedly succeeded: '.$name);
+            } catch (DomainException $exception) {
+                self::assertSame('KSLP_ISSUER_SUBSCRIPTION_EXPIRED', $exception->getMessage(), $name);
+            }
+        }
+
+        $this->assertDatabaseCount('kslp_licensed_products', 1);
+        $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
     public function test_subscription_update_preserves_identity_and_updates_policy(): void
