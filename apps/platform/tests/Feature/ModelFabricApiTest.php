@@ -10,11 +10,13 @@ use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\NativeCodingAdmissionTicket;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 final class ModelFabricApiTest extends TestCase
@@ -684,6 +686,38 @@ final class ModelFabricApiTest extends TestCase
         AiModelToken::query()->whereKey($stale->id)->update(['private_source' => false]);
         $this->assertTrue($stale->private_source);
         $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($stale, $ticket, $digest));
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_ticket_is_not_admitted_when_cache_consumption_fails(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('unused');
+        $plain = $this->token();
+        $token = AiModelToken::query()->firstOrFail();
+        $body = ['model' => 'modelfabric-auto', 'messages' => [['role' => 'user', 'content' => 'synthetic patch']]];
+        $ticket = $this->nativeTicket($plain, $body);
+        $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
+        $key = 'modelfabric:native-ticket:'.hash('sha256', $ticket);
+        $entry = Cache::get($key);
+        $this->assertIsArray($entry);
+        $cache = Cache::getFacadeRoot();
+        $lock = Mockery::mock(Lock::class);
+        $lock->shouldReceive('get')->once()->andReturnUsing(static fn (callable $callback) => $callback());
+
+        try {
+            Cache::shouldReceive('lock')->once()->with($key.':lock', 10)->andReturn($lock);
+            Cache::shouldReceive('get')->once()->with($key)->andReturn($entry);
+            Cache::shouldReceive('forget')->once()->with($key)->andReturn(false);
+
+            $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($token, $ticket, $digest));
+        } finally {
+            Cache::swap($cache);
+        }
+
         Http::assertSentCount(2);
         Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
     }
