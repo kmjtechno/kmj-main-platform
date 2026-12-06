@@ -1599,16 +1599,21 @@ export default function MailCenter({
                                             </label>
                                             <div className="kmj-mail-compose-preview-actions">
                                                 <span className="text-muted-foreground text-xs">
-                                                    Branded external email · HTML and plain text
+                                                    Branded external email ·
+                                                    HTML and plain text
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        setComposePreview((old) => ({
-                                                            subject,
-                                                            body,
-                                                            revision: (old?.revision ?? 0) + 1,
-                                                        }))
+                                                        setComposePreview(
+                                                            (old) => ({
+                                                                subject,
+                                                                body,
+                                                                revision:
+                                                                    (old?.revision ??
+                                                                        0) + 1,
+                                                            }),
+                                                        )
                                                     }
                                                     disabled={busy}
                                                     className="rounded-lg border px-3 py-2 text-xs font-semibold"
@@ -1616,15 +1621,48 @@ export default function MailCenter({
                                                     Preview HTML
                                                 </button>
                                                 {composePreview && (
-                                                    <button type="button" onClick={() => setComposePreview(null)} className="rounded-lg border px-3 py-2 text-xs">Close preview</button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setComposePreview(
+                                                                null,
+                                                            )
+                                                        }
+                                                        className="rounded-lg border px-3 py-2 text-xs"
+                                                    >
+                                                        Close preview
+                                                    </button>
                                                 )}
                                             </div>
                                             {composePreview && (
                                                 <>
-                                                    {(composePreview.subject !== subject || composePreview.body !== body) && (
-                                                        <p role="status" className="text-xs text-amber-300">Draft changed. Refresh HTML preview to see your latest edits.</p>
+                                                    {(composePreview.subject !==
+                                                        subject ||
+                                                        composePreview.body !==
+                                                            body) && (
+                                                        <p
+                                                            role="status"
+                                                            className="text-xs text-amber-300"
+                                                        >
+                                                            Draft changed.
+                                                            Refresh HTML preview
+                                                            to see your latest
+                                                            edits.
+                                                        </p>
                                                     )}
-                                                    <MailHtmlPreview key={composePreview.revision} base={base} mode="compose" subject={composePreview.subject} body={composePreview.body} />
+                                                    <MailHtmlPreview
+                                                        key={
+                                                            composePreview.revision
+                                                        }
+                                                        base={base}
+                                                        mode="compose"
+                                                        subject={
+                                                            composePreview.subject
+                                                        }
+                                                        body={
+                                                            composePreview.body
+                                                        }
+                                                    />
                                                 </>
                                             )}
                                             <p className="text-muted-foreground text-xs leading-5">
@@ -1685,7 +1723,8 @@ export default function MailCenter({
                                             {activeTemplate.subject}
                                         </h2>
                                         <p className="text-muted-foreground mt-1 text-xs">
-                                            Review the template before using it in correspondence.
+                                            Review the template before using it
+                                            in correspondence.
                                         </p>
                                     </div>
                                     <button
@@ -1694,7 +1733,12 @@ export default function MailCenter({
                                         onClick={() => {
                                             startCompose();
                                             setSubject(activeTemplate.subject);
-                                            setBody([activeTemplate.intro, activeTemplate.notice].join('\n\n'));
+                                            setBody(
+                                                [
+                                                    activeTemplate.intro,
+                                                    activeTemplate.notice,
+                                                ].join('\n\n'),
+                                            );
                                         }}
                                     >
                                         Use as draft
