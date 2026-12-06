@@ -5,19 +5,24 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\NativeInboundTextPilot;
 use App\Services\Mail\NativeMailService;
+use App\Services\Mail\OwnerNativeSmtpSettings;
+use App\Services\Mail\PrivateMailHealthReceipt;
 use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Mail\WorkforceMailActions;
 use App\Services\Mail\WorkforceMailCatalog;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 final class NativeMailController
 {
@@ -61,7 +66,7 @@ final class NativeMailController
             'selectedThread' => $thread,
             'selectedMessageId' => isset($values['message']) ? (int) $values['message'] : null,
             'directory' => $this->mail->directory(),
-            'staff' => $portal === 'operator' ? $this->mail->activeStaff() : [],
+            'staff' => [], // Administrative grant records are only loaded by engineSettings().
             'myUserId' => (int) $user->getKey(),
             'externalMailEnabled' => $this->external->transportEnabled(),
             'externalInbox' => $externalInbox,
@@ -76,6 +81,64 @@ final class NativeMailController
             'transportCanAttempt' => app(RegistrationMailReadiness::class)->canAttemptDelivery(),
             'testEnabled' => config('services.kmj_workforce_mail.preview_enabled', false) === true,
         ]);
+    }
+
+    public function engineSettings(Request $request, OwnerNativeSmtpSettings $settings, PrivateMailHealthReceipt $health): Response
+    {
+        $owner = $this->user($request, 'operator');
+        $smtp = $settings->snapshot($owner);
+        // Aggregate only: never return staff messages, sender/recipient addresses,
+        // or SMTP credentials in the engine administration payload.
+        $states = ['queued', 'submitting', 'mta_accepted', 'failed', 'blocked'];
+        $queue = null;
+        if (Schema::hasColumn('kmj_mail_messages', 'delivery_state')) {
+            $observed = DB::table('kmj_mail_messages')
+                ->whereIn('delivery_state', $states)
+                ->select('delivery_state')
+                ->selectRaw('COUNT(*) AS total')
+                ->groupBy('delivery_state')
+                ->pluck('total', 'delivery_state');
+            $queue = [];
+            foreach ($states as $state) {
+                $queue[$state] = (int) ($observed[$state] ?? 0);
+            }
+        }
+
+        return Inertia::render('operator-mail-engine', [
+            // This is the Platform's persisted submission state, not a native
+            // Mail Engine queue or proof of delivery to a recipient.
+            'platformSubmissionCounts' => $queue,
+            'nativeHealth' => $health->snapshot(),
+            'staff' => $this->mail->activeStaff(),
+            'legacyTransport' => [
+                'active' => $smtp['active'],
+                'sender' => $smtp['sender'],
+                'loopbackReady' => $smtp['loopback_ready'],
+                'brevoReady' => $smtp['brevo_ready'],
+            ],
+            // Configuration only, not a health or public delivery assertion.
+            'ownerJmapPilotConfigured' => config('kmj-mail-engine.pilot_enabled') === true
+                && $owner->getKey() === config('kmj-mail-engine.pilot_owner_id'),
+        ]);
+    }
+
+    public function checkEngineConnection(Request $request, JmapOwnerPilot $pilot): RedirectResponse
+    {
+        $owner = $this->user($request, 'operator');
+        abort_unless($request->except('_token') === [], 422);
+
+        try {
+            // Reuse the exact account-bound, read-only pilot transport. Discard
+            // all mailbox metadata; the administration screen gets status only.
+            $pilot->mailboxes($owner);
+        } catch (RuntimeException) {
+            return redirect()->to('/operator/mail-engine')->withErrors([
+                'connection' => 'Owner JMAP connection unavailable. Verify the scoped pilot configuration.',
+            ]);
+        }
+
+        return redirect()->to('/operator/mail-engine')->with('status',
+            'Owner JMAP account and read-only connection verified. Runtime, restart and public delivery are not verified by this check.');
     }
 
     public function send(Request $request, string $portal): RedirectResponse
@@ -204,7 +267,7 @@ final class NativeMailController
         $values = $request->validate(['target_user_id' => ['required', 'integer', 'min:1']]);
         $this->mail->grantStaff($user, (int) $values['target_user_id']);
 
-        return redirect()->to('/operator/mail')
+        return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', 'Verified account granted KMJ internal staff-mail access.');
     }
 
@@ -217,7 +280,7 @@ final class NativeMailController
         $alias = isset($values['sender_alias']) ? (string) $values['sender_alias'] : null;
         $this->external->grantStaffAlias($owner, $userId, $alias);
 
-        return redirect()->to('/operator/mail')
+        return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', $alias === null ? 'Staff sender alias cleared.' : 'Staff sender alias assigned for guarded KMJ domain sending.');
     }
 
@@ -225,7 +288,7 @@ final class NativeMailController
     {
         $this->mail->revokeStaff($this->user($request, 'operator'), $userId);
 
-        return redirect()->to('/operator/mail')
+        return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', 'KMJ internal staff-mail access revoked.');
     }
 
