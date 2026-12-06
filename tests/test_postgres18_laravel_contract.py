@@ -103,6 +103,12 @@ class PG18Contract(unittest.TestCase):
         self.assertIn("contents: read", self.workflow)
         self.assertIn("persist-credentials: false", self.workflow)
         self.assertIn("pull_request:", self.workflow)
+        self.assertIn("  push:", self.workflow)
+        self.assertIn("      - integration/main-platform-all-features-20261205", self.workflow)
+        # A single source feature branch may trigger missing PR-sync tests;
+        # protected main and production remain outside the push fallback.
+        self.assertNotIn("      - main\n", self.workflow)
+        self.assertNotIn("pull_request_target:", self.workflow)
         self.assertIn("timeout-minutes: 30", self.workflow)
         self.assertIn("SOURCE_SHA:", self.workflow)
         self.assertIn("verify-postgres18-laravel.sh", self.workflow)

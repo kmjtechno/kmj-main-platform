@@ -1,5 +1,16 @@
 name: PostgreSQL 18 Laravel Release Rehearsal
 on:
+  # Limited exact-branch fallback when GitHub's PR synchronize event is not
+  # dispatched by the connected source-write app. Read-only, non-deploying CI.
+  # Do NOT add production/main branches or secrets here.
+  push:
+    branches:
+      - integration/main-platform-all-features-20261205
+    paths:
+      - 'scripts/ci/verify-postgres18-laravel.sh'
+      - 'scripts/ci/verify-postgres18-populated-upgrade.sh'
+      - 'tests/test_postgres18_laravel_contract.py'
+      - '.github/workflows/disposable-postgres18-laravel.yml'
   pull_request:
     paths:
       - 'apps/platform/app/**'
