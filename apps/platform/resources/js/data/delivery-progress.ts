@@ -15,7 +15,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: an internal default-off issuer binds a short-lived credential to a configured tenant, paired device, project, exact owner-consent digest and original device credential. Revocation, expiry, rotation or changed scope denies verification. Existing generic inference endpoints reject the separate credential prefix.',
         evidence:
-            'Regression covers a redeemed device, explicit consent, duplicate issuance, secret-free storage, token expiry, revocation and device credential rotation. A protected client exchange, dispatcher and request-time native free-cloud admission still require implementation and independent runtime QA; no production credential or inference is claimed.',
+            'Source includes the separately gated, first-party HTTPS credential-only exchange and regressions for missing consent, wrong origin or scope, duplicate issuance, hash-only storage, expiry, revocation and rotation. Client custody, device-aware inference dispatch, exact-head CI and live QA remain required; no production credential or inference is claimed.',
     },
     {
         id: 'modelfabric-codebridge-native-admission-contract-20261206',
