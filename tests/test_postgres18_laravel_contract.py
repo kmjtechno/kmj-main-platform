@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/ci/verify-postgres18-laravel.sh"
 WORKFLOW = ROOT / ".github/workflows/disposable-postgres18-laravel.yml"
+UPGRADE = ROOT / "scripts/ci/verify-postgres18-populated-upgrade.sh"
 
 
 class PG18Contract(unittest.TestCase):
@@ -16,6 +17,7 @@ class PG18Contract(unittest.TestCase):
     def setUpClass(cls):
         cls.script = SCRIPT.read_text(encoding="utf-8")
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
+        cls.upgrade = UPGRADE.read_text(encoding="utf-8")
 
     def test_bash_syntax(self):
         p = subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, text=True)
@@ -61,6 +63,41 @@ class PG18Contract(unittest.TestCase):
         self.assertIn("PRODUCTION_DATABASE_TOUCHED=NO", self.script)
         self.assertEqual(self.script.count("psql -h /var/run/postgresql"), 3)
         self.assertNotIn("psql -h 127.0.0.1", self.script)
+
+    def test_populated_upgrade_script_syntax_and_isolation(self):
+        self.assertEqual(subprocess.run(["bash", "-n", str(UPGRADE)],
+                                        capture_output=True).returncode, 0)
+        for marker in (
+            "kmj_upgrade_qa", "kmj-pg18-laravel-ci",
+            "GITHUB_ACTIONS", "NetworkMode",
+            "PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=PASS",
+            "PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=PASS",
+            "PG18_POPULATED_PRIOR_SCHEMA_UPGRADE=PASS",
+            "VENDOR.PREUPGRADE.A", "VENDOR.PREUPGRADE.B",
+            "latest", "expected", "migrate:rollback --step=5",
+        ):
+            self.assertIn(marker, self.upgrade, marker)
+        self.assertIn("--network none", self.script)
+        self.assertIn("verify-postgres18-populated-upgrade.sh", self.script)
+        self.assertIn("PG18_POPULATED_UPGRADE_ISOLATED=PASS", self.script)
+        self.assertNotIn("MAIL_HOST=", self.upgrade)
+        self.assertNotIn("DB_HOST=kmjtechno.com", self.upgrade)
+
+    def test_populated_upgrade_refuses_invalid_identity_before_docker(self):
+        env = dict(os.environ, GITHUB_ACTIONS="true", RUNNER_TEMP="/tmp",
+                   DB_CONNECTION="pgsql", DB_DATABASE="kmj_release_qa",
+                   DB_HOST="/tmp/not-a-valid-socket", DB_URL="")
+        p = subprocess.run(["bash", str(UPGRADE), "bad-sha",
+                            "kmj-pg18-laravel-ci", "/tmp/not-a-valid-socket"],
+                           cwd=ROOT, env=env, capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("INVALID_SOURCE_SHA", p.stdout)
+        self.assertNotIn("docker", p.stdout)
+        p = subprocess.run(["bash", str(UPGRADE), "a" * 40,
+                            "kmj-pg18-laravel-ci", "/tmp/not-a-valid-socket"],
+                           cwd=ROOT, env=env, capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("UNTRUSTED_SOCKET", p.stdout)
 
     def test_workflow_is_read_only_and_exact_head(self):
         self.assertIn("contents: read", self.workflow)
