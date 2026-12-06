@@ -143,7 +143,10 @@ final class ModelFabricDeviceCredential
         return ['tenant' => $tenant, 'device' => $device, 'project' => $project, 'digest' => $digest];
     }
 
-    /** @param array{tenant: string, device: string, project: string, digest: string} $scope */
+    /**
+     * @param  array{tenant: string, device: string, project: string, digest: string}  $scope
+     * @return array{consent_id: string, activation_id: string, approved_by: int, expires_at_epoch: int}|null
+     */
     private function consent(array $scope, string $credential): ?array
     {
         return $this->consents->binding($credential, $scope['tenant'], $scope['device'], $scope['project'], $scope['digest']);
