@@ -198,7 +198,7 @@ void test('owner screenshot regression: customer count and health evidence', () 
     assert.match(os, /src=\{ownerArtworkPath\(p\)\}/);
     assert.match(
         os,
-        /productImageForSlug\(product\.slug, product\.image_path\)/,
+        /ownerProductImageForSlug\(product\.slug, product\.image_path\)/,
     );
     assert.match(
         os,
