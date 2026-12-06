@@ -36,10 +36,11 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->whereNumber('message')
         ->middleware('throttle:6,1')
         ->name('kmj-mail.draft-send');
-    // Explicit per-action user consent. No autonomous sending or provider override.
+    // Independent AI quota: staff administration and mailbox writes must not
+    // exhaust this bucket. Consent and provider admission remain mandatory.
     Route::post('{portal}/mail/ai/generate', [NativeMailAiController::class, 'generate'])
         ->whereIn('portal', ['operator', 'team'])
-        ->middleware('throttle:4,1')
+        ->middleware('throttle:4,1,kmj-mail-ai')
         ->name('kmj-mail.ai-generate');
 
     // One authorized mailbox per request, max 40 IDs, no SMTP or irreversible delete.
@@ -91,15 +92,15 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
             ->middleware('throttle:4,1,kmj-native-smtp-pause')
             ->name('smtp-pause');
         Route::post('staff', [NativeMailController::class, 'grantStaff'])
-            ->middleware('throttle:6,1')
+            ->middleware('throttle:6,1,kmj-mail-staff-admin')
             ->name('staff-grant');
         Route::post('staff/{userId}/sender-alias', [NativeMailController::class, 'setStaffSenderAlias'])
             ->whereNumber('userId')
-            ->middleware('throttle:6,1')
+            ->middleware('throttle:6,1,kmj-mail-staff-admin')
             ->name('staff-sender-alias');
         Route::post('staff/{userId}/revoke', [NativeMailController::class, 'revokeStaff'])
             ->whereNumber('userId')
-            ->middleware('throttle:6,1')
+            ->middleware('throttle:6,1,kmj-mail-staff-admin')
             ->name('staff-revoke');
     });
 
@@ -122,15 +123,15 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->name('kmj-mail.smtp-pause');
 
     Route::post('operator/mail/staff', [NativeMailController::class, 'grantStaff'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,kmj-mail-staff-admin')
         ->name('kmj-mail.staff-grant');
     Route::post('operator/mail/staff/{userId}/sender-alias', [NativeMailController::class, 'setStaffSenderAlias'])
         ->whereNumber('userId')
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,kmj-mail-staff-admin')
         ->name('kmj-mail.staff-sender-alias');
 
     Route::post('operator/mail/staff/{userId}/revoke', [NativeMailController::class, 'revokeStaff'])
         ->whereNumber('userId')
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,kmj-mail-staff-admin')
         ->name('kmj-mail.staff-revoke');
 });
