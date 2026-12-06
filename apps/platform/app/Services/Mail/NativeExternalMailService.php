@@ -296,13 +296,7 @@ final class NativeExternalMailService
 
     public function normalizeRecipient(string $raw): string
     {
-        $email = strtolower(trim($raw));
-        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || preg_match('/[\x00-\x20\x7F]/', $email) === 1) {
-            throw ValidationException::withMessages(['recipient_email' => 'Enter one valid email address without display names or separators.']);
-        }
-
-        return $email;
+        return ExternalRecipientSet::normalizeAddress($raw);
     }
 
     private function checkContent(string $subject, string $body): void
