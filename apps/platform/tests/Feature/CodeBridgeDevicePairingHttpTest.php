@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AiProviders\ModelFabricDeviceConsent;
+use App\Services\AiProviders\ModelFabricDeviceCredential;
 use App\Services\AiProviders\ModelFabricDeviceIdentity;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -190,6 +191,118 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
             'code_verifier' => $verifier,
             'device_id' => 'vps1',
         ])->assertStatus(410);
+    }
+
+    public function test_scoped_modelfabric_credential_requires_current_paired_device_and_exact_owner_consent(): void
+    {
+        config()->set('codebridge.enabled', true);
+        config()->set('services.codebridge_gateway.url', 'http://127.0.0.1:18787');
+        config()->set('app.url', 'https://gateway.example');
+        config()->set('services.codebridge_gateway.agent_public_url', 'https://gateway.example');
+        $owner = User::factory()->create();
+        [$tenant] = $this->fixture($owner);
+        $verifier = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $created = $this->postJson('/api/codebridge/v1/device-enrollments', [
+            'product' => 'KMJ_CODEBRIDGE',
+            'device' => ['id' => 'vps1', 'name' => 'VPS 1', 'platform' => 'linux', 'arch' => 'x64'],
+            'project' => ['id' => 'project1', 'name' => 'App'],
+            'requested_permissions' => ['read', 'write', 'execute'],
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+        ])->assertCreated()->json();
+        $this->actingAs($owner)->post('/codebridge/pair', [
+            'code' => $created['user_code'], 'tenant_id' => $tenant,
+        ])->assertRedirect();
+        $redeemed = $this->postJson('/api/codebridge/v1/device-enrollments/token', [
+            'product' => 'KMJ_CODEBRIDGE',
+            'device_code' => $created['device_code'],
+            'code_verifier' => $verifier,
+            'device_id' => 'vps1',
+        ])->assertOk()->json();
+
+        $deviceCredential = $redeemed['agent']['token'];
+        $digest = hash('sha256', 'independently reviewed scope');
+        $issuer = app(ModelFabricDeviceCredential::class);
+        $consents = app(ModelFabricDeviceConsent::class);
+        config()->set([
+            'codebridge.modelfabric_device_credential_enabled' => false,
+            'codebridge.modelfabric_device_credential_tenant' => $tenant,
+            'codebridge.modelfabric_device_credential_device' => 'vps1',
+            'codebridge.modelfabric_device_credential_project' => 'project1',
+            'codebridge.modelfabric_device_credential_scope_sha256' => $digest,
+        ]);
+        self::assertNull($issuer->issue($deviceCredential));
+        config()->set('codebridge.modelfabric_device_credential_enabled', true);
+        self::assertNull($issuer->issue($deviceCredential));
+        $exchange = fn (string $url = 'https://kmjtechno.com/api/modelfabric/v1/device-credential', ?string $credential = null, ?string $expectedScope = null, string $body = ''): TestResponse => $this->call('POST', $url, [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.($credential ?? $deviceCredential),
+            'HTTP_X_MODELFABRIC_SCOPE_DIGEST' => $expectedScope ?? $digest,
+        ], $body);
+        $exchange()->assertStatus(503)->assertJsonMissingPath('token');
+        config()->set('codebridge.modelfabric_device_exchange_enabled', true);
+        $exchange()->assertUnauthorized()->assertJsonMissingPath('token');
+        $grant = $consents->approve($owner, $tenant, 'vps1', 'project1', $digest, 1, true);
+        self::assertNull($issuer->issue(Str::random(64)));
+        $exchange(credential: Str::random(64))->assertUnauthorized()->assertJsonMissingPath('token');
+        $exchange(expectedScope: hash('sha256', 'wrong scope'))->assertUnauthorized()->assertJsonMissingPath('token');
+        $exchange('http://kmjtechno.com/api/modelfabric/v1/device-credential')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange('https://other.example/api/modelfabric/v1/device-credential')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange('https://kmjtechno.com/api/modelfabric/v1/device-credential?scope=other')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange(body: '{"project":"other-project"}')->assertBadRequest()->assertJsonMissingPath('token');
+        self::assertDatabaseCount('ai_model_tokens', 0);
+
+        $response = $exchange()->assertCreated()
+            ->assertJsonPath('scope', 'device-bound-provisioning')
+            ->assertJsonPath('inference_authorized', false);
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $issued = $response->json();
+        self::assertNotNull($issued);
+        $exchange()->assertUnauthorized()->assertJsonMissingPath('token');
+        $plain = $issued['token'];
+        self::assertStringStartsWith(ModelFabricDeviceCredential::PREFIX, $plain);
+        self::assertSame($digest, $issued['scope_digest']);
+        self::assertGreaterThan(time(), $issued['expires_at_epoch']);
+        self::assertLessThanOrEqual(time() + 120, $issued['expires_at_epoch']);
+        self::assertNotNull($issuer->verify($deviceCredential, $plain));
+        self::assertNull($issuer->issue($deviceCredential));
+        self::assertNull($issuer->verify(Str::random(64), $plain));
+        self::assertDatabaseCount('ai_model_tokens', 1);
+        self::assertDatabaseCount('ai_model_device_token_bindings', 1);
+        self::assertStringNotContainsString($plain, json_encode(DB::table('ai_model_tokens')->get()));
+        self::assertStringNotContainsString($deviceCredential, json_encode(DB::table('ai_model_device_token_bindings')->get()));
+        // The internal credential is not accepted by the legacy bearer API.
+        $this->withToken($plain)->getJson('/api/modelfabric/v1/models')->assertUnauthorized();
+
+        config()->set('codebridge.modelfabric_device_credential_project', 'other-project');
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        config()->set('codebridge.modelfabric_device_credential_project', 'project1');
+        config()->set('codebridge.modelfabric_device_credential_scope_sha256', hash('sha256', 'changed scope'));
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        config()->set('codebridge.modelfabric_device_credential_scope_sha256', $digest);
+
+        $rotated = Str::random(64);
+        DB::table('codebridge_device_credentials')->update(['token_hash' => hash('sha256', $rotated)]);
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        self::assertNull($issuer->verify($rotated, $plain));
+        DB::table('codebridge_device_credentials')->update(['token_hash' => hash('sha256', $deviceCredential)]);
+        self::assertNotNull($issuer->verify($deviceCredential, $plain));
+        DB::table('ai_model_tokens')->update(['expires_at' => now()->subSecond()]);
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        $next = $issuer->issue($deviceCredential);
+        self::assertNotNull($next);
+        self::assertNotSame($plain, $next['token']);
+        DB::table('ai_model_tokens')->where('token_hash', hash('sha256', $next['token']))->update(['revoked_at' => now()]);
+        self::assertNull($issuer->verify($deviceCredential, $next['token']));
+        $last = $issuer->issue($deviceCredential);
+        self::assertNotNull($last);
+        $consents->revoke($owner, $tenant, $grant);
+        self::assertNull($issuer->verify($deviceCredential, $last['token']));
+        self::assertNull($issuer->issue($deviceCredential));
+        $consents->approve($owner, $tenant, 'vps1', 'project1', $digest, 1, true);
+        self::assertNull($issuer->verify($deviceCredential, $last['token']));
+        self::assertDatabaseCount('ai_model_tokens', 3);
     }
 
     public function test_first_party_origin_mismatch_and_userinfo_never_issues_device_grant(): void

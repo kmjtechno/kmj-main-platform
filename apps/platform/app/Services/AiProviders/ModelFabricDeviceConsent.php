@@ -6,6 +6,7 @@ namespace App\Services\AiProviders;
 
 use App\Models\User;
 use DomainException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use KMJ\MainPlatform\Organizations\Services\OrganizationDirectory;
@@ -61,12 +62,22 @@ final class ModelFabricDeviceConsent
 
     public function matches(string $credential, string $tenant, string $device, string $project, string $scopeDigest): bool
     {
+        return $this->binding($credential, $tenant, $device, $project, $scopeDigest) !== null;
+    }
+
+    /**
+     * Internal credential-bound identity, not an inference authorization.
+     *
+     * @return array{consent_id: string, activation_id: string, approved_by: int, expires_at_epoch: int}|null
+     */
+    public function binding(string $credential, string $tenant, string $device, string $project, string $scopeDigest): ?array
+    {
         if (! $this->validDigest($scopeDigest)) {
-            return false;
+            return null;
         }
         $activation = $this->identity->activation($tenant, $device, $project, $credential);
         if ($activation === null) {
-            return false;
+            return null;
         }
 
         $rows = DB::table('ai_model_device_consents')
@@ -77,19 +88,33 @@ final class ModelFabricDeviceConsent
             ->whereNull('revoked_at')
             ->where('expires_at', '>', now())
             ->limit(2)
-            ->get(['source_scope_sha256', 'approved_by']);
+            ->get(['id', 'source_scope_sha256', 'approved_by', 'expires_at']);
 
         if ($rows->count() !== 1 || ! hash_equals((string) $rows[0]->source_scope_sha256, $scopeDigest)) {
-            return false;
+            return null;
         }
 
         // A persisted consent is not a perpetual authorization after the
         // approver is deleted, loses verified email or loses tenant authority.
-        $approver = User::query()->find((int) $rows[0]->approved_by);
+        $row = $rows[0];
+        $approver = User::query()->find((int) $row->approved_by);
+        if ($approver === null || ! $approver->hasVerifiedEmail()
+            || ! $this->organizations->userCanManage((int) $approver->id, $tenant)
+            || $activation !== $this->identity->activation($tenant, $device, $project, $credential)) {
+            return null;
+        }
 
-        return $approver !== null
-            && $approver->hasVerifiedEmail()
-            && $this->organizations->userCanManage((int) $approver->id, $tenant);
+        $expires = Carbon::parse($row->expires_at)->getTimestamp();
+        if ($expires <= time()) {
+            return null;
+        }
+
+        return [
+            'consent_id' => (string) $row->id,
+            'activation_id' => $activation,
+            'approved_by' => (int) $row->approved_by,
+            'expires_at_epoch' => $expires,
+        ];
     }
 
     public function revoke(User $owner, string $tenant, string $id): void

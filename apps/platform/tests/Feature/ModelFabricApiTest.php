@@ -10,11 +10,13 @@ use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\NativeCodingAdmissionTicket;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 final class ModelFabricApiTest extends TestCase
@@ -512,6 +514,14 @@ final class ModelFabricApiTest extends TestCase
         $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$token."\n".json_encode($body, JSON_THROW_ON_ERROR));
         $response = $this->getJson('/api/modelfabric/v1/models', [...$headers, 'X-ModelFabric-Request-Digest' => $digest])->assertOk()
             ->assertJsonPath('modelfabric.native_admission.source', 'kmj_native_provider_admission')
+            ->assertJsonPath('modelfabric.native_admission.route_model', 'modelfabric-auto')
+            ->assertJsonPath('modelfabric.native_admission.route_kind', 'verified-free-cloud')
+            ->assertJsonPath('modelfabric.native_admission.account_no_charge_verified', true)
+            ->assertJsonPath('modelfabric.native_admission.exact_route_binding_verified', true)
+            ->assertJsonPath('modelfabric.native_admission.no_paid_fallback', true)
+            ->assertJsonPath('modelfabric.native_admission.private_source_approved', true)
+            ->assertJsonPath('modelfabric.native_admission.input_price_usd_per_token', 0)
+            ->assertJsonPath('modelfabric.native_admission.output_price_usd_per_token', 0)
             ->assertJsonPath('modelfabric.native_admission.request_digest', $digest)
             ->assertJsonPath('modelfabric.native_admission.requests_remaining', 5);
         $ticket = $response->json('modelfabric.native_admission.ticket');
@@ -633,6 +643,82 @@ final class ModelFabricApiTest extends TestCase
         $this->getJson('/api/modelfabric/v1/models', $headers)->assertOk()
             ->assertJsonPath('modelfabric.native_admission', null);
         Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_admission_cannot_attest_nonzero_catalog_price(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => Http::response(['data' => $account + [
+                'is_free_tier' => true,
+                'is_management_key' => false,
+                'is_provisioning_key' => false,
+                'free_model_daily_requests' => ['limit' => 50, 'used' => 45, 'remaining' => 5],
+            ]]),
+            'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [
+                ['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0.01', 'request' => '0']],
+            ]]),
+        ]);
+        $this->getJson('/api/modelfabric/v1/models', [
+            'Authorization' => 'Bearer '.$this->token(),
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Request-Digest' => str_repeat('a', 64),
+        ])->assertOk()->assertJsonPath('modelfabric.native_admission', null);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_ticket_consume_rechecks_private_source_consent_on_stale_token(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('unused');
+        $plain = $this->token();
+        $stale = AiModelToken::query()->firstOrFail();
+        $body = ['model' => 'modelfabric-auto', 'messages' => [['role' => 'user', 'content' => 'synthetic patch']]];
+        $ticket = $this->nativeTicket($plain, $body);
+        $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
+        AiModelToken::query()->whereKey($stale->id)->update(['private_source' => false]);
+        $this->assertTrue($stale->private_source);
+        $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($stale, $ticket, $digest));
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_ticket_is_not_admitted_when_cache_consumption_fails(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('unused');
+        $plain = $this->token();
+        $token = AiModelToken::query()->firstOrFail();
+        $body = ['model' => 'modelfabric-auto', 'messages' => [['role' => 'user', 'content' => 'synthetic patch']]];
+        $ticket = $this->nativeTicket($plain, $body);
+        $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
+        $key = 'modelfabric:native-ticket:'.hash('sha256', $ticket);
+        $entry = Cache::get($key);
+        $this->assertIsArray($entry);
+        $cache = Cache::getFacadeRoot();
+        $lock = Mockery::mock(Lock::class);
+        $lock->shouldReceive('get')->once()->andReturnUsing(static fn (callable $callback) => $callback());
+
+        try {
+            Cache::shouldReceive('lock')->once()->with($key.':lock', 10)->andReturn($lock);
+            Cache::shouldReceive('get')->once()->with($key)->andReturn($entry);
+            Cache::shouldReceive('forget')->once()->with($key)->andReturn(false);
+
+            $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($token, $ticket, $digest));
+        } finally {
+            Cache::swap($cache);
+        }
+
+        Http::assertSentCount(2);
         Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
     }
 
