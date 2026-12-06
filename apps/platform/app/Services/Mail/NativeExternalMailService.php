@@ -317,10 +317,13 @@ final class NativeExternalMailService
     private function enforceDailyQuota(User $user): void
     {
         $limit = $this->owner->allows($user) ? 20 : 5;
-        $used = DB::table('kmj_mail_messages')
-            ->where('mailbox_user_id', (int) $user->getKey())
-            ->whereNotNull('recipient_email')
-            ->whereNotNull('delivery_state')
+        // Count submission events, not draft creation timestamps. The queue
+        // audit is committed in the same transaction under the sender lock.
+        // Saving a draft yesterday must not bypass today's send limit.
+        $used = OperatorActionAudit::query()
+            ->where('actor_user_id', (int) $user->getKey())
+            ->where('action', 'kmj_mail_external_queued')
+            ->where('outcome', 'queued')
             ->where('created_at', '>=', now()->startOfDay())
             ->count();
 
