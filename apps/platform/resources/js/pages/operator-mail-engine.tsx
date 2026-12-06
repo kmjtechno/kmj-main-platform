@@ -18,12 +18,14 @@ type Props = {
         brevoReady: boolean;
     };
     ownerJmapPilotConfigured: boolean;
+    platformSubmissionCounts: Record<string, number> | null;
 };
 
 export default function OperatorMailEngine({
     staff,
     legacyTransport,
     ownerJmapPilotConfigured,
+    platformSubmissionCounts,
 }: Props) {
     const page = usePage();
     const [busy, setBusy] = useState(false);
@@ -144,6 +146,54 @@ export default function OperatorMailEngine({
                         <ShieldCheck className="size-4" /> SMTP and email branding
                     </Link>
                 </section>
+                <section className="bg-card space-y-4 rounded-2xl border p-5">
+                    <h2 className="text-lg font-bold">Mail operations</h2>
+                    <p className="text-muted-foreground text-sm">
+                        Platform submission records only. Native engine queue,
+                        storage, and restart controls require a separately
+                        authorized engine connection.
+                    </p>
+                    {platformSubmissionCounts === null ? (
+                        <p className="text-sm">Submission status unavailable.</p>
+                    ) : (
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                            {[
+                                ['queued', 'Queued'],
+                                ['submitting', 'Submission in progress / unknown'],
+                                ['mta_accepted', 'Server accepted'],
+                                ['failed', 'Failed'],
+                                ['blocked', 'Blocked'],
+                            ].map(([key, label]) => (
+                                <div
+                                    key={key}
+                                    className="rounded-xl border p-3"
+                                >
+                                    <p className="text-muted-foreground text-xs">
+                                        {label}
+                                    </p>
+                                    <strong className="mt-2 block text-xl tabular-nums">
+                                        {platformSubmissionCounts[key]}
+                                    </strong>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    <p className="text-muted-foreground text-xs">
+                        Server acceptance does not prove recipient delivery.
+                        No individual mailbox contents are shown here.
+                    </p>
+                    <Link
+                        href="/operator/modelfabric"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold"
+                    >
+                        <Settings className="size-4" /> ModelFabric AI settings
+                    </Link>
+                    <p className="text-muted-foreground text-xs">
+                        Owner and staff compose, explain and reply from their
+                        own Mailbox. Existing private free AI and per-action
+                        consent rules remain in force.
+                    </p>
+                </section>
                 <section className="bg-card rounded-2xl border p-5">
                     <h2 className="text-lg font-bold">Staff access</h2>
                     <div className="mt-4 space-y-4">
@@ -164,10 +214,7 @@ export default function OperatorMailEngine({
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 if (/^[1-9]\d*$/.test(staffId))
-                                    changeStaff(
-                                        'grant',
-                                        Number(staffId),
-                                    );
+                                    changeStaff('grant', Number(staffId));
                             }}
                             className="flex gap-2"
                         >
@@ -262,10 +309,7 @@ export default function OperatorMailEngine({
                                                 'Revoke this staff member’s KMJ Mail access?',
                                             )
                                         )
-                                            changeStaff(
-                                                'revoke',
-                                                person.user_id,
-                                            );
+                                            changeStaff('revoke', person.user_id);
                                     }}
                                     className="min-h-10 rounded-xl border px-3 text-xs font-semibold text-red-500"
                                 >
