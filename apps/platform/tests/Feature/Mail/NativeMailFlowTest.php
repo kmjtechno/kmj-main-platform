@@ -483,6 +483,36 @@ final class NativeMailFlowTest extends TestCase
         ]);
     }
 
+    public function test_edited_draft_is_submitted_in_place_and_changed_retry_is_rejected(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts', [
+                'recipient_id' => $staff->id, 'subject' => 'Old draft', 'body' => 'Old body',
+            ])->assertRedirect('/operator/mail?folder=drafts');
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $payload = [
+            'recipient_type' => 'internal', 'recipient_id' => $staff->id,
+            'subject' => 'Final subject', 'body' => 'Final edited message',
+        ];
+
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', array_replace($payload, ['body' => 'Changed retry']))
+            ->assertConflict();
+
+        $this->assertDatabaseCount('kmj_mail_messages', 2);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draft->id, 'folder' => 'sent', 'subject' => 'Final subject', 'body' => 'Final edited message',
+        ]);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'mailbox_user_id' => $staff->id, 'folder' => 'inbox', 'body' => 'Final edited message',
+        ]);
+        $this->assertDatabaseMissing('kmj_mail_messages', ['folder' => 'drafts']);
+    }
+
     public function test_trash_and_restore_only_mutate_the_current_mailbox_copy(): void
     {
         [$owner, $staff] = $this->ownerAndStaff();
