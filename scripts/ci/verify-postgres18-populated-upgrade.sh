@@ -51,16 +51,16 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent historical batches. The last five
-# migrations are a fixed, reviewed 27-29 Nov application transition slice.
+# Laravel --step records independent historical batches. The last six
+# migrations are a fixed, reviewed 27 Nov-6 Dec application transition slice.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
 latest="$(query "SELECT string_agg(migration, ',' ORDER BY batch DESC, id DESC)
-  FROM (SELECT migration, batch, id FROM migrations ORDER BY batch DESC, id DESC LIMIT 5) recent")"
-expected="2026_11_29_180000_create_ai_model_device_consents,2026_11_28_000100_create_website_settings_table,2026_11_27_150000_create_product_signups_table,2026_11_27_120000_create_oauth_identities_table,2026_11_27_000100_create_ai_shared_quota_reservations_table"
+  FROM (SELECT migration, batch, id FROM migrations ORDER BY batch DESC, id DESC LIMIT 6) recent")"
+expected="2026_12_06_190000_add_external_mail_recipient_extras,2026_11_29_180000_create_ai_model_device_consents,2026_11_28_000100_create_website_settings_table,2026_11_27_150000_create_product_signups_table,2026_11_27_120000_create_oauth_identities_table,2026_11_27_000100_create_ai_shared_quota_reservations_table"
 [[ "$latest" == "$expected" ]] || {
   echo 'PG18_UPGRADE_BLOCKED=HISTORICAL_CUTOFF_DRIFT'; exit 2;
 }
-php artisan migrate:rollback --step=5 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=6 --force --no-interaction --no-ansi >/dev/null
 new_tables="to_regclass('public.ai_model_device_consents'),
  to_regclass('public.website_settings'),
  to_regclass('public.product_signups'),
@@ -70,7 +70,8 @@ new_tables="to_regclass('public.ai_model_device_consents'),
  to_regclass('public.website_settings') IS NULL AND
  to_regclass('public.product_signups') IS NULL AND
  to_regclass('public.oauth_identities') IS NULL AND
- to_regclass('public.ai_shared_quota_reservations') IS NULL)::int")" == 1 ]] || {
+ to_regclass('public.ai_shared_quota_reservations') IS NULL AND
+ NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kmj_mail_messages' AND column_name='external_recipient_extras'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=INCORRECT_OLD_SCHEMA'; exit 2;
 }
 # Only synthetic, nonpersonal tenant/product/issuer/license fixture data.
@@ -108,14 +109,15 @@ FROM kslp_licensed_products WHERE product_code LIKE 'VENDOR.PREUPGRADE.%'")" == 
 }
 echo 'PG18_OLD_SCHEMA_POPULATED_TWO_TENANTS=PASS'
 
-# Apply ONLY the five previously withheld migrations. No rows, emails,
+# Apply ONLY the six previously withheld migrations. No rows, emails,
 # customer tokens, API keys, or network traffic leave the temporary container.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "SELECT (to_regclass('public.ai_model_device_consents') IS NOT NULL AND
  to_regclass('public.website_settings') IS NOT NULL AND
  to_regclass('public.product_signups') IS NOT NULL AND
  to_regclass('public.oauth_identities') IS NOT NULL AND
- to_regclass('public.ai_shared_quota_reservations') IS NOT NULL)::int")" == 1 ]] || {
+ to_regclass('public.ai_shared_quota_reservations') IS NOT NULL AND
+ EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kmj_mail_messages' AND column_name='external_recipient_extras' AND is_nullable='YES'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_SCHEMA=FAIL'; exit 1;
 }
 [[ "$(query "$fingerprint")" == "$before" ]] || {
@@ -124,7 +126,7 @@ php artisan migrate --force --no-interaction --no-ansi >/dev/null
 echo 'PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=PASS'
 
 # Revert the newly applied batch; historical rows must remain intact.
-php artisan migrate:rollback --step=5 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=6 --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "$fingerprint")" == "$before" ]] || {
   echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=FAIL'; exit 1;
 }
@@ -132,7 +134,8 @@ php artisan migrate:rollback --step=5 --force --no-interaction --no-ansi >/dev/n
  to_regclass('public.website_settings') IS NULL AND
  to_regclass('public.product_signups') IS NULL AND
  to_regclass('public.oauth_identities') IS NULL AND
- to_regclass('public.ai_shared_quota_reservations') IS NULL)::int")" == 1 ]] || {
+ to_regclass('public.ai_shared_quota_reservations') IS NULL AND
+ NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kmj_mail_messages' AND column_name='external_recipient_extras'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_ROLLBACK_SCHEMA=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=PASS'
