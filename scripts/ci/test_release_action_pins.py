@@ -9,6 +9,11 @@ WORKFLOWS = (
     '.github/workflows/staging-promotion-gate.yml',
     '.github/workflows/locked-ui-responsive-qa.yml',
     '.github/workflows/disposable-postgres-release-gate.yml',
+    '.github/workflows/staging-vps-deploy-fixed.yml',
+    '.github/workflows/kmj-root-stage-source-only.yml',
+    '.github/workflows/elite-owner-activation-broker.yml',
+    '.github/workflows/elite-stage-root-preparation-qa.yml',
+    '.github/workflows/staging-explicit-sha-approval-contract.yml',
 )
 ACTION = re.compile(r'^\s*(?:-\s*)?uses:\s*([^\s#]+)', re.MULTILINE)
 PINNED = re.compile(r'\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[a-f0-9]{40}\Z')
