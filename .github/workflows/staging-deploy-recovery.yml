@@ -35,6 +35,12 @@ jobs:
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/logs" \
             --output "$archive"
           unzip -p "$archive" >"$text"
+          if grep -Fq 'Unapproved staging source::staging-approved does not match owner-approved exact SHA' "$text"; then
+            echo 'owner_sha_mismatch=true' >>"$GITHUB_OUTPUT"
+            echo 'STAGING_RECOVERY=BLOCKED UNAPPROVED_OWNER_SHA'
+          else
+            echo 'owner_sha_mismatch=false' >>"$GITHUB_OUTPUT"
+          fi
           if grep -Eiq 'Certificate does not cover staging\.kmjtechno\.com|Staging TLS hostname mismatch|TLS validation failed; fix the staging certificate/vhost|curl: \(60\) SSL: no alternative certificate subject name matches' "$text"; then
             echo 'tls_repair=true' >>"$GITHUB_OUTPUT"
             echo 'STAGING_RECOVERY=BLOCKED TLS_CERTIFICATE_IDENTITY_MISMATCH'
@@ -58,8 +64,16 @@ jobs:
           # Preserve a truthful failed run; a reported blocker is NOT recovery.
           exit 1
 
+      - name: Preserve exact owner-SHA rejection without retry
+        if: ${{ steps.classify.outputs.owner_sha_mismatch == 'true' }}
+        shell: bash
+        run: |
+          echo 'STAGING_RETRY=SKIPPED UNAPPROVED_OWNER_SHA'
+          echo 'No bypass: owner must first approve the exact staging-approved SHA.'
+          exit 1
+
       - name: Re-run failed staging deployment jobs
-        if: ${{ steps.classify.outputs.tls_repair == 'false' }}
+        if: ${{ steps.classify.outputs.tls_repair == 'false' && steps.classify.outputs.owner_sha_mismatch == 'false' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}

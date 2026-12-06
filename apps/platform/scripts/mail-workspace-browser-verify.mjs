@@ -31,10 +31,84 @@ try {
         });
         const errors = [];
         const mutations = [];
+        const previews = [];
+        const autosaves = [];
+        const attachments = [];
+        const attachmentId = '10000000-0000-4000-8000-000000000001';
         page.on('pageerror', (error) => errors.push(error.message));
         await page.route('**/*', async (route) => {
             const request = route.request();
             const url = new URL(request.url());
+            if (
+                url.origin === base.origin &&
+                url.pathname === '/operator/mail/templates/render' &&
+                request.method() === 'POST'
+            ) {
+                previews.push(request.postDataJSON());
+                await route.fulfill({
+                    json: {
+                        html: '<!doctype html><html><head></head><body><h1>KMJ branded test preview</h1><a href="https://example.invalid">Preview link</a></body></html>',
+                        text: 'KMJ branded test preview',
+                    },
+                });
+                return;
+            }
+            if (
+                url.origin === base.origin &&
+                url.pathname === '/operator/mail/drafts/autosave' &&
+                request.method() === 'POST'
+            ) {
+                autosaves.push(request.postDataJSON());
+                await route.fulfill({
+                    json: {
+                        draft_id: 42,
+                        draft_revision: 'a'.repeat(64),
+                    },
+                });
+                return;
+            }
+            if (
+                url.origin === base.origin &&
+                url.pathname === '/operator/mail/drafts/42/attachments'
+            ) {
+                if (request.method() === 'GET') {
+                    await route.fulfill({
+                        json: {
+                            attachments,
+                            manifest: attachments.length
+                                ? 'b'.repeat(64)
+                                : null,
+                        },
+                    });
+                    return;
+                }
+                if (request.method() === 'POST') {
+                    assert.ok(
+                        request.postData()?.includes('Synthetic file content'),
+                    );
+                    const item = {
+                        id: attachmentId,
+                        name: 'qa-report.txt',
+                        mime: 'text/plain',
+                        bytes: 22,
+                        sha256: 'a'.repeat(64),
+                        state: 'clean_private',
+                    };
+                    attachments.push(item);
+                    await route.fulfill({ json: { attachment: item } });
+                    return;
+                }
+            }
+            if (
+                url.origin === base.origin &&
+                url.pathname ===
+                    '/operator/mail/drafts/42/attachments/' + attachmentId &&
+                request.method() === 'DELETE'
+            ) {
+                attachments.splice(0);
+                await route.fulfill({ json: { removed: true } });
+                return;
+            }
             if (request.method() !== 'GET') {
                 mutations.push(request.method());
                 await route.abort();
@@ -165,13 +239,19 @@ try {
             );
             assert.equal(
                 await page.locator('.kmj-mail-list').isVisible(),
-                false,
+                width > 1120,
             );
             await composer
                 .getByRole('textbox', {
                     name: 'External recipient email address',
                 })
                 .fill('qa@example.invalid');
+            await composer
+                .getByRole('textbox', { name: 'Cc addresses', exact: true })
+                .fill('copy@example.invalid');
+            await composer
+                .getByRole('textbox', { name: 'Bcc addresses', exact: true })
+                .fill('blind@example.invalid');
             await composer
                 .getByRole('textbox', { name: 'Mail subject' })
                 .fill('Synthetic draft');
@@ -194,8 +274,37 @@ try {
                 fullPage: true,
             });
             await composer
-                .getByRole('button', { name: 'Show message list' })
+                .getByRole('button', { name: 'Preview HTML', exact: true })
                 .click();
+            const frame = composer.locator('iframe');
+            await frame.waitFor();
+            assert.equal(await frame.getAttribute('sandbox'), '');
+            const recipientView = composer.frameLocator('iframe');
+            await recipientView
+                .getByRole('heading', { name: 'KMJ branded test preview' })
+                .waitFor();
+            assert.equal(await recipientView.locator('a[href]').count(), 0);
+            assert.ok(previews.length >= 1);
+            for (const payload of previews) {
+                assert.deepEqual(payload, {
+                    mode: 'compose',
+                    subject: 'Synthetic draft',
+                    body: 'Private test text',
+                });
+            }
+            await composer.getByRole('button', { name: 'Plain text' }).click();
+            assert.equal(
+                await composer.locator('.kmj-mail-preview-text').innerText(),
+                'KMJ branded test preview',
+            );
+            await composer
+                .getByRole('button', { name: 'Close preview' })
+                .click();
+            if (width <= 1120) {
+                await composer
+                    .getByRole('button', { name: 'Show message list' })
+                    .click();
+            }
             assert.equal(
                 await page.locator('.kmj-mail-list').isVisible(),
                 true,
@@ -213,6 +322,68 @@ try {
                 await page.locator('.kmj-mail-list').isVisible(),
                 false,
             );
+            if (width !== 1920) {
+                await composer
+                    .getByRole('button', { name: 'Save draft' })
+                    .click();
+            }
+            await composer
+                .getByText('Saved in your private KMJ mailbox', { exact: true })
+                .waitFor({ timeout: 15000 });
+            assert.ok(autosaves.length >= 1);
+            assert.equal(autosaves[0].subject, 'Synthetic draft');
+            assert.equal(autosaves[0].body, 'Private test text');
+            assert.equal(autosaves[0].recipient_email, 'qa@example.invalid');
+            assert.deepEqual(autosaves[0].cc_addresses, [
+                'copy@example.invalid',
+            ]);
+            assert.deepEqual(autosaves[0].bcc_addresses, [
+                'blind@example.invalid',
+            ]);
+            assert.equal(await composer.isVisible(), true);
+            const attachmentRegion = composer.getByRole('region', {
+                name: 'Draft attachments',
+            });
+            const input = attachmentRegion.getByLabel('Add attachment', {
+                exact: true,
+            });
+            await input.waitFor();
+            await input.setInputFiles({
+                name: 'qa-report.txt',
+                mimeType: 'text/plain',
+                buffer: Buffer.from('Synthetic file content'),
+            });
+            await attachmentRegion
+                .getByText('qa-report.txt', { exact: true })
+                .waitFor();
+            assert.equal(attachments.length, 1);
+            assert.match(
+                await composer.locator('#kmj-mail-send-status').innerText(),
+                /Attachment delivery is not enabled/,
+            );
+            assert.equal(
+                await attachmentRegion
+                    .getByRole('link', { name: 'Download' })
+                    .getAttribute('href'),
+                '/operator/mail/drafts/42/attachments/' +
+                    attachmentId +
+                    '/download',
+            );
+            assert.ok(
+                (await overflow()) <= 1,
+                'Attachment composer overflow at ' + width,
+            );
+            await attachmentRegion
+                .getByRole('button', { name: 'Remove', exact: true })
+                .click();
+            await attachmentRegion
+                .getByText('qa-report.txt', { exact: true })
+                .waitFor({ state: 'hidden' });
+            await input.waitFor();
+            assert.equal(attachments.length, 0);
+            await composer
+                .getByRole('textbox', { name: 'Message body' })
+                .fill('Unsaved local edit');
             page.once('dialog', (dialog) => dialog.dismiss());
             await composer
                 .getByRole('button', { name: 'Close compose window' })
@@ -226,6 +397,10 @@ try {
                 ai: 'PASS',
                 sent: 'PASS',
                 compose: 'PASS',
+                brandedPreview: 'PASS',
+                draftAutosave: 'PASS',
+                recipientFields: 'PASS',
+                privateAttachments: 'PASS',
                 providerCalls: 0,
             });
         } finally {

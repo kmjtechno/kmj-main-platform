@@ -1,5 +1,19 @@
 name: PostgreSQL 18 Laravel Release Rehearsal
 on:
+  # Limited exact-branch fallback when GitHub's PR synchronize event is not
+  # dispatched by the connected source-write app. Read-only, non-deploying CI.
+  # Do NOT add production/main branches or secrets here.
+  push:
+    branches:
+      - integration/main-platform-all-features-20261205
+    paths:
+      # Run isolated PG18 when owner-approved Indian date policy changes.
+      - 'apps/platform/app/Support/IndiaDateDisplay.php'
+      - 'apps/platform/tests/Feature/IndiaDateDisplayTest.php'
+      - 'scripts/ci/verify-postgres18-laravel.sh'
+      - 'scripts/ci/verify-postgres18-populated-upgrade.sh'
+      - 'tests/test_postgres18_laravel_contract.py'
+      - '.github/workflows/disposable-postgres18-laravel.yml'
   pull_request:
     paths:
       - 'apps/platform/app/**'
@@ -9,6 +23,7 @@ on:
       - 'apps/platform/composer.json'
       - 'apps/platform/composer.lock'
       - 'scripts/ci/verify-postgres18-laravel.sh'
+      - 'scripts/ci/verify-postgres18-populated-upgrade.sh'
       - 'tests/test_postgres18_laravel_contract.py'
       - '.github/workflows/disposable-postgres18-laravel.yml'
   workflow_dispatch:
@@ -44,6 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n scripts/ci/verify-postgres18-laravel.sh
+          bash -n scripts/ci/verify-postgres18-populated-upgrade.sh
           python3 -B -m unittest discover -s tests -p test_postgres18_laravel_contract.py -v
       - name: Install locked Composer test dependencies
         working-directory: apps/platform

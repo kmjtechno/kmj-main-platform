@@ -37,9 +37,12 @@ void test('labels present in both navs point to the same destination', () => {
     }
 });
 
-void test('Communication opens the native mail page in both navs', () => {
-    assert.equal(dashboardItems.get('Communication (Mail)'), '/operator/mail');
-    assert.equal(shellItems.get('Communication (Mail)'), '/operator/mail');
+void test('both owner navs separate Mailbox from Mail Engine', () => {
+    for (const items of [dashboardItems, shellItems]) {
+        assert.equal(items.get('KMJ Mailbox'), '/operator/mail');
+        assert.equal(items.get('KMJ Mail Engine'), '/operator/mail-engine');
+        assert.equal(items.has('Communication (Mail)'), false);
+    }
 });
 
 void test('revenue anchor targets a page that owns it', () => {

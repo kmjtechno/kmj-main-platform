@@ -7,8 +7,10 @@ namespace App\Jobs;
 use App\Mail\NativeExternalMailMessage;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\OwnerNativeSmtpSettings;
+use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -30,7 +32,7 @@ final class SubmitNativeExternalMail implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 30;
+    public int $timeout = 60;
 
     public function __construct(public readonly int $messageId) {}
 
@@ -56,10 +58,35 @@ final class SubmitNativeExternalMail implements ShouldQueue
             return;
         }
 
+        // Revalidate the immutable sender-private envelope before any transport.
+        try {
+            $recipients = ExternalRecipientSet::fromStored((string) $message->recipient_email, $message->external_recipient_extras);
+        } catch (Throwable) {
+            $this->transition('queued', 'blocked', 'recipient_metadata_invalid');
+
+            return;
+        }
+
+        try {
+            $files = app(PrivateDraftAttachmentStore::class)->submissionFiles($actor, $this->messageId, $message->attachment_manifest_sha256 ?? null);
+        } catch (Throwable) {
+            $this->transition('queued', 'blocked', 'attachment_verification_failed');
+
+            return;
+        }
+
+        // Scanning can take time. Recheck the live sender authorization before claiming.
+        $fresh = $actor->fresh();
+        if (! $fresh instanceof User || ! $policy->senderStillAuthorized($fresh, $message->sender_email)) {
+            $this->transition('queued', 'blocked', 'authorization_lost');
+
+            return;
+        }
         $settings = app(OwnerNativeSmtpSettings::class);
         $profile = (string) ($message->native_smtp_profile ?? 'loopback');
         $mailer = $settings->mailer($profile);
-        if ($mailer === null || $settings->activeProfile() !== $profile) {
+        if ($mailer === null || $settings->activeProfile() !== $profile
+            || ($files !== [] && ($profile !== 'loopback' || config('kmj-mail-attachments.external_delivery_enabled') !== true))) {
             $this->transition('queued', 'blocked', 'smtp_profile_changed');
 
             return;
@@ -68,7 +95,7 @@ final class SubmitNativeExternalMail implements ShouldQueue
         // One worker claims this message, preventing competing queue jobs from
         // sending twice. A crash after this point needs manual reconciliation.
         $claimed = DB::table('kmj_mail_messages')
-            ->where('id', $this->messageId)->where('delivery_state', 'queued')
+            ->where('id', $this->messageId)->where('folder', 'sent')->where('delivery_state', 'queued')
             ->update([
                 'delivery_state' => 'submitting',
                 'transport_attempted_at' => now(),
@@ -85,6 +112,8 @@ final class SubmitNativeExternalMail implements ShouldQueue
                 (string) $message->subject,
                 (string) $message->body,
                 (string) $message->sender_email,
+                $recipients,
+                $files,
             ));
 
             // A canceled Laravel MessageSending event can return no receipt

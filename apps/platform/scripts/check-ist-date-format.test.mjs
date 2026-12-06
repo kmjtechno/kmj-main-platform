@@ -47,6 +47,36 @@ void test('zone-less server datetimes are read as UTC and bad input falls back',
     );
 });
 
+void test('impossible dates, clocks and offsets never silently roll forward', () => {
+    for (const invalid of [
+        '2026-02-30T20:00:00Z',
+        '2026-02-29',
+        '1900-02-29',
+        '2026-11-25T24:00:00Z',
+        '2026-11-25T20:60:00Z',
+        '2026-11-25T20:00:60Z',
+        '2026-11-25T20:00:00+24:00',
+        '2026-11-25T20:00:00+05:60',
+        '0000-01-01',
+    ]) {
+        assert.equal(formatIstDate(invalid, 'Invalid'), 'Invalid');
+        assert.equal(formatIstCompactDate(invalid, 'Invalid'), 'Invalid');
+        assert.equal(formatIstStamp(invalid, 'Invalid'), 'Invalid');
+        assert.equal(formatIstClock(invalid, 'Invalid'), 'Invalid');
+        assert.equal(formatIstDateTime(invalid), 'Time unavailable');
+    }
+    assert.equal(formatIstDate('2024-02-29'), '29022024');
+    assert.equal(formatIstDate('2000-02-29'), '29022000');
+    assert.equal(
+        formatIstStamp('2026-11-26T01:30:00+05:30'),
+        '26112026 01:30:00 IST',
+    );
+    assert.equal(
+        formatIstDateTime('2026-11-26T01:30:00+05:30'),
+        '26112026 01:30:00 IST',
+    );
+});
+
 void test('pages never format dates with browser-local toLocale date/time calls', () => {
     const offenders = [];
     const walk = (dir) => {
@@ -107,6 +137,17 @@ void test('Laravel HTML and application presentation config declare Indian local
     assert.match(config, /'currency' => 'INR'/);
     // UTC is retained ONLY for canonical database/cryptographic/API instants.
     assert.match(config, /'timezone' => 'UTC'/);
+});
+
+void test('owner Operations report follows DDMMYYYY IST', () => {
+    const browser = readFileSync(
+        new URL('browser-preview-verify.mjs', import.meta.url),
+        'utf8',
+    );
+    assert.match(browser, /reportText\.includes\('01012026 05:30:00 IST'\)/);
+    const warning = 'Unavailable main hid or changed the report IST time';
+    assert.ok(browser.includes(warning));
+    assert.doesNotMatch(browser, /reportText\.includes\('01\/01\/2026/);
 });
 
 void test('owner greeting and public copyright use India hour/year, not host timezone', () => {

@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Jobs\SubmitNativeExternalMail;
+use App\Mail\NativeExternalMailMessage;
 use App\Models\User;
+use App\Services\Mail\AttachmentVirusScanner;
 use App\Services\Mail\EnterpriseMailTheme;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
+use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Mailer;
 use Illuminate\Mail\MailManager;
 use Illuminate\Mail\Transport\ArrayTransport;
@@ -17,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
@@ -285,6 +291,58 @@ final class NativeExternalMailFlowTest extends TestCase
         Mail::assertNothingOutgoing();
     }
 
+    public function test_bounded_recipient_set_preserves_blind_copy_privacy_in_mime(): void
+    {
+        $recipients = ExternalRecipientSet::fromAddresses(' TO@example.net ', ['Copy@example.net'], ['Blind@example.net']);
+        self::assertSame(3, $recipients->deliveryCount());
+        self::assertSame(['to' => 'to@example.net', 'cc' => ['copy@example.net']], $recipients->visibleRecipients());
+        self::assertSame(['blind@example.net'], $recipients->senderPrivateRecipients()['bcc']);
+
+        // Entirely in-memory transport, no SMTP network connection.
+        $transport = new ArrayTransport;
+        $mailer = new Mailer('recipient-contract-test', app('view'), $transport, app('events'));
+        $mailer->send(new NativeExternalMailMessage('Recipient privacy test', 'Synthetic message only.', 'info@kmjtechno.com', $recipients));
+        $sent = $transport->messages()->first();
+        self::assertNotNull($sent);
+
+        $envelopeRecipients = array_map(static fn ($address): string => $address->getAddress(), $sent->getEnvelope()->getRecipients());
+        sort($envelopeRecipients);
+        self::assertSame(['blind@example.net', 'copy@example.net', 'to@example.net'], $envelopeRecipients);
+        $wire = $sent->getMessage()->toString();
+        self::assertStringContainsString('copy@example.net', $wire);
+        self::assertStringContainsString('to@example.net', $wire);
+        self::assertStringNotContainsString('blind@example.net', $wire);
+        self::assertDoesNotMatchRegularExpression('/^Bcc:/mi', $wire);
+        self::assertDatabaseCount('kmj_mail_messages', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_recipient_set_rejects_duplicates_malformed_values_and_excess_fanout(): void
+    {
+        $bad = [
+            ['to@example.net', ['TO@example.net'], []],
+            ['to@example.net', ['copy@example.net'], ['COPY@example.net']],
+            ['to@example.net', [], ['Name <blind@example.net>']],
+            ["to@example.net\r\nBcc: injected@example.net", [], []],
+            ['to@example.net', [], ['a@example.net,b@example.net']],
+            ['to@example.net', ['x' => 'copy@example.net'], []],
+            ['to@example.net', [], [123]],
+            ['to@example.net', ['a@example.net', 'b@example.net', 'c@example.net'], ['d@example.net', 'e@example.net']],
+        ];
+
+        foreach ($bad as [$to, $cc, $bcc]) {
+            try {
+                ExternalRecipientSet::fromAddresses($to, $cc, $bcc);
+                self::fail('Invalid recipient set accepted.');
+            } catch (ValidationException) {
+                self::assertTrue(true);
+            }
+        }
+
+        self::assertSame(1, ExternalRecipientSet::fromAddresses('to@example.net')->deliveryCount());
+        Queue::assertNothingPushed();
+    }
+
     public function test_native_loopback_smtp_transport_has_automatic_starttls_disabled(): void
     {
         // No network or test email: inspect the real Symfony transport created
@@ -456,6 +514,402 @@ final class NativeExternalMailFlowTest extends TestCase
             ->post('/operator/mail/drafts/'.$draft->id.'/send')->assertRedirect('/operator/mail?folder=sent');
 
         $this->assertDatabaseCount('kmj_mail_messages', 1);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
+    public function test_edited_external_draft_rolls_back_when_transport_is_disabled_and_queues_once(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts', [
+                'recipient_type' => 'external', 'recipient_email' => 'old@example.com',
+                'subject' => 'Old subject', 'body' => 'Old body',
+            ])->assertRedirect('/operator/mail?folder=drafts');
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $payload = [
+            'recipient_type' => 'external', 'recipient_email' => 'new@example.com',
+            'subject' => 'Final subject', 'body' => 'Final body',
+        ];
+
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertSessionHasErrors('recipient_email');
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draft->id, 'folder' => 'drafts', 'recipient_email' => 'old@example.com',
+            'body' => 'Old body',
+        ]);
+        Queue::assertNotPushed(SubmitNativeExternalMail::class);
+
+        $this->activateOutbound();
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', array_replace($payload, ['recipient_email' => 'other@example.com']))
+            ->assertConflict();
+
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draft->id, 'folder' => 'sent', 'recipient_email' => 'new@example.com',
+            'subject' => 'Final subject', 'body' => 'Final body', 'delivery_state' => 'queued',
+        ]);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
+    public function test_external_autosave_requires_no_transport_and_never_queues_mail(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'external',
+            'recipient_email' => 'client@example.com', 'subject' => 'Draft', 'body' => 'Private',
+        ];
+        $response = $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $response->json('draft_id');
+        $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk()
+            ->assertExactJson($response->json());
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'recipient_email' => 'client@example.com',
+        ]);
+        $this->postJson('/operator/mail/drafts/autosave', array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $response->json('draft_revision'),
+            'recipient_email' => 'invalid address',
+        ]))->assertUnprocessable();
+        Queue::assertNotPushed(SubmitNativeExternalMail::class);
+        Mail::assertNothingSent();
+    }
+
+    public function test_private_attachment_intake_is_opt_in_encrypted_and_cannot_silently_send(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $draftId = app(NativeExternalMailService::class)->saveDraft($owner, null, 'client@example.net', 'Draft', 'Private body');
+        $url = '/operator/mail/drafts/'.$draftId.'/attachments';
+        $key = (string) Str::uuid();
+        $bytes = "Synthetic private document.\n";
+        $upload = fn (): array => [
+            'client_key' => $key,
+            'file' => UploadedFile::fake()->createWithContent('Report.txt', $bytes),
+        ];
+
+        $scanner = new class implements AttachmentVirusScanner
+        {
+            public string $verdict = 'unavailable';
+
+            public function scan(string $bytes): string
+            {
+                return $this->verdict;
+            }
+        };
+        $this->app->instance(AttachmentVirusScanner::class, $scanner);
+        $this->post($url, $upload(), ['Accept' => 'application/json'])->assertStatus(503);
+        config(['kmj-mail-attachments.intake_enabled' => true]);
+        $this->post($url, $upload(), ['Accept' => 'application/json'])->assertStatus(503);
+        $scanner->verdict = 'infected';
+        $this->post($url, $upload(), ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->assertDatabaseCount('kmj_mail_draft_attachments', 0);
+
+        $this->travel(61)->seconds();
+        $scanner->verdict = 'clean';
+        $saved = $this->post($url, $upload(), ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('attachment.state', 'clean_private');
+        $id = (string) $saved->json('attachment.id');
+        $this->post($url, $upload(), ['Accept' => 'application/json'])->assertOk()->assertExactJson($saved->json());
+        $this->assertDatabaseCount('kmj_mail_draft_attachments', 1);
+        $row = DB::table('kmj_mail_draft_attachments')->where('id', $id)->first();
+        self::assertNotSame('Report.txt', $row->encrypted_name);
+        self::assertSame('Report.txt', Crypt::decryptString($row->encrypted_name));
+        self::assertSame($bytes, base64_decode(Crypt::decryptString($row->encrypted_bytes), true));
+        self::assertSame(hash('sha256', $bytes), $row->sha256);
+
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'attachments')
+            ->assertJsonMissingPath('attachments.0.encrypted_bytes')
+            ->assertJsonMissingPath('attachments.0.encrypted_name');
+        $download = $url.'/'.$id.'/download';
+        $this->get($download)->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertSee($bytes, false);
+        $scanner->verdict = 'unavailable';
+        $this->get($download)->assertStatus(503);
+        $scanner->verdict = 'infected';
+        $this->get($download)->assertUnprocessable();
+        $scanner->verdict = 'clean';
+        DB::table('kmj_mail_draft_attachments')->where('id', $id)->update([
+            'encrypted_bytes' => Crypt::encryptString(base64_encode('Tampered bytes.')),
+        ]);
+        $this->get($download)->assertConflict();
+        DB::table('kmj_mail_draft_attachments')->where('id', $id)->update([
+            'encrypted_bytes' => $row->encrypted_bytes,
+        ]);
+        $this->get($download)->assertOk()->assertSee($bytes, false);
+        $this->activateOutbound();
+        $this->post('/operator/mail/drafts/'.$draftId.'/send')->assertConflict();
+        Queue::assertNotPushed(SubmitNativeExternalMail::class);
+
+        $this->deleteJson($url.'/'.$id)->assertOk();
+        $this->assertDatabaseCount('kmj_mail_draft_attachments', 0);
+        $this->post('/operator/mail/drafts/'.$draftId.'/send')->assertRedirect('/operator/mail?folder=sent');
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+    }
+
+    public function test_reviewed_attachment_manifest_is_frozen_and_sent_as_exact_mime_bytes(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        config(['kmj-mail-attachments.intake_enabled' => true,
+            'kmj-mail-attachments.external_delivery_enabled' => true]);
+        $scanner = new class implements AttachmentVirusScanner
+        {
+            public int $scans = 0;
+
+            public function scan(string $bytes): string
+            {
+                $this->scans++;
+
+                return 'clean';
+            }
+        };
+        $this->app->instance(AttachmentVirusScanner::class, $scanner);
+        $draftId = app(NativeExternalMailService::class)->saveDraft($owner, null, 'client@example.net', 'Draft', 'Private body');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $url = '/operator/mail/drafts/'.$draftId;
+        $bytes = "Synthetic attachment payload.\n";
+        $this->post($url.'/attachments', [
+            'client_key' => (string) Str::uuid(),
+            'file' => UploadedFile::fake()->createWithContent('Report.txt', $bytes),
+        ], ['Accept' => 'application/json'])->assertOk();
+        $manifest = $this->getJson($url.'/attachments')->assertOk()->json('manifest');
+        self::assertIsString($manifest);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $manifest);
+
+        $payload = [
+            'recipient_type' => 'external', 'recipient_email' => 'client@example.net',
+            'subject' => 'Draft', 'body' => 'Private body',
+        ];
+        $this->post($url.'/send', $payload)->assertConflict();
+        $this->post($url.'/send', array_replace($payload, [
+            'attachment_manifest' => str_repeat('b', 64),
+        ]))->assertConflict();
+        Queue::assertNothingPushed();
+
+        $payload['attachment_manifest'] = $manifest;
+        $this->post($url.'/send', $payload)->assertRedirect('/operator/mail?folder=sent');
+        $this->post($url.'/send', $payload)->assertRedirect('/operator/mail?folder=sent');
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draftId, 'attachment_manifest_sha256' => $manifest,
+        ]);
+        $this->post($url.'/attachments', [
+            'client_key' => (string) Str::uuid(),
+            'file' => UploadedFile::fake()->createWithContent('Late.txt', $bytes),
+        ], ['Accept' => 'application/json'])->assertNotFound();
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+
+        $transport = $this->useReceiptMailer();
+        $this->runQueuedJob();
+        $email = $transport->messages()->first()->getOriginalMessage();
+        self::assertInstanceOf(Email::class, $email);
+        self::assertCount(1, $email->getAttachments());
+        $file = $email->getAttachments()[0];
+        self::assertSame('Report.txt', $file->getFilename());
+        self::assertSame($bytes, $file->getBody());
+        self::assertSame(2, $scanner->scans);
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $draftId, 'delivery_state' => 'mta_accepted']);
+        $submitted = '/operator/mail/messages/'.$draftId.'/attachments';
+        $readback = $this->getJson($submitted)->assertOk()->assertJsonCount(1, 'attachments');
+        $attachmentId = (string) $readback->json('attachments.0.id');
+        $readback->assertJsonMissingPath('attachments.0.encrypted_bytes');
+        $this->get($submitted.'/'.$attachmentId.'/download')->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')->assertSee($bytes, false);
+        self::assertSame(3, $scanner->scans);
+        $this->get('/operator/mail?folder=sent&message='.$draftId)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('selectedThread.items.0.has_submitted_attachments', true));
+        $this->deleteJson($url.'/attachments/'.$attachmentId)->assertNotFound();
+        DB::table('kmj_mail_messages')->where('id', $draftId)->update(['folder' => 'archive']);
+        $this->getJson($submitted)->assertOk()->assertJsonCount(1, 'attachments');
+        DB::table('kmj_mail_draft_attachments')->where('id', $attachmentId)->update([
+            'sha256' => str_repeat('f', 64),
+        ]);
+        $this->getJson($submitted)->assertConflict();
+        $this->get($submitted.'/'.$attachmentId.'/download')->assertConflict();
+    }
+
+    public function test_queued_attachment_is_blocked_when_fresh_antivirus_fails(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        config(['kmj-mail-attachments.intake_enabled' => true,
+            'kmj-mail-attachments.external_delivery_enabled' => true]);
+        $scanner = new class implements AttachmentVirusScanner
+        {
+            public string $verdict = 'clean';
+
+            public function scan(string $bytes): string
+            {
+                return $this->verdict;
+            }
+        };
+        $this->app->instance(AttachmentVirusScanner::class, $scanner);
+        $service = app(NativeExternalMailService::class);
+        $draftId = $service->saveDraft($owner, null, 'client@example.net', 'Draft', 'Private body');
+        $store = app(PrivateDraftAttachmentStore::class);
+        $store->add($owner, $draftId, (string) Str::uuid(), 'Report.txt', "Synthetic attachment.\n");
+        $manifest = PrivateDraftAttachmentStore::manifest($store->list($owner, $draftId));
+        $service->sendDraft($owner, $draftId, $manifest);
+        $scanner->verdict = 'infected';
+        Mail::shouldReceive('mailer')->never();
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draftId, 'delivery_state' => 'blocked',
+            'delivery_error_code' => 'attachment_verification_failed',
+        ]);
+    }
+
+    public function test_queued_attachment_cannot_be_silently_omitted_after_manifest_freeze(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        config(['kmj-mail-attachments.intake_enabled' => true,
+            'kmj-mail-attachments.external_delivery_enabled' => true]);
+        $this->app->instance(AttachmentVirusScanner::class, new class implements AttachmentVirusScanner
+        {
+            public function scan(string $bytes): string
+            {
+                return 'clean';
+            }
+        });
+        $service = app(NativeExternalMailService::class);
+        $draftId = $service->saveDraft($owner, null, 'client@example.net', 'Draft', 'Private body');
+        $store = app(PrivateDraftAttachmentStore::class);
+        $store->add($owner, $draftId, (string) Str::uuid(), 'Report.txt', "Synthetic attachment.\n");
+        $service->sendDraft($owner, $draftId, PrivateDraftAttachmentStore::manifest($store->list($owner, $draftId)));
+        // Synthetic corruption, never a production deletion.
+        DB::table('kmj_mail_draft_attachments')->where('message_id', $draftId)->delete();
+        Mail::shouldReceive('mailer')->never();
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draftId, 'delivery_state' => 'blocked',
+            'delivery_error_code' => 'attachment_verification_failed',
+        ]);
+    }
+
+    public function test_multi_recipient_draft_round_trip_and_worker_keep_bcc_private(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'external',
+            'recipient_email' => 'to@example.net',
+            'cc_addresses' => ['copy@example.net'], 'bcc_addresses' => ['blind@example.net'],
+            'subject' => 'Private recipients', 'body' => 'Synthetic message only',
+        ];
+        $saved = $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk()->assertExactJson($saved->json());
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->get('/operator/mail?folder=drafts&message='.$id)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('selectedThread.items.0.recipient_extras.cc', ['copy@example.net'])
+                ->where('selectedThread.items.0.recipient_extras.bcc', ['blind@example.net']));
+        Queue::assertNothingPushed();
+
+        $edit = array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $saved->json('draft_revision'),
+        ]);
+        $legacy = $edit;
+        unset($legacy['cc_addresses'], $legacy['bcc_addresses']);
+        $this->postJson('/operator/mail/drafts/autosave', $legacy)->assertConflict();
+
+        $this->activateOutbound();
+        $this->post('/operator/mail/drafts/'.$id.'/send', $edit)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$id.'/send', $edit)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$id.'/send', array_replace($edit, [
+            'bcc_addresses' => ['changed@example.net'],
+        ]))->assertConflict();
+
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+        $transport = $this->useReceiptMailer();
+        $this->runQueuedJob();
+        $sent = $transport->messages()->first();
+        self::assertNotNull($sent);
+        $addresses = array_map(static fn ($address): string => $address->getAddress(), $sent->getEnvelope()->getRecipients());
+        sort($addresses);
+        self::assertSame(['blind@example.net', 'copy@example.net', 'to@example.net'], $addresses);
+        self::assertStringNotContainsString('blind@example.net', $sent->getMessage()->toString());
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $id, 'delivery_state' => 'mta_accepted']);
+        self::assertSame(2, DB::table('operator_action_audits')->where('action', 'kmj_mail_external_recipient_unit')->count());
+    }
+
+    public function test_multi_recipient_quota_counts_every_address_and_retry_only_once(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        $set = ExternalRecipientSet::fromAddresses('to@example.net', ['a@example.net', 'b@example.net'], ['c@example.net', 'd@example.net']);
+        for ($i = 0; $i < 4; $i++) {
+            $key = (string) Str::uuid();
+            $first = $service->queue($owner, $set->to, 'Quota test', 'Synthetic body', $key, null, $set);
+            self::assertSame($first, $service->queue($owner, $set->to, 'Quota test', 'Synthetic body', $key, null, $set));
+        }
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('next@example.net'))
+            ->assertSessionHasErrors('recipient_email');
+        $this->assertDatabaseCount('kmj_mail_messages', 4);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 4);
+        self::assertSame(16, DB::table('operator_action_audits')->where('action', 'kmj_mail_external_recipient_unit')->count());
+    }
+
+    public function test_old_drafts_count_toward_today_submission_quota(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        $draftIds = [];
+        for ($i = 0; $i < 21; $i++) {
+            $draftId = $service->saveDraft($owner, null, 'client@example.com', 'Draft '.$i, 'Private body');
+            DB::table('kmj_mail_messages')->where('id', $draftId)->update([
+                'created_at' => now()->subDay(),
+            ]);
+            $draftIds[] = $draftId;
+        }
+
+        foreach (array_slice($draftIds, 0, 20) as $draftId) {
+            $service->sendDraft($owner, $draftId);
+        }
+        $service->sendDraft($owner, $draftIds[0]);
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draftIds[20].'/send')
+            ->assertSessionHasErrors('recipient_email');
+
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $draftIds[20], 'folder' => 'drafts']);
+        self::assertSame(20, DB::table('operator_action_audits')
+            ->where('action', 'kmj_mail_external_queued')->count());
+        Queue::assertPushed(SubmitNativeExternalMail::class, 20);
+    }
+
+    public function test_external_reply_draft_preserves_local_thread_only_for_matching_address(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        $originalId = $service->queue($owner, 'client@example.com', 'Original', 'Original body', (string) Str::uuid());
+        $original = DB::table('kmj_mail_messages')->where('id', $originalId)->first();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'external',
+            'recipient_email' => 'client@example.com', 'reply_to_id' => $originalId,
+            'subject' => 'Re: Original', 'body' => 'Private draft',
+        ];
+        $this->postJson('/operator/mail/drafts/autosave', array_replace($payload, [
+            'recipient_email' => 'other@example.com',
+        ]))->assertForbidden();
+        $saved = $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'thread_id' => $original->thread_id,
+        ]);
         Queue::assertPushed(SubmitNativeExternalMail::class, 1);
     }
 

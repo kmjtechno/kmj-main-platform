@@ -12,7 +12,8 @@ from typing import Any
 import httpx
 
 from controller.main import SYSTEM_PROMPT
-from controller.model_router import FreeCloudRouter, NoFreeRouteAvailable
+from controller.model_router import NoFreeRouteAvailable
+from controller.modelfabric_worker import ModelFabricOnlyClient
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = os.getenv("GITHUB_REPOSITORY", "kmjtechno/kmj-main-platform")
@@ -36,6 +37,10 @@ MAX_PATCH_FILES = int(os.getenv("KMJ_WORKER_MAX_PATCH_FILES", "12"))
 MAX_TASKS_PER_CYCLE_HARD_LIMIT = 3
 CONTEXT_PREFIXES = ("docs/", "apps/platform/")
 MAX_CONTEXT_BYTES = 24000
+
+
+class WorkerWorkspaceNotReady(RuntimeError):
+    """The existing checkout is not safe for task branch creation."""
 
 
 def task_files(issue: dict[str, Any]) -> list[str]:
@@ -403,7 +408,11 @@ def select_issue(gh: GitHubClient) -> dict[str, Any] | None:
 
 
 async def propose_patch(issue: dict[str, Any], context: str = "", scope: list[str] | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
-    router = FreeCloudRouter()
+    # An unset/false flag must deny coding rather than falling back to a
+    # legacy provider account that might bill or receive private source.
+    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
+        raise NoFreeRouteAvailable("MODELFABRIC_ONLY_REQUIRED")
+    router = ModelFabricOnlyClient()
     prompt = f"""Implement this GitHub issue as one small safe patch.
 Issue #{issue['number']}: {issue.get('title', '')}
 
@@ -488,38 +497,39 @@ def run_verification(paths: list[str]) -> tuple[bool, str]:
 
 
 def reconcile_agent_prs(gh: GitHubClient) -> bool:
-    progressed = False
-    for pr in gh.open_agent_prs():
-        pr_number = int(pr["number"])
-        sha = str(pr.get("head", {}).get("sha", ""))
-        files = gh.pr_files(pr_number)
-        require_platform = any(path.startswith("apps/platform/") for path in files)
-        if not sha or not gh.checks_green(sha, require_platform=require_platform):
-            continue
-        if not enabled("KMJ_AUTO_MERGE_ENABLED"):
-            continue
-        merged = gh.merge_pr(pr_number, sha)
-        if merged.get("merged"):
-            match = re.search(r"Autonomous-Issue:\s*(\d+)", str(pr.get("body") or ""))
-            if match:
-                issue_number = int(match.group(1))
-                gh.remove_label(issue_number, RUNNING_LABEL)
-                gh.comment(issue_number, f"Autonomous PR #{pr_number} passed CI and was merged. Staging promotion/deploy will continue through the guarded pipeline.")
-            progressed = True
-    return progressed
+    """Read-only CI does not authorize an unattended protected merge.
+
+    A green check cannot prove independent review, release ancestry, signed
+    root staging, or a safe production pointer. Only the owner-reviewed
+    integration process may merge a prepared PR.
+    """
+    return False
 
 
 def prepare_branch(issue_number: int) -> str:
+    # Never mutate the checkout before owner consent and a scoped token exist.
+    # Production/ELITE checkouts can contain uncommitted work from another
+    # worker: neither checkout -B, hard reset nor clean is permitted here.
+    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
+        raise NoFreeRouteAvailable("MODELFABRIC_ONLY_REQUIRED")
+    ModelFabricOnlyClient._token()
+
+    status = run(["git", "status", "--porcelain", "--untracked-files=all"])
+    if status.returncode != 0:
+        raise WorkerWorkspaceNotReady("GIT_STATUS_UNAVAILABLE")
+    if status.stdout.strip():
+        raise WorkerWorkspaceNotReady("GIT_WORKTREE_NOT_CLEAN")
+
+    fetched = run(["git", "fetch", "--no-tags", "origin", "main"])
+    if fetched.returncode != 0:
+        raise WorkerWorkspaceNotReady("GIT_FETCH_NOT_READY")
+
     branch = f"agent/auto-{issue_number}-{int(time.time())}"
-    for cmd in (
-        ["git", "fetch", "origin", "main"],
-        ["git", "checkout", "-B", branch, "origin/main"],
-        ["git", "reset", "--hard", "origin/main"],
-        ["git", "clean", "-fd"],
-    ):
-        completed = run(cmd)
-        if completed.returncode != 0:
-            raise RuntimeError(f"GIT_PREP_FAILED:{' '.join(cmd)}:{completed.stderr[-500:]}")
+    created = run(["git", "switch", "-c", branch, "origin/main"])
+    if created.returncode != 0:
+        # An existing branch, untracked collision, or failed checkout must
+        # never be recovered with -B, reset or clean.
+        raise WorkerWorkspaceNotReady("GIT_SAFE_BRANCH_UNAVAILABLE")
     return branch
 
 
@@ -567,7 +577,30 @@ def open_agent_paths(gh: GitHubClient) -> set[str]:
     return occupied
 
 
+def native_worker_admitted() -> bool:
+    """Verify owner consent and one current native route without source upload.
+
+    This is repeated at direct per-task entrypoints so bypassing main() cannot
+    mutate GitHub labels or checkouts. The synthetic GET preflight is read-only.
+    """
+    if not enabled("KMJ_MODELFABRIC_ONLY"):
+        return False
+    try:
+        ModelFabricOnlyClient._token()
+        state = asyncio.run(ModelFabricOnlyClient().status())
+    except (NoFreeRouteAvailable, RuntimeError, ValueError, TypeError):
+        return False
+    return (
+        isinstance(state, dict)
+        and type(state.get("eligible_confidential_verified_zero")) is int
+        and state["eligible_confidential_verified_zero"] == 1
+    )
+
+
 def execute_one(gh: GitHubClient, occupied_paths: set[str] | None = None) -> tuple[bool, set[str]]:
+    if not native_worker_admitted():
+        print("KMJ worker: native free admission missing; no GitHub or checkout writes.")
+        return False, set()
     issue = select_issue(gh)
     if not issue:
         return False, set()
@@ -606,7 +639,8 @@ def execute_one(gh: GitHubClient, occupied_paths: set[str] | None = None) -> tup
         apply_patch(patch)
         ok, evidence = run_verification(paths)
         if not ok:
-            run(["git", "reset", "--hard", "origin/main"])
+            # Preserve the failed patch and original checkout for investigation;
+            # a later task may continue only from a separately clean checkout.
             gh.remove_label(issue_number, RUNNING_LABEL)
             gh.add_labels(issue_number, [BLOCKED_LABEL])
             gh.comment(issue_number, "Autonomous patch failed local verification and was not pushed.\n\n```text\n" + evidence[-5000:] + "\n```")
@@ -624,6 +658,10 @@ def execute_one(gh: GitHubClient, occupied_paths: set[str] | None = None) -> tup
     except NoFreeRouteAvailable:
         gh.remove_label(issue_number, RUNNING_LABEL)
         print(f"KMJ autonomous worker: NO_FREE_ROUTE_AVAILABLE for issue #{issue_number}; task left open for retry.")
+        return False, set()
+    except WorkerWorkspaceNotReady:
+        gh.remove_label(issue_number, RUNNING_LABEL)
+        print(f"KMJ autonomous worker: safe checkout unavailable for issue #{issue_number}; original work preserved.")
         return False, set()
     except Exception as exc:
         gh.remove_label(issue_number, RUNNING_LABEL)
@@ -685,6 +723,11 @@ def resume_prepared_prs(gh: GitHubClient) -> bool:
 def main() -> int:
     if not enabled("KMJ_EXECUTION_ENABLED") or not enabled("KMJ_AUTONOMOUS_WRITE_ENABLED"):
         print("KMJ autonomous worker: execution gate is closed; no repository writes performed.")
+        return 0
+    # Both the scheduled main worker and direct task entrypoints share one
+    # fail-closed check before any GitHub label or checkout mutation.
+    if not native_worker_admitted():
+        print("KMJ autonomous worker: approved native free route is unavailable; no repository writes.")
         return 0
     gh = GitHubClient()
     gh.ensure_labels()

@@ -24,6 +24,7 @@ STAGE_APPROVAL = Path("/etc/kmj-codebridge/main-platform-staging-approval.json")
 RUNNER = Path("/usr/local/libexec/kmj-codebridge/kmj-main-platform-staging-deploy.sh")
 UNIT_FILE = Path("/etc/systemd/system/kmj-main-platform-staging-deploy.service")
 OFFSITE_UNIT = "kmj-elite-offsite-backup.service"
+OFFSITE_TIMER_UNIT = "kmj-elite-offsite-backup.timer"
 STAGE_UNIT = "kmj-main-platform-staging-deploy.service"
 PROD_UNIT = "kmj-main-platform-production-release.service"
 SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -98,7 +99,7 @@ def protected_bytes(path: Path, limit: int = 16384) -> bytes | None:
             break
         parent = parent.parent
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     except OSError:
         return None
     try:
@@ -169,6 +170,23 @@ def approval_status(record: dict | None, kind: str, prod_release: str) -> str:
              "zeroAdditionalCostVerified")) else "OWNER_FLAGS_FALSE")
 
 
+def approved_target_relation(record: dict | None, live: str) -> str:
+    """Advisory only: a 12-char release name cannot authenticate 40-char SHA.
+
+    Distinguish an apparently ALREADY-LIVE approval for an earlier cutover
+    from a newly approved, not-yet-live candidate. Never rewrite the protected
+    expected-current predecessor or turn a stale manifest into release PASS.
+    """
+    if (record is None or approval_status(record, "production", live)
+            in ("MISSING_OR_UNTRUSTED", "SCHEMA_INVALID")):
+        return "APPROVAL_MISSING_OR_UNTRUSTED"
+    if not isinstance(live, str) or not RELEASE.fullmatch(live):
+        return "LIVE_POINTER_UNVERIFIED"
+    if live == "platform-" + record["approvedSha"][:12]:
+        return "APPROVED_SHA_PREFIX_ALREADY_LIVE_HINT_ONLY"
+    return "APPROVED_SHA_PREFIX_DIFFERS_HINT_ONLY"
+
+
 def installed_digest_state(path: Path, approved: dict | None, key: str) -> str:
     blob = protected_bytes(path, 131072 if path == RUNNER else 16384)
     if blob is None:
@@ -179,11 +197,33 @@ def installed_digest_state(path: Path, approved: dict | None, key: str) -> str:
             else "DIGEST_MISMATCH")
 
 
+def historical_staging_pin_state(path: Path, record: dict | None, key: str,
+                                 current_production: str) -> str:
+    """Advisory comparison only; a stale approval never authorizes deployment."""
+    if (not isinstance(record, dict)
+            or approval_status(record, "staging", current_production) != "STALE_PRODUCTION"
+            or approval_status(record, "staging", record.get("expectedProductionRelease", "")) != "PASS"):
+        return "NOT_APPLICABLE"
+    state = installed_digest_state(path, record, key)
+    return {
+        "PASS": "MATCH_HISTORICAL_PIN_ONLY",
+        "DIGEST_MISMATCH": "DIFFERS_FROM_HISTORICAL_PIN",
+        "MISSING_OR_UNTRUSTED": "MISSING_OR_UNTRUSTED",
+    }.get(state, "UNVERIFIED")
+
+
 def property(unit: str, key: str) -> str | None:
-    if unit not in {OFFSITE_UNIT, STAGE_UNIT, PROD_UNIT} or key not in {
-        "LoadState", "ActiveState", "Result", "ExecMainStatus", "InvocationID",
-        "NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart",
-    }:
+    if unit == OFFSITE_TIMER_UNIT:
+        # Only timer readiness metadata, never a caller-selected unit/key.
+        allowed = {"LoadState", "ActiveState", "UnitFileState"}
+    elif unit in {OFFSITE_UNIT, STAGE_UNIT, PROD_UNIT}:
+        allowed = {
+            "LoadState", "ActiveState", "Result", "ExecMainStatus", "InvocationID",
+            "NeedDaemonReload", "FragmentPath", "DropInPaths", "ExecStart",
+        }
+    else:
+        return None
+    if key not in allowed:
         return None
     try:
         output = subprocess.run(
@@ -229,6 +269,24 @@ def offsite_unit_source_hint() -> str:
     return ("CONFIG_PATH_REFERENCED_ONLY"
             if PINNED_SFTP_CONFIG in content else
             "PINNED_CONFIG_NOT_REFERENCED")
+
+
+def offsite_timer_state() -> str:
+    """Classify fixed offsite schedule only; never infer remote backup proof.
+
+    A one-shot backup service can exit 0 while its recurring timer is disabled.
+    Fail closed on missing/ambiguous state and never start/enable anything.
+    """
+    if property(OFFSITE_TIMER_UNIT, "LoadState") != "loaded":
+        return "TIMER_MISSING_OR_UNVERIFIED"
+    active = property(OFFSITE_TIMER_UNIT, "ActiveState")
+    if active == "inactive":
+        return "TIMER_INACTIVE"
+    if active != "active":
+        return "TIMER_ACTIVE_NOT_PROVEN"
+    if property(OFFSITE_TIMER_UNIT, "UnitFileState") != "enabled":
+        return "TIMER_ENABLE_NOT_PROVEN"
+    return "SCHEDULE_ACTIVE_NOT_REMOTE_VERIFIED"
 
 
 def offsite_status() -> tuple[str, str]:
@@ -313,12 +371,19 @@ def report() -> dict[str, str]:
     sa = protected_json(STAGE_APPROVAL)
     result["PRODUCTION_RELEASE"] = prod
     result["PRODUCTION_APPROVAL"] = approval_status(pa, "production", prod)
+    result["PRODUCTION_TARGET_RELATION"] = approved_target_relation(pa, prod)
     result["STAGING_POINTER"] = stage
     result["STAGING_APPROVAL"] = approval_status(sa, "staging", prod)
     # Never credit a checksum from an invalid/missing owner approval.
     trusted = sa if result["STAGING_APPROVAL"] == "PASS" else None
     result["STAGING_RUNNER"] = installed_digest_state(RUNNER, trusted, "runnerSha256")
     result["STAGING_UNIT_FILE"] = installed_digest_state(UNIT_FILE, trusted, "unitSha256")
+    # Preserve the fail-closed approval verdict above. Historical pin equality
+    # is only a repair hint, not a trusted current runner/unit attestation.
+    result["STAGING_RUNNER_HISTORICAL_PIN"] = historical_staging_pin_state(
+        RUNNER, sa, "runnerSha256", prod)
+    result["STAGING_UNIT_HISTORICAL_PIN"] = historical_staging_pin_state(
+        UNIT_FILE, sa, "unitSha256", prod)
     result["STAGING_UNIT_LOAD"] = property(STAGE_UNIT, "LoadState") or "UNKNOWN"
     result["STAGING_UNIT_RELOAD"] = property(STAGE_UNIT, "NeedDaemonReload") or "UNKNOWN"
     result["STAGING_UNIT_ACTIVE"] = property(STAGE_UNIT, "ActiveState") or "UNKNOWN"
@@ -329,6 +394,7 @@ def report() -> dict[str, str]:
     else:
         result["STAGING_POINTER_MATCH"] = "UNVERIFIABLE_APPROVAL"
     result["OFFSITE_EXIT"], result["OFFSITE_FAILURE_CLASS"] = offsite_status()
+    result["OFFSITE_TIMER_SCHEDULE"] = offsite_timer_state()
     result["OFFSITE_EXEC_SOURCE_HINT"] = offsite_unit_source_hint()
     result["OFFSITE_EFFECTIVE_SSH_IDENTITY"] = "NOT_PROVEN"
     result["REMOTE_AUTHORIZATION"] = "NOT_PROVEN"

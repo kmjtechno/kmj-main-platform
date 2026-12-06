@@ -181,6 +181,69 @@ final class WorkforceMailCenterTest extends TestCase
         WorkforceMailCatalog::previewMessage('owner_security', 'team', 'Asha');
     }
 
+    public function test_branded_html_catalog_and_composer_previews_are_private_and_render_only(): void
+    {
+        Notification::fake();
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $countBefore = DB::table('kmj_mail_messages')->count();
+
+        $catalog = $this->postJson('/operator/mail/templates/render', [
+            'mode' => 'catalog',
+            'kind' => 'owner_security',
+            'recipient' => 'untrusted@example.invalid',
+        ])->assertOk()->assertJsonStructure(['html', 'text']);
+        self::assertStringContainsString('KMJ TECHNO', (string) $catalog->json('html'));
+        self::assertStringContainsString('TEST PREVIEW', (string) $catalog->json('text'));
+        self::assertStringNotContainsString('untrusted@example.invalid', (string) $catalog->json('html'));
+        self::assertStringContainsString('no-store', (string) $catalog->headers->get('Cache-Control'));
+
+        $compose = $this->postJson('/operator/mail/templates/render', [
+            'mode' => 'compose',
+            'subject' => 'KMJ <script>alert(1)</script>',
+            'body' => "Hello team.\n<img src=x onerror=alert(1)>",
+            'senderAddress' => 'spoof@example.invalid',
+        ])->assertOk()->assertJsonStructure(['html', 'text']);
+        self::assertStringContainsString('&lt;script&gt;', (string) $compose->json('html'));
+        self::assertStringNotContainsString('<script>', (string) $compose->json('html'));
+        self::assertStringNotContainsString('<img src=x', (string) $compose->json('html'));
+        self::assertStringNotContainsString('spoof@example.invalid', (string) $compose->json('html'));
+        self::assertStringContainsString('KMJ TECHNO', (string) $compose->json('text'));
+
+        $this->postJson('/operator/mail/templates/render', [
+            'mode' => 'catalog', 'kind' => 'team_welcome',
+        ])->assertNotFound();
+        $this->postJson('/operator/mail/templates/render', [
+            'mode' => 'compose', 'body' => str_repeat('x', 12001),
+        ])->assertUnprocessable();
+        Notification::assertNothingSent();
+        self::assertSame($countBefore, DB::table('kmj_mail_messages')->count());
+    }
+
+    public function test_template_render_denies_outsiders_and_preserves_staff_audience(): void
+    {
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
+        $payload = ['mode' => 'catalog', 'kind' => 'team_welcome'];
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/team/mail/templates/render', $payload)->assertForbidden();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/staff', ['target_user_id' => $staff->id])
+            ->assertRedirect('/operator/mail');
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->postJson('/team/mail/templates/render', $payload)->assertOk();
+        $this->postJson('/team/mail/templates/render', [
+            'mode' => 'catalog', 'kind' => 'owner_security',
+        ])->assertNotFound();
+        $this->postJson('/operator/mail/templates/render', [
+            'mode' => 'catalog', 'kind' => 'owner_security',
+        ])->assertForbidden();
+    }
+
     private function allowTestSending(): void
     {
         config()->set('services.kmj_workforce_mail.preview_enabled', true);

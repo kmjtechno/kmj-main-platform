@@ -2,12 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\AiModelEvidence;
+use App\Models\AiProvider;
 use App\Models\User;
+use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricDeviceConsent;
+use App\Services\AiProviders\ModelFabricDeviceCredential;
 use App\Services\AiProviders\ModelFabricDeviceIdentity;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -190,6 +196,118 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
             'code_verifier' => $verifier,
             'device_id' => 'vps1',
         ])->assertStatus(410);
+    }
+
+    public function test_scoped_modelfabric_credential_requires_current_paired_device_and_exact_owner_consent(): void
+    {
+        config()->set('codebridge.enabled', true);
+        config()->set('services.codebridge_gateway.url', 'http://127.0.0.1:18787');
+        config()->set('app.url', 'https://gateway.example');
+        config()->set('services.codebridge_gateway.agent_public_url', 'https://gateway.example');
+        $owner = User::factory()->create();
+        [$tenant] = $this->fixture($owner);
+        $verifier = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $created = $this->postJson('/api/codebridge/v1/device-enrollments', [
+            'product' => 'KMJ_CODEBRIDGE',
+            'device' => ['id' => 'vps1', 'name' => 'VPS 1', 'platform' => 'linux', 'arch' => 'x64'],
+            'project' => ['id' => 'project1', 'name' => 'App'],
+            'requested_permissions' => ['read', 'write', 'execute'],
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+        ])->assertCreated()->json();
+        $this->actingAs($owner)->post('/codebridge/pair', [
+            'code' => $created['user_code'], 'tenant_id' => $tenant,
+        ])->assertRedirect();
+        $redeemed = $this->postJson('/api/codebridge/v1/device-enrollments/token', [
+            'product' => 'KMJ_CODEBRIDGE',
+            'device_code' => $created['device_code'],
+            'code_verifier' => $verifier,
+            'device_id' => 'vps1',
+        ])->assertOk()->json();
+
+        $deviceCredential = $redeemed['agent']['token'];
+        $digest = hash('sha256', 'independently reviewed scope');
+        $issuer = app(ModelFabricDeviceCredential::class);
+        $consents = app(ModelFabricDeviceConsent::class);
+        config()->set([
+            'codebridge.modelfabric_device_credential_enabled' => false,
+            'codebridge.modelfabric_device_credential_tenant' => $tenant,
+            'codebridge.modelfabric_device_credential_device' => 'vps1',
+            'codebridge.modelfabric_device_credential_project' => 'project1',
+            'codebridge.modelfabric_device_credential_scope_sha256' => $digest,
+        ]);
+        self::assertNull($issuer->issue($deviceCredential));
+        config()->set('codebridge.modelfabric_device_credential_enabled', true);
+        self::assertNull($issuer->issue($deviceCredential));
+        $exchange = fn (string $url = 'https://kmjtechno.com/api/modelfabric/v1/device-credential', ?string $credential = null, ?string $expectedScope = null, string $body = ''): TestResponse => $this->call('POST', $url, [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.($credential ?? $deviceCredential),
+            'HTTP_X_MODELFABRIC_SCOPE_DIGEST' => $expectedScope ?? $digest,
+        ], $body);
+        $exchange()->assertStatus(503)->assertJsonMissingPath('token');
+        config()->set('codebridge.modelfabric_device_exchange_enabled', true);
+        $exchange()->assertUnauthorized()->assertJsonMissingPath('token');
+        $grant = $consents->approve($owner, $tenant, 'vps1', 'project1', $digest, 1, true);
+        self::assertNull($issuer->issue(Str::random(64)));
+        $exchange(credential: Str::random(64))->assertUnauthorized()->assertJsonMissingPath('token');
+        $exchange(expectedScope: hash('sha256', 'wrong scope'))->assertUnauthorized()->assertJsonMissingPath('token');
+        $exchange('http://kmjtechno.com/api/modelfabric/v1/device-credential')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange('https://other.example/api/modelfabric/v1/device-credential')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange('https://kmjtechno.com/api/modelfabric/v1/device-credential?scope=other')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange(body: '{"project":"other-project"}')->assertBadRequest()->assertJsonMissingPath('token');
+        self::assertDatabaseCount('ai_model_tokens', 0);
+
+        $response = $exchange()->assertCreated()
+            ->assertJsonPath('scope', 'device-bound-provisioning')
+            ->assertJsonPath('inference_authorized', false);
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $issued = $response->json();
+        self::assertNotNull($issued);
+        $exchange()->assertUnauthorized()->assertJsonMissingPath('token');
+        $plain = $issued['token'];
+        self::assertStringStartsWith(ModelFabricDeviceCredential::PREFIX, $plain);
+        self::assertSame($digest, $issued['scope_digest']);
+        self::assertGreaterThan(time(), $issued['expires_at_epoch']);
+        self::assertLessThanOrEqual(time() + 120, $issued['expires_at_epoch']);
+        self::assertNotNull($issuer->verify($deviceCredential, $plain));
+        self::assertNull($issuer->issue($deviceCredential));
+        self::assertNull($issuer->verify(Str::random(64), $plain));
+        self::assertDatabaseCount('ai_model_tokens', 1);
+        self::assertDatabaseCount('ai_model_device_token_bindings', 1);
+        self::assertStringNotContainsString($plain, json_encode(DB::table('ai_model_tokens')->get()));
+        self::assertStringNotContainsString($deviceCredential, json_encode(DB::table('ai_model_device_token_bindings')->get()));
+        // The internal credential is not accepted by the legacy bearer API.
+        $this->withToken($plain)->getJson('/api/modelfabric/v1/models')->assertUnauthorized();
+
+        config()->set('codebridge.modelfabric_device_credential_project', 'other-project');
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        config()->set('codebridge.modelfabric_device_credential_project', 'project1');
+        config()->set('codebridge.modelfabric_device_credential_scope_sha256', hash('sha256', 'changed scope'));
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        config()->set('codebridge.modelfabric_device_credential_scope_sha256', $digest);
+
+        $rotated = Str::random(64);
+        DB::table('codebridge_device_credentials')->update(['token_hash' => hash('sha256', $rotated)]);
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        self::assertNull($issuer->verify($rotated, $plain));
+        DB::table('codebridge_device_credentials')->update(['token_hash' => hash('sha256', $deviceCredential)]);
+        self::assertNotNull($issuer->verify($deviceCredential, $plain));
+        DB::table('ai_model_tokens')->update(['expires_at' => now()->subSecond()]);
+        self::assertNull($issuer->verify($deviceCredential, $plain));
+        $next = $issuer->issue($deviceCredential);
+        self::assertNotNull($next);
+        self::assertNotSame($plain, $next['token']);
+        DB::table('ai_model_tokens')->where('token_hash', hash('sha256', $next['token']))->update(['revoked_at' => now()]);
+        self::assertNull($issuer->verify($deviceCredential, $next['token']));
+        $last = $issuer->issue($deviceCredential);
+        self::assertNotNull($last);
+        $consents->revoke($owner, $tenant, $grant);
+        self::assertNull($issuer->verify($deviceCredential, $last['token']));
+        self::assertNull($issuer->issue($deviceCredential));
+        $consents->approve($owner, $tenant, 'vps1', 'project1', $digest, 1, true);
+        self::assertNull($issuer->verify($deviceCredential, $last['token']));
+        self::assertDatabaseCount('ai_model_tokens', 3);
     }
 
     public function test_first_party_origin_mismatch_and_userinfo_never_issues_device_grant(): void
@@ -543,6 +661,182 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
             'device_code' => $deviceCode,
             'code_verifier' => $verifier,
             'device_id' => $device,
+        ]);
+    }
+
+    public function test_native_device_pilot_admits_only_reviewed_body_and_dispatches_once_per_consent(): void
+    {
+        $pilot = $this->nativeDevicePilotFixture();
+        $this->fakeNativeDeviceProvider();
+        $this->nativeDeviceRequest($pilot)->assertStatus(503);
+        Http::assertNothingSent();
+        config()->set('codebridge.modelfabric_native_device_pilot_enabled', true);
+        $this->nativeDeviceRequest($pilot, raw: $pilot['body'].' ')->assertForbidden();
+        $this->nativeDeviceRequest($pilot, scoped: 'kmjmd_'.Str::random(48))->assertForbidden();
+        $this->nativeDeviceRequest($pilot, url: 'http://kmjtechno.com/api/modelfabric/v1/device-chat/completions')->assertBadRequest();
+        Http::assertNothingSent();
+        $this->nativeDeviceRequest($pilot)->assertOk()
+            ->assertJsonPath('choices.0.message.content', 'synthetic patch')
+            ->assertJsonPath('modelfabric.device_bound', true)
+            ->assertJsonPath('modelfabric.exact_body_scope', true)
+            ->assertJsonPath('modelfabric.billing_verified', false);
+        Http::assertSentCount(5);
+        Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+            && $request['messages'][0]['content'] === 'synthetic reviewed source'
+            && $request['provider']['allow_fallbacks'] === false
+            && $request['provider']['max_price']['prompt'] === 0
+            && $request['provider']['max_price']['completion'] === 0);
+        $this->nativeDeviceRequest($pilot)->assertForbidden();
+        DB::table('ai_model_tokens')->update(['expires_at' => now()->subSecond()]);
+        $renewed = app(ModelFabricDeviceCredential::class)->issue($pilot['credential']);
+        self::assertNotNull($renewed);
+        $this->nativeDeviceRequest($pilot, scoped: $renewed['token'])->assertForbidden();
+        Http::assertSentCount(5);
+    }
+
+    public function test_native_device_pilot_revocation_during_provider_recheck_never_posts_source(): void
+    {
+        $pilot = $this->nativeDevicePilotFixture();
+        config()->set('codebridge.modelfabric_native_device_pilot_enabled', true);
+        $checks = 0;
+        $this->fakeNativeDeviceProvider(function () use (&$checks, $pilot): void {
+            if (++$checks === 2) {
+                DB::table('ai_model_device_consents')->where('id', $pilot['consent'])
+                    ->update(['revoked_at' => now(), 'updated_at' => now()]);
+            }
+        });
+        $this->nativeDeviceRequest($pilot)->assertStatus(503);
+        self::assertSame(2, $checks);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+        self::assertNotNull(DB::table('ai_model_device_consents')->where('id', $pilot['consent'])->value('native_dispatch_started_at'));
+        $this->nativeDeviceRequest($pilot)->assertForbidden();
+        Http::assertSentCount(4);
+    }
+
+    public function test_native_device_pilot_unknown_quota_spends_the_fence_without_dispatch(): void
+    {
+        $pilot = $this->nativeDevicePilotFixture();
+        config()->set('codebridge.modelfabric_native_device_pilot_enabled', true);
+        Http::fake(['https://openrouter.ai/api/v1/key' => Http::response(['data' => ['is_free_tier' => true]])]);
+        $this->nativeDeviceRequest($pilot)->assertStatus(503);
+        $this->nativeDeviceRequest($pilot)->assertForbidden();
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    /** @return array{body: string, credential: string, scoped: string, consent: string} */
+    private function nativeDevicePilotFixture(): array
+    {
+        config()->set('codebridge.enabled', true);
+        config()->set('services.codebridge_gateway.url', 'http://127.0.0.1:18787');
+        config()->set('app.url', 'https://gateway.example');
+        config()->set('services.codebridge_gateway.agent_public_url', 'https://gateway.example');
+        $owner = User::factory()->create();
+        [$tenant] = $this->fixture($owner);
+        $verifier = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $created = $this->postJson('/api/codebridge/v1/device-enrollments', [
+            'product' => 'KMJ_CODEBRIDGE',
+            'device' => ['id' => 'vps1', 'name' => 'VPS 1', 'platform' => 'linux', 'arch' => 'x64'],
+            'project' => ['id' => 'project1', 'name' => 'App'],
+            'requested_permissions' => ['read', 'write', 'execute'],
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+        ])->assertCreated()->json();
+        $this->actingAs($owner)->post('/codebridge/pair', [
+            'code' => $created['user_code'], 'tenant_id' => $tenant,
+        ])->assertRedirect();
+        $redeemed = $this->postJson('/api/codebridge/v1/device-enrollments/token', [
+            'product' => 'KMJ_CODEBRIDGE',
+            'device_code' => $created['device_code'],
+            'code_verifier' => $verifier,
+            'device_id' => 'vps1',
+        ])->assertOk()->json();
+        $credential = $redeemed['agent']['token'];
+
+        $body = json_encode([
+            'model' => 'modelfabric-auto',
+            'messages' => [['role' => 'user', 'content' => 'synthetic reviewed source']],
+            'max_tokens' => 1024,
+            'stream' => false,
+        ], JSON_THROW_ON_ERROR);
+        $head = str_repeat('a', 40);
+        $hash = hash('sha256', $body);
+        $scope = hash('sha256', implode("\n", ['kmj-native-device-pilot-v1', $tenant, 'vps1', 'project1', $head, $hash]));
+        config()->set([
+            'codebridge.modelfabric_device_credential_enabled' => true,
+            'codebridge.modelfabric_device_credential_tenant' => $tenant,
+            'codebridge.modelfabric_device_credential_device' => 'vps1',
+            'codebridge.modelfabric_device_credential_project' => 'project1',
+            'codebridge.modelfabric_device_credential_scope_sha256' => $scope,
+            'codebridge.modelfabric_native_device_pilot_enabled' => false,
+            'codebridge.modelfabric_native_device_pilot_head' => $head,
+            'codebridge.modelfabric_native_device_pilot_body_sha256' => $hash,
+        ]);
+        $consent = app(ModelFabricDeviceConsent::class)->approve($owner, $tenant, 'vps1', 'project1', $scope, 1, true);
+        $issued = app(ModelFabricDeviceCredential::class)->issue($credential, $scope);
+        self::assertNotNull($issued);
+        $this->app->instance(EndpointGuard::class, new EndpointGuard(fn (): array => ['93.184.216.34']));
+        Cache::flush();
+        $provider = AiProvider::query()->create([
+            'organization_id' => $tenant,
+            'name' => 'OpenRouter',
+            'preset' => 'openrouter',
+            'kind' => 'openai-compatible',
+            'base_url' => 'https://openrouter.ai/api/v1',
+            'api_key' => 'synthetic-provider-key',
+            'key_last4' => '-key',
+            'enabled' => true,
+            'free_only' => true,
+            'health' => 'ok',
+            'health_checked_at' => now(),
+            'models_cache' => ['vendor/model:free'],
+            'models_checked_at' => now(),
+        ]);
+        AiModelEvidence::query()->create([
+            'organization_id' => $tenant,
+            'ai_provider_id' => $provider->id,
+            'model_id' => 'vendor/model:free',
+            'price_evidence_url' => 'https://example.com/pricing',
+            'price_evidence_note' => 'Synthetic zero-price fixture.',
+            'verified_at' => now(),
+            'expires_at' => now()->addDays(1),
+            'data_handling' => 'no-training-documented',
+            'capabilities' => ['chat', 'code'],
+        ]);
+
+        return ['body' => $body, 'credential' => $credential, 'scoped' => $issued['token'], 'consent' => $consent];
+    }
+
+    /** @param array{body: string, credential: string, scoped: string, consent: string} $pilot */
+    private function nativeDeviceRequest(array $pilot, ?string $raw = null, ?string $scoped = null, string $url = 'https://kmjtechno.com/api/modelfabric/v1/device-chat/completions'): TestResponse
+    {
+        return $this->call('POST', $url, [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$pilot['credential'],
+            'HTTP_X_MODELFABRIC_SCOPED_TOKEN' => $scoped ?? $pilot['scoped'],
+        ], $raw ?? $pilot['body']);
+    }
+
+    private function fakeNativeDeviceProvider(?\Closure $beforeKey = null): void
+    {
+        $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => function () use ($account, $beforeKey) {
+                if ($beforeKey !== null) {
+                    $beforeKey();
+                }
+
+                return Http::response(['data' => $account + [
+                    'is_free_tier' => true,
+                    'is_management_key' => false,
+                    'is_provisioning_key' => false,
+                    'free_model_daily_requests' => ['limit' => 50, 'used' => 45, 'remaining' => 5],
+                ]]);
+            },
+            'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0', 'request' => '0']]]]),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'synthetic patch'], 'finish_reason' => 'stop']]]),
         ]);
     }
 

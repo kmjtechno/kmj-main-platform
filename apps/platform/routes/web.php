@@ -371,6 +371,7 @@ Route::get('oauth/clients/huggingface.json', [HuggingFaceConnectController::clas
 
 Route::middleware(['auth', 'verified'])->group(function () {
     require __DIR__.'/kslp-customer.php';
+    require __DIR__.'/kslp-customer-transfer.php';
     require __DIR__.'/ai-providers.php';
     require __DIR__.'/codebridge-workspace.php';
 
@@ -838,6 +839,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'is_public' => (bool) $product->getAttribute('is_public'),
                     'purchase_enabled' => (bool) $product->getAttribute('purchase_enabled'),
                     'licensing_enabled' => (bool) $product->getAttribute('licensing_enabled'),
+                    'image_path' => $product->getAttribute('image_path'),
                     'active_policy_count' => EntitlementPolicy::query()
                         ->where('product_id', $productId)
                         ->where('status', 'active')
@@ -865,6 +867,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             'canonicalProductCount' => count($publicProducts->slugs()),
             'metrics' => [
                 'users' => User::query()->count(),
+                'customers' => User::query()->whereHas('customerProfile')
+                    ->where('is_platform_owner', false)->count(),
                 'organizations' => Organization::query()->count(),
                 'entitlements' => Entitlement::query()->count(),
                 'orders' => CommercialOrder::query()->count(),

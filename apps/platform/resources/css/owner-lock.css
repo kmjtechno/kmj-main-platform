@@ -470,6 +470,40 @@
     font-size: 11px;
     text-align: center;
 }
+.owner-product-art-unavailable .lock-artwork-identity {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    max-width: 100%;
+    min-width: 0;
+}
+.owner-product-art-unavailable .lock-artwork-identity strong {
+    font-size: 11px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.owner-product-art-unavailable .lock-artwork-identity small {
+    display: block;
+    font-size: 10px;
+    color: #afbdd1;
+}
+.owner-stat.red > span {
+    color: #ff8989;
+    background: #ff898926;
+}
+.owner-stat.neutral > span {
+    color: #a7b4c1;
+    background: #a7b4c122;
+}
+.owner-stat > div {
+    min-width: 0;
+}
+.owner-stat strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .owner-product-state {
     display: flex;
     align-items: center;

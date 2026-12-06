@@ -12,6 +12,7 @@ use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -44,6 +45,13 @@ final class KslpDeveloperAppsTest extends TestCase
     {
         app(KslpIssuerSubscriptionAuthority::class)
             ->subscribe($organizationId, 'professional', 3, 50);
+    }
+
+    private function assertPrivateNoStore(TestResponse $response): void
+    {
+        $cache = strtolower((string) $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('private', $cache);
+        self::assertStringContainsString('no-store', $cache);
     }
 
     public function test_guest_cannot_open_developer_console(): void
@@ -93,8 +101,9 @@ final class KslpDeveloperAppsTest extends TestCase
             app(KslpDeveloperKeys::class)->resolve($plain)['product_code'],
         );
 
-        $this->get('/developer/apps')
-            ->assertOk()
+        $keyPage = $this->get('/developer/apps');
+        $this->assertPrivateNoStore($keyPage);
+        $keyPage->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('developer-apps')
                 ->has('applications', 1)
@@ -107,6 +116,47 @@ final class KslpDeveloperAppsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('developer-apps')
                 ->where('newKey', null));
+    }
+
+    public function test_application_directory_export_is_masked_scoped_and_no_store(): void
+    {
+        [$owner, $org] = $this->owner('Export Company');
+        $this->enroll($org);
+        $product = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($org, 'VENDOR.EXPORT', 'Export App');
+        $key = app(KslpDeveloperKeys::class)->issue(
+            $org, 'VENDOR.EXPORT', 'customer-export', 'trial', (string) $owner->id,
+        );
+
+        // Imported historical labels are untrusted spreadsheet text.
+        DB::table('kslp_licenses')->where('id', $key['license_id'])
+            ->update(['customer_id' => '=1+1']);
+        [$other, $otherOrg] = $this->owner('Other Export Company');
+        $this->enroll($otherOrg);
+        $otherProduct = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($otherOrg, 'VENDOR.OTHEREXPORT', 'Other App');
+        app(KslpDeveloperKeys::class)->issue(
+            $otherOrg, 'VENDOR.OTHEREXPORT', 'private-other-customer', 'trial', (string) $other->id,
+        );
+
+        $url = '/developer/apps/'.$product['id'].'/keys/export';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => 0])
+            ->get($url)->assertRedirect(route('password.confirm'));
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $response = $this->get($url)->assertOk()->assertDownload('kmj-license-directory.csv');
+        $headers = (string) $response->headers->get('Cache-Control');
+        self::assertStringContainsString('private', $headers);
+        self::assertStringContainsString('no-store', $headers);
+        $csv = $response->streamedContent();
+        self::assertStringContainsString('VENDOR.EXPORT', $csv);
+        self::assertStringContainsString("'=1+1", $csv);
+        self::assertStringContainsString(substr($key['key'], 0, 12).'******', $csv);
+        self::assertStringNotContainsString($key['key'], $csv);
+        self::assertStringNotContainsString(hash('sha256', $key['key']), $csv);
+        self::assertStringNotContainsString('private-other-customer', $csv);
+
+        $this->get('/developer/apps/'.$otherProduct['id'].'/keys/export')->assertNotFound();
+        $this->get('/developer/apps/not-a-uuid/keys/export')->assertNotFound();
     }
 
     public function test_developer_sees_only_owned_aggregate_bindings_without_device_identity(): void
@@ -181,6 +231,55 @@ final class KslpDeveloperAppsTest extends TestCase
                 ->missing('keys.0.machine_identity_hash'));
     }
 
+    public function test_corrupt_historical_key_cross_tenant_and_product_links_never_surface_in_directory(): void
+    {
+        [$ownerA, $orgA] = $this->owner('Tenant Invariant A');
+        $this->enroll($orgA);
+        $productA = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($orgA, 'VENDOR.INVARIANTA', 'Tenant App A');
+        $keyA = app(KslpDeveloperKeys::class)->issue(
+            $orgA, 'VENDOR.INVARIANTA', 'private-tenant-a-customer', 'trial', (string) $ownerA->id,
+        );
+
+        [$ownerB, $orgB] = $this->owner('Tenant Invariant B');
+        $this->enroll($orgB);
+        $productB = app(KslpIssuerSubscriptionAuthority::class)
+            ->registerProduct($orgB, 'VENDOR.INVARIANTB', 'Tenant App B');
+        app(KslpDeveloperKeys::class)->issue(
+            $orgB, 'VENDOR.INVARIANTB', 'tenant-b-customer', 'trial', (string) $ownerB->id,
+        );
+
+        $id = DB::table('kslp_license_keys')->where('license_id', $keyA['license_id'])->value('id');
+        self::assertNotNull($id);
+        // A legacy or manually corrupted row can reference a real license
+        // with a different issuer. Foreign keys alone do not prevent this.
+        DB::table('kslp_license_keys')->where('id', $id)->update(['organization_id' => $orgB]);
+        $this->actingAs($ownerB)->get('/developer/apps')
+            ->assertOk()->assertDontSee('private-tenant-a-customer')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('developer-apps')->has('keys', 1)
+                ->where('keys.0.organization_id', $orgB)
+                ->where('keys.0.customer_id', 'tenant-b-customer'));
+
+        // Restore its issuer, but forge a second tenant's product binding.
+        DB::table('kslp_license_keys')->where('id', $id)->update([
+            'organization_id' => $orgA, 'licensed_product_id' => $productB['id'],
+        ]);
+        $this->actingAs($ownerA)->get('/developer/apps')
+            ->assertOk()->assertDontSee('private-tenant-a-customer')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('developer-apps')->has('keys', 0));
+
+        // A consistent row remains visible after restoring its original
+        // product identity, proving this is a join guard, not a blanket deny.
+        DB::table('kslp_license_keys')->where('id', $id)
+            ->update(['licensed_product_id' => $productA['id']]);
+        $this->actingAs($ownerA)->get('/developer/apps')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('developer-apps')->has('keys', 1)
+            ->where('keys.0.customer_id', 'private-tenant-a-customer'));
+    }
+
     public function test_trial_batch_is_atomic_only_trial_and_one_time_visible(): void
     {
         [$owner, $org] = $this->owner('Bounded Batch Developer');
@@ -229,8 +328,9 @@ final class KslpDeveloperAppsTest extends TestCase
         self::assertStringNotContainsString($issued[0]['key'], $audit);
         self::assertStringNotContainsString('batch-customer-01', $audit);
 
-        $this->get('/developer/apps')
-            ->assertOk()
+        $batchPage = $this->get('/developer/apps');
+        $this->assertPrivateNoStore($batchPage);
+        $batchPage->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('developer-apps')
                 ->has('newKeys', 3)
@@ -466,6 +566,12 @@ final class KslpDeveloperAppsTest extends TestCase
 
         $this->actingAs($platformOwner)->get('/developer/apps')
             ->assertRedirect('/operator/kslp#developer-workspace');
+
+        $ownerPage = $this->actingAs($platformOwner)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/kslp');
+        $ownerPage->assertOk();
+        $this->assertPrivateNoStore($ownerPage);
     }
 
     public function test_expired_issuer_does_not_appear_active_in_developer_workspace(): void

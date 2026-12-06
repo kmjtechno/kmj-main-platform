@@ -40,6 +40,9 @@ export default function OperatorMailSmtp({
     themeArtworkReady: Record<string, boolean>;
 }) {
     const page = usePage();
+    const base = page.url.startsWith('/operator/mail-engine/')
+        ? '/operator/mail-engine/smtp'
+        : '/operator/mail/smtp';
     const [profile, setProfile] = useState<Profile>(
         smtp.active === 'brevo' ? 'brevo' : 'loopback',
     );
@@ -93,7 +96,7 @@ export default function OperatorMailSmtp({
 
         setBusy(true);
         router.post(
-            '/operator/mail/smtp/' + action,
+            base + '/' + action,
             action === 'pause' ? {} : { profile },
             {
                 preserveScroll: true,
@@ -106,7 +109,7 @@ export default function OperatorMailSmtp({
         if (busy || !login || !password) return;
         setBusy(true);
         router.post(
-            '/operator/mail/smtp/credentials',
+            base + '/credentials',
             { smtp_login: login, password },
             {
                 preserveScroll: true,
@@ -121,20 +124,21 @@ export default function OperatorMailSmtp({
 
     return (
         <>
-            <Head title="KMJ Mail SMTP settings" />
+            <Head title="KMJ Mail Engine · SMTP settings" />
             <div className="w-full space-y-3 p-3">
                 <Link
-                    href="/operator/mail"
+                    href="/operator/mail-engine"
                     className="text-muted-foreground inline-flex items-center gap-2 text-sm"
                 >
-                    <ArrowLeft className="size-4" /> Back to KMJ Mail
+                    <ArrowLeft className="size-4" /> Back to Mail Engine
                 </Link>
                 <header className="rounded-2xl border border-slate-700 bg-gradient-to-br from-[#0d1827] to-[#301021] p-6 text-white">
                     <Mail className="size-7 text-red-400" />
                     <h1 className="mt-3 text-2xl font-bold">SMTP settings</h1>
                     <p className="mt-2 text-sm text-slate-300">
-                        Owner-controlled outbound transport. Existing account
-                        verification mail and inbound routing are separate.
+                        Current Platform outbound transport (Postfix/Brevo).
+                        These settings do not activate the new Mail Engine or
+                        change inbound routing.
                     </p>
                 </header>
                 {(status || error) && (
@@ -397,7 +401,7 @@ export default function OperatorMailSmtp({
                         onClick={() => {
                             setBusy(true);
                             router.post(
-                                '/operator/mail/smtp/theme',
+                                base + '/theme',
                                 { theme },
                                 {
                                     preserveScroll: true,

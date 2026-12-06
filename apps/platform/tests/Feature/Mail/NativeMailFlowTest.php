@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature\Mail;
 
 use App\Models\User;
+use App\Services\Mail\AttachmentVirusScanner;
 use App\Services\Mail\NativeMailService;
+use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -107,6 +110,85 @@ final class NativeMailFlowTest extends TestCase
         $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
             ->postJson('/operator/mail/jmap/inbox', ['position' => 0])
             ->assertForbidden();
+    }
+
+    public function test_mail_engine_admin_is_separate_from_private_mailbox(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('mail-center')
+                ->has('mailbox')
+                ->has('staff', 0));
+
+        $this->get('/operator/mail-engine')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operator-mail-engine')
+                ->has('staff', 1)
+                ->where('staff.0.user_id', $staff->id)
+                ->where('platformSubmissionCounts.queued', 0)
+                ->where('platformSubmissionCounts.mta_accepted', 0)
+                ->has('nativeHealth.status')
+                ->has('nativeHealth.age_seconds')
+                ->has('nativeHealth.candidate_pid')
+                ->missing('mailbox')
+                ->missing('externalInbox')
+                ->missing('selectedThread'));
+
+        $this->get('/operator/mail-engine/smtp')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operator-mail-smtp')
+                ->has('smtp')
+                ->missing('mailbox'));
+
+        $this->actingAs($staff)->get('/operator/mail-engine')->assertForbidden();
+        $this->get('/operator/mail-engine/smtp')->assertForbidden();
+        $this->post('/operator/mail-engine/staff', ['target_user_id' => $owner->id])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/pause')->assertForbidden();
+        $this->post('/operator/mail-engine/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'staff@kmjtechno.com'])->assertForbidden();
+        $this->post('/operator/mail-engine/staff/'.$staff->id.'/revoke')->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/theme', ['theme' => 'default'])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/test', [])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/activate', [])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/credentials', [])->assertForbidden();
+        $this->get('/team/mail')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('mail-center')
+                ->where('audience', 'staff')
+                ->has('mailbox')
+                ->has('staff', 0)
+                ->where('jmapOwnerInboxEnabled', false)
+                ->where('externalInbox', null)
+                ->missing('legacyTransport')
+                ->missing('platformSubmissionCounts')
+                ->missing('nativeHealth'));
+        $this->postJson('/operator/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Write an email',
+            'consent_to_ai_processing' => true,
+        ])->assertForbidden();
+        $this->postJson('/team/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Write an email',
+        ])->assertUnprocessable()->assertJsonValidationErrors('consent_to_ai_processing');
+    }
+
+    public function test_engine_staff_admin_actions_return_to_engine_not_mailbox(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail-engine/staff/'.$staff->id.'/revoke')
+            ->assertRedirect('/operator/mail-engine');
+
+        $this->assertDatabaseHas('kmj_mail_staff', ['user_id' => $staff->id]);
+        $this->actingAs($staff)->get('/team/mail')->assertForbidden();
+
+        $this->actingAs($owner)->post('/operator/mail-engine/staff', ['target_user_id' => $staff->id])
+            ->assertRedirect('/operator/mail-engine');
+        $this->actingAs($staff)->get('/team/mail')->assertOk();
     }
 
     public function test_mismatched_owner_cannot_use_direct_service_staff_grant(): void
@@ -402,6 +484,190 @@ final class NativeMailFlowTest extends TestCase
         $this->assertDatabaseHas('kmj_mail_messages', [
             'id' => $draft->id, 'folder' => 'sent', 'subject' => 'Approved update',
         ]);
+    }
+
+    public function test_edited_draft_is_submitted_in_place_and_changed_retry_is_rejected(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts', [
+                'recipient_id' => $staff->id, 'subject' => 'Old draft', 'body' => 'Old body',
+            ])->assertRedirect('/operator/mail?folder=drafts');
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $payload = [
+            'recipient_type' => 'internal', 'recipient_id' => $staff->id,
+            'subject' => 'Final subject', 'body' => 'Final edited message',
+        ];
+
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', $payload)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$draft->id.'/send', array_replace($payload, ['body' => 'Changed retry']))
+            ->assertConflict();
+
+        $this->assertDatabaseCount('kmj_mail_messages', 2);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $draft->id, 'folder' => 'sent', 'subject' => 'Final subject', 'body' => 'Final edited message',
+        ]);
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'mailbox_user_id' => $staff->id, 'folder' => 'inbox', 'body' => 'Final edited message',
+        ]);
+        $this->assertDatabaseMissing('kmj_mail_messages', ['folder' => 'drafts']);
+    }
+
+    public function test_private_draft_autosave_is_idempotent_and_rejects_stale_edits_and_sends(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $url = '/operator/mail/drafts/autosave';
+        $key = (string) Str::uuid();
+        $payload = [
+            'client_key' => $key, 'recipient_type' => 'internal', 'recipient_id' => $staff->id,
+            'subject' => 'Private draft', 'body' => 'Version one',
+        ];
+
+        $first = $this->postJson($url, $payload)->assertOk()
+            ->assertJsonStructure(['draft_id', 'draft_revision']);
+        $id = (int) $first->json('draft_id');
+        $revision = (string) $first->json('draft_revision');
+        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $revision);
+        self::assertStringContainsString('no-store', (string) $first->headers->get('Cache-Control'));
+        $this->postJson($url, $payload)->assertOk()->assertExactJson($first->json());
+        $this->postJson($url, array_replace($payload, ['body' => 'Changed create retry']))
+            ->assertConflict();
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+
+        $update = array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $revision, 'body' => 'Version two',
+        ]);
+        $second = $this->postJson($url, $update)->assertOk();
+        $newRevision = (string) $second->json('draft_revision');
+        self::assertNotSame($revision, $newRevision);
+        $this->postJson($url, $update)->assertOk()->assertExactJson($second->json());
+        $this->postJson($url, array_replace($update, ['body' => 'Stale overwrite']))
+            ->assertConflict();
+        $this->post('/operator/mail/drafts/'.$id.'/send', array_replace($update, ['body' => 'Stale send']))
+            ->assertConflict();
+        $this->post('/operator/mail/send', [
+            'recipient_id' => $staff->id, 'client_key' => $key,
+            'subject' => 'Private draft', 'body' => 'Version two',
+        ])->assertSessionHasErrors('client_key');
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'body' => 'Version two',
+        ]);
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/team/mail/drafts/autosave', $update)->assertNotFound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$id.'/send', array_replace($update, [
+                'draft_revision' => $newRevision, 'body' => 'Final version',
+            ]))->assertRedirect('/operator/mail?folder=sent');
+        $this->assertDatabaseCount('kmj_mail_messages', 2);
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $id, 'folder' => 'sent']);
+        $this->postJson($url, $update)->assertConflict();
+    }
+
+    public function test_reply_autosave_preserves_private_conversation_and_rejects_foreign_anchors(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send', [
+                'recipient_id' => $staff->id, 'subject' => 'Original', 'body' => 'Original message',
+                'client_key' => (string) Str::uuid(),
+            ])->assertRedirect('/operator/mail?folder=sent');
+        $inbox = DB::table('kmj_mail_messages')->where('mailbox_user_id', $staff->id)->first();
+        $foreign = DB::table('kmj_mail_messages')->where('mailbox_user_id', $owner->id)->first();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $url = '/team/mail/drafts/autosave';
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'internal',
+            'recipient_id' => $owner->id, 'reply_to_id' => $inbox->id,
+            'subject' => 'Re: Original', 'body' => 'Private reply',
+        ];
+
+        $this->postJson($url, array_replace($payload, ['reply_to_id' => $foreign->id]))
+            ->assertNotFound();
+        $this->postJson($url, array_replace($payload, ['recipient_id' => $staff->id]))
+            ->assertForbidden();
+        $saved = $this->postJson($url, $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $this->postJson($url, $payload)->assertOk()->assertExactJson($saved->json());
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $id, 'folder' => 'drafts', 'thread_id' => $inbox->thread_id,
+        ]);
+        $this->assertDatabaseCount('kmj_mail_messages', 3);
+        $this->post('/team/mail/drafts/'.$id.'/send', array_replace($payload, [
+            'draft_revision' => $saved->json('draft_revision'), 'body' => 'Final reply',
+        ]))->assertRedirect('/team/mail?folder=sent');
+        $this->assertDatabaseCount('kmj_mail_messages', 4);
+        self::assertSame(1, DB::table('kmj_mail_messages')->distinct()->count('thread_id'));
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'mailbox_user_id' => $owner->id, 'folder' => 'inbox', 'body' => 'Final reply',
+        ]);
+    }
+
+    public function test_reopened_reply_draft_with_changed_correspondent_starts_new_thread(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send', [
+                'recipient_id' => $staff->id, 'subject' => 'Original', 'body' => 'Original message',
+                'client_key' => (string) Str::uuid(),
+            ])->assertRedirect('/operator/mail?folder=sent');
+        $inbox = DB::table('kmj_mail_messages')->where('mailbox_user_id', $staff->id)->first();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'internal',
+            'recipient_id' => $owner->id, 'reply_to_id' => $inbox->id,
+            'subject' => 'Re: Original', 'body' => 'Draft body',
+        ];
+        $saved = $this->postJson('/team/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $changed = array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $saved->json('draft_revision'),
+            'recipient_id' => $staff->id, 'reply_to_id' => null,
+        ]);
+        $this->postJson('/team/mail/drafts/autosave', $changed)->assertOk();
+        $draft = DB::table('kmj_mail_messages')->where('id', $id)->first();
+        self::assertNotSame($inbox->thread_id, $draft->thread_id);
+        $this->assertDatabaseCount('kmj_mail_messages', 3);
+    }
+
+    public function test_attachment_intake_cannot_cross_mailbox_or_silently_send_internal_draft(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        config(['kmj-mail-attachments.intake_enabled' => true]);
+        $this->app->instance(AttachmentVirusScanner::class, new class implements AttachmentVirusScanner
+        {
+            public function scan(string $bytes): string
+            {
+                return 'clean';
+            }
+        });
+        $draftId = app(NativeMailService::class)->saveDraft($owner, null, $staff->id, 'Draft', 'Private body');
+        $store = app(PrivateDraftAttachmentStore::class);
+        $receipt = $store->add($owner, $draftId, (string) Str::uuid(), 'Report.txt', "Synthetic private text.\n");
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()]);
+        $url = '/team/mail/drafts/'.$draftId.'/attachments';
+        $this->getJson($url)->assertNotFound();
+        $this->get($url.'/'.$receipt['id'].'/download')->assertNotFound();
+        $this->deleteJson($url.'/'.$receipt['id'])->assertNotFound();
+        $this->post($url, [
+            'client_key' => (string) Str::uuid(),
+            'file' => UploadedFile::fake()->createWithContent('Foreign.txt', "Synthetic private text.\n"),
+        ], ['Accept' => 'application/json'])->assertNotFound();
+        $this->assertDatabaseCount('kmj_mail_draft_attachments', 1);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/drafts/'.$draftId.'/send')->assertConflict();
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $draftId, 'folder' => 'drafts']);
+
+        $store->remove($owner, $draftId, $receipt['id']);
+        $this->post('/operator/mail/drafts/'.$draftId.'/send')->assertRedirect('/operator/mail?folder=sent');
+        $this->assertDatabaseCount('kmj_mail_messages', 2);
     }
 
     public function test_trash_and_restore_only_mutate_the_current_mailbox_copy(): void

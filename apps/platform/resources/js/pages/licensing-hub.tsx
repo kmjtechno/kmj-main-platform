@@ -80,6 +80,10 @@ export default function LicensingHub({
         ['REVOKED', 'RESTRICTED'].includes(license.state),
     );
 
+    const hasActiveProductAccess = product_entitlements.some(
+        (access) => access.status === 'active',
+    );
+
     const nextStep =
         renewalAttention.length > 0
             ? {
@@ -107,8 +111,12 @@ export default function LicensingHub({
                   }
                 : product_entitlements.length > 0
                   ? {
-                        title: 'You have product access',
-                        detail: 'There is no separate license record on this account.',
+                        title: hasActiveProductAccess
+                            ? 'You have product access'
+                            : 'No product access is switched on',
+                        detail: hasActiveProductAccess
+                            ? 'There is no separate license record on this account.'
+                            : 'Check access dates and status below.',
                         href: '#my-products',
                         action: 'View my product access',
                     }
@@ -350,6 +358,9 @@ export default function LicensingHub({
                                     </p>
                                     <p className="mt-2">
                                         {accessStatusLabel(access.status)}
+                                        {access.status === 'scheduled' &&
+                                            access.starts_at &&
+                                            ` · Starts ${readableDate(access.starts_at)}`}
                                         {access.ends_at &&
                                             ` · Ends ${readableDate(access.ends_at)}`}
                                     </p>

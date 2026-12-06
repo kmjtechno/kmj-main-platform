@@ -182,3 +182,33 @@ void test('no false claims of live status or fabricated owner revenue are introd
     assert.match(os, /confirmed_inr_revenue_minor/);
     assert.match(os, /'Not verified'/);
 });
+
+void test('owner screenshot regression: customer count and health evidence', () => {
+    const route = read('routes/web.php');
+    const dashboardCss = read('resources/css/owner-lock.css');
+    assert.match(
+        route,
+        /'customers' => User::query\(\)->whereHas\('customerProfile'\)/,
+    );
+    assert.match(
+        route,
+        /'image_path' => \$product->getAttribute\('image_path'\)/,
+    );
+    assert.match(os, /metrics\.customers\?\.toLocaleString/);
+    assert.match(os, /src=\{ownerArtworkPath\(p\)\}/);
+    assert.match(
+        os,
+        /ownerProductImageForSlug\(product\.slug, product\.image_path\)/,
+    );
+    assert.match(
+        os,
+        /const healthSummary = ownerHealthSummary\(systemHealth\)/,
+    );
+    assert.match(os, /healthSummary\.label/);
+    assert.match(os, /formatIstDateTime\(evidence\.observed_at\)/);
+    assert.match(os, /label: 'Services disabled'/);
+    assert.match(
+        dashboardCss,
+        /\.owner-product-art-unavailable \.lock-artwork-identity \{[\s\S]*?flex-direction: column;/,
+    );
+});

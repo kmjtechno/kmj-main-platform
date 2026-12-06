@@ -1,9 +1,17 @@
 import { INDIA_DISPLAY_LOCALE } from '@/lib/india-region.mjs';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
+import MailHtmlPreview from '@/components/mail-html-preview';
+import SubmittedMailAttachments from '@/components/submitted-mail-attachments';
 import '../../css/kmj-mail-approved.css';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+    recipientListIssue,
+    useMailDraftAutosave,
+} from '@/hooks/use-mail-draft-autosave';
+import type { DraftFields } from '@/hooks/use-mail-draft-autosave';
+import { usePrivateDraftAttachments } from '@/hooks/use-private-draft-attachments';
 import {
     Archive,
     Mail,
@@ -26,8 +34,6 @@ import {
     RefreshCw,
     ShieldCheck,
     Trash2,
-    UserPlus,
-    Users,
 } from 'lucide-react';
 
 type Contact = {
@@ -61,6 +67,9 @@ type ThreadItem = {
     folder: string;
     subject: string;
     body: string;
+    draft_revision?: string | null;
+    recipient_extras?: { cc: string[]; bcc: string[] };
+    has_submitted_attachments?: boolean;
     at: string;
 };
 type Template = {
@@ -72,7 +81,7 @@ type Template = {
     notice: string;
 };
 type Folder = 'inbox' | 'sent' | 'drafts' | 'archive' | 'starred' | 'trash';
-type View = 'mail' | 'compose' | 'templates' | 'staff';
+type View = 'mail' | 'compose' | 'templates';
 
 type Props = {
     audience: 'owner' | 'staff';
@@ -96,14 +105,11 @@ type Props = {
     selectedThread: { items: ThreadItem[]; thread_id: string } | null;
     selectedMessageId: number | null;
     directory: Contact[];
-    staff: {
-        user_id: number;
-        name: string;
-        email: string;
-        sender_alias: string | null;
-    }[];
     myUserId: number;
     externalMailEnabled: boolean;
+    attachmentStorageReady?: boolean;
+    attachmentIntakeEnabled?: boolean;
+    attachmentExternalDeliveryEnabled?: boolean;
     externalInboundPilotConfigured?: boolean;
     jmapOwnerInboxEnabled?: boolean;
     externalInbox?: {
@@ -153,12 +159,14 @@ export default function MailCenter({
     selectedThread,
     selectedMessageId,
     directory,
-    staff,
     myUserId,
     externalOutbound,
     externalInboundPilotConfigured = false,
     externalInbox = null,
     jmapOwnerInboxEnabled = false,
+    attachmentStorageReady = false,
+    attachmentIntakeEnabled = false,
+    attachmentExternalDeliveryEnabled = false,
 }: Props) {
     const page = usePage();
     const flash = page.props.flash;
@@ -182,7 +190,14 @@ export default function MailCenter({
         'primary' | 'team' | 'updates' | 'system'
     >('primary');
     const [composerMinimized, setComposerMinimized] = useState(false);
-    const [composerFocused, setComposerFocused] = useState(true);
+    const [composerFocused, setComposerFocused] = useState(false);
+    const [composePreview, setComposePreview] = useState<{
+        subject: string;
+        body: string;
+        revision: number;
+    } | null>(null);
+    const preferredComposerFocus = () =>
+        window.matchMedia('(max-width: 1120px)').matches;
     const [search, setSearch] = useState(q);
     const activeSearch = q.trim();
     const [busy, setBusy] = useState(false);
@@ -192,13 +207,104 @@ export default function MailCenter({
         'external',
     );
     const [recipientEmail, setRecipientEmail] = useState('');
+    const [ccText, setCcText] = useState('');
+    const [bccText, setBccText] = useState('');
     const [clientKey, setClientKey] = useState('');
-    const [aliasDrafts, setAliasDrafts] = useState<Record<number, string>>({});
     const [subject, setSubject] = useState('');
     const [body, setBody] = useState('');
     const [replyId, setReplyId] = useState<number | null>(null);
-    const [draftId, setDraftId] = useState<number | null>(null);
-    const [staffId, setStaffId] = useState('');
+    const draftFields = useMemo<DraftFields>(
+        () => ({
+            recipient_type: recipientType,
+            recipient_email:
+                recipientType === 'external'
+                    ? recipientEmail.trim() || null
+                    : null,
+            recipient_id:
+                recipientType === 'internal' && recipientId
+                    ? Number(recipientId)
+                    : null,
+            cc_addresses:
+                recipientType === 'external' && replyId === null
+                    ? ccText
+                          .split(',')
+                          .map((value) => value.trim())
+                          .filter(Boolean)
+                    : [],
+            bcc_addresses:
+                recipientType === 'external' && replyId === null
+                    ? bccText
+                          .split(',')
+                          .map((value) => value.trim())
+                          .filter(Boolean)
+                    : [],
+            reply_to_id: replyId,
+            subject,
+            body,
+        }),
+        [
+            recipientType,
+            recipientEmail,
+            recipientId,
+            ccText,
+            bccText,
+            replyId,
+            subject,
+            body,
+        ],
+    );
+    const draftAutosave = useMailDraftAutosave({
+        base,
+        fields: draftFields,
+        clientKey,
+        active: view === 'compose',
+        busy,
+    });
+    const draftId = draftAutosave.draftId;
+    const attachments = usePrivateDraftAttachments(
+        base,
+        draftId,
+        view === 'compose',
+        attachmentStorageReady,
+        clientKey,
+    );
+    const draftBlocked =
+        draftAutosave.status === 'saving' ||
+        draftAutosave.status === 'error' ||
+        draftAutosave.status === 'conflict';
+    const canLeaveComposer = () => {
+        if (view !== 'compose') return true;
+        if (busy || draftAutosave.isSaving() || attachments.isRunning())
+            return false;
+        return (
+            (!draftAutosave.dirty && !draftBlocked && !attachments.retry) ||
+            window.confirm(
+                'Leave the composer? Unsaved edits may be lost. Saved drafts remain in your mailbox.',
+            )
+        );
+    };
+    useEffect(() => {
+        if (
+            view !== 'compose' ||
+            (!draftAutosave.dirty &&
+                !draftBlocked &&
+                !attachments.busy &&
+                !attachments.retry)
+        )
+            return;
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [
+        view,
+        draftAutosave.dirty,
+        draftBlocked,
+        attachments.busy,
+        attachments.retry,
+    ]);
     const [templateKind, setTemplateKind] = useState(templates[0]?.kind ?? '');
     const [templateQuery, setTemplateQuery] = useState('');
     const activeTemplate = templates.find((t) => t.kind === templateKind);
@@ -221,6 +327,7 @@ export default function MailCenter({
         searchTerm: string = search,
         nextPage = 1,
     ) => {
+        if (!canLeaveComposer()) return;
         setView('mail');
         setSelectedIds([]);
         if (nextFolder !== folder) setMailTab('primary');
@@ -238,22 +345,35 @@ export default function MailCenter({
     };
 
     const startCompose = () => {
+        if (!canLeaveComposer()) return false;
+        setCcText('');
+        setBccText('');
         setRecipientId('');
         setRecipientEmail('');
         setRecipientType('external');
         setClientKey(crypto.randomUUID());
         setSubject('');
         setBody('');
-        setDraftId(null);
+        draftAutosave.reset();
         setReplyId(null);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
+        return true;
     };
 
     const startReply = () => {
-        const latest = selectedThread?.items.at(-1);
+        if (!canLeaveComposer()) return false;
+        const eligible = selectedThread?.items.filter((item) =>
+            ['inbox', 'sent', 'archive'].includes(item.folder),
+        );
+        const latest =
+            eligible?.find((item) => item.id === selectedMessageId) ??
+            eligible?.at(-1);
         if (!latest) return;
+        setCcText('');
+        setBccText('');
         const other =
             latest.from_id === myUserId ? latest.to_id : latest.from_id;
         const external =
@@ -276,75 +396,115 @@ export default function MailCenter({
                 : 'Re: ' + latest.subject,
         );
         setBody('');
-        setDraftId(null);
+        draftAutosave.reset();
         setReplyId(latest.id);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
+        return true;
     };
 
     const editDraft = () => {
-        const selected = selectedThread?.items.find(
+        if (!canLeaveComposer()) return false;
+        const drafts = selectedThread?.items.filter(
             (item) => item.folder === 'drafts',
         );
+        const selected =
+            drafts?.find((item) => item.id === selectedMessageId) ??
+            drafts?.at(-1);
         if (!selected) return;
-        setRecipientType(selected.recipient_email ? 'external' : 'internal');
+        const type =
+            selected.recipient_email || selected.to_id === null
+                ? 'external'
+                : 'internal';
+        setRecipientType(type);
         setRecipientEmail(selected.recipient_email ?? '');
+        setCcText((selected.recipient_extras?.cc ?? []).join(', '));
+        setBccText((selected.recipient_extras?.bcc ?? []).join(', '));
         setRecipientId(selected.to_id === null ? '' : String(selected.to_id));
         setClientKey(crypto.randomUUID());
         setSubject(selected.subject);
         setBody(selected.body);
-        setDraftId(selected.id);
+        draftAutosave.reset(selected.id, selected.draft_revision ?? null, {
+            recipient_type: type,
+            recipient_email: selected.recipient_email,
+            recipient_id: selected.to_id,
+            cc_addresses: selected.recipient_extras?.cc ?? [],
+            bcc_addresses: selected.recipient_extras?.bcc ?? [],
+            reply_to_id: null,
+            subject: selected.subject,
+            body: selected.body,
+        });
         setReplyId(null);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
+        return true;
     };
 
-    const sendBlockReason = busy
-        ? 'A mail action is in progress.'
-        : recipientType === 'external' &&
-            externalOutbound.state !== 'ready_to_queue'
-          ? 'External sending is not activated. You can save a draft.'
-          : recipientType === 'external' &&
-              !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
-            ? 'Enter a valid recipient email address.'
-            : recipientType === 'internal' && !recipientId
-              ? 'Choose an approved colleague.'
-              : !subject.trim()
-                ? 'Enter a subject.'
-                : !body.trim()
-                  ? 'Write your message.'
-                  : null;
+    const attachmentCanSend =
+        recipientType === 'external' && attachmentExternalDeliveryEnabled;
+    const sendBlockReason =
+        busy || draftAutosave.status === 'saving' || attachments.busy
+            ? 'A mail action is in progress.'
+            : !attachments.ready || attachments.retry
+              ? 'Verify the private attachment list before sending.'
+              : attachments.items.length > 0 &&
+                  (!attachmentCanSend || !attachments.manifest)
+                ? 'Attachment delivery is not enabled for this draft. Remove attachments before sending.'
+                : draftAutosave.status === 'error' ||
+                    draftAutosave.status === 'conflict'
+                  ? 'Resolve the draft save before sending.'
+                  : recipientType === 'external' &&
+                      externalOutbound.state !== 'ready_to_queue'
+                    ? 'External sending is not activated. You can save a draft.'
+                    : recipientType === 'external' &&
+                        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+                            recipientEmail.trim(),
+                        )
+                      ? 'Enter a valid recipient email address.'
+                      : recipientType === 'external' &&
+                          recipientListIssue(draftFields)
+                        ? recipientListIssue(draftFields)
+                        : recipientType === 'internal' && !recipientId
+                          ? 'Choose an approved colleague.'
+                          : !subject.trim()
+                            ? 'Enter a subject.'
+                            : !body.trim()
+                              ? 'Write your message.'
+                              : null;
 
     const closeComposer = () => {
-        if (busy) return;
-        if (
-            (recipientEmail || recipientId || subject || body) &&
-            !window.confirm(
-                'Close without saving? Your unsaved edits will be lost.',
-            )
-        ) {
-            return;
-        }
+        if (!canLeaveComposer()) return;
         setView('mail');
     };
 
     const submit = (action: 'send' | 'draft') => {
-        if (busy) return;
+        if (busy || draftAutosave.isSaving() || attachments.isRunning()) return;
+        if (action === 'draft' && draftAutosave.supported) {
+            draftAutosave.saveNow();
+            return;
+        }
         const external = recipientType === 'external';
         if (action === 'send' && sendBlockReason) return;
+        if (!draftAutosave.suspendForSend()) return;
 
         const key = clientKey || crypto.randomUUID();
         setClientKey(key);
         setBusy(true);
         const destination = external
-            ? { recipient_email: recipientEmail.trim() }
+            ? {
+                  recipient_email: recipientEmail.trim(),
+                  cc_addresses: draftFields.cc_addresses,
+                  bcc_addresses: draftFields.bcc_addresses,
+              }
             : recipientId
               ? { recipient_id: Number(recipientId) }
               : {};
         const params =
-            action === 'send'
+            action === 'send' && !draftId
                 ? {
                       ...destination,
                       subject,
@@ -355,7 +515,16 @@ export default function MailCenter({
                 : {
                       ...destination,
                       recipient_type: recipientType,
-                      ...(draftId ? { draft_id: draftId } : {}),
+                      ...(action === 'draft' && draftId
+                          ? { draft_id: draftId }
+                          : {}),
+                      ...(action === 'send' && draftAutosave.revision
+                          ? { draft_revision: draftAutosave.revision }
+                          : {}),
+                      ...(action === 'send' && external && attachments.manifest
+                          ? { attachment_manifest: attachments.manifest }
+                          : {}),
+                      ...(replyId ? { reply_to_id: replyId } : {}),
                       subject,
                       body,
                   };
@@ -363,13 +532,18 @@ export default function MailCenter({
             base +
                 (action === 'draft'
                     ? '/drafts'
-                    : external
-                      ? '/send-external'
-                      : '/send'),
+                    : draftId
+                      ? '/drafts/' + draftId + '/send'
+                      : external
+                        ? '/send-external'
+                        : '/send'),
             params,
             {
                 preserveScroll: true,
-                onFinish: () => setBusy(false),
+                onFinish: () => {
+                    draftAutosave.resumeAfterSend();
+                    setBusy(false);
+                },
                 onSuccess: () => setView('mail'),
             },
         );
@@ -423,6 +597,8 @@ export default function MailCenter({
                 (item) => item.id === selectedMessageId,
             ) ?? selectedThread?.items.at(-1);
         if (!current) return;
+        setCcText('');
+        setBccText('');
         setRecipientType('external');
         setRecipientEmail('');
         setRecipientId('');
@@ -447,40 +623,15 @@ export default function MailCenter({
                 .join('\n')
                 .slice(0, 12000),
         );
-        setDraftId(null);
+        draftAutosave.reset();
         setReplyId(null);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
+        return true;
     };
 
-    const changeStaff = (action: 'grant' | 'revoke', id: number) => {
-        if (!isOwner || busy) return;
-        setBusy(true);
-        router.post(
-            action === 'grant'
-                ? '/operator/mail/staff'
-                : '/operator/mail/staff/' + id + '/revoke',
-            action === 'grant' ? { target_user_id: id } : {},
-            { onFinish: () => setBusy(false), preserveScroll: true },
-        );
-    };
-
-    const updateStaffSenderAlias = (
-        staffId: number,
-        currentAlias: string | null,
-    ) => {
-        if (!isOwner || busy) return;
-        setBusy(true);
-        router.post(
-            '/operator/mail/staff/' + staffId + '/sender-alias',
-            {
-                sender_alias:
-                    (aliasDrafts[staffId] ?? currentAlias ?? '').trim() || null,
-            },
-            { preserveScroll: true, onFinish: () => setBusy(false) },
-        );
-    };
     const deliveryLabel = (state: string | null) => {
         switch (state) {
             case 'queued':
@@ -749,29 +900,14 @@ export default function MailCenter({
                         <div className="mt-4 border-t pt-4">
                             <button
                                 type="button"
-                                onClick={() => setView('templates')}
+                                onClick={() => {
+                                    if (canLeaveComposer())
+                                        setView('templates');
+                                }}
                                 className="text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm"
                             >
                                 <FileText className="size-4" /> Templates
                             </button>
-                            {isOwner && (
-                                <a
-                                    href="/operator/mail/smtp"
-                                    className="text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm"
-                                >
-                                    <ShieldCheck className="size-4" /> SMTP
-                                    settings
-                                </a>
-                            )}
-                            {isOwner && (
-                                <button
-                                    type="button"
-                                    onClick={() => setView('staff')}
-                                    className="text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm"
-                                >
-                                    <Users className="size-4" /> Staff access
-                                </button>
-                            )}
                         </div>
                         <div
                             id="kmj-mail-help"
@@ -814,15 +950,9 @@ export default function MailCenter({
                                 <h2 className="text-lg font-extrabold tracking-tight">
                                     {view === 'templates'
                                         ? 'Original KMJ templates'
-                                        : view === 'staff'
-                                          ? 'Staff access'
-                                          : view === 'compose'
-                                            ? folderDefs.find(
-                                                  (f) => f.id === folder,
-                                              )?.label
-                                            : folderDefs.find(
-                                                  (f) => f.id === folder,
-                                              )?.label}
+                                        : folderDefs.find(
+                                              (f) => f.id === folder,
+                                          )?.label}
                                 </h2>
                                 <p className="text-muted-foreground mt-1 text-xs">
                                     {view === 'mail' || view === 'compose'
@@ -1105,6 +1235,8 @@ export default function MailCenter({
                                                 key={item.id}
                                                 type="button"
                                                 onClick={() => {
+                                                    if (!canLeaveComposer())
+                                                        return;
                                                     setView('mail');
                                                     setSelectedIds([]);
                                                     router.get(
@@ -1392,136 +1524,6 @@ export default function MailCenter({
                                 </div>
                             </>
                         )}
-                        {view === 'staff' && isOwner && (
-                            <div className="mt-4 space-y-4">
-                                <p className="text-muted-foreground text-xs leading-6">
-                                    Give an existing, email-verified KMJ user
-                                    internal staff mail access. This is not
-                                    customer organization administration or
-                                    Gmail delegation.
-                                </p>
-                                <Link
-                                    href="/operator/directory"
-                                    className="text-xs font-semibold text-red-500 underline"
-                                >
-                                    Find the verified user ID in Customers &amp;
-                                    Orgs
-                                </Link>
-                                <form
-                                    onSubmit={(e) => {
-                                        e.preventDefault();
-                                        if (/^[1-9]\d*$/.test(staffId))
-                                            changeStaff(
-                                                'grant',
-                                                Number(staffId),
-                                            );
-                                    }}
-                                    className="flex gap-2"
-                                >
-                                    <input
-                                        aria-label="Verified user ID"
-                                        inputMode="numeric"
-                                        value={staffId}
-                                        onChange={(e) =>
-                                            setStaffId(e.target.value)
-                                        }
-                                        placeholder="Verified user ID"
-                                        className="bg-background min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-sm"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={
-                                            busy || !/^[1-9]\d*$/.test(staffId)
-                                        }
-                                        className="min-h-11 rounded-xl bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-40"
-                                    >
-                                        <UserPlus className="inline size-4" />{' '}
-                                        Grant
-                                    </button>
-                                </form>
-                                {staff.map((person) => (
-                                    <div
-                                        key={person.user_id}
-                                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
-                                    >
-                                        <div>
-                                            <strong className="block text-sm">
-                                                {person.name}
-                                            </strong>
-                                            <span className="text-muted-foreground text-xs">
-                                                ID {person.user_id} ·{' '}
-                                                {person.email}
-                                            </span>
-                                            <div className="mt-3 flex flex-wrap gap-2">
-                                                <label className="min-w-0 flex-1 text-xs font-semibold">
-                                                    Approved @kmjtechno.com
-                                                    sender alias
-                                                    <input
-                                                        type="email"
-                                                        maxLength={254}
-                                                        aria-label={
-                                                            'Sender alias for ' +
-                                                            person.name
-                                                        }
-                                                        value={
-                                                            aliasDrafts[
-                                                                person.user_id
-                                                            ] ??
-                                                            person.sender_alias ??
-                                                            ''
-                                                        }
-                                                        placeholder="colleague@kmjtechno.com"
-                                                        onChange={(event) =>
-                                                            setAliasDrafts(
-                                                                (old) => ({
-                                                                    ...old,
-                                                                    [person.user_id]:
-                                                                        event
-                                                                            .target
-                                                                            .value,
-                                                                }),
-                                                            )
-                                                        }
-                                                        className="bg-background mt-2 min-h-11 w-full rounded-xl border px-3 text-xs"
-                                                    />
-                                                </label>
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        updateStaffSenderAlias(
-                                                            person.user_id,
-                                                            person.sender_alias,
-                                                        )
-                                                    }
-                                                    className="min-h-11 self-end rounded-xl border px-3 text-xs font-semibold"
-                                                >
-                                                    Save alias
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => {
-                                                if (
-                                                    window.confirm(
-                                                        'Revoke this staff member’s KMJ Mail access?',
-                                                    )
-                                                )
-                                                    changeStaff(
-                                                        'revoke',
-                                                        person.user_id,
-                                                    );
-                                            }}
-                                            className="min-h-10 rounded-xl border px-3 text-xs font-semibold text-red-500"
-                                        >
-                                            Revoke
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
                     </section>
 
                     <section
@@ -1611,12 +1613,23 @@ export default function MailCenter({
                                                 <p className="mb-2 text-xs font-semibold">
                                                     Send to
                                                 </p>
+                                                {replyId !== null && (
+                                                    <p className="text-muted-foreground mb-2 text-xs">
+                                                        Replying in the original
+                                                        conversation. Use
+                                                        Forward to choose
+                                                        another recipient.
+                                                    </p>
+                                                )}
                                                 <div className="flex flex-wrap gap-2">
                                                     <button
                                                         type="button"
                                                         aria-pressed={
                                                             recipientType ===
                                                             'external'
+                                                        }
+                                                        disabled={
+                                                            replyId !== null
                                                         }
                                                         onClick={() =>
                                                             setRecipientType(
@@ -1639,11 +1652,16 @@ export default function MailCenter({
                                                             recipientType ===
                                                             'internal'
                                                         }
-                                                        onClick={() =>
+                                                        disabled={
+                                                            replyId !== null
+                                                        }
+                                                        onClick={() => {
+                                                            setCcText('');
+                                                            setBccText('');
                                                             setRecipientType(
                                                                 'internal',
-                                                            )
-                                                        }
+                                                            );
+                                                        }}
                                                         className={
                                                             'min-h-11 rounded-xl border px-4 text-sm font-semibold ' +
                                                             (recipientType ===
@@ -1664,6 +1682,9 @@ export default function MailCenter({
                                                         <input
                                                             type="email"
                                                             aria-label="External recipient email address"
+                                                            readOnly={
+                                                                replyId !== null
+                                                            }
                                                             inputMode="email"
                                                             autoComplete="email"
                                                             maxLength={254}
@@ -1680,6 +1701,66 @@ export default function MailCenter({
                                                             className="bg-background mt-2 min-h-12 w-full rounded-xl border px-3 text-sm"
                                                         />
                                                     </label>
+                                                    {replyId === null && (
+                                                        <div className="grid gap-2 sm:grid-cols-2">
+                                                            <label className="block text-xs font-semibold">
+                                                                Cc · visible
+                                                                copies
+                                                                <input
+                                                                    aria-label="Cc addresses"
+                                                                    value={
+                                                                        ccText
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setCcText(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    maxLength={
+                                                                        1024
+                                                                    }
+                                                                    placeholder="copy@example.com"
+                                                                    className="bg-background mt-2 min-h-10 w-full rounded-xl border px-3 text-sm"
+                                                                />
+                                                            </label>
+                                                            <label className="block text-xs font-semibold">
+                                                                Bcc · blind
+                                                                copies
+                                                                <input
+                                                                    aria-label="Bcc addresses"
+                                                                    value={
+                                                                        bccText
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setBccText(
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    maxLength={
+                                                                        1024
+                                                                    }
+                                                                    placeholder="private@example.com"
+                                                                    className="bg-background mt-2 min-h-10 w-full rounded-xl border px-3 text-sm"
+                                                                />
+                                                            </label>
+                                                            <p className="text-muted-foreground text-xs sm:col-span-2">
+                                                                Comma-separated
+                                                                addresses. Five
+                                                                total
+                                                                recipients. Bcc
+                                                                is private to
+                                                                the sender.
+                                                            </p>
+                                                        </div>
+                                                    )}
                                                     <div className="text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-xs leading-5">
                                                         <strong className="text-foreground block">
                                                             From:{' '}
@@ -1697,6 +1778,9 @@ export default function MailCenter({
                                                     To · verified KMJ colleague
                                                     <select
                                                         aria-label="KMJ recipient"
+                                                        disabled={
+                                                            replyId !== null
+                                                        }
                                                         value={recipientId}
                                                         onChange={(event) =>
                                                             setRecipientId(
@@ -1777,10 +1861,328 @@ export default function MailCenter({
                                                     {body.length}/12,000
                                                 </span>
                                             </label>
+                                            {attachmentStorageReady && (
+                                                <section
+                                                    className="rounded-xl border p-3"
+                                                    aria-label="Draft attachments"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <strong className="text-sm">
+                                                            Private attachments
+                                                        </strong>
+                                                        <span className="text-muted-foreground text-xs">
+                                                            {
+                                                                attachments
+                                                                    .items
+                                                                    .length
+                                                            }
+                                                            /3 files · 16 MiB
+                                                            total
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-muted-foreground mt-1 text-xs">
+                                                        Files are scanned and
+                                                        encrypted in your
+                                                        private draft.
+                                                        {attachmentCanSend
+                                                            ? 'Verified files are rescanned before native mail submission.'
+                                                            : 'Attachment delivery is not enabled for this draft.'}
+                                                    </p>
+                                                    {!draftId ? (
+                                                        <p className="mt-2 text-xs">
+                                                            Save the draft
+                                                            before attaching
+                                                            files.
+                                                        </p>
+                                                    ) : !attachments.ready ? (
+                                                        <div className="mt-2 flex items-center gap-2">
+                                                            <span
+                                                                role="status"
+                                                                className="text-xs"
+                                                            >
+                                                                {attachments.loadFailed
+                                                                    ? 'Attachment list unavailable.'
+                                                                    : 'Checking attachments…'}
+                                                            </span>
+                                                            {attachments.loadFailed && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={
+                                                                        attachments.reload
+                                                                    }
+                                                                    className="rounded-lg border px-3 py-2 text-xs"
+                                                                >
+                                                                    Reload
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {attachments.items.map(
+                                                                (item) => (
+                                                                    <div
+                                                                        key={
+                                                                            item.id
+                                                                        }
+                                                                        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2"
+                                                                    >
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <p className="text-xs font-semibold break-all">
+                                                                                {
+                                                                                    item.name
+                                                                                }
+                                                                            </p>
+                                                                            <p className="text-muted-foreground text-xs">
+                                                                                {Math.ceil(
+                                                                                    item.bytes /
+                                                                                        1024,
+                                                                                )}{' '}
+                                                                                KiB
+                                                                                ·
+                                                                                scanned
+                                                                                at
+                                                                                intake
+                                                                            </p>
+                                                                        </div>
+                                                                        <a
+                                                                            className="rounded-lg border px-2 py-1 text-xs"
+                                                                            href={
+                                                                                attachments.scope +
+                                                                                '/' +
+                                                                                item.id +
+                                                                                '/download'
+                                                                            }
+                                                                            download
+                                                                        >
+                                                                            Download
+                                                                        </a>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={
+                                                                                busy ||
+                                                                                attachments.busy ||
+                                                                                !!attachments.retry
+                                                                            }
+                                                                            onClick={() =>
+                                                                                void attachments.remove(
+                                                                                    item.id,
+                                                                                )
+                                                                            }
+                                                                            className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
+                                                                        >
+                                                                            Remove
+                                                                        </button>
+                                                                    </div>
+                                                                ),
+                                                            )}
+                                                            {attachmentIntakeEnabled ? (
+                                                                <label className="mt-3 block text-xs font-semibold">
+                                                                    Add
+                                                                    attachment
+                                                                    <input
+                                                                        type="file"
+                                                                        aria-label="Add attachment"
+                                                                        accept=".pdf,.png,.jpg,.jpeg,.txt,.csv"
+                                                                        disabled={
+                                                                            busy ||
+                                                                            attachments.busy ||
+                                                                            !!attachments.retry ||
+                                                                            attachments
+                                                                                .items
+                                                                                .length >=
+                                                                                3
+                                                                        }
+                                                                        onChange={(
+                                                                            event,
+                                                                        ) => {
+                                                                            const file =
+                                                                                event
+                                                                                    .target
+                                                                                    .files?.[0];
+                                                                            event.target.value =
+                                                                                '';
+                                                                            if (
+                                                                                file
+                                                                            )
+                                                                                void attachments.upload(
+                                                                                    file,
+                                                                                );
+                                                                        }}
+                                                                        className="mt-2 block w-full text-xs disabled:opacity-40"
+                                                                    />
+                                                                </label>
+                                                            ) : (
+                                                                <p className="mt-2 text-xs">
+                                                                    New
+                                                                    attachment
+                                                                    intake is
+                                                                    disabled
+                                                                    until
+                                                                    scanner
+                                                                    qualification.
+                                                                </p>
+                                                            )}
+                                                        </>
+                                                    )}
+                                                    {attachments.busy && (
+                                                        <p
+                                                            role="status"
+                                                            className="mt-2 text-xs"
+                                                        >
+                                                            Checking private
+                                                            attachment…
+                                                        </p>
+                                                    )}
+                                                    {attachments.error && (
+                                                        <p
+                                                            role="alert"
+                                                            className="mt-2 text-xs text-amber-300"
+                                                        >
+                                                            {attachments.error}
+                                                        </p>
+                                                    )}
+                                                    {attachments.retry && (
+                                                        <div className="mt-2 flex flex-wrap gap-2">
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    busy ||
+                                                                    attachments.busy ||
+                                                                    !attachments.ready ||
+                                                                    !attachmentIntakeEnabled
+                                                                }
+                                                                onClick={() => {
+                                                                    const request =
+                                                                        attachments.retry;
+                                                                    if (request)
+                                                                        void attachments.upload(
+                                                                            request.file,
+                                                                            request.key,
+                                                                        );
+                                                                }}
+                                                                className="rounded-lg border px-3 py-2 text-xs"
+                                                            >
+                                                                Retry same file
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    attachments.busy
+                                                                }
+                                                                onClick={
+                                                                    attachments.discardRetry
+                                                                }
+                                                                className="rounded-lg border px-3 py-2 text-xs"
+                                                            >
+                                                                Discard pending
+                                                                upload and
+                                                                reload
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </section>
+                                            )}
+                                            <div className="kmj-mail-compose-preview-actions">
+                                                <span className="text-muted-foreground text-xs">
+                                                    Branded external email ·
+                                                    HTML and plain text
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setComposePreview(
+                                                            (old) => ({
+                                                                subject,
+                                                                body,
+                                                                revision:
+                                                                    (old?.revision ??
+                                                                        0) + 1,
+                                                            }),
+                                                        )
+                                                    }
+                                                    disabled={busy}
+                                                    className="rounded-lg border px-3 py-2 text-xs font-semibold"
+                                                >
+                                                    Preview HTML
+                                                </button>
+                                                {composePreview && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setComposePreview(
+                                                                null,
+                                                            )
+                                                        }
+                                                        className="rounded-lg border px-3 py-2 text-xs"
+                                                    >
+                                                        Close preview
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {composePreview && (
+                                                <>
+                                                    {(composePreview.subject !==
+                                                        subject ||
+                                                        composePreview.body !==
+                                                            body) && (
+                                                        <p
+                                                            role="status"
+                                                            className="text-xs text-amber-300"
+                                                        >
+                                                            Draft changed.
+                                                            Refresh HTML preview
+                                                            to see your latest
+                                                            edits.
+                                                        </p>
+                                                    )}
+                                                    <MailHtmlPreview
+                                                        key={
+                                                            composePreview.revision
+                                                        }
+                                                        base={base}
+                                                        mode="compose"
+                                                        subject={
+                                                            composePreview.subject
+                                                        }
+                                                        body={
+                                                            composePreview.body
+                                                        }
+                                                    />
+                                                </>
+                                            )}
                                             <p className="text-muted-foreground text-xs leading-5">
-                                                One external recipient per
-                                                message. CC/BCC and attachments
-                                                are not supported yet.
+                                                Up to five external recipients
+                                                including Cc and Bcc. Reply-all
+                                                is not supported yet. Attachment
+                                                delivery depends on the
+                                                qualified native transport.
+                                            </p>
+                                            <p
+                                                role="status"
+                                                aria-live="polite"
+                                                className="text-muted-foreground text-xs"
+                                                id="kmj-mail-draft-status"
+                                            >
+                                                {!draftAutosave.supported
+                                                    ? 'Automatic draft saving is unavailable for this draft.'
+                                                    : draftAutosave.status ===
+                                                        'saving'
+                                                      ? 'Saving private draft…'
+                                                      : draftAutosave.status ===
+                                                          'conflict'
+                                                        ? 'Draft changed in another session. Reopen it before editing or sending.'
+                                                        : draftAutosave.status ===
+                                                            'error'
+                                                          ? 'Draft save not confirmed. Choose Retry save before sending.'
+                                                          : !draftAutosave.valid
+                                                            ? 'Complete or clear the recipient address to save.'
+                                                            : draftAutosave.dirty
+                                                              ? 'Unsaved changes · autosave after 6 seconds'
+                                                              : draftAutosave.status ===
+                                                                      'saved' ||
+                                                                  draftId
+                                                                ? 'Saved in your private KMJ mailbox'
+                                                                : 'Private draft autosave enabled'}
                                             </p>
                                             <p
                                                 role="status"
@@ -1814,10 +2216,21 @@ export default function MailCenter({
                                                     onClick={() =>
                                                         submit('draft')
                                                     }
-                                                    disabled={busy}
+                                                    disabled={
+                                                        busy ||
+                                                        draftAutosave.status ===
+                                                            'saving' ||
+                                                        draftAutosave.status ===
+                                                            'conflict' ||
+                                                        (draftAutosave.supported &&
+                                                            !draftAutosave.valid)
+                                                    }
                                                     className="min-h-11 rounded-xl border px-5 text-sm font-semibold"
                                                 >
-                                                    Save draft
+                                                    {draftAutosave.status ===
+                                                    'error'
+                                                        ? 'Retry save'
+                                                        : 'Save draft'}
                                                 </button>
                                             </div>
                                         </div>
@@ -1826,84 +2239,43 @@ export default function MailCenter({
                             </div>
                         ) : view === 'templates' && activeTemplate ? (
                             <>
-                                <div className="border-b p-5">
-                                    <span className="text-xs font-bold tracking-widest text-red-500 uppercase">
-                                        EMAIL TEMPLATE PREVIEW
-                                    </span>
-                                    <h2 className="mt-2 text-lg font-bold">
-                                        {activeTemplate.subject}
-                                    </h2>
-                                </div>
-                                <div className="bg-[#edf0f4] p-5">
-                                    <div className="mx-auto max-w-xl overflow-hidden rounded-xl border bg-white shadow-sm">
-                                        <div className="border-t-4 border-[#d61f42] bg-[#111927] p-6">
-                                            <div className="flex items-center gap-3">
-                                                <img
-                                                    src="/assets/brand/kmj-sender-avatar.png"
-                                                    width="64"
-                                                    height="64"
-                                                    className="size-16 shrink-0 object-contain"
-                                                    alt="KMJ TECHNO"
-                                                />
-                                                <div className="min-w-0">
-                                                    <p className="text-[27px] leading-8 font-extrabold tracking-tight">
-                                                        <span className="text-[#ff263f]">
-                                                            KMJ
-                                                        </span>{' '}
-                                                        <span className="text-white">
-                                                            TECHNO
-                                                        </span>
-                                                    </p>
-                                                    <p className="text-[13px] leading-5 font-bold text-white">
-                                                        INNOVATE{' '}
-                                                        <span className="text-[#ff314a]">
-                                                            |
-                                                        </span>{' '}
-                                                        BUILD{' '}
-                                                        <span className="text-[#ff314a]">
-                                                            |
-                                                        </span>{' '}
-                                                        SCALE
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <p className="mt-6 text-[11px] font-bold tracking-widest text-[#bec8d7] uppercase">
-                                                {activeTemplate.category}
-                                            </p>
-                                        </div>
-                                        <div className="space-y-5 p-6 text-[#172236]">
-                                            <h3 className="text-2xl font-black">
-                                                {activeTemplate.heading}
-                                            </h3>
-                                            <p className="text-sm leading-7">
-                                                {activeTemplate.intro}
-                                            </p>
-                                            <p className="border-l-4 border-[#d61f42] bg-[#fff6f8] p-4 text-xs leading-6">
-                                                {activeTemplate.notice}
-                                            </p>
-                                        </div>
-                                        <p className="border-t bg-[#f9fafc] p-6 text-xs font-bold text-[#35445b]">
-                                            KMJ TECHNO · INNOVATE | BUILD |
-                                            SCALE
+                                <div className="kmj-mail-template-heading border-b p-4">
+                                    <div>
+                                        <span className="text-xs font-bold tracking-widest text-red-400 uppercase">
+                                            KMJ BRAND LIBRARY
+                                        </span>
+                                        <h2 className="mt-2 text-lg font-bold">
+                                            {activeTemplate.subject}
+                                        </h2>
+                                        <p className="text-muted-foreground mt-1 text-xs">
+                                            Review the template before using it
+                                            in correspondence.
                                         </p>
                                     </div>
+                                    <button
+                                        type="button"
+                                        className="rounded-lg border px-3 py-2 text-sm font-semibold"
+                                        onClick={() => {
+                                            if (!startCompose()) return;
+                                            setSubject(activeTemplate.subject);
+                                            setBody(
+                                                [
+                                                    activeTemplate.intro,
+                                                    activeTemplate.notice,
+                                                ].join('\n\n'),
+                                            );
+                                        }}
+                                    >
+                                        Use as draft
+                                    </button>
                                 </div>
+                                <MailHtmlPreview
+                                    key={activeTemplate.kind}
+                                    base={base}
+                                    mode="catalog"
+                                    kind={activeTemplate.kind}
+                                />
                             </>
-                        ) : view === 'staff' ? (
-                            <div className="grid min-h-[430px] place-items-center p-8 text-center">
-                                <div>
-                                    <ShieldCheck className="mx-auto size-8 text-red-500" />
-                                    <h2 className="mt-3 text-lg font-bold">
-                                        Owner-controlled staff access
-                                    </h2>
-                                    <p className="text-muted-foreground mt-2 max-w-sm text-sm leading-6">
-                                        Access is verified against the KMJ
-                                        internal staff authorization ledger on
-                                        every request. Revoking access
-                                        immediately blocks the staff mailbox.
-                                    </p>
-                                </div>
-                            </div>
                         ) : externalInbox?.selected ? (
                             <div className="p-5">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">
@@ -1944,7 +2316,7 @@ export default function MailCenter({
                                     onClick={() => {
                                         const incoming = externalInbox.selected;
                                         if (!incoming) return;
-                                        startCompose();
+                                        if (!startCompose()) return;
                                         setRecipientEmail(incoming.sender);
                                         setSubject(
                                             incoming.subject
@@ -2177,6 +2549,33 @@ export default function MailCenter({
                                                                 item.to_id,
                                                             )}
                                                     </span>
+                                                    {item.from_id ===
+                                                        myUserId && (
+                                                        <>
+                                                            {!!item
+                                                                .recipient_extras
+                                                                ?.cc.length && (
+                                                                <span className="text-muted-foreground block">
+                                                                    Cc:{' '}
+                                                                    {item.recipient_extras.cc.join(
+                                                                        ', ',
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                            {!!item
+                                                                .recipient_extras
+                                                                ?.bcc
+                                                                .length && (
+                                                                <span className="text-muted-foreground block">
+                                                                    Bcc
+                                                                    (private):{' '}
+                                                                    {item.recipient_extras.bcc.join(
+                                                                        ', ',
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    )}
                                                     {deliveryLabel(
                                                         item.delivery_state,
                                                     ) && (
@@ -2215,6 +2614,24 @@ export default function MailCenter({
                                             <p className="kmj-mail-message-body text-[15px] leading-7 break-words whitespace-pre-wrap">
                                                 {item.body}
                                             </p>
+                                            {item.from_id === myUserId &&
+                                                item.has_submitted_attachments && (
+                                                    <SubmittedMailAttachments
+                                                        key={
+                                                            base +
+                                                            ':' +
+                                                            myUserId +
+                                                            ':' +
+                                                            item.id
+                                                        }
+                                                        endpoint={
+                                                            base +
+                                                            '/messages/' +
+                                                            item.id +
+                                                            '/attachments'
+                                                        }
+                                                    />
+                                                )}
                                         </article>
                                     ))}
                                 </div>
@@ -2368,14 +2785,14 @@ export default function MailCenter({
                         base={base}
                         selectedMessageId={selected?.id ?? null}
                         onUseCompose={(suggestedSubject, suggestedBody) => {
-                            if (view !== 'compose') startCompose();
+                            if (view !== 'compose' && !startCompose()) return;
                             setComposerMinimized(false);
                             setSubject(suggestedSubject);
                             setBody(suggestedBody);
                         }}
                         onUseReply={(suggestedBody) => {
                             if (!selected) return;
-                            startReply();
+                            if (!startReply()) return;
                             setBody(suggestedBody);
                         }}
                     />

@@ -47,6 +47,8 @@ const props: ComponentProps<typeof MailCenter> = {
     staff: [],
     myUserId: 1,
     externalMailEnabled: false,
+    attachmentStorageReady: true,
+    attachmentIntakeEnabled: true,
     externalInboundPilotConfigured: false,
     externalInbox:
         folder === 'inbox'

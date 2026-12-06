@@ -10,6 +10,270 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-native-device-one-shot-pilot-20261206',
+        title: 'ModelFabric: exact owner-reviewed native device pilot',
+        state: 'active',
+        detail: 'SOURCE ONLY: one default-off device dispatch route accepts only the exact reviewed request bytes bound to the tenant, device, project and approved revision. A durable consent fence denies duplicate dispatch, and the provider adapter revalidates current consent after native quota and price preflight.',
+        evidence:
+            'Regression covers an exact synthetic payload, changed body, disabled pilot, wrong credential, repeated dispatch after credential renewal, provider quota uncertainty and revocation during provider recheck. Fresh CI, independent review, signed client integration and authorized runtime proof remain required; no live source transfer or billing proof is claimed.',
+    },
+    {
+        id: 'modelfabric-scoped-device-credential-20261206',
+        title: 'ModelFabric: device-bound short-lived credential provisioning',
+        state: 'active',
+        detail: 'SOURCE ONLY: an internal default-off issuer binds a short-lived credential to a configured tenant, paired device, project, exact owner-consent digest and original device credential. Revocation, expiry, rotation or changed scope denies verification. Existing generic inference endpoints reject the separate credential prefix.',
+        evidence:
+            'Source includes the separately gated, first-party HTTPS credential-only exchange and regressions for missing consent, wrong origin or scope, duplicate issuance, hash-only storage, expiry, revocation and rotation. Client custody, device-aware inference dispatch, exact-head CI and live QA remain required; no production credential or inference is claimed.',
+    },
+    {
+        id: 'modelfabric-codebridge-native-admission-contract-20261206',
+        title: 'ModelFabric: CodeBridge native free-cloud admission contract',
+        state: 'active',
+        detail: 'SOURCE ONLY: native coding tickets attest an exact verified zero-price cloud route, current private-source consent and single-use request binding. The server checks quota and stored ticket identity; revoked consent or nonzero prices deny admission. No paid or local inference fallback is enabled.',
+        evidence:
+            'Draft PR #1369 adds native admission compatibility and negative consent and pricing regressions. Exact-head CI, independent review, provider-account evidence and authorized runtime activation remain required; no production inference or credential enrollment is claimed.',
+    },
+    {
+        id: 'enterprise-mail-attachment-mime-20261206',
+        title: 'KMJ Mail: reviewed attachment manifest and native MIME submission',
+        state: 'active',
+        detail: 'SOURCE ONLY: separate default-off external attachment delivery, immutable reviewed attachment digest, revalidation of exact stored files and fresh antivirus in the worker, MIME construction and matching composer manifest. Loopback native transport only; internal recipient attachments remain blocked.',
+        evidence:
+            'Additive manifest column with rollback guard, eight-migration rehearsal, in-memory MIME byte and missing/infected file regressions authored. Actual isolated ClamAV, SMTP acceptance and recipient delivery, CI and authenticated QA remain required.',
+    },
+    {
+        id: 'enterprise-mail-attachment-workspace-20261206',
+        title: 'KMJ Mail: private attachment workspace and verified download',
+        state: 'active',
+        detail: 'SOURCE ONLY: scoped attachment list, upload/retry/removal controls, composer-session isolation and an authorized binary download with encrypted integrity and fresh antivirus verification. Draft send remains blocked while attachment delivery is unqualified.',
+        evidence:
+            'Cross-mailbox and tampered-file regressions and five-viewport synthetic upload/removal tests authored. Exact-head CI, real scanner acceptance, MIME delivery and protected release remain required.',
+    },
+    {
+        id: 'enterprise-mail-private-attachment-store-20261206',
+        title: 'KMJ Mail: private encrypted draft attachment intake',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in owner/staff draft attachment intake, local antivirus clean-only admission, encrypted filename and bytes, bounded storage, exact request retry, private metadata readback and authorized removal. Existing draft send is blocked while attachments lack a qualified delivery contract.',
+        evidence:
+            'Additive schema with rollback protection, internal/external authorization and failure tests, and seven-migration PostgreSQL upgrade checks authored. Real scanner, upload UI, download and MIME delivery remain pending.',
+    },
+    {
+        id: 'enterprise-mail-attachment-scan-20261206',
+        title: 'KMJ Mail: private attachment admission and local antivirus foundation',
+        state: 'active',
+        detail: 'SOURCE ONLY: fixed local ClamAV socket, bounded INSTREAM framing, monotonic deadline, fail-closed verdicts, actual byte MIME and digest, conservative document/image allowlist, safe filenames and file/batch size limits. No upload endpoint, quarantine persistence or outgoing attachment delivery enabled.',
+        evidence:
+            'Deterministic local socket-pair protocol and policy tests authored. Exact-head CI and real isolated ClamAV clean/infected/unavailable qualification remain required before wiring storage and delivery.',
+    },
+    {
+        id: 'enterprise-mail-multi-recipient-20261206',
+        title: 'KMJ Mail: integrated CC and private BCC correspondence',
+        state: 'active',
+        detail: 'SOURCE ONLY: CC/BCC compose fields, sender-private durable recipient metadata, draft revisions and autosave, per-recipient quota accounting, and worker-side canonical envelope validation. Initial five-recipient bound; reply-all remains unavailable.',
+        evidence:
+            'Additive migration and rollback guard, private thread readback, in-memory MIME and quota regression tests, and responsive composer tests authored. Exact-head CI, independent review and actual native transport qualification remain required.',
+    },
+    {
+        id: 'enterprise-mail-recipient-contract-20261206',
+        title: 'KMJ Mail: bounded To, Cc and private Bcc recipient contract',
+        state: 'active',
+        detail: 'SOURCE ONLY: canonical address validation, five-recipient fanout bound, cross-field duplicate rejection, sender-private blind-copy metadata and optional recipient set for branded MIME construction. Existing single-recipient submission remains unchanged until persistence, quota accounting, draft revision, composer and worker integration are complete.',
+        evidence:
+            'In-memory transport tests authored for envelope recipients and serialized Bcc privacy, malformed addresses, injection and excess fanout. Exact-head CI and full isolated submission tests remain required.',
+    },
+    {
+        id: 'enterprise-mail-threaded-drafts-20261206',
+        title: 'KMJ Mail: thread-preserving reply drafts',
+        state: 'active',
+        detail: 'SOURCE ONLY: reply autosave and submission use a mailbox-scoped original message, with correspondent validation and a separate thread when a reopened draft changes recipient. Existing conversation identifiers remain local to the Platform; external MIME reply headers and native JMAP writes are not implemented here.',
+        evidence:
+            'Internal and external draft regressions cover cross-mailbox anchors, mismatched correspondents, original thread continuity, replay and detached recipient changes. Exact-head CI and real browser acceptance remain required.',
+    },
+    {
+        id: 'enterprise-mail-private-draft-autosave-20261206',
+        title: 'KMJ Mail: private autosave and conflict-safe draft editing',
+        state: 'active',
+        detail: 'SOURCE ONLY: six-second server-side autosave for standalone composition, stable draft creation key, saved content revision, exact replay handling and stale-tab edit/send rejection. No private body is written to browser local storage. Explicit save retains the composer. Reply drafts retain manual saving pending thread-preserving integration.',
+        evidence:
+            'Private autosave API, composer state, internal/external no-send and retry regressions, and five-width synthetic browser tests authored. Exact-head CI, authenticated staging QA and native delivery remain required.',
+    },
+    {
+        id: 'enterprise-mail-branded-workspace-20261206',
+        title: 'KMJ Mail: premium workspace and branded HTML previews',
+        state: 'active',
+        detail: 'SOURCE ONLY: responsive split compose on desktop, focused mobile compose, authenticated owner/staff template library rendering real branded HTML and plain-text views, reusable draft content and isolated recipient preview with no external tracking or send side effects. Existing mail delivery authorization remains unchanged.',
+        evidence:
+            'Source changes and regression tests added on the enterprise-mail feature branch. Exact-head CI, actual browser QA and protected staging/native delivery verification remain required. Rich editor, CC/BCC, attachment transport and live native cutover are not completed by this change.',
+    },
+    {
+        id: 'owner-authenticated-dashboard-regressions-20261206',
+        title: 'Super Admin: truthful counts, artwork and system health',
+        state: 'active',
+        detail: 'SOURCE ONLY: count customer profiles rather than all accounts, keep canonical product artwork identity and readable unavailable-art placeholders, display real observed health states and IST dates, and distinguish intentionally disabled staging mail from delivery readiness. Existing platform owners cannot create or overwrite a customer profile through onboarding, including stale concurrent requests. No Mail Engine access policy or production activation is changed.',
+        evidence:
+            'PR #1370: b4d5f7cc Laravel suite reported 1442 passed and 4 skipped; exact formatter correction and owner UUID-artwork tests added. Actual ELITE staging 44cc7266 diagnostic confirmed CUSTOMER_PROFILE_CONFLICT for the sole configured verified passkey owner; both mail policies deny while private engine health is verified. Owner onboarding guard and regression added. Separate guarded, private archive and staging-only detach still require actual execution and browser verification. Production remains unchanged.',
+    },
+    {
+        id: 'mail-engine-separated-owner-staff-workspaces-20261206',
+        title: 'KMJ Mail: separated owner engine and private mailboxes',
+        state: 'active',
+        detail: 'SOURCE ONLY: separate Super Admin Mail Engine and owner Mailbox routes; staff get a dedicated mailbox workspace without administrative navigation or grant records. Existing consent-based ModelFabric compose, explain and reply are preserved. No public routing, native registry write or production deployment is authorized.',
+        evidence:
+            'PR #1368: exact owner role checks, staff administrative-route denial, mailbox-only payload and AI consent regression. Prior PostgreSQL Feature runs passed on an earlier head; current-head CI, review, authenticated browser acceptance and native engine cutover remain required.',
+    },
+    {
+        id: 'p0-kslp-case-insensitive-owner-namespace-20261206',
+        title: 'KSLP: reserve historical mixed-case KMJ product aliases',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Licensing Hub refuses historical delegated KMJ_ product aliases regardless of ASCII casing before issuer registration, license issuance and developer bootstrap-key validation. Existing uppercase first-party identifiers are unchanged and the guard does not authorize new owner products.',
+        evidence:
+            'Isolated PG18 feature regression rejects KmJ_FUTURE_OWNER_PRODUCT modern registration and a preexisting delegated alias row issuing a new customer license; direct namespace assertions cover kmj_cloudos and KmJ_OMNIDESK, with VENDOR.APP unaffected. CI, independent source acceptance and production release gates are separate.',
+    },
+    {
+        id: 'p0-live-old-approval-prefix-readonly-20261206',
+        title: 'P0 release: distinguish old live approval from pending cutover',
+        state: 'active',
+        detail: 'SOURCE ONLY: a bounded owner audit reports when the current 12-character production release label matches an older approved target prefix but the protected expected predecessor is stale. This is explicitly HINT_ONLY, never proof of full-SHA identity or authorization to reactivate a stale release manifest.',
+        evidence:
+            'The ELITE read-only status on 6 Dec shows current platform-457481eb652f with old approved SHA 457481eb652f..., but expected predecessor platform-72e7c9ada190. Offline regressions keep PRODUCTION_APPROVAL=STALE_CURRENT even for a matching prefix. A fresh owner-approved candidate SHA, current-predecessor witness, independent restore and signed-in QA remain mandatory. No manifest, symlink or service changed.',
+    },
+    {
+        id: 'p0-offsite-timer-readonly-audit-20261206',
+        title: 'P0 backup: classify inactive offsite timer separately',
+        state: 'active',
+        detail: 'SOURCE ONLY: the root-pinned release-blocker audit now inspects the fixed offsite systemd timer LoadState, ActiveState and UnitFileState, so a successful one-shot service cannot hide an inactive or non-persistent recurring timer. Timer state is a bounded read-only diagnostic, never proof of remote encrypted backup, restore or production release approval.',
+        evidence:
+            'Offline adversarial tests cover inactive, disabled, missing, runtime-only enabled, injected-status and active-timer cases; unknown unit/property access is refused. On 6 Dec ELITE local PGDMP=62 vs encrypted pairs=60 and newest stamps differ; remote SFTP SHA and independent DB+all uploads restore are unverified. Source CI, operator root installation and permission remain separate gates; no timer was changed.',
+    },
+    {
+        id: 'modelfabric-private-worker-native-ticket-20261205',
+        title: 'ModelFabric: admission-bound autonomous coding worker',
+        state: 'active',
+        detail: 'SOURCE ONLY: ModelFabric-only mode, private-source consent/token and a current read-only native free admission are required before autonomous GitHub task processing or checkout. A planning-only free catalog route cannot mark the worker ready; both scheduled and direct per-task entrypoints verify owner consent and read-only native admission before any GitHub labels or checkout mutations. The preflight sends no source prompts, and boolean/noninteger free-route or remaining-request values cannot be mistaken for positive native admission. Strict-free-cloud coding has no legacy provider fallback or unattended merge; dirty worktrees and failed verification patches are preserved without destructive Git resets or cleans.',
+        evidence:
+            'PR #1364 adds an offline MockTransport failure/success regression suite, worker and preflight policy gating, and an owner-opt-in deployment contract. Exact-head CI, security review, real provider zero-billing receipts, signed worker admission and owner-authenticated ELITE staging approval are still mandatory. No cloud inference, source upload, live credential or production release is claimed.',
+    },
+    {
+        id: 'kslp-cloudos-reserved-first-party-20261205',
+        title: 'Licensing Hub: reserve KMJ first-party identities from developer issuers',
+        state: 'active',
+        detail: 'SOURCE ONLY: the full KMJ_ namespace, including CloudOS, CodeBridge, OmniDesk, CineCore, Calibration Pro, Autonomous IDE and future owner products, is reserved to KMJ in delegated registration, issuance and historical license activation. Suspended/vendor-origin CloudOS seats cannot request customer device transfers. Legitimate first-party CloudOS remains unchanged and transfer remains DEFAULT OFF.',
+        evidence:
+            'PR #1363 first RED baseline f3da86c8 caught four CloudOS policy failures; additional RED baselines 945d0ec8 (OmniDesk, 2 FAIL/1420 PASS) and 325cf987 (future KMJ_ owner namespace, 2 FAIL/1153 PASS) demonstrated delegated identity squatting.  Central first-party ID allowlist is reused by registration, delegated issue and activation guards, with positive vendor and negative legacy-device tests. Exact-head CI, independent review, ELITE staging, signed client and offsite restore are still required; no production or signing key was changed.',
+    },
+    {
+        id: 'kslp-customer-signed-device-transfer-default-off-20261122',
+        title: 'KSLP customer device transfer: verified possession proof and cooldown',
+        state: 'active',
+        detail: 'Source-only default-OFF KSLP-v1 CloudOS self-service transfer backend uses verified account/organization capability, password confirmation, CSRF, signed Ed25519 new-device proof, 24h cooldown and atomic seat replacement. Cached retries now require a matching actor/license-bound transfer audit record and SHA-256 request digest, rejecting an ordinary activation key. The customer Hub remains read-only without the separately approved native client SDK.',
+        evidence:
+            'PR #1362 RED test (27ad2c45) reproduced false HTTP 200 on an ordinary activation UUID: 1 failed, 1415 passed. GREEN candidate records only a digest in the existing transfer audit JSON (e71718c) and verifies retry provenance before success (8870bfe), preserving genuine idempotent retries. Exact-head CI/review still required. No enabled feature flag, signed SDK, production install or offline revocation claim.',
+    },
+    {
+        id: 'cloudos-lease-eligibility-before-signing-20261204',
+        title: 'CloudOS licensing: eligibility before lease signing',
+        state: 'active',
+        detail: 'SOURCE ONLY: CloudOS lease issuance checks active status and canonical UTC starts_at against the supplied effective instant before consulting the signer, including instants represented in another timezone. Product and issuer precedence, activation binding, calendar state, signed claims and valid grace expiry remain unchanged.',
+        evidence:
+            'PR #1345 reproduced five eligibility failures at ca5f4bd, then one supplied-timezone failure at 5a337ab, in PostgreSQL 18. Exact-start and active-grace positives and rollback passed in both RED runs. Final implementation requires fresh exact-head CI and release review; no production activation or concurrent-policy-race guarantee.',
+    },
+    {
+        id: 'india-display-invalid-calendar-20261205',
+        title: 'India region: reject impossible display dates',
+        state: 'active',
+        detail: 'SOURCE ONLY: validate calendar, leap-year, clock and offset ranges before PHP and TypeScript display parsing. Canonical UTC storage, API timestamps, licensing and payment instants stay unchanged.',
+        evidence:
+            'PR #1348 initial head passed 1366 PHP tests (4 skipped); frontend formatting and delivery progress failures identified. Fresh exact-head CI, review and consolidated staging acceptance remain required.',
+    },
+    {
+        id: 'product-studio-exact-zero-price-20261205',
+        title: 'Product Studio: exact-zero provider decimal strings',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject nonzero provider price and billed-cost decimal strings that underflow to zero when cast to float. Keep zero-only routing, receipt checks and private draft controls.',
+        evidence:
+            'Standalone PHP underflow reproduced. Catalog, inline receipt and authenticated generation receipt regressions use fake provider responses. Exact-head CI and independent review remain required; no live provider or production action.',
+    },
+    {
+        id: 'customer-access-time-window-20261205',
+        title: 'Licensing Hub: truthful product access time windows',
+        state: 'active',
+        detail: 'SOURCE ONLY: customer access records distinguish scheduled, active, expired and revoked grants. Future or historical records alone no longer imply switched-on access. No grant, signed license, billing or authorization mutation.',
+        evidence:
+            'Regression covers future, exact start, exact end, past end and revoked records with unchanged stored status. Exact-head CI and independent review remain required.',
+    },
+    {
+        id: 'codebridge-receipt-journal-continuity-20261205',
+        title: 'CodeBridge: complete ordered device report journals',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject gaps, invalid first sequence and backward event timestamps in the bounded device completion journal. Consistent server reports remain unsigned and non-billable.',
+        evidence:
+            'Database-backed negative and positive regressions authored; exact-head CI and independent review required. No runtime, billing or production changes.',
+    },
+    {
+        id: 'kslp-paged-masked-directory-20261205',
+        title: 'Licensing Hub: server-paged masked application key directory',
+        state: 'active',
+        detail: 'SOURCE ONLY: tenant-scoped read-only directory browsing adds exact customer-reference search and bounded historical pages within the single KSLP authority. No plaintext keys, key digest, device identity, license issuance, payments or production activation.',
+        evidence:
+            'Draft PR #1359 adds license.manage/password-confirm authorization, consistent issuer/application/license joins, private no-store JSON, 25-row pages and tenant/wildcard/bounds regression tests. Exact-head CI, independent review and owner-authenticated staging acceptance remain required.',
+    },
+    {
+        id: 'kslp-masked-application-directory-export-20261205',
+        title: 'Licensing Hub: application-scoped key directory export',
+        state: 'active',
+        detail: 'SOURCE ONLY: a modern, authorized CSV directory export preserves the legacy user journey without recovering plaintext keys, importing AuthSP source or changing license authority.',
+        evidence:
+            'Tenant scope, step-up, masked metadata, no-store, cross-tenant denial and formula neutralization regression authored. Exact-head CI and role browser review required.',
+    },
+    {
+        id: 'modelfabric-kilo-catalog-exact-zero-20261205',
+        title: 'ModelFabric: exact catalog prices and unambiguous model IDs',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject nonzero decimal prices that underflow in PHP, ambiguous decoded floats and duplicate keyless catalog IDs; no paid or local inference route added.',
+        evidence:
+            'Fake keyless catalog regression includes underflow, conflicting duplicates in both orders, ambiguous numeric prices and valid exact zero strings. Exact-head CI and review remain required.',
+    },
+    {
+        id: 'kslp-developer-directory-relational-tenant-guard-20261205',
+        title: 'Licensing Hub: strict tenant-product license directory joins',
+        state: 'active',
+        detail: 'SOURCE ONLY: key listing requires consistent issuer organization, application organization and original signed product code before exposing customer metadata; actual license authority is unchanged.',
+        evidence:
+            'Database-backed regression corrupts issuer and product links, verifies fail-closed isolation and valid-link visibility. Exact-head CI and independent review required.',
+    },
+    {
+        id: 'modelfabric-product-studio-readiness-truth-20261205',
+        title: 'ModelFabric Product Studio: truthful verified-free route eligibility',
+        state: 'active',
+        detail: 'SOURCE ONLY: an organization UUID alone no longer enables the owner AI button. Require a current tenant-scoped verified-free OpenRouter :free structured-draft route in ModelFabric before offering inference; do not claim that route metadata proves live billing, quota or deployment. Offline review drafts and manual artwork remain available.',
+        evidence:
+            'Read-only ModelFabricRouter policy planning denies missing, stale and unqualified providers without network inference. Feature test covers no provider, approved OpenRouter free route, alternate-provider rejection and expired price evidence; AI images remain disabled without independent free-route qualification. Exact-head PostgreSQL, frontend CI and independent review required; no production or AI request.',
+    },
+    {
+        id: 'product-studio-modelfabric-scoped-consent-20261205',
+        title: 'Product Studio: scoped ModelFabric cloud and consent',
+        state: 'active',
+        detail: 'SOURCE ONLY: opt-in owner-scoped ModelFabric text integration with public-facts consent, central schema and price receipt checks, saved private drafts and non-AI manual fallback.',
+        evidence:
+            'On stacked draft #1355. Legacy provider transport remains until full migration and reviewed cutover; exact-head CI, review and staging owner acceptance pending.',
+    },
+    {
+        id: 'modelfabric-structured-verified-zero-20261205',
+        title: 'ModelFabric: trusted JSON schema and verified zero-cost receipts',
+        state: 'active',
+        detail: 'SOURCE ONLY: official free OpenRouter account, current evidence, public consent, pinned zero-cost receipt and one reserved attempt without ambiguous retry.',
+        evidence:
+            'Stacked on PR #1353. Native Product Studio migration, independent review, exact CI and actual cloud/account verification remain required.',
+    },
+    {
+        id: 'modelfabric-verified-public-cloud-admission-20261205',
+        title: 'ModelFabric: shared verified public-cloud admission',
+        state: 'active',
+        detail: 'SOURCE ONLY: explicit public-prompt consent, exact cloud preset, current free evidence and locked quota reservation prepare a common AI entry point; foreign-tenant price/privacy evidence is excluded.',
+        evidence:
+            'Fake-provider denial, allowed official route and cross-tenant evidence regressions authored. Product Studio adapter migration, full CI and runtime qualification remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
@@ -24,6 +288,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: Composer-generated Laravel v13.44.1 dependency update addresses GHSA-c25c-x5r7-2v5m and raises the framework minimum to ^13.44.1. Other package versions and application policy remain unchanged; deployment remains separately gated.',
         evidence:
             'Draft PR #1346: exact-head resolver run 47381796492 passed strict lock validation, production platform requirements and production security audit. Downloaded artifact and original/result file hashes verified before import. Imported-head application CI, independent approval, staging and signed release remain required.',
+    },
+    {
+        id: 'age-sidecar-canonical-digest-verifier-20261204',
+        title: 'Backups: canonical V3 AGE sidecar digest verification',
+        state: 'active',
+        detail: 'SOURCE ONLY: reconcile PR #908 with the V3 producer using real 20xx UTC timestamps, <stamp>.sha256 and exactly one lowercase SHA256, two spaces, exact ciphertext basename and LF. Descriptor-relative nofollow and file identity checks remain enforced; digest equality alone does not prove decryption or restore.',
+        evidence:
+            'Original PR #908 passed 30 tests; naming and calendar failures reproduced before correction. Final verifier 40, existing vault 19 and V3 policy 15 tests passed on synthetic nonroot fixtures. Fresh exact-head CI and independent review remain required; no real backup read or production approval.',
     },
     {
         id: 'laravel-wildcard-validation-security-20261203',
@@ -64,6 +336,54 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change. The directory query now includes the owner email needed by the canonical identity check without returning email to clients; passkey and customer eligibility are checked before the bounded result limit.',
         evidence:
             'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. The owner JMAP pilot now additionally requires the exact configured Mail Engine owner and mail.admin scope at both the route and service; staff may only open their own mailbox and never owner settings. Real protocol authorization, production approval and deployment remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending. Source-only PR #1367 adds a controller/service owner-identity guard and explicit staff-denied-settings tests; the initial CI proved wrong-owner JMAP returned 503 instead of 403, while the staff-only mailbox test PASSED. Full exact-head CI, independent approval and live security acceptance remain required.',
+    },
+    {
+        id: 'p0-backup-launcher-failure-verdict-20261202',
+        title: 'P0: propagate failed backup checks',
+        state: 'active',
+        detail: 'SOURCE ONLY: the pinned backup-check launcher preserves both gate results and the counts-only summary but exits nonzero when either child fails, preventing a failed check from masquerading as success.',
+        evidence:
+            'Offline launcher regression coverage; exact-head CI, independent review and authorized operator acceptance remain required. No independent restore or live release is claimed.',
+    },
+    {
+        id: 'p0-staging-historical-pin-diagnostics-20261202',
+        title: 'P0: distinguish stale staging pins from current approval',
+        state: 'active',
+        detail: 'SOURCE ONLY: the read-only owner audit separately compares historical runner and unit pins when a valid prior approval is stale. Current approval and deployment remain blocked; protected files are opened nonblocking before inode validation.',
+        evidence:
+            'Offline diagnostic regression coverage; exact-head CI, independent review, approved root installation and actual staging and recovery evidence remain required.',
+    },
+    {
+        id: 'p0-recovery-stop-before-cleanup-20261202',
+        title: 'P0: disposable recovery cleanup fails closed',
+        state: 'active',
+        detail: 'SOURCE ONLY: retain private recovery scratch if PostgreSQL shutdown or stopped-state verification is ambiguous; a failed startup is also tracked. The drill never deletes data from a possibly running disposable cluster.',
+        evidence:
+            'Offline synthetic cleanup regression tests; exact-head CI, independent review and actual authorized independent recovery are still required.',
+    },
+    {
+        id: 'p0-restored-storage-inventory-bounds-20261202',
+        title: 'P0: enforce complete recovery inventory bounds',
+        state: 'active',
+        detail: 'SOURCE ONLY: bound both explicit and implicit archive directories and restored entries before hashing, and reject foreign-device entries in disposable scratch. Directory-only trees can no longer evade inventory limits.',
+        evidence:
+            'Synthetic parity regression coverage; exact-head CI, independent review and actual authorized recovery remain required. No production restore claim.',
+    },
+    {
+        id: 'kslp-key-display-cache-protection-20261202',
+        title: 'Licensing Hub: private key-display responses',
+        state: 'active',
+        detail: 'SOURCE ONLY: owner and developer Licensing Hub responses explicitly prevent HTTP caching of one-time key and batch displays. Existing tenant scope, password confirmation, rollout policy and digest-only key storage remain unchanged.',
+        evidence:
+            'PR #1332: single-key, batch and owner response header regressions; exact-head CI, independent review and authenticated acceptance pending.',
+    },
+    {
+        id: 'elite-prepare-report-identity-20261202',
+        title: 'Elite release: exact broker report identity',
+        state: 'active',
+        detail: 'SOURCE ONLY: the owner Ops page separates the current main candidate from the reported broker SHA and IST timestamp. Comparison remains unknown when current main is unavailable. Impossible report timestamps are rejected. Busy-job protection and protected release authority remain unchanged.',
+        evidence:
+            'Issue #945: historical report and timestamp regressions plus an unknown-main browser scenario; exact-head CI, independent review and real installed release acceptance pending.',
     },
     {
         id: 'modelfabric-device-provisioning-identity-20261129',

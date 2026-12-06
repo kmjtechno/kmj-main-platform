@@ -18,8 +18,8 @@ export function formatIstDateTime(
         return 'Time unavailable';
     }
 
-    const instant = value instanceof Date ? value : new Date(value);
-    if (!Number.isFinite(instant.getTime())) return 'Time unavailable';
+    const instant = toInstant(value);
+    if (!instant) return 'Time unavailable';
 
     return formatIstStamp(instant, 'Time unavailable');
 }
@@ -58,13 +58,43 @@ function toInstant(
 ): Date | null {
     if (value == null || value === '') return null;
     let input: string | number | Date = value;
-    if (
-        typeof input === 'string' &&
-        /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(
-            input.trim(),
-        )
-    ) {
-        input = input.trim().replace(' ', 'T') + 'Z';
+    if (typeof input === 'string') {
+        const text = input.trim();
+        const parts =
+            /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:[Zz]|[+-](\d{2}):(\d{2}))?)?$/.exec(
+                text,
+            );
+        if (!parts) return null;
+
+        const year = Number(parts[1]);
+        const month = Number(parts[2]);
+        const day = Number(parts[3]);
+        const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        let maxDay = 31;
+        if (month === 2) maxDay = leap ? 29 : 28;
+        else if ([4, 6, 9, 11].includes(month)) maxDay = 30;
+        // Do not allow Date to roll an impossible calendar/clock into another day.
+        if (
+            year < 1 ||
+            month < 1 ||
+            month > 12 ||
+            day < 1 ||
+            day > maxDay ||
+            Number(parts[4] ?? 0) > 23 ||
+            Number(parts[5] ?? 0) > 59 ||
+            Number(parts[6] ?? 0) > 59 ||
+            Number(parts[7] ?? 0) > 23 ||
+            Number(parts[8] ?? 0) > 59
+        ) {
+            return null;
+        }
+
+        input = text.replace(' ', 'T');
+        if (!parts[4]) {
+            input += 'T00:00:00Z';
+        } else if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(input)) {
+            input += 'Z';
+        }
     }
     const instant = input instanceof Date ? input : new Date(input);
 

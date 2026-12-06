@@ -212,13 +212,28 @@ final class EliteReleasePrepareIntentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('releasePrepare.main_head', $this->sha)
-                ->where('releasePrepare.status.state', 'prepared_awaiting_activation'));
+                ->where('releasePrepare.status.state', 'prepared_awaiting_activation')
+                ->where('releasePrepare.status.approved_sha', $this->sha));
+
+        $historical = array_replace($valid, [
+            'approved_sha' => str_repeat('b', 40),
+            'updated_at_unix' => time() - 3600,
+        ]);
+        File::put($this->statusPath, json_encode($historical, JSON_THROW_ON_ERROR));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/ops')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('releasePrepare.main_head', $this->sha)
+                ->where('releasePrepare.status.approved_sha', str_repeat('b', 40)));
 
         foreach ([
             array_replace($valid, ['state' => 'released_everything']),
             array_replace($valid, ['approved_sha' => 'x']),
             array_replace($valid, ['schema' => 'other']),
             array_replace($valid, ['detail' => str_repeat('x', 121)]),
+            array_replace($valid, ['updated_at_unix' => 0]),
+            array_replace($valid, ['updated_at_unix' => time() + 3600]),
             $valid + ['extra' => 1],
         ] as $bad) {
             File::put($this->statusPath, json_encode($bad, JSON_THROW_ON_ERROR));
