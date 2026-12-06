@@ -43,6 +43,7 @@ jobs:
             scripts/check-owner-design-parity.test.mjs \
             resources/js/pages/operator-products.tsx \
             resources/js/pages/operator-mail-smtp.tsx \
+            resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
@@ -62,6 +63,7 @@ jobs:
             scripts/check-owner-design-parity.test.mjs \
             resources/js/pages/operator-products.tsx \
             resources/js/pages/operator-mail-smtp.tsx \
+            resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
