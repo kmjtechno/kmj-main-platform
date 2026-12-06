@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-codebridge-native-admission-contract-20261206',
+        title: 'ModelFabric: CodeBridge native free-cloud admission contract',
+        state: 'active',
+        detail: 'SOURCE ONLY: native coding tickets attest an exact verified zero-price cloud route, current private-source consent and single-use request binding. The server checks quota and stored ticket identity; revoked consent or nonzero prices deny admission. No paid or local inference fallback is enabled.',
+        evidence:
+            'Draft PR #1369 adds native admission compatibility and negative consent and pricing regressions. Exact-head CI, independent review, provider-account evidence and authorized runtime activation remain required; no production inference or credential enrollment is claimed.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
