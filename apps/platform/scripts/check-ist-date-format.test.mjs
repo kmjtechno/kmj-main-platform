@@ -139,13 +139,14 @@ void test('Laravel HTML and application presentation config declare Indian local
     assert.match(config, /'timezone' => 'UTC'/);
 });
 
-void test('synthetic owner Operations report verifies the owner-approved DDMMYYYY IST timestamp', () => {
+void test('owner Operations report follows DDMMYYYY IST', () => {
     const browser = readFileSync(
         new URL('browser-preview-verify.mjs', import.meta.url),
         'utf8',
     );
     assert.match(browser, /reportText\.includes\('01012026 05:30:00 IST'\)/);
-    assert.match(browser, /Unavailable main hid or changed the report IST time/);
+    const warning = 'Unavailable main hid or changed the report IST time';
+    assert.ok(browser.includes(warning));
     assert.doesNotMatch(browser, /reportText\.includes\('01\/01\/2026/);
 });
 
