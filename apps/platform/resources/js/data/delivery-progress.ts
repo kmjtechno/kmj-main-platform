@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-v3-workspace-20261206',
+        title: 'KMJ Mail Enterprise: workspace and honest setup readiness',
+        state: 'active',
+        detail: 'SOURCE ONLY: responsive dark workspace, focused editor and non-sending plain-text preview, owner-only link to separate Mail Engine setup, and isolated-staging delivery mode. The setup console distinguishes private native process evidence, scoped JMAP configuration, legacy submission capability and independent recipient delivery. Existing consent, mailbox ownership and transport gates stay intact.',
+        evidence:
+            'Real staging owner conflict repaired with private exact-row archive; both mail policies now allow. PR #1370 CI 19/19 green. New enterprise UI branch adds browser preview regression and staging log-only external-send rejection. Native engine cutover, recipient delivery, CC/BCC, attachment security, exact-head CI and owner-browser verification remain separate gates.',
+    },
+    {
         id: 'owner-authenticated-dashboard-regressions-20261206',
         title: 'Super Admin: truthful counts, artwork and system health',
         state: 'active',
