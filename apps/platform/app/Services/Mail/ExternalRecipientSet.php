@@ -51,6 +51,7 @@ final readonly class ExternalRecipientSet
 
         $primary = self::normalizeAddress($to);
         $seen = [$primary => true];
+
         return new self($primary, self::normalizeList($cc, $seen), self::normalizeList($bcc, $seen));
     }
 
