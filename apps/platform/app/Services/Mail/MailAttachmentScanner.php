@@ -51,7 +51,7 @@ final class MailAttachmentScanner
         if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
             return 'invalid';
         }
-        $deadline = microtime(true) + self::DEADLINE_SECONDS;
+        $deadline = $this->monotonicSeconds() + self::DEADLINE_SECONDS;
         if (! stream_set_blocking($socket, true)
             || ! $this->write($socket, "zINSTREAM\0", $deadline)) {
             return 'unavailable';
@@ -89,7 +89,7 @@ final class MailAttachmentScanner
         return 'unavailable';
     }
 
-    /** @param resource $socket */
+    /** @param  resource  $socket */
     private function write($socket, string $bytes, float $deadline): bool
     {
         $offset = 0;
@@ -108,10 +108,15 @@ final class MailAttachmentScanner
         return true;
     }
 
-    /** @param resource $socket */
+    private function monotonicSeconds(): float
+    {
+        return (float) hrtime(true) / 1000000000;
+    }
+
+    /** @param  resource  $socket */
     private function setTimeout($socket, float $deadline): bool
     {
-        $remaining = $deadline - microtime(true);
+        $remaining = $deadline - $this->monotonicSeconds();
         if ($remaining <= 0) {
             return false;
         }
