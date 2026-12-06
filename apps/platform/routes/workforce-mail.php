@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\JmapOwnerInboxController;
 use App\Http\Controllers\NativeMailAiController;
+use App\Http\Controllers\NativeMailAttachmentController;
 use App\Http\Controllers\NativeMailController;
 use App\Http\Controllers\OwnerNativeSmtpController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,19 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->whereNumber('message')
         ->middleware('throttle:6,1')
         ->name('kmj-mail.draft-send');
+    Route::get('{portal}/mail/drafts/{message}/attachments', [NativeMailAttachmentController::class, 'index'])
+        ->whereIn('portal', ['operator', 'team'])->whereNumber('message')
+        ->middleware('throttle:20,1,kmj-mail-attachment-read')
+        ->name('kmj-mail.attachment-index');
+    Route::post('{portal}/mail/drafts/{message}/attachments', [NativeMailAttachmentController::class, 'upload'])
+        ->whereIn('portal', ['operator', 'team'])->whereNumber('message')
+        ->middleware('throttle:4,1,kmj-mail-attachment-intake')
+        ->name('kmj-mail.attachment-upload');
+    Route::delete('{portal}/mail/drafts/{message}/attachments/{attachment}', [NativeMailAttachmentController::class, 'remove'])
+        ->whereIn('portal', ['operator', 'team'])->whereNumber('message')->whereUuid('attachment')
+        ->middleware('throttle:10,1,kmj-mail-attachment-remove')
+        ->name('kmj-mail.attachment-remove');
+
     // Independent AI quota: staff administration and mailbox writes must not
     // exhaust this bucket. Consent and provider admission remain mandatory.
     Route::post('{portal}/mail/ai/generate', [NativeMailAiController::class, 'generate'])
