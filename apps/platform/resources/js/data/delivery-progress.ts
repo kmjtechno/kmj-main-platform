@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-engine-separated-owner-staff-workspaces-20261206',
+        title: 'KMJ Mail: separated owner engine and private mailboxes',
+        state: 'active',
+        detail: 'SOURCE ONLY: separate Super Admin Mail Engine and owner Mailbox routes; staff get a dedicated mailbox workspace without administrative navigation or grant records. Existing consent-based ModelFabric compose, explain and reply are preserved. No public routing, native registry write or production deployment is authorized.',
+        evidence:
+            'PR #1368: exact owner role checks, staff administrative-route denial, mailbox-only payload and AI consent regression. Prior PostgreSQL Feature runs passed on an earlier head; current-head CI, review, authenticated browser acceptance and native engine cutover remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
