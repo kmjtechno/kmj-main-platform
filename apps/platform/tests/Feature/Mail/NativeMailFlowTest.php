@@ -109,6 +109,52 @@ final class NativeMailFlowTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_mail_engine_admin_is_separate_from_private_mailbox(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->component('mail-center')
+                ->has('mailbox')
+                ->has('staff', 0));
+
+        $this->get('/operator/mail-engine')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('operator-mail-engine')
+            ->has('staff', 1)
+            ->where('staff.0.user_id', $staff->id)
+            ->missing('mailbox')
+            ->missing('externalInbox')
+            ->missing('selectedThread'));
+
+        $this->get('/operator/mail-engine/smtp')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('operator-mail-smtp')
+            ->has('smtp')
+            ->missing('mailbox'));
+
+        $this->actingAs($staff)->get('/operator/mail-engine')->assertForbidden();
+        $this->get('/operator/mail-engine/smtp')->assertForbidden();
+        $this->post('/operator/mail-engine/staff', ['target_user_id' => $owner->id])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/pause')->assertForbidden();
+        $this->get('/team/mail')->assertOk();
+    }
+
+    public function test_engine_staff_admin_actions_return_to_engine_not_mailbox(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail-engine/staff/'.$staff->id.'/revoke')
+            ->assertRedirect('/operator/mail-engine');
+
+        $this->assertDatabaseHas('kmj_mail_staff', ['user_id' => $staff->id]);
+        $this->actingAs($staff)->get('/team/mail')->assertForbidden();
+
+        $this->actingAs($owner)->post('/operator/mail-engine/staff', ['target_user_id' => $staff->id])
+            ->assertRedirect('/operator/mail-engine');
+        $this->actingAs($staff)->get('/team/mail')->assertOk();
+    }
+
     public function test_mismatched_owner_cannot_use_direct_service_staff_grant(): void
     {
         $owner = $this->owner();
