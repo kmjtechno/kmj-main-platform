@@ -45,7 +45,7 @@ import ProductArtwork from '@/components/product-artwork';
 import KristiOwnerAssistant from '@/components/kristi-owner-assistant';
 import { ownerGreetingForHour } from '@/components/owner-greeting.mjs';
 import { formatIstDateTime, getIstHour } from '@/lib/format-ist-date-time';
-import { productImageForSlug } from '@/lib/product-image-identity';
+import { ownerProductImageForSlug } from '@/lib/product-image-identity';
 import '../../css/owner-lock.css';
 
 type Product = {
@@ -115,9 +115,9 @@ const art: Record<string, string> = {
     'kmj-creative-studio': 'studio',
     'kmj-licensing-hub': 'licensing',
 };
-// Reuse the product identity boundary used by the public catalog.
+// Respect product identity and owner-only managed artwork paths.
 function ownerArtworkPath(product: Product): string | null {
-    const managed = productImageForSlug(product.slug, product.image_path);
+    const managed = ownerProductImageForSlug(product.slug, product.image_path);
     if (managed) {
         return managed;
     }
