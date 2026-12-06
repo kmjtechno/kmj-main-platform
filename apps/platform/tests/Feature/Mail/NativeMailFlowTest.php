@@ -78,6 +78,37 @@ final class NativeMailFlowTest extends TestCase
             ->get('/operator/mail')->assertOk();
     }
 
+    public function test_jmap_pilot_requires_exact_configured_mail_owner_not_just_owner_flag(): void
+    {
+        $owner = $this->owner();
+        config()->set('kmj-mail-engine.pilot_enabled', true);
+        config()->set('kmj-mail-engine.pilot_owner_id', (int) $owner->getKey());
+        // The pilot lacks a configured transport token, so the old endpoint
+        // would return 503 instead of refusing the unauthorized principal.
+        config()->set('kmj-super-admin.owner_email', 'another-owner@example.invalid');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/operator/mail/jmap/inbox', ['position' => 0])
+            ->assertForbidden();
+    }
+
+    public function test_authorized_staff_gets_mailbox_only_not_owner_mail_settings(): void
+    {
+        [$owner, $staff] = $this->ownerAndStaff();
+        config()->set('kmj-mail-engine.pilot_enabled', true);
+        config()->set('kmj-mail-engine.pilot_owner_id', (int) $owner->getKey());
+
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/team/mail')->assertOk();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail')->assertForbidden();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/mail/smtp')->assertForbidden();
+        $this->actingAs($staff)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson('/operator/mail/jmap/inbox', ['position' => 0])
+            ->assertForbidden();
+    }
+
     public function test_mismatched_owner_cannot_use_direct_service_staff_grant(): void
     {
         $owner = $this->owner();
