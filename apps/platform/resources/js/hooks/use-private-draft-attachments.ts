@@ -12,6 +12,7 @@ export type DraftAttachment = {
 type Receipt = {
     scope: string;
     items: DraftAttachment[];
+    manifest: string | null;
     status: 'loading' | 'ready' | 'error';
 };
 
@@ -68,6 +69,7 @@ export function usePrivateDraftAttachments(
     const retry = pending?.scope === scope ? pending : null;
     const items = current?.items ?? [];
     const ready = scope === '' || current?.status === 'ready';
+    const manifest = current?.manifest ?? null;
 
     useEffect(() => {
         if (!scope) return;
@@ -88,7 +90,12 @@ export function usePrivateDraftAttachments(
                     typeof data !== 'object' ||
                     !('attachments' in data) ||
                     !Array.isArray(data.attachments) ||
-                    !data.attachments.every(validAttachment)
+                    !data.attachments.every(validAttachment) ||
+                    !('manifest' in data) ||
+                    (data.attachments.length === 0
+                        ? data.manifest !== null
+                        : typeof data.manifest !== 'string' ||
+                          !/^[a-f0-9]{64}$/.test(data.manifest))
                 ) {
                     throw new Error('Invalid attachment receipt');
                 }
@@ -96,12 +103,21 @@ export function usePrivateDraftAttachments(
                     setReceipt({
                         scope,
                         items: data.attachments,
+                        manifest:
+                            typeof data.manifest === 'string'
+                                ? data.manifest
+                                : null,
                         status: 'ready',
                     });
                 }
             } catch {
                 if (!controller.signal.aborted) {
-                    setReceipt({ scope, items: [], status: 'error' });
+                    setReceipt({
+                        scope,
+                        items: [],
+                        manifest: null,
+                        status: 'error',
+                    });
                 }
             }
         })();
@@ -111,7 +127,7 @@ export function usePrivateDraftAttachments(
     function reload() {
         if (!scope || running.current) return;
         setError('');
-        setReceipt({ scope, items: [], status: 'loading' });
+        setReceipt({ scope, items: [], manifest: null, status: 'loading' });
         setRefresh((value) => value + 1);
     }
 
@@ -167,19 +183,10 @@ export function usePrivateDraftAttachments(
             ) {
                 throw new Error('Invalid upload receipt');
             }
-            const attachment = data.attachment;
-            setReceipt((previous) => ({
-                scope,
-                status: 'ready',
-                items: [
-                    ...(previous?.scope === scope
-                        ? previous.items.filter(
-                              (item) => item.id !== attachment.id,
-                          )
-                        : []),
-                    attachment,
-                ],
-            }));
+            // Re-read the server's complete authoritative list, rather than
+            // deriving a send authorization from a partial mutation receipt.
+            setReceipt({ scope, items: [], manifest: null, status: 'loading' });
+            setRefresh((value) => value + 1);
             setPending(null);
         } catch {
             setError(
@@ -204,17 +211,11 @@ export function usePrivateDraftAttachments(
                 headers: headers(),
             });
             if (!response.ok) throw new Error('Removal not confirmed');
-            setReceipt((previous) => ({
-                scope,
-                status: 'ready',
-                items:
-                    previous?.scope === scope
-                        ? previous.items.filter((item) => item.id !== id)
-                        : [],
-            }));
+            setReceipt({ scope, items: [], manifest: null, status: 'loading' });
+            setRefresh((value) => value + 1);
         } catch {
             setError('Removal not confirmed. Reload the attachment list.');
-            setReceipt({ scope, items: [], status: 'error' });
+            setReceipt({ scope, items: [], manifest: null, status: 'error' });
         } finally {
             running.current = false;
             setBusy(false);
@@ -230,6 +231,7 @@ export function usePrivateDraftAttachments(
     return {
         scope: endpoint,
         items,
+        manifest,
         ready,
         busy,
         error,

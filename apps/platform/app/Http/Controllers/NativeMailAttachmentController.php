@@ -24,8 +24,11 @@ final class NativeMailAttachmentController
 
     public function index(Request $request, string $portal, int $message): JsonResponse
     {
+        $items = $this->attachments->list($this->actor($request, $portal), $message);
+
         return response()->json([
-            'attachments' => $this->attachments->list($this->actor($request, $portal), $message),
+            'attachments' => $items,
+            'manifest' => PrivateDraftAttachmentStore::manifest($items),
         ], 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
@@ -47,9 +50,26 @@ final class NativeMailAttachmentController
         ], 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
+    public function submittedIndex(Request $request, string $portal, int $message): JsonResponse
+    {
+        return response()->json([
+            'attachments' => $this->attachments->submittedList($this->actor($request, $portal), $message),
+        ], 200, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function submittedDownload(Request $request, string $portal, int $message, string $attachment): Response
+    {
+        return $this->binary($this->attachments->submittedDownload($this->actor($request, $portal), $message, $attachment));
+    }
+
     public function download(Request $request, string $portal, int $message, string $attachment): Response
     {
-        $file = $this->attachments->download($this->actor($request, $portal), $message, $attachment);
+        return $this->binary($this->attachments->download($this->actor($request, $portal), $message, $attachment));
+    }
+
+    /** @param  array{name:string,mime:string,bytes:string}  $file */
+    private function binary(array $file): Response
+    {
         $fallback = 'attachment.'.strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
 
         return response($file['bytes'], 200, [

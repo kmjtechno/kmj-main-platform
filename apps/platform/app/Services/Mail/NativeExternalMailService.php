@@ -197,7 +197,7 @@ final class NativeExternalMailService
         return $row->recipient_email !== null;
     }
 
-    public function sendDraft(User $sender, int $messageId): int
+    public function sendDraft(User $sender, int $messageId, ?string $attachmentManifest = null): int
     {
         abort_unless($this->internal->allowed($sender), 403);
         $from = $this->senderAddress($sender);
@@ -205,7 +205,7 @@ final class NativeExternalMailService
             throw ValidationException::withMessages(['recipient_email' => 'External sending is not activated for this KMJ mailbox.']);
         }
 
-        return DB::transaction(function () use ($sender, $messageId, $from): int {
+        return DB::transaction(function () use ($sender, $messageId, $from, $attachmentManifest): int {
             $userId = (int) $sender->getKey();
             User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
             $row = DB::table('kmj_mail_messages')
@@ -213,11 +213,13 @@ final class NativeExternalMailService
                 ->lockForUpdate()->first();
             abort_if($row === null, 404);
             if ($row->folder === 'sent' && $row->recipient_email !== null) {
+                abort_unless(($row->attachment_manifest_sha256 ?? null) === $attachmentManifest, 409);
+
                 return $messageId;
             }
 
             abort_unless($row->folder === 'drafts' && $row->recipient_email !== null, 409);
-            PrivateDraftAttachmentStore::blockUnsupportedSend($userId, $messageId);
+            $frozen = app(PrivateDraftAttachmentStore::class)->freezeExternal($sender, $messageId, $attachmentManifest);
             $recipients = ExternalRecipientSet::fromStored((string) $row->recipient_email, $row->external_recipient_extras);
             $this->checkContent((string) $row->subject, (string) $row->body);
             $this->enforceDailyQuota($sender, $recipients->deliveryCount());
@@ -229,6 +231,7 @@ final class NativeExternalMailService
                     'folder' => 'sent',
                     'sender_email' => $from,
                     'delivery_state' => 'queued',
+                    ...($frozen !== null ? ['attachment_manifest_sha256' => $frozen] : []),
                     ...app(OwnerNativeSmtpSettings::class)->queueAttributes(),
                     'read_at' => $now,
                     'updated_at' => $now,

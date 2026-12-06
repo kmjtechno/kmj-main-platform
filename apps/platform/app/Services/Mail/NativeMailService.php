@@ -7,6 +7,7 @@ namespace App\Services\Mail;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -154,13 +155,15 @@ final class NativeMailService
             ->where('mailbox_user_id', (int) $user->getKey())->where('id', $messageId)->first();
         abort_if($anchor === null, 404);
 
+        $attachmentColumns = Schema::hasColumn('kmj_mail_messages', 'attachment_manifest_sha256')
+            ? ['attachment_manifest_sha256'] : [];
         $rows = DB::table('kmj_mail_messages')
             ->where('mailbox_user_id', (int) $user->getKey())
             ->where('thread_id', (string) $anchor->thread_id)
             ->orderBy('id')->limit(100)
             ->get(['id', 'sender_user_id', 'recipient_user_id', 'folder', 'thread_id',
                 'subject', 'body', 'recipient_email', 'sender_email', 'delivery_state', 'is_starred', 'external_recipient_extras', 'mailbox_user_id',
-                'sent_at', 'created_at']);
+                'sent_at', 'created_at', ...$attachmentColumns]);
 
         DB::table('kmj_mail_messages')
             ->where('mailbox_user_id', (int) $user->getKey())
@@ -183,6 +186,10 @@ final class NativeMailService
                 'body' => (string) $row->body,
                 'draft_revision' => $row->folder === 'drafts' ? self::draftRevision($row) : null,
                 'recipient_extras' => self::senderRecipientExtras($row),
+                'has_submitted_attachments' => (int) $row->mailbox_user_id === (int) $row->sender_user_id
+                    && $row->recipient_email !== null && $row->delivery_state !== null
+                    && in_array($row->folder, ['sent', 'archive', 'trash'], true)
+                    && ($row->attachment_manifest_sha256 ?? null) !== null,
                 'at' => (string) ($row->sent_at ?? $row->created_at),
             ])->values()->all()),
         ];

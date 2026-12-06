@@ -72,7 +72,14 @@ try {
                 url.pathname === '/operator/mail/drafts/42/attachments'
             ) {
                 if (request.method() === 'GET') {
-                    await route.fulfill({ json: { attachments } });
+                    await route.fulfill({
+                        json: {
+                            attachments,
+                            manifest: attachments.length
+                                ? 'b'.repeat(64)
+                                : null,
+                        },
+                    });
                     return;
                 }
                 if (request.method() === 'POST') {
@@ -372,6 +379,7 @@ try {
             await attachmentRegion
                 .getByText('qa-report.txt', { exact: true })
                 .waitFor({ state: 'hidden' });
+            await input.waitFor();
             assert.equal(attachments.length, 0);
             await composer
                 .getByRole('textbox', { name: 'Message body' })

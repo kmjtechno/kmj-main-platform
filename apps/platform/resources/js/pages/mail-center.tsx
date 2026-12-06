@@ -3,6 +3,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
+import SubmittedMailAttachments from '@/components/submitted-mail-attachments';
 import '../../css/kmj-mail-approved.css';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -68,6 +69,7 @@ type ThreadItem = {
     body: string;
     draft_revision?: string | null;
     recipient_extras?: { cc: string[]; bcc: string[] };
+    has_submitted_attachments?: boolean;
     at: string;
 };
 type Template = {
@@ -107,6 +109,7 @@ type Props = {
     externalMailEnabled: boolean;
     attachmentStorageReady?: boolean;
     attachmentIntakeEnabled?: boolean;
+    attachmentExternalDeliveryEnabled?: boolean;
     externalInboundPilotConfigured?: boolean;
     jmapOwnerInboxEnabled?: boolean;
     externalInbox?: {
@@ -163,6 +166,7 @@ export default function MailCenter({
     jmapOwnerInboxEnabled = false,
     attachmentStorageReady = false,
     attachmentIntakeEnabled = false,
+    attachmentExternalDeliveryEnabled = false,
 }: Props) {
     const page = usePage();
     const flash = page.props.flash;
@@ -440,13 +444,16 @@ export default function MailCenter({
         return true;
     };
 
+    const attachmentCanSend =
+        recipientType === 'external' && attachmentExternalDeliveryEnabled;
     const sendBlockReason =
         busy || draftAutosave.status === 'saving' || attachments.busy
             ? 'A mail action is in progress.'
             : !attachments.ready || attachments.retry
               ? 'Verify the private attachment list before sending.'
-              : attachments.items.length > 0
-                ? 'Attachment delivery is not enabled. Remove attachments before sending.'
+              : attachments.items.length > 0 &&
+                  (!attachmentCanSend || !attachments.manifest)
+                ? 'Attachment delivery is not enabled for this draft. Remove attachments before sending.'
                 : draftAutosave.status === 'error' ||
                     draftAutosave.status === 'conflict'
                   ? 'Resolve the draft save before sending.'
@@ -513,6 +520,9 @@ export default function MailCenter({
                           : {}),
                       ...(action === 'send' && draftAutosave.revision
                           ? { draft_revision: draftAutosave.revision }
+                          : {}),
+                      ...(action === 'send' && external && attachments.manifest
+                          ? { attachment_manifest: attachments.manifest }
                           : {}),
                       ...(replyId ? { reply_to_id: replyId } : {}),
                       subject,
@@ -1874,8 +1884,9 @@ export default function MailCenter({
                                                         Files are scanned and
                                                         encrypted in your
                                                         private draft.
-                                                        Attachment delivery is
-                                                        not enabled yet.
+                                                        {attachmentCanSend
+                                                            ? 'Verified files are rescanned before native mail submission.'
+                                                            : 'Attachment delivery is not enabled for this draft.'}
                                                     </p>
                                                     {!draftId ? (
                                                         <p className="mt-2 text-xs">
@@ -2143,7 +2154,8 @@ export default function MailCenter({
                                                 Up to five external recipients
                                                 including Cc and Bcc. Reply-all
                                                 is not supported yet. Attachment
-                                                delivery remains disabled.
+                                                delivery depends on the
+                                                qualified native transport.
                                             </p>
                                             <p
                                                 role="status"
@@ -2602,6 +2614,24 @@ export default function MailCenter({
                                             <p className="kmj-mail-message-body text-[15px] leading-7 break-words whitespace-pre-wrap">
                                                 {item.body}
                                             </p>
+                                            {item.from_id === myUserId &&
+                                                item.has_submitted_attachments && (
+                                                    <SubmittedMailAttachments
+                                                        key={
+                                                            base +
+                                                            ':' +
+                                                            myUserId +
+                                                            ':' +
+                                                            item.id
+                                                        }
+                                                        endpoint={
+                                                            base +
+                                                            '/messages/' +
+                                                            item.id +
+                                                            '/attachments'
+                                                        }
+                                                    />
+                                                )}
                                         </article>
                                     ))}
                                 </div>
