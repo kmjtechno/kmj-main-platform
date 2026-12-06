@@ -125,6 +125,8 @@ final class NativeMailFlowTest extends TestCase
                 ->component('operator-mail-engine')
                 ->has('staff', 1)
                 ->where('staff.0.user_id', $staff->id)
+                ->where('platformSubmissionCounts.queued', 0)
+                ->where('platformSubmissionCounts.mta_accepted', 0)
                 ->missing('mailbox')
                 ->missing('externalInbox')
                 ->missing('selectedThread'));
@@ -142,6 +144,9 @@ final class NativeMailFlowTest extends TestCase
         $this->post('/operator/mail-engine/staff/'.$staff->id.'/sender-alias', ['sender_alias' => 'staff@kmjtechno.com'])->assertForbidden();
         $this->post('/operator/mail-engine/staff/'.$staff->id.'/revoke')->assertForbidden();
         $this->post('/operator/mail-engine/smtp/theme', ['theme' => 'default'])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/test', [])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/activate', [])->assertForbidden();
+        $this->post('/operator/mail-engine/smtp/credentials', [])->assertForbidden();
         $this->get('/team/mail')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('mail-center')
@@ -150,7 +155,8 @@ final class NativeMailFlowTest extends TestCase
                 ->has('staff', 0)
                 ->where('jmapOwnerInboxEnabled', false)
                 ->where('externalInbox', null)
-                ->missing('legacyTransport'));
+                ->missing('legacyTransport')
+                ->missing('platformSubmissionCounts'));
         $this->postJson('/operator/mail/ai/generate', [
             'mode' => 'compose',
             'instruction' => 'Write an email',
