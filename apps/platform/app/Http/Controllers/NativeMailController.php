@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeExternalMailService;
@@ -166,6 +167,10 @@ final class NativeMailController
         $user = $this->user($request, $portal);
         $input = $request->validate([
             'recipient_email' => ['required', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['required', 'string', 'min:1', 'max:180'],
             'body' => ['required', 'string', 'min:1', 'max:12000'],
             'client_key' => ['required', 'uuid'],
@@ -178,6 +183,7 @@ final class NativeMailController
             (string) $input['body'],
             (string) $input['client_key'],
             isset($input['reply_to_id']) ? (int) $input['reply_to_id'] : null,
+            $this->recipientSet($input, true, (string) $input['recipient_email']),
         );
 
         return redirect()->to('/'.$portal.'/mail?folder=sent')
@@ -193,6 +199,10 @@ final class NativeMailController
             'recipient_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'recipient_type' => ['sometimes', 'in:internal,external'],
             'recipient_email' => ['sometimes', 'nullable', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['present', 'nullable', 'string', 'max:180'],
             'body' => ['present', 'nullable', 'string', 'max:12000'],
         ]);
@@ -233,6 +243,10 @@ final class NativeMailController
             'recipient_type' => ['required', 'in:internal,external'],
             'recipient_id' => ['exclude_unless:recipient_type,internal', 'nullable', 'integer', 'min:1'],
             'recipient_email' => ['exclude_unless:recipient_type,external', 'nullable', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['present', 'nullable', 'string', 'max:180'],
             'body' => ['present', 'nullable', 'string', 'max:12000'],
         ]);
@@ -323,6 +337,10 @@ final class NativeMailController
             'recipient_type' => ['required', 'in:internal,external'],
             'recipient_id' => ['exclude_unless:recipient_type,internal', 'required', 'integer', 'min:1'],
             'recipient_email' => ['exclude_unless:recipient_type,external', 'required', 'email', 'max:254'],
+            'cc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'cc_addresses.*' => ['required', 'string', 'email', 'max:254'],
+            'bcc_addresses' => ['sometimes', 'array', 'list', 'max:4'],
+            'bcc_addresses.*' => ['required', 'string', 'email', 'max:254'],
             'subject' => ['required', 'string', 'min:1', 'max:180'],
             'body' => ['required', 'string', 'min:1', 'max:12000'],
             'draft_revision' => ['sometimes', 'nullable', 'regex:/^[a-f0-9]{64}$/D'],
@@ -370,6 +388,27 @@ final class NativeMailController
         });
 
         return $external;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function recipientSet(array $input, bool $external, ?string $email): ?ExternalRecipientSet
+    {
+        $cc = $input['cc_addresses'] ?? [];
+        $bcc = $input['bcc_addresses'] ?? [];
+        abort_unless(is_array($cc) && is_array($bcc), 422);
+        abort_if((! $external || $email === null) && ($cc !== [] || $bcc !== []), 422);
+        if (! $external || $email === null) {
+            return null;
+        }
+        if (! array_key_exists('cc_addresses', $input) && ! array_key_exists('bcc_addresses', $input)) {
+            return null;
+        }
+        $set = ExternalRecipientSet::fromAddresses($email, $cc, $bcc);
+        abort_if(isset($input['reply_to_id']) && $set->deliveryCount() !== 1, 422);
+
+        return $set;
     }
 
     public function trash(Request $request, string $portal, int $message): RedirectResponse
