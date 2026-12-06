@@ -77,14 +77,29 @@ def authorized_workflow_run(source: str) -> bool:
     # Explicit dispatch and schedule are allowed; the workflow_run OR branch
     # must be grouped with success AND exact-SHA approval (never free-standing).
     expected = (
+        "vars." + OWNER_VAR + " != '' && ("
         "github.event_name == 'workflow_dispatch' || "
         "github.event_name == 'schedule' || "
         "(github.event_name == 'workflow_run' && "
         "github.event.workflow_run.head_branch == 'main' && "
         "github.event.workflow_run.conclusion == 'success' && "
-        "vars." + OWNER_VAR + " == github.event.workflow_run.head_sha)"
+        "vars." + OWNER_VAR + " == github.event.workflow_run.head_sha))"
     )
-    return all(cond.count(x) == 1 for x in required) and cond == expected
+    try:
+        approved_step = job_block(source, "deploy").split(
+            "      - name: Resolve exact approved commit\n", 1,
+        )[1].split("      - name: Validate public staging configuration\n", 1)[0]
+    except (IndexError, ValueError):
+        return False
+    approved_checks = (
+        "OWNER_APPROVED_SHA: ${{ vars." + OWNER_VAR + " }}",
+        '[[ ! "$OWNER_APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]',
+        '[[ "$approved_sha" != "$OWNER_APPROVED_SHA" ]]',
+        "exit 1",
+    )
+    return (all(cond.count(x) == 1 for x in required)
+            and cond == expected
+            and all(marker in approved_step for marker in approved_checks))
 
 
 class ExactShaStagingApprovalContract(unittest.TestCase):
@@ -119,6 +134,17 @@ class ExactShaStagingApprovalContract(unittest.TestCase):
             source.replace(" || vars." + OWNER_VAR + " != github.sha", ""),
         ):
             self.assertFalse(authorized_promotion(broken))
+
+    def test_scheduled_and_dispatched_staging_checks_require_exact_owner_sha(self):
+        source = DEPLOY.read_text()
+        for broken in (
+            source.replace("vars." + OWNER_VAR + " != '' && (", ""),
+            source.replace("OWNER_APPROVED_SHA: ${{ vars." + OWNER_VAR + " }}",
+                           "OWNER_APPROVED_SHA: ''"),
+            source.replace('[[ ! "$OWNER_APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]]', "false"),
+            source.replace('[[ "$approved_sha" != "$OWNER_APPROVED_SHA" ]]', "false"),
+        ):
+            self.assertFalse(authorized_workflow_run(broken))
 
     def test_workflow_run_without_sha_gate_cannot_launch(self):
         source = DEPLOY.read_text()
