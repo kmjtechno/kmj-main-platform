@@ -574,7 +574,8 @@ export default function OperatorCommandOs({
                             [
                                 Users,
                                 'Total Customers',
-                                metrics.customers?.toLocaleString('en-IN') ?? '—',
+                                metrics.customers?.toLocaleString('en-IN') ??
+                                    '—',
                                 'Customer accounts (not staff or owner)',
                                 'purple',
                             ],
