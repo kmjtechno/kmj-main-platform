@@ -51,11 +51,13 @@ export function usePrivateDraftAttachments(
     draftId: number | null,
     active: boolean,
     storageReady: boolean,
+    composerKey: string,
 ) {
-    const scope =
+    const endpoint =
         active && storageReady && draftId !== null
             ? base + '/drafts/' + draftId + '/attachments'
             : '';
+    const scope = endpoint ? endpoint + '#' + composerKey : '';
     const [receipt, setReceipt] = useState<Receipt | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -72,7 +74,7 @@ export function usePrivateDraftAttachments(
         const controller = new AbortController();
         void (async () => {
             try {
-                const response = await fetch(scope, {
+                const response = await fetch(endpoint, {
                     credentials: 'same-origin',
                     cache: 'no-store',
                     headers: headers(),
@@ -103,7 +105,7 @@ export function usePrivateDraftAttachments(
             }
         })();
         return () => controller.abort();
-    }, [scope, refresh]);
+    }, [endpoint, scope, refresh]);
 
     function reload() {
         if (!scope || running.current) return;
@@ -136,7 +138,7 @@ export function usePrivateDraftAttachments(
             const form = new FormData();
             form.append('client_key', request.key);
             form.append('file', request.file);
-            const response = await fetch(scope, {
+            const response = await fetch(endpoint, {
                 method: 'POST',
                 credentials: 'same-origin',
                 cache: 'no-store',
@@ -188,7 +190,7 @@ export function usePrivateDraftAttachments(
         setBusy(true);
         setError('');
         try {
-            const response = await fetch(scope + '/' + id, {
+            const response = await fetch(endpoint + '/' + id, {
                 method: 'DELETE',
                 credentials: 'same-origin',
                 cache: 'no-store',
@@ -218,7 +220,7 @@ export function usePrivateDraftAttachments(
     }
 
     return {
-        scope,
+        scope: endpoint,
         items,
         ready,
         busy,
