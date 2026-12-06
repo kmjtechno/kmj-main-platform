@@ -38,7 +38,7 @@ final class PrivateMailHealthReceipt
         }
 
         $metadata = @lstat(self::FILE);
-        if (! $this->trustedFile($metadata)) {
+        if (! is_array($metadata) || ! $this->trustedFile($metadata)) {
             return $this->unavailable();
         }
         $stream = @fopen(self::FILE, 'rb');
@@ -48,14 +48,14 @@ final class PrivateMailHealthReceipt
 
         try {
             $opened = fstat($stream);
-            if (! $this->trustedFile($opened) || ! $this->sameFile($metadata, $opened)) {
+            if (! is_array($opened) || ! $this->trustedFile($opened) || ! $this->sameFile($metadata, $opened)) {
                 return $this->unavailable();
             }
             $raw = stream_get_contents($stream, self::MAX_BYTES + 1);
             clearstatcache(true, self::FILE);
             $current = @lstat(self::FILE);
             if (! is_string($raw) || strlen($raw) !== $opened['size']
-                || ! $this->trustedFile($current) || ! $this->sameFile($opened, $current)) {
+                || ! is_array($current) || ! $this->trustedFile($current) || ! $this->sameFile($opened, $current)) {
                 return $this->unavailable();
             }
         } finally {
@@ -122,19 +122,25 @@ final class PrivateMailHealthReceipt
         return $this->unavailable();
     }
 
-    private function trustedFile(array|false $metadata): bool
+    /** @param array<int|string, int> $metadata */
+    private function trustedFile(array $metadata): bool
     {
-        return is_array($metadata) && $metadata['uid'] === 0 && $metadata['gid'] === 0
+        return $metadata['uid'] === 0 && $metadata['gid'] === 0
             && ($metadata['mode'] & 0177777) === 0100644 && $metadata['nlink'] === 1
             && $metadata['size'] > 0 && $metadata['size'] <= self::MAX_BYTES;
     }
 
+    /**
+     * @param  array<int|string, int>  $left
+     * @param  array<int|string, int>  $right
+     */
     private function sameFile(array $left, array $right): bool
     {
         return $left['dev'] === $right['dev'] && $left['ino'] === $right['ino']
             && $left['size'] === $right['size'];
     }
 
+    /** @return array{status: string, age_seconds: ?int, candidate_pid: ?int} */
     private function unavailable(): array
     {
         return ['status' => 'unavailable', 'age_seconds' => null, 'candidate_pid' => null];
