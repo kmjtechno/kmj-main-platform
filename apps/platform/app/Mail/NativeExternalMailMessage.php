@@ -7,6 +7,7 @@ namespace App\Mail;
 use App\Services\Mail\ExternalRecipientSet;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
+use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
@@ -16,11 +17,13 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class NativeExternalMailMessage extends Mailable
 {
+    /** @param  list<array{name:string,mime:string,bytes:string}>  $verifiedFiles */
     public function __construct(
         public readonly string $heading,
         public readonly string $messageBody,
         public readonly string $senderAddress,
         private readonly ?ExternalRecipientSet $recipientSet = null,
+        private readonly array $verifiedFiles = [],
     ) {}
 
     public function envelope(): Envelope
@@ -32,6 +35,14 @@ final class NativeExternalMailMessage extends Mailable
             bcc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet->bcc ?? []),
             subject: $this->heading,
         );
+    }
+
+    /** @return list<Attachment> */
+    public function attachments(): array
+    {
+        return array_map(static fn (array $file): Attachment => Attachment::fromData(
+            static fn (): string => $file['bytes'], $file['name'],
+        )->withMime($file['mime']), $this->verifiedFiles);
     }
 
     public function content(): Content
