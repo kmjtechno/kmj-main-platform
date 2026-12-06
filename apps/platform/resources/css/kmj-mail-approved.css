@@ -1242,11 +1242,13 @@
         background: transparent;
     }
     .kmj-mail-approved-shell[data-view='compose'][data-compose-focus='false']
-        .kmj-mail-floating-compose > div {
+        .kmj-mail-floating-compose
+        > div {
         padding: 16px;
     }
     .kmj-mail-approved-shell[data-view='compose'][data-compose-focus='false']
-        .kmj-mail-floating-compose textarea {
+        .kmj-mail-floating-compose
+        textarea {
         min-height: 260px;
     }
 }
