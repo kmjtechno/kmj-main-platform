@@ -67,9 +67,10 @@ final class ModelFabricGateway
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array{provider_id: string, model: string}|null  $selectedRoute
      * @param  array{provider_id: string, model: string}|null  $nativeRoute
+     * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int}
      */
-    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false): array
+    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, ?\Closure $dispatchAllowed = null): array
     {
         $profile = $this->profiler->classify($messages, $capability);
         // Two distinct, consent-gated private workflows:
@@ -176,7 +177,7 @@ final class ModelFabricGateway
 
             $attempts++;
             $started = hrtime(true);
-            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource);
+            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource, $dispatchAllowed);
             $latency = (int) ((hrtime(true) - $started) / 1_000_000);
 
             $attempt->update([

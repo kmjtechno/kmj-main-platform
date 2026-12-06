@@ -47,3 +47,44 @@ default and is **not** an inference authorization mechanism.
 
 No production setting, token, device permission, database or inference was
 changed by this source-only candidate.
+
+## Exact one-shot native device pilot
+
+The device credential is not accepted as a generic ModelFabric bearer. The
+separately default-off machine route is
+`https://kmjtechno.com/api/modelfabric/v1/device-chat/completions`.
+The original device credential authenticates the request, and a separate
+scoped token header proves the short-lived binding. The request must use the
+reviewed compact JSON bytes (one user message, modelfabric-auto, bounded
+max_tokens, stream false). The owner must review the actual prompt and source
+and set the exact revision and body SHA-256 in protected server configuration.
+
+The approved consent scope is the SHA-256 of the newline-joined sequence:
+
+```text
+kmj-native-device-pilot-v1
+<tenant UUID>
+<device ID>
+<project ID>
+<reviewed 40-character source revision>
+<SHA-256 of exact request bytes>
+```
+
+This binds one reviewed body to the configured revision, not arbitrary prompts
+and not independent proof that the local checkout still matches the revision.
+The signed worker must enforce clean source provenance and exact local recipe
+before preparing that body. A durable per-consent attempt fence is consumed
+before provider admission. An uncertain outcome, missing free quota, renewed
+credential or duplicate request cannot rearm it. The migration rollback
+revokes any consumed consent before removing the fence.
+
+The service obtains and consumes the existing exact-route native ticket,
+and revalidates the current device, consent and body after preflight,
+before consumption and at the adapter's final pre-POST boundary. No paid or
+local fallback is introduced. Revocation after an external request has
+already been sent cannot retract that request. No billing receipt is claimed.
+
+This is a constrained, reviewed pilot path, not a general autonomous coding
+activation. Protected client custody, origin/headers and logs audit, exact
+migration rehearsal, independent CI/review, signed worker integration and
+a real owner-approved lease and QA receipt remain separate gates.

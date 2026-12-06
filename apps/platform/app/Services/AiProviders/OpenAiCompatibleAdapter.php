@@ -164,9 +164,10 @@ final class OpenAiCompatibleAdapter
      *
      * @param  list<string>  $approvedHosts
      * @param  list<array{role: string, content: string}>  $messages
+     * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
      */
-    public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false): array
+    public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false, ?\Closure $dispatchAllowed = null): array
     {
         if ($strictCodingTokens !== null && ($strictCodingTokens < 1 || $strictCodingTokens > self::MAX_CODING_TOKENS)) {
             return ['ok' => false, 'content' => null, 'error_code' => 'invalid_output_limit'];
@@ -230,6 +231,11 @@ final class OpenAiCompatibleAdapter
             ]);
             if (! $keyless) {
                 $request->withToken($apiKey);
+            }
+            // Revalidate the device's current consent after upstream price/quota
+            // verification and immediately before any prompt leaves KMJ.
+            if ($dispatchAllowed !== null && $dispatchAllowed() !== true) {
+                return ['ok' => false, 'content' => null, 'error_code' => 'native_device_consent_invalid'];
             }
             $response = $request->acceptJson()->timeout(45)->connectTimeout(5)->post($target['base'].'/chat/completions', $body);
         } catch (ConnectionException) {
