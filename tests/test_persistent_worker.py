@@ -22,6 +22,7 @@ from controller.persistent_worker import (
     run_verification,
     patch_paths,
     propose_patch,
+    reconcile_agent_prs,
     paths_conflict,
     task_risk,
     validate_patch,
@@ -29,11 +30,144 @@ from controller.persistent_worker import (
     task_files,
     task_context,
     execute_one,
+    prepare_branch,
+    WorkerWorkspaceNotReady,
+    main,
     worker_failure,
 )
 
 
 class PersistentWorkerSafetyTests(unittest.TestCase):
+    def test_direct_execute_one_fails_closed_before_github_access(self):
+        gh = Mock()
+        # Even a direct execute_one call cannot label a task, select an issue,
+        # or launch a shell without the same gates as main().
+        for env in (
+            {},
+            {"KMJ_MODELFABRIC_ONLY": "true"},
+            {"KMJ_MODELFABRIC_ONLY": "false",
+             "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+             "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token"},
+        ):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), \
+                 patch("controller.persistent_worker.run") as shell:
+                self.assertEqual(execute_one(gh), (False, set()))
+                self.assertEqual(gh.mock_calls, [])
+                shell.assert_not_called()
+
+    def test_direct_execute_one_refuses_catalog_without_native_admission(self):
+        gh = Mock()
+        env = {"KMJ_MODELFABRIC_ONLY": "true",
+               "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+               "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token"}
+        with patch.dict(os.environ, env, clear=True), \
+             patch("controller.persistent_worker.ModelFabricOnlyClient.status",
+                   new=AsyncMock(return_value={"eligible_confidential_verified_zero": 0})) as status, \
+             patch("controller.persistent_worker.run") as shell:
+            self.assertEqual(execute_one(gh), (False, set()))
+            status.assert_awaited_once()
+            self.assertEqual(gh.mock_calls, [])
+            shell.assert_not_called()
+
+    def test_missing_private_source_consent_does_not_touch_checkout(self):
+        from controller.model_router import NoFreeRouteAvailable
+
+        with patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": "true"}, clear=True), \
+             patch("controller.persistent_worker.run") as shell:
+            with self.assertRaisesRegex(NoFreeRouteAvailable, "MODELFABRIC_OWNER_CONSENT_OR_TOKEN_MISSING"):
+                prepare_branch(42)
+            shell.assert_not_called()
+
+    def test_dirty_checkout_is_preserved_without_fetch_or_reset(self):
+        with patch.dict(os.environ, {
+            "KMJ_MODELFABRIC_ONLY": "true",
+            "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+            "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token",
+        }, clear=True), patch("controller.persistent_worker.run", return_value=Mock(
+            returncode=0, stdout=" M README.md\n?? user-note.txt\n", stderr="",
+        )) as shell:
+            with self.assertRaisesRegex(WorkerWorkspaceNotReady, "GIT_WORKTREE_NOT_CLEAN"):
+                prepare_branch(42)
+            shell.assert_called_once_with(["git", "status", "--porcelain", "--untracked-files=all"])
+
+    def test_clean_checkout_uses_new_branch_without_force_or_delete(self):
+        with patch.dict(os.environ, {
+            "KMJ_MODELFABRIC_ONLY": "true",
+            "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+            "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token",
+        }, clear=True), patch("controller.persistent_worker.time.time", return_value=123456), \
+             patch("controller.persistent_worker.run", return_value=Mock(
+                 returncode=0, stdout="", stderr="",
+             )) as shell:
+            self.assertEqual(prepare_branch(42), "agent/auto-42-123456")
+            self.assertEqual([call.args[0] for call in shell.call_args_list], [
+                ["git", "status", "--porcelain", "--untracked-files=all"],
+                ["git", "fetch", "--no-tags", "origin", "main"],
+                ["git", "switch", "-c", "agent/auto-42-123456", "origin/main"],
+            ])
+
+    def test_unconfigured_entrypoint_does_not_create_github_client(self):
+        with patch.dict(os.environ, {
+            "KMJ_EXECUTION_ENABLED": "true",
+            "KMJ_AUTONOMOUS_WRITE_ENABLED": "true",
+            "KMJ_MODELFABRIC_ONLY": "true",
+        }, clear=True), patch("controller.persistent_worker.GitHubClient") as client:
+            self.assertEqual(main(), 0)
+            client.assert_not_called()
+
+    def test_no_native_free_route_skips_github_and_git(self):
+        with patch.dict(os.environ, {
+            "KMJ_EXECUTION_ENABLED": "true",
+            "KMJ_AUTONOMOUS_WRITE_ENABLED": "true",
+            "KMJ_MODELFABRIC_ONLY": "true",
+            "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+            "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token",
+        }, clear=True), patch("controller.persistent_worker.GitHubClient") as gh, \
+             patch("controller.persistent_worker.ModelFabricOnlyClient.status",
+                   new=AsyncMock(return_value={"eligible_confidential_verified_zero": 0})) as admission, \
+             patch("controller.persistent_worker.run") as shell:
+            self.assertEqual(main(), 0)
+            self.assertEqual(gh.mock_calls, [])
+            shell.assert_not_called()
+            admission.assert_awaited_once()
+
+    def test_failed_verification_does_not_hard_reset_checkout(self):
+        gh = Mock()
+        issue = {"number": 234, "title": "Synthetic", "body": "## Task files\n- `docs/a.md`\n"}
+        proposed = {"patch": "diff --git a/docs/a.md b/docs/a.md\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-old\n+new\n",
+                    "summary": "Synthetic", "tests": []}
+        with patch("controller.persistent_worker.select_issue", return_value=issue), \
+             patch("controller.persistent_worker.prepare_branch", return_value="agent/auto-234-1"), \
+             patch("controller.persistent_worker.task_context", return_value="source"), \
+             patch("controller.persistent_worker.propose_patch", new=AsyncMock(return_value=(proposed, {}))), \
+             patch("controller.persistent_worker.apply_patch") as apply, \
+             patch("controller.persistent_worker.run_verification", return_value=(False, "test failed")), \
+             patch("controller.persistent_worker.native_worker_admitted", return_value=True), \
+             patch("controller.persistent_worker.run") as shell:
+            result = execute_one(gh)
+            self.assertEqual(result, (True, set()))
+            apply.assert_called_once()
+            shell.assert_not_called()
+
+    def test_unset_or_false_model_fabric_gate_has_no_legacy_fallback(self):
+        from controller.model_router import NoFreeRouteAvailable
+        issue = {"number": 42, "title": "Synthetic", "body": "## Task files\n- `docs/a.md`\n"}
+        for flag in ("", "false", "0", "TRUE-but-not-approved"):
+            with patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": flag}), \
+                 patch("controller.persistent_worker.ModelFabricOnlyClient") as client:
+                with self.assertRaisesRegex(NoFreeRouteAvailable, "MODELFABRIC_ONLY_REQUIRED"):
+                    asyncio.run(propose_patch(issue, "Synthetic public fixture", ["docs/a.md"]))
+                client.assert_not_called()
+
+    def test_legacy_merge_toggle_cannot_bypass_independent_review(self):
+        gh = Mock()
+        gh.open_agent_prs.return_value = [{"number": 123, "head": {"sha": "a" * 40}}]
+        gh.checks_green.return_value = True
+        with patch.dict(os.environ, {"KMJ_AUTO_MERGE_ENABLED": "true"}):
+            self.assertFalse(reconcile_agent_prs(gh))
+        gh.merge_pr.assert_not_called()
+        gh.open_agent_prs.assert_not_called()
+
     def test_worker_failure_retains_safe_categories_only(self):
         self.assertEqual(worker_failure(RuntimeError("PATCH_CHECK_FAILED:error: corrupt patch at line 8")), "PATCH_CHECK_FAILED/CORRUPT_DIFF")
         self.assertEqual(worker_failure(RuntimeError("PATCH_CHECK_FAILED:private response body")), "PATCH_CHECK_FAILED")
@@ -77,7 +211,7 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
     def test_overlapping_declared_scope_does_not_call_ai(self):
         gh = Mock()
         issue = {"number": 200, "body": "## Task files\n- `docs/a.md`\n"}
-        with patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.propose_patch") as propose:
+        with patch("controller.persistent_worker.native_worker_admitted", return_value=True), patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.propose_patch") as propose:
             self.assertEqual(execute_one(gh, {"docs/a.md"}), (False, set()))
             propose.assert_not_called()
 
@@ -85,7 +219,7 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
         gh = Mock()
         issue = {"number": 200, "body": "## Task files\n- `docs/a.md`\n"}
         payload = {"patch": "diff --git a/docs/b.md b/docs/b.md\n--- a/docs/b.md\n+++ b/docs/b.md\n"}
-        with patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.prepare_branch"), patch("controller.persistent_worker.task_context", return_value="source"), patch("controller.persistent_worker.propose_patch", return_value=(payload, {})), patch("controller.persistent_worker.apply_patch") as apply:
+        with patch("controller.persistent_worker.native_worker_admitted", return_value=True), patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.prepare_branch"), patch("controller.persistent_worker.task_context", return_value="source"), patch("controller.persistent_worker.propose_patch", return_value=(payload, {})), patch("controller.persistent_worker.apply_patch") as apply:
             execute_one(gh)
             apply.assert_not_called()
             gh.add_labels.assert_any_call(200, [BLOCKED_LABEL])
@@ -99,7 +233,8 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
         router.complete = AsyncMock(side_effect=[bad, good])
         preflight = Mock(return_value=Mock(returncode=0, stdout="", stderr=""))
         with (
-            patch("controller.persistent_worker.FreeCloudRouter", return_value=router),
+            patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": "true"}),
+            patch("controller.persistent_worker.ModelFabricOnlyClient", return_value=router),
             patch("controller.persistent_worker.run", preflight),
         ):
             payload, _ = asyncio.run(propose_patch(issue, "FILE docs/a.md\nold\nEND FILE", ["docs/a.md"]))
@@ -113,7 +248,8 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
         with patch("controller.persistent_worker.select_issue", return_value=issue), \
              patch("controller.persistent_worker.prepare_branch"), \
              patch("controller.persistent_worker.task_context", return_value="source"), \
-             patch("controller.persistent_worker.propose_patch", side_effect=ValueError("PATCH_NOT_UNIFIED_DIFF")):
+             patch("controller.persistent_worker.propose_patch", side_effect=ValueError("PATCH_NOT_UNIFIED_DIFF")), \
+             patch("controller.persistent_worker.native_worker_admitted", return_value=True):
             self.assertEqual(execute_one(gh), (False, set()))
         self.assertNotIn((142, [BLOCKED_LABEL]), [call.args for call in gh.add_labels.call_args_list])
         gh.remove_label.assert_any_call(142, "autonomous-running")

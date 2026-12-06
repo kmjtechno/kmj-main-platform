@@ -38,13 +38,13 @@ def capacity_snapshot() -> dict:
 
 
 async def main() -> None:
-    from controller.model_router import FreeCloudRouter
+    from controller.model_router import NoFreeRouteAvailable
+    from controller.modelfabric_worker import ModelFabricOnlyClient
 
-    status = await FreeCloudRouter().status()
-    credential_names = {
-        "9router": "KMJ_9ROUTER_API_KEY",
-        **{name: provider[1] for name, provider in FreeCloudRouter.BUILTIN_PROVIDERS.items()},
-    }
+    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
+        raise NoFreeRouteAvailable("MODELFABRIC_ONLY_REQUIRED")
+    status = await ModelFabricOnlyClient().status()
+    credential_names = {"modelfabric": "KMJ_MODELFABRIC_TOKEN"}
     credential_presence = {
         provider: bool(os.getenv(env, "").strip())
         for provider, env in credential_names.items()
@@ -60,10 +60,9 @@ async def main() -> None:
         },
         "credential_present": credential_presence,
         "official_free_client": {
-            "configured": os.getenv("KMJ_OPENCODE_FREE_ENABLED") == "true"
-            and Path(os.getenv("KMJ_OPENCODE_BINARY", "")).is_file(),
-            "model": "opencode/big-pickle",
-            "verification": "fresh price check and zero-cost completion required per task",
+            "configured": False,
+            "model": None,
+            "verification": "DISABLED_MODELFABRIC_ONLY",
         },
         "http_route_state": (
             "VERIFIED_FREE_CANDIDATES_AVAILABLE"
