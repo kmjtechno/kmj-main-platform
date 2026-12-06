@@ -15,6 +15,7 @@ on:
       - '.github/workflows/staging-authenticated-smoke.yml'
       - '.github/workflows/locked-ui-responsive-qa.yml'
       - '.github/workflows/disposable-postgres-release-gate.yml'
+      - 'scripts/ci/test_release_action_pins.py'
 
 permissions:
   contents: read
@@ -36,6 +37,9 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Verify immutable external Actions in protected staging checks
+        run: python3 -B -m unittest scripts/ci/test_release_action_pins.py -v
+
       - name: Setup PHP 8.4
         uses: shivammathur/setup-php@87d00bde2555f25eb54fedf940384e99cbdc55ef
         with:
@@ -43,7 +47,7 @@ jobs:
           extensions: pdo_sqlite, sqlite3, sodium
           coverage: none
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
