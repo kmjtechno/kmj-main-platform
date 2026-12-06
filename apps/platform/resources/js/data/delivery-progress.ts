@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'enterprise-mail-attachment-mime-20261206',
+        title: 'KMJ Mail: reviewed attachment manifest and native MIME submission',
+        state: 'active',
+        detail: 'SOURCE ONLY: separate default-off external attachment delivery, immutable reviewed attachment digest, revalidation of exact stored files and fresh antivirus in the worker, MIME construction and matching composer manifest. Loopback native transport only; internal recipient attachments remain blocked.',
+        evidence:
+            'Additive manifest column with rollback guard, eight-migration rehearsal, in-memory MIME byte and missing/infected file regressions authored. Actual isolated ClamAV, SMTP acceptance and recipient delivery, CI and authenticated QA remain required.',
+    },
+    {
         id: 'enterprise-mail-attachment-workspace-20261206',
         title: 'KMJ Mail: private attachment workspace and verified download',
         state: 'active',
