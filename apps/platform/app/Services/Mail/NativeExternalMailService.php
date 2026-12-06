@@ -89,14 +89,9 @@ final class NativeExternalMailService
 
             $this->enforceDailyQuota($sender);
 
-            $thread = (string) Str::uuid();
-            if ($replyToId !== null) {
-                $anchor = DB::table('kmj_mail_messages')
-                    ->where('mailbox_user_id', $id)->where('id', $replyToId)->first();
-                abort_if($anchor === null, 404);
-                abort_unless((string) $anchor->recipient_email === $email, 403);
-                $thread = (string) $anchor->thread_id;
-            }
+            $thread = $replyToId === null
+                ? (string) Str::uuid()
+                : $this->internal->replyThreadId($sender, $replyToId, null, $email);
 
             $now = now();
             $messageId = (int) DB::table('kmj_mail_messages')->insertGetId([
@@ -131,13 +126,15 @@ final class NativeExternalMailService
         ?string $recipientEmail,
         string $subject,
         string $body,
+        ?int $replyToId = null,
     ): int {
         abort_unless($this->internal->allowed($user), 403);
 
         $recipientEmail = $recipientEmail === null || trim($recipientEmail) === ''
             ? null : $this->normalizeRecipient($recipientEmail);
 
-        return DB::transaction(function () use ($user, $draftId, $recipientEmail, $subject, $body): int {
+        return DB::transaction(function () use ($user, $draftId, $recipientEmail, $subject, $body, $replyToId): int {
+            $thread = $this->internal->draftThreadId($user, $draftId, null, $recipientEmail, $replyToId);
             $userId = (int) $user->getKey();
             $now = now();
 
@@ -149,6 +146,7 @@ final class NativeExternalMailService
                     ->update([
                         'recipient_user_id' => null,
                         'recipient_email' => $recipientEmail,
+                        'thread_id' => $thread,
                         'subject' => $subject,
                         'body' => $body,
                         'updated_at' => $now,
@@ -163,7 +161,7 @@ final class NativeExternalMailService
                 'sender_user_id' => $userId,
                 'recipient_user_id' => null,
                 'recipient_email' => $recipientEmail,
-                'thread_id' => (string) Str::uuid(),
+                'thread_id' => $thread,
                 'folder' => 'drafts',
                 'subject' => $subject,
                 'body' => $body,
