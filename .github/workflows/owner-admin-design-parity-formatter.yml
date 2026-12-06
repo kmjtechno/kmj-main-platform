@@ -9,6 +9,7 @@ on:
       - 'apps/platform/resources/js/components/operator-command-os.tsx'
       - 'apps/platform/resources/js/hooks/use-mail-draft-autosave.ts'
       - 'apps/platform/resources/js/hooks/use-private-draft-attachments.ts'
+      - 'apps/platform/resources/js/components/submitted-mail-attachments.tsx'
       - 'apps/platform/visual/mail-workspace.tsx'
       - 'apps/platform/resources/js/components/mail-html-preview.tsx'
       - 'apps/platform/scripts/check-owner-design-parity.test.mjs'
@@ -51,6 +52,7 @@ jobs:
             resources/js/pages/mail-center.tsx \
             resources/js/hooks/use-mail-draft-autosave.ts \
             resources/js/hooks/use-private-draft-attachments.ts \
+            resources/js/components/submitted-mail-attachments.tsx \
             visual/mail-workspace.tsx \
             resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
@@ -75,6 +77,7 @@ jobs:
             resources/js/pages/mail-center.tsx \
             resources/js/hooks/use-mail-draft-autosave.ts \
             resources/js/hooks/use-private-draft-attachments.ts \
+            resources/js/components/submitted-mail-attachments.tsx \
             visual/mail-workspace.tsx \
             resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
