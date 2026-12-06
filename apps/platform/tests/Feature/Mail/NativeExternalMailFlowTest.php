@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mime\Email;
@@ -330,7 +331,7 @@ final class NativeExternalMailFlowTest extends TestCase
             try {
                 ExternalRecipientSet::fromAddresses($to, $cc, $bcc);
                 self::fail('Invalid recipient set accepted.');
-            } catch (\Illuminate\Validation\ValidationException) {
+            } catch (ValidationException) {
                 self::assertTrue(true);
             }
         }
