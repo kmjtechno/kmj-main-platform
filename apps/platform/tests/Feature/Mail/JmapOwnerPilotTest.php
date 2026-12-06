@@ -7,6 +7,7 @@ namespace Tests\Feature\Mail;
 use App\Models\User;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\JmapReadOnlyTransport;
+use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\PlatformOwnerAccess;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -45,6 +46,18 @@ final class JmapOwnerPilotTest extends TestCase
         $pilot = $this->pilot($history);
         $this->configure($owner);
         DB::table('users')->where('id', $owner->id)->update(['is_platform_owner' => false]);
+
+        $this->assertDenied($pilot, $owner);
+        self::assertSame([], $history);
+    }
+
+    public function test_changed_configured_owner_cannot_read_pilot_data(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $pilot = $this->pilot($history);
+        $this->configure($owner);
+        config()->set('kmj-super-admin.owner_email', 'another-owner@example.invalid');
 
         $this->assertDenied($pilot, $owner);
         self::assertSame([], $history);
@@ -110,7 +123,7 @@ final class JmapOwnerPilotTest extends TestCase
         ]));
         $stack->push(Middleware::history($history));
 
-        return new JmapOwnerPilot(new PlatformOwnerAccess, new JmapReadOnlyTransport(new Client(['handler' => $stack])));
+        return new JmapOwnerPilot(new MailEngineAccessPolicy(new PlatformOwnerAccess), new JmapReadOnlyTransport(new Client(['handler' => $stack])));
     }
 
     private function owner(): User
@@ -128,6 +141,8 @@ final class JmapOwnerPilotTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
 
         return $owner;
     }
