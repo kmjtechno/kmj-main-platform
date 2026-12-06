@@ -4,17 +4,6 @@ import {
 } from './india-region.mjs';
 
 /** UTC storage -> explicit IST operator display; never depends on browser timezone. */
-const indiaDateTime = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
-    timeZone: INDIA_DISPLAY_TIME_ZONE,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-});
-
 export function formatIstDateTime(
     value: string | number | Date | null | undefined,
 ): string {
@@ -32,7 +21,7 @@ export function formatIstDateTime(
     const instant = value instanceof Date ? value : new Date(value);
     if (!Number.isFinite(instant.getTime())) return 'Time unavailable';
 
-    return indiaDateTime.format(instant).replace(',', '') + ' IST';
+    return formatIstStamp(instant, 'Time unavailable');
 }
 
 const indiaDate = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
@@ -49,6 +38,16 @@ const indiaClock = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
     second: '2-digit',
     hourCycle: 'h23',
 });
+
+/** Exact DDMMYYYY calendar presentation; never rely on locale punctuation. */
+function istCalendarDate(instant: Date): string {
+    const segments = Object.fromEntries(
+        indiaDate
+            .formatToParts(instant)
+            .map(({ type, value }) => [type, value]),
+    );
+    return `${segments.day}${segments.month}${segments.year}`;
+}
 
 /**
  * Lenient instant parser for display-only fields. The platform stores UTC, so a
@@ -72,14 +71,14 @@ function toInstant(
     return Number.isFinite(instant.getTime()) ? instant : null;
 }
 
-/** dd/mm/yyyy in India time. */
+/** DDMMYYYY in India time. */
 export function formatIstDate(
     value: string | number | Date | null | undefined,
     fallback = '\u2014',
 ): string {
     const instant = toInstant(value);
 
-    return instant ? indiaDate.format(instant) : fallback;
+    return instant ? istCalendarDate(instant) : fallback;
 }
 
 /** HH:mm:ss (24h) in India time. */
@@ -92,7 +91,7 @@ export function formatIstClock(
     return instant ? indiaClock.format(instant) : fallback;
 }
 
-/** dd/mm/yyyy HH:mm:ss IST for display-only timestamps. */
+/** DDMMYYYY HH:mm:ss IST for display-only timestamps. */
 export function formatIstStamp(
     value: string | number | Date | null | undefined,
     fallback = '\u2014',
@@ -100,7 +99,7 @@ export function formatIstStamp(
     const instant = toInstant(value);
 
     return instant
-        ? `${indiaDate.format(instant)} ${indiaClock.format(instant)} IST`
+        ? `${istCalendarDate(instant)} ${indiaClock.format(instant)} IST`
         : fallback;
 }
 
@@ -109,10 +108,7 @@ export function formatIstCompactDate(
     value: string | number | Date | null | undefined,
     fallback = '\u2014',
 ): string {
-    const date = formatIstDate(value, '');
-    return /^\d{2}\/\d{2}\/\d{4}$/.test(date)
-        ? date.replaceAll('/', '')
-        : fallback;
+    return formatIstDate(value, fallback);
 }
 
 const indiaHourOfDay = new Intl.DateTimeFormat(INDIA_DISPLAY_LOCALE, {
