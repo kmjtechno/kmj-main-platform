@@ -683,7 +683,7 @@ final class ModelFabricApiTest extends TestCase
         $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
         AiModelToken::query()->whereKey($stale->id)->update(['private_source' => false]);
         $this->assertTrue($stale->private_source);
-        $this->assertNull(app(\App\Services\AiProviders\NativeCodingAdmissionTicket::class)->consume($stale, $ticket, $digest));
+        $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($stale, $ticket, $digest));
         Http::assertSentCount(2);
         Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
     }
