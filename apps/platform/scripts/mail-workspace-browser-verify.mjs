@@ -273,7 +273,9 @@ try {
                 false,
             );
             if (width !== 1920) {
-                await composer.getByRole('button', { name: 'Save draft' }).click();
+                await composer
+                    .getByRole('button', { name: 'Save draft' })
+                    .click();
             }
             await composer
                 .getByText('Saved in your private KMJ mailbox', { exact: true })
