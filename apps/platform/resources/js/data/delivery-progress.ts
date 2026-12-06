@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-verified-public-cloud-admission-20261205',
+        title: 'ModelFabric: shared verified public-cloud admission',
+        state: 'active',
+        detail: 'SOURCE ONLY: explicit public-prompt consent, exact cloud preset, current free evidence and locked quota reservation prepare a common AI entry point; foreign-tenant price/privacy evidence is excluded.',
+        evidence:
+            'Fake-provider denial, allowed official route and cross-tenant evidence regressions authored. Product Studio adapter migration, full CI and runtime qualification remain required.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
