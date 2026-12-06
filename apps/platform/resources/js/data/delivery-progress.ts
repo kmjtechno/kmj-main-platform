@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-kslp-case-insensitive-owner-namespace-20261206',
+        title: 'KSLP: reserve historical mixed-case KMJ product aliases',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Licensing Hub refuses historical delegated KMJ_ product aliases regardless of ASCII casing before issuer registration, license issuance and developer bootstrap-key validation. Existing uppercase first-party identifiers are unchanged and the guard does not authorize new owner products.',
+        evidence:
+            'Isolated PG18 feature regression rejects KmJ_FUTURE_OWNER_PRODUCT modern registration and a preexisting delegated alias row issuing a new customer license; direct namespace assertions cover kmj_cloudos and KmJ_OMNIDESK, with VENDOR.APP unaffected. CI, independent source acceptance and production release gates are separate.',
+    },
+    {
         id: 'p0-live-old-approval-prefix-readonly-20261206',
         title: 'P0 release: distinguish old live approval from pending cutover',
         state: 'active',

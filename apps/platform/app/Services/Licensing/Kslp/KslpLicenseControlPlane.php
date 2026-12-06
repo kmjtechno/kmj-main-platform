@@ -31,8 +31,14 @@ final class KslpLicenseControlPlane
      */
     public static function isReservedFirstPartyCode(string $product): bool
     {
-        return str_starts_with($product, 'KMJ_')
-            || in_array($product, self::FIRST_PARTY_PRODUCT_IDS, true);
+        // Historical delegated rows can predate today's uppercase-only product
+        // registration policy. Refuse ASCII case variants of the entire owner
+        // namespace before issuance, activation, or bootstrap key validation.
+        // This does not authorize any new first-party product identity.
+        $canonical = strtoupper($product);
+
+        return str_starts_with($canonical, 'KMJ_')
+            || in_array($canonical, self::FIRST_PARTY_PRODUCT_IDS, true);
     }
 
     /**

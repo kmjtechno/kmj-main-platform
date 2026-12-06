@@ -151,6 +151,55 @@ final class KslpIssuerSubscriptionTest extends TestCase
         $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
+    /** Historical mixed-case aliases cannot evade owner-owned namespace rules. */
+    public function test_historical_vendor_mixed_case_kmj_identity_cannot_issue(): void
+    {
+        foreach (['kmj_cloudos', 'KmJ_OMNIDESK', 'kmj_future_owner_product'] as $code) {
+            self::assertTrue(KslpLicenseControlPlane::isReservedFirstPartyCode($code), $code);
+        }
+        self::assertFalse(KslpLicenseControlPlane::isReservedFirstPartyCode('VENDOR.APP'));
+
+        $org = Organization::query()->create([
+            'name' => 'Historical Mixed Case Vendor',
+            'slug' => 'historical-mixed-case-kmj-vendor',
+        ]);
+        $id = (string) $org->id;
+        $authority = app(KslpIssuerSubscriptionAuthority::class);
+        $authority->subscribe($id, 'professional', 3, 100);
+
+        // Modern delegated registration must reject mixed-case reservation
+        // before its separate uppercase-code validation.
+        try {
+            $authority->registerProduct($id, 'KmJ_FUTURE_OWNER_PRODUCT', 'Impersonated owner code');
+            self::fail('Mixed-case KMJ namespace was registered.');
+        } catch (DomainException $error) {
+            self::assertSame('KSLP_RESERVED_PRODUCT_CODE', $error->getMessage());
+        }
+
+        // Existing databases may carry a historical noncanonical product row.
+        DB::table('kslp_licensed_products')->insert([
+            'id' => (string) Str::uuid(),
+            'organization_id' => $id,
+            'product_code' => 'KmJ_FUTURE_OWNER_PRODUCT',
+            'name' => 'Historical mixed-case impersonation',
+            'status' => 'active',
+            'default_features' => '{}',
+            'default_limits' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        try {
+            app(KslpLicenseControlPlane::class)->issueDelegated(
+                $id, 'customer-case-alias', 'KmJ_FUTURE_OWNER_PRODUCT',
+                'professional', 'vendor', 'Reserved alias may not mint a delegated license',
+            );
+            self::fail('A historical mixed-case KMJ namespace row minted a license.');
+        } catch (DomainException $error) {
+            self::assertSame('KSLP_RESERVED_PRODUCT_CODE', $error->getMessage());
+        }
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     /** Historical delegated rows must not bypass KMJ-owned product reservation. */
     public function test_historical_vendor_omnidesk_registration_cannot_issue_official_license(): void
     {
