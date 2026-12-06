@@ -144,7 +144,8 @@ const groups = [
                 Gauge,
             ],
             ['Content & Website', '/operator/products', FileText],
-            ['Communication (Mail)', '/operator/mail', Mail],
+            ['KMJ Mailbox', '/operator/mail', Mail],
+            ['KMJ Mail Engine', '/operator/mail-engine', Settings],
         ],
     },
     {
