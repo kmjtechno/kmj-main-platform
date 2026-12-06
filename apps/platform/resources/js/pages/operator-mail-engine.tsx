@@ -194,7 +194,8 @@ export default function OperatorMailEngine({
                                     : 'Not configured'}
                             </strong>
                             <p className="text-muted-foreground mt-2 text-xs">
-                                Configuration is not proof of live mail delivery.
+                                Configuration is not proof of live mail
+                                delivery.
                             </p>
                             <button
                                 type="button"
@@ -210,7 +211,8 @@ export default function OperatorMailEngine({
                         href="/operator/mail-engine/smtp"
                         className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold"
                     >
-                        <ShieldCheck className="size-4" /> SMTP and email branding
+                        <ShieldCheck className="size-4" /> SMTP and email
+                        branding
                     </Link>
                 </section>
                 <section className="bg-card space-y-4 rounded-2xl border p-5">
@@ -221,7 +223,9 @@ export default function OperatorMailEngine({
                         authorized engine connection.
                     </p>
                     {platformSubmissionCounts === null ? (
-                        <p className="text-sm">Submission status unavailable.</p>
+                        <p className="text-sm">
+                            Submission status unavailable.
+                        </p>
                     ) : (
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                             {[
@@ -249,8 +253,8 @@ export default function OperatorMailEngine({
                         </div>
                     )}
                     <p className="text-muted-foreground text-xs">
-                        Server acceptance does not prove recipient delivery.
-                        No individual mailbox contents are shown here.
+                        Server acceptance does not prove recipient delivery. No
+                        individual mailbox contents are shown here.
                     </p>
                     <Link
                         href="/operator/modelfabric"
@@ -268,17 +272,15 @@ export default function OperatorMailEngine({
                     <h2 className="text-lg font-bold">Staff access</h2>
                     <div className="mt-4 space-y-4">
                         <p className="text-muted-foreground text-xs leading-6">
-                            Give an existing, email-verified KMJ user
-                            internal staff mail access. This is not
-                            customer organization administration or
-                            Gmail delegation.
+                            Give an existing, email-verified KMJ user internal
+                            staff mail access. This is not customer organization
+                            administration or Gmail delegation.
                         </p>
                         <Link
                             href="/operator/directory"
                             className="text-xs font-semibold text-red-500 underline"
                         >
-                            Find the verified user ID in Customers &amp;
-                            Orgs
+                            Find the verified user ID in Customers &amp; Orgs
                         </Link>
                         <form
                             onSubmit={(e) => {
@@ -292,21 +294,16 @@ export default function OperatorMailEngine({
                                 aria-label="Verified user ID"
                                 inputMode="numeric"
                                 value={staffId}
-                                onChange={(e) =>
-                                    setStaffId(e.target.value)
-                                }
+                                onChange={(e) => setStaffId(e.target.value)}
                                 placeholder="Verified user ID"
                                 className="bg-background min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-sm"
                             />
                             <button
                                 type="submit"
-                                disabled={
-                                    busy || !/^[1-9]\d*$/.test(staffId)
-                                }
+                                disabled={busy || !/^[1-9]\d*$/.test(staffId)}
                                 className="min-h-11 rounded-xl bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-40"
                             >
-                                <UserPlus className="inline size-4" />{' '}
-                                Grant
+                                <UserPlus className="inline size-4" /> Grant
                             </button>
                         </form>
                         {staff.map((person) => (
@@ -319,13 +316,11 @@ export default function OperatorMailEngine({
                                         {person.name}
                                     </strong>
                                     <span className="text-muted-foreground text-xs">
-                                        ID {person.user_id} ·{' '}
-                                        {person.email}
+                                        ID {person.user_id} · {person.email}
                                     </span>
                                     <div className="mt-3 flex flex-wrap gap-2">
                                         <label className="min-w-0 flex-1 text-xs font-semibold">
-                                            Approved @kmjtechno.com
-                                            sender alias
+                                            Approved @kmjtechno.com sender alias
                                             <input
                                                 type="email"
                                                 maxLength={254}
@@ -342,15 +337,11 @@ export default function OperatorMailEngine({
                                                 }
                                                 placeholder="colleague@kmjtechno.com"
                                                 onChange={(event) =>
-                                                    setAliasDrafts(
-                                                        (old) => ({
-                                                            ...old,
-                                                            [person.user_id]:
-                                                                event
-                                                                    .target
-                                                                    .value,
-                                                        }),
-                                                    )
+                                                    setAliasDrafts((old) => ({
+                                                        ...old,
+                                                        [person.user_id]:
+                                                            event.target.value,
+                                                    }))
                                                 }
                                                 className="bg-background mt-2 min-h-11 w-full rounded-xl border px-3 text-xs"
                                             />
@@ -379,7 +370,10 @@ export default function OperatorMailEngine({
                                                 'Revoke this staff member’s KMJ Mail access?',
                                             )
                                         )
-                                            changeStaff('revoke', person.user_id);
+                                            changeStaff(
+                                                'revoke',
+                                                person.user_id,
+                                            );
                                     }}
                                     className="min-h-10 rounded-xl border px-3 text-xs font-semibold text-red-500"
                                 >
