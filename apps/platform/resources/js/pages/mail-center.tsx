@@ -26,8 +26,6 @@ import {
     RefreshCw,
     ShieldCheck,
     Trash2,
-    UserPlus,
-    Users,
 } from 'lucide-react';
 
 type Contact = {
@@ -72,7 +70,7 @@ type Template = {
     notice: string;
 };
 type Folder = 'inbox' | 'sent' | 'drafts' | 'archive' | 'starred' | 'trash';
-type View = 'mail' | 'compose' | 'templates' | 'staff';
+type View = 'mail' | 'compose' | 'templates';
 
 type Props = {
     audience: 'owner' | 'staff';
@@ -96,12 +94,6 @@ type Props = {
     selectedThread: { items: ThreadItem[]; thread_id: string } | null;
     selectedMessageId: number | null;
     directory: Contact[];
-    staff: {
-        user_id: number;
-        name: string;
-        email: string;
-        sender_alias: string | null;
-    }[];
     myUserId: number;
     externalMailEnabled: boolean;
     externalInboundPilotConfigured?: boolean;
@@ -153,7 +145,6 @@ export default function MailCenter({
     selectedThread,
     selectedMessageId,
     directory,
-    staff,
     myUserId,
     externalOutbound,
     externalInboundPilotConfigured = false,
@@ -193,12 +184,10 @@ export default function MailCenter({
     );
     const [recipientEmail, setRecipientEmail] = useState('');
     const [clientKey, setClientKey] = useState('');
-    const [aliasDrafts, setAliasDrafts] = useState<Record<number, string>>({});
     const [subject, setSubject] = useState('');
     const [body, setBody] = useState('');
     const [replyId, setReplyId] = useState<number | null>(null);
     const [draftId, setDraftId] = useState<number | null>(null);
-    const [staffId, setStaffId] = useState('');
     const [templateKind, setTemplateKind] = useState(templates[0]?.kind ?? '');
     const [templateQuery, setTemplateQuery] = useState('');
     const activeTemplate = templates.find((t) => t.kind === templateKind);
@@ -454,33 +443,6 @@ export default function MailCenter({
         setView('compose');
     };
 
-    const changeStaff = (action: 'grant' | 'revoke', id: number) => {
-        if (!isOwner || busy) return;
-        setBusy(true);
-        router.post(
-            action === 'grant'
-                ? '/operator/mail/staff'
-                : '/operator/mail/staff/' + id + '/revoke',
-            action === 'grant' ? { target_user_id: id } : {},
-            { onFinish: () => setBusy(false), preserveScroll: true },
-        );
-    };
-
-    const updateStaffSenderAlias = (
-        staffId: number,
-        currentAlias: string | null,
-    ) => {
-        if (!isOwner || busy) return;
-        setBusy(true);
-        router.post(
-            '/operator/mail/staff/' + staffId + '/sender-alias',
-            {
-                sender_alias:
-                    (aliasDrafts[staffId] ?? currentAlias ?? '').trim() || null,
-            },
-            { preserveScroll: true, onFinish: () => setBusy(false) },
-        );
-    };
     const deliveryLabel = (state: string | null) => {
         switch (state) {
             case 'queued':
@@ -754,24 +716,6 @@ export default function MailCenter({
                             >
                                 <FileText className="size-4" /> Templates
                             </button>
-                            {isOwner && (
-                                <a
-                                    href="/operator/mail/smtp"
-                                    className="text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm"
-                                >
-                                    <ShieldCheck className="size-4" /> SMTP
-                                    settings
-                                </a>
-                            )}
-                            {isOwner && (
-                                <button
-                                    type="button"
-                                    onClick={() => setView('staff')}
-                                    className="text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm"
-                                >
-                                    <Users className="size-4" /> Staff access
-                                </button>
-                            )}
                         </div>
                         <div
                             id="kmj-mail-help"
@@ -814,15 +758,9 @@ export default function MailCenter({
                                 <h2 className="text-lg font-extrabold tracking-tight">
                                     {view === 'templates'
                                         ? 'Original KMJ templates'
-                                        : view === 'staff'
-                                          ? 'Staff access'
-                                          : view === 'compose'
-                                            ? folderDefs.find(
-                                                  (f) => f.id === folder,
-                                              )?.label
-                                            : folderDefs.find(
-                                                  (f) => f.id === folder,
-                                              )?.label}
+                                        : folderDefs.find(
+                                              (f) => f.id === folder,
+                                          )?.label}
                                 </h2>
                                 <p className="text-muted-foreground mt-1 text-xs">
                                     {view === 'mail' || view === 'compose'
@@ -1392,136 +1330,7 @@ export default function MailCenter({
                                 </div>
                             </>
                         )}
-                        {view === 'staff' && isOwner && (
-                            <div className="mt-4 space-y-4">
-                                <p className="text-muted-foreground text-xs leading-6">
-                                    Give an existing, email-verified KMJ user
-                                    internal staff mail access. This is not
-                                    customer organization administration or
-                                    Gmail delegation.
-                                </p>
-                                <Link
-                                    href="/operator/directory"
-                                    className="text-xs font-semibold text-red-500 underline"
-                                >
-                                    Find the verified user ID in Customers &amp;
-                                    Orgs
-                                </Link>
-                                <form
-                                    onSubmit={(e) => {
-                                        e.preventDefault();
-                                        if (/^[1-9]\d*$/.test(staffId))
-                                            changeStaff(
-                                                'grant',
-                                                Number(staffId),
-                                            );
-                                    }}
-                                    className="flex gap-2"
-                                >
-                                    <input
-                                        aria-label="Verified user ID"
-                                        inputMode="numeric"
-                                        value={staffId}
-                                        onChange={(e) =>
-                                            setStaffId(e.target.value)
-                                        }
-                                        placeholder="Verified user ID"
-                                        className="bg-background min-h-11 min-w-0 flex-1 rounded-xl border px-3 text-sm"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={
-                                            busy || !/^[1-9]\d*$/.test(staffId)
-                                        }
-                                        className="min-h-11 rounded-xl bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-40"
-                                    >
-                                        <UserPlus className="inline size-4" />{' '}
-                                        Grant
-                                    </button>
-                                </form>
-                                {staff.map((person) => (
-                                    <div
-                                        key={person.user_id}
-                                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
-                                    >
-                                        <div>
-                                            <strong className="block text-sm">
-                                                {person.name}
-                                            </strong>
-                                            <span className="text-muted-foreground text-xs">
-                                                ID {person.user_id} ·{' '}
-                                                {person.email}
-                                            </span>
-                                            <div className="mt-3 flex flex-wrap gap-2">
-                                                <label className="min-w-0 flex-1 text-xs font-semibold">
-                                                    Approved @kmjtechno.com
-                                                    sender alias
-                                                    <input
-                                                        type="email"
-                                                        maxLength={254}
-                                                        aria-label={
-                                                            'Sender alias for ' +
-                                                            person.name
-                                                        }
-                                                        value={
-                                                            aliasDrafts[
-                                                                person.user_id
-                                                            ] ??
-                                                            person.sender_alias ??
-                                                            ''
-                                                        }
-                                                        placeholder="colleague@kmjtechno.com"
-                                                        onChange={(event) =>
-                                                            setAliasDrafts(
-                                                                (old) => ({
-                                                                    ...old,
-                                                                    [person.user_id]:
-                                                                        event
-                                                                            .target
-                                                                            .value,
-                                                                }),
-                                                            )
-                                                        }
-                                                        className="bg-background mt-2 min-h-11 w-full rounded-xl border px-3 text-xs"
-                                                    />
-                                                </label>
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        updateStaffSenderAlias(
-                                                            person.user_id,
-                                                            person.sender_alias,
-                                                        )
-                                                    }
-                                                    className="min-h-11 self-end rounded-xl border px-3 text-xs font-semibold"
-                                                >
-                                                    Save alias
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => {
-                                                if (
-                                                    window.confirm(
-                                                        'Revoke this staff member’s KMJ Mail access?',
-                                                    )
-                                                )
-                                                    changeStaff(
-                                                        'revoke',
-                                                        person.user_id,
-                                                    );
-                                            }}
-                                            className="min-h-10 rounded-xl border px-3 text-xs font-semibold text-red-500"
-                                        >
-                                            Revoke
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
+
                     </section>
 
                     <section
@@ -1889,21 +1698,6 @@ export default function MailCenter({
                                     </div>
                                 </div>
                             </>
-                        ) : view === 'staff' ? (
-                            <div className="grid min-h-[430px] place-items-center p-8 text-center">
-                                <div>
-                                    <ShieldCheck className="mx-auto size-8 text-red-500" />
-                                    <h2 className="mt-3 text-lg font-bold">
-                                        Owner-controlled staff access
-                                    </h2>
-                                    <p className="text-muted-foreground mt-2 max-w-sm text-sm leading-6">
-                                        Access is verified against the KMJ
-                                        internal staff authorization ledger on
-                                        every request. Revoking access
-                                        immediately blocks the staff mailbox.
-                                    </p>
-                                </div>
-                            </div>
                         ) : externalInbox?.selected ? (
                             <div className="p-5">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">

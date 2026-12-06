@@ -121,9 +121,14 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: FileText,
             },
             {
-                label: 'Communication (Mail)',
+                label: 'KMJ Mailbox',
                 href: '/operator/mail',
                 icon: Mail,
+            },
+            {
+                label: 'KMJ Mail Engine',
+                href: '/operator/mail-engine',
+                icon: Settings,
             },
         ],
     },
@@ -302,8 +307,8 @@ export default function OwnerModuleShell({
                             <Bell size={19} aria-hidden="true" />
                         </Link>
                         <Link
-                            href="/operator/modelfabric"
-                            aria-label="Configure KMJ AI providers"
+                            href="/operator/mail-engine"
+                            aria-label="Open Mail Engine administration"
                             className="owner-mail-header-icon"
                         >
                             <Settings size={19} aria-hidden="true" />
@@ -381,7 +386,10 @@ export default function OwnerModuleShell({
                                 key={label}
                                 href={href}
                                 aria-current={
-                                    href.split('#')[0] === url &&
+                                    (href.split('#')[0] === url ||
+                                        (href === '/operator/mail-engine' &&
+                                            (url.startsWith('/operator/mail-engine/') ||
+                                                url === '/operator/mail/smtp'))) &&
                                     (href.startsWith('/operator/ops#')
                                         ? activeHash
                                             ? href.endsWith(activeHash)

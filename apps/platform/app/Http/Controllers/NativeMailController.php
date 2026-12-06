@@ -9,6 +9,7 @@ use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\NativeInboundTextPilot;
 use App\Services\Mail\NativeMailService;
+use App\Services\Mail\OwnerNativeSmtpSettings;
 use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Mail\WorkforceMailActions;
 use App\Services\Mail\WorkforceMailCatalog;
@@ -61,7 +62,7 @@ final class NativeMailController
             'selectedThread' => $thread,
             'selectedMessageId' => isset($values['message']) ? (int) $values['message'] : null,
             'directory' => $this->mail->directory(),
-            'staff' => $portal === 'operator' ? $this->mail->activeStaff() : [],
+            'staff' => [], // Administrative grant records are only loaded by engineSettings().
             'myUserId' => (int) $user->getKey(),
             'externalMailEnabled' => $this->external->transportEnabled(),
             'externalInbox' => $externalInbox,
@@ -75,6 +76,25 @@ final class NativeMailController
             'externalOutbound' => $this->external->capability($user),
             'transportCanAttempt' => app(RegistrationMailReadiness::class)->canAttemptDelivery(),
             'testEnabled' => config('services.kmj_workforce_mail.preview_enabled', false) === true,
+        ]);
+    }
+
+    public function engineSettings(Request $request, OwnerNativeSmtpSettings $settings): Response
+    {
+        $owner = $this->user($request, 'operator');
+        $smtp = $settings->snapshot($owner);
+
+        return Inertia::render('operator-mail-engine', [
+            'staff' => $this->mail->activeStaff(),
+            'legacyTransport' => [
+                'active' => $smtp['active'],
+                'sender' => $smtp['sender'],
+                'loopbackReady' => $smtp['loopback_ready'],
+                'brevoReady' => $smtp['brevo_ready'],
+            ],
+            // Configuration only, not a health or public delivery assertion.
+            'ownerJmapPilotConfigured' => config('kmj-mail-engine.pilot_enabled') === true
+                && $owner->getKey() === config('kmj-mail-engine.pilot_owner_id'),
         ]);
     }
 
@@ -204,7 +224,7 @@ final class NativeMailController
         $values = $request->validate(['target_user_id' => ['required', 'integer', 'min:1']]);
         $this->mail->grantStaff($user, (int) $values['target_user_id']);
 
-        return redirect()->to('/operator/mail')
+        return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', 'Verified account granted KMJ internal staff-mail access.');
     }
 
@@ -217,7 +237,7 @@ final class NativeMailController
         $alias = isset($values['sender_alias']) ? (string) $values['sender_alias'] : null;
         $this->external->grantStaffAlias($owner, $userId, $alias);
 
-        return redirect()->to('/operator/mail')
+        return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', $alias === null ? 'Staff sender alias cleared.' : 'Staff sender alias assigned for guarded KMJ domain sending.');
     }
 
@@ -225,7 +245,7 @@ final class NativeMailController
     {
         $this->mail->revokeStaff($this->user($request, 'operator'), $userId);
 
-        return redirect()->to('/operator/mail')
+        return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', 'KMJ internal staff-mail access revoked.');
     }
 

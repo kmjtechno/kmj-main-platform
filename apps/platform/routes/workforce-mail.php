@@ -69,6 +69,40 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
         ->middleware('throttle:4,1,kmj-jmap-owner-inbox')
         ->name('kmj-mail.jmap-inbox');
 
+    // Owner-only administrative module. The existing mailbox and legacy
+    // settings URLs remain compatible; no engine registry/routing mutation
+    // or alternate mailbox identity is introduced here.
+    Route::prefix('operator/mail-engine')->name('kmj-mail-engine.')->group(function (): void {
+        Route::get('/', [NativeMailController::class, 'engineSettings'])->name('index');
+        Route::get('smtp', [OwnerNativeSmtpController::class, 'index'])->name('smtp-settings');
+        Route::post('smtp/credentials', [OwnerNativeSmtpController::class, 'credentials'])
+            ->middleware('throttle:3,10,kmj-native-smtp-credentials')
+            ->name('smtp-credentials');
+        Route::post('smtp/theme', [OwnerNativeSmtpController::class, 'theme'])
+            ->middleware('throttle:6,1,kmj-mail-theme')
+            ->name('enterprise-theme');
+        Route::post('smtp/test', [OwnerNativeSmtpController::class, 'test'])
+            ->middleware('throttle:2,1,kmj-native-smtp-test')
+            ->name('smtp-test');
+        Route::post('smtp/activate', [OwnerNativeSmtpController::class, 'activate'])
+            ->middleware('throttle:4,1,kmj-native-smtp-activate')
+            ->name('smtp-activate');
+        Route::post('smtp/pause', [OwnerNativeSmtpController::class, 'pause'])
+            ->middleware('throttle:4,1,kmj-native-smtp-pause')
+            ->name('smtp-pause');
+        Route::post('staff', [NativeMailController::class, 'grantStaff'])
+            ->middleware('throttle:6,1')
+            ->name('staff-grant');
+        Route::post('staff/{userId}/sender-alias', [NativeMailController::class, 'setStaffSenderAlias'])
+            ->whereNumber('userId')
+            ->middleware('throttle:6,1')
+            ->name('staff-sender-alias');
+        Route::post('staff/{userId}/revoke', [NativeMailController::class, 'revokeStaff'])
+            ->whereNumber('userId')
+            ->middleware('throttle:6,1')
+            ->name('staff-revoke');
+    });
+
     Route::get('operator/mail/smtp', [OwnerNativeSmtpController::class, 'index'])
         ->name('kmj-mail.smtp-settings');
     Route::post('operator/mail/smtp/credentials', [OwnerNativeSmtpController::class, 'credentials'])

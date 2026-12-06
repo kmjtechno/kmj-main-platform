@@ -114,12 +114,14 @@ final class NativeMailFlowTest extends TestCase
         [$owner, $staff] = $this->ownerAndStaff();
 
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
-            ->get('/operator/mail')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->get('/operator/mail')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
                 ->component('mail-center')
                 ->has('mailbox')
                 ->has('staff', 0));
 
-        $this->get('/operator/mail-engine')->assertOk()->assertInertia(fn (Assert $page) => $page
+        $this->get('/operator/mail-engine')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
             ->component('operator-mail-engine')
             ->has('staff', 1)
             ->where('staff.0.user_id', $staff->id)
@@ -127,7 +129,8 @@ final class NativeMailFlowTest extends TestCase
             ->missing('externalInbox')
             ->missing('selectedThread'));
 
-        $this->get('/operator/mail-engine/smtp')->assertOk()->assertInertia(fn (Assert $page) => $page
+        $this->get('/operator/mail-engine/smtp')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
             ->component('operator-mail-smtp')
             ->has('smtp')
             ->missing('mailbox'));
