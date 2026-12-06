@@ -181,9 +181,23 @@ final class NativeMailService
                 'folder' => (string) $row->folder,
                 'subject' => (string) $row->subject,
                 'body' => (string) $row->body,
+                'draft_revision' => $row->folder === 'drafts' ? self::draftRevision($row) : null,
                 'at' => (string) ($row->sent_at ?? $row->created_at),
             ])->values()->all()),
         ];
+    }
+
+    /** Fingerprint the saved draft, not the browser's unsaved text. */
+    public static function draftRevision(object $row): string
+    {
+        return hash('sha256', json_encode([
+            (int) $row->id,
+            (string) $row->folder,
+            $row->recipient_user_id === null ? null : (int) $row->recipient_user_id,
+            $row->recipient_email,
+            (string) $row->subject,
+            (string) $row->body,
+        ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     public function saveDraft(User $user, ?int $draftId, ?int $recipientId, string $subject, string $body): int
