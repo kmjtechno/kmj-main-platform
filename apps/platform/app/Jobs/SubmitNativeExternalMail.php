@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Mail\NativeExternalMailMessage;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\OwnerNativeSmtpSettings;
 use Illuminate\Bus\Queueable;
@@ -56,6 +57,15 @@ final class SubmitNativeExternalMail implements ShouldQueue
             return;
         }
 
+        // Revalidate the immutable sender-private envelope before any transport.
+        try {
+            $recipients = ExternalRecipientSet::fromStored((string) $message->recipient_email, $message->external_recipient_extras);
+        } catch (Throwable) {
+            $this->transition('queued', 'blocked', 'recipient_metadata_invalid');
+
+            return;
+        }
+
         $settings = app(OwnerNativeSmtpSettings::class);
         $profile = (string) ($message->native_smtp_profile ?? 'loopback');
         $mailer = $settings->mailer($profile);
@@ -85,6 +95,7 @@ final class SubmitNativeExternalMail implements ShouldQueue
                 (string) $message->subject,
                 (string) $message->body,
                 (string) $message->sender_email,
+                $recipients,
             ));
 
             // A canceled Laravel MessageSending event can return no receipt
