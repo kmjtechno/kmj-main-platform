@@ -10,6 +10,7 @@ import {
     useMailDraftAutosave,
 } from '@/hooks/use-mail-draft-autosave';
 import type { DraftFields } from '@/hooks/use-mail-draft-autosave';
+import { usePrivateDraftAttachments } from '@/hooks/use-private-draft-attachments';
 import {
     Archive,
     Mail,
@@ -104,6 +105,8 @@ type Props = {
     directory: Contact[];
     myUserId: number;
     externalMailEnabled: boolean;
+    attachmentStorageReady?: boolean;
+    attachmentIntakeEnabled?: boolean;
     externalInboundPilotConfigured?: boolean;
     jmapOwnerInboxEnabled?: boolean;
     externalInbox?: {
@@ -158,6 +161,8 @@ export default function MailCenter({
     externalInboundPilotConfigured = false,
     externalInbox = null,
     jmapOwnerInboxEnabled = false,
+    attachmentStorageReady = false,
+    attachmentIntakeEnabled = false,
 }: Props) {
     const page = usePage();
     const flash = page.props.flash;
@@ -252,22 +257,23 @@ export default function MailCenter({
         busy,
     });
     const draftId = draftAutosave.draftId;
+    const attachments = usePrivateDraftAttachments(base, draftId, view === 'compose', attachmentStorageReady);
     const draftBlocked =
         draftAutosave.status === 'saving' ||
         draftAutosave.status === 'error' ||
         draftAutosave.status === 'conflict';
     const canLeaveComposer = () => {
         if (view !== 'compose') return true;
-        if (busy || draftAutosave.isSaving()) return false;
+        if (busy || draftAutosave.isSaving() || attachments.isRunning()) return false;
         return (
-            (!draftAutosave.dirty && !draftBlocked) ||
+            (!draftAutosave.dirty && !draftBlocked && !attachments.retry) ||
             window.confirm(
                 'Leave the composer? Unsaved edits may be lost. Saved drafts remain in your mailbox.',
             )
         );
     };
     useEffect(() => {
-        if (view !== 'compose' || (!draftAutosave.dirty && !draftBlocked))
+        if (view !== 'compose' || (!draftAutosave.dirty && !draftBlocked && !attachments.busy && !attachments.retry))
             return;
         const warn = (event: BeforeUnloadEvent) => {
             event.preventDefault();
@@ -275,7 +281,7 @@ export default function MailCenter({
         };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [view, draftAutosave.dirty, draftBlocked]);
+    }, [view, draftAutosave.dirty, draftBlocked, attachments.busy, attachments.retry]);
     const [templateKind, setTemplateKind] = useState(templates[0]?.kind ?? '');
     const [templateQuery, setTemplateQuery] = useState('');
     const activeTemplate = templates.find((t) => t.kind === templateKind);
@@ -410,8 +416,12 @@ export default function MailCenter({
     };
 
     const sendBlockReason =
-        busy || draftAutosave.status === 'saving'
+        busy || draftAutosave.status === 'saving' || attachments.busy
             ? 'A mail action is in progress.'
+            : !attachments.ready || attachments.retry
+              ? 'Verify the private attachment list before sending.'
+              : attachments.items.length > 0
+                ? 'Attachment delivery is not enabled. Remove attachments before sending.'
             : draftAutosave.status === 'error' ||
                 draftAutosave.status === 'conflict'
               ? 'Resolve the draft save before sending.'
@@ -438,7 +448,7 @@ export default function MailCenter({
     };
 
     const submit = (action: 'send' | 'draft') => {
-        if (busy || draftAutosave.isSaving()) return;
+        if (busy || draftAutosave.isSaving() || attachments.isRunning()) return;
         if (action === 'draft' && draftAutosave.supported) {
             draftAutosave.saveNow();
             return;
@@ -1813,6 +1823,67 @@ export default function MailCenter({
                                                     {body.length}/12,000
                                                 </span>
                                             </label>
+                                            {attachmentStorageReady && (
+                                                <section className="rounded-xl border p-3" aria-label="Draft attachments">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <strong className="text-sm">Private attachments</strong>
+                                                        <span className="text-muted-foreground text-xs">
+                                                            {attachments.items.length}/3 files · 16 MiB total
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-muted-foreground mt-1 text-xs">
+                                                        Files are scanned and encrypted in your private draft. Attachment delivery is not enabled yet.
+                                                    </p>
+                                                    {!draftId ? (
+                                                        <p className="mt-2 text-xs">Save the draft before attaching files.</p>
+                                                    ) : !attachments.ready ? (
+                                                        <div className="mt-2 flex items-center gap-2">
+                                                            <span role="status" className="text-xs">
+                                                                {attachments.loadFailed ? 'Attachment list unavailable.' : 'Checking attachments…'}
+                                                            </span>
+                                                            {attachments.loadFailed && (
+                                                                <button type="button" onClick={attachments.reload} className="rounded-lg border px-3 py-2 text-xs">Reload</button>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            {attachments.items.map((item) => (
+                                                                <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <p className="break-all text-xs font-semibold">{item.name}</p>
+                                                                        <p className="text-muted-foreground text-xs">{Math.ceil(item.bytes / 1024)} KiB · scanned at intake</p>
+                                                                    </div>
+                                                                    <a className="rounded-lg border px-2 py-1 text-xs" href={attachments.scope + '/' + item.id + '/download'} download>Download</a>
+                                                                    <button type="button" disabled={busy || attachments.busy || !!attachments.retry} onClick={() => void attachments.remove(item.id)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">Remove</button>
+                                                                </div>
+                                                            ))}
+                                                            {attachmentIntakeEnabled ? (
+                                                                <label className="mt-3 block text-xs font-semibold">
+                                                                    Add attachment
+                                                                    <input type="file" aria-label="Add attachment" accept=".pdf,.png,.jpg,.jpeg,.txt,.csv" disabled={busy || attachments.busy || !!attachments.retry || attachments.items.length >= 3} onChange={(event) => {
+                                                                        const file = event.target.files?.[0];
+                                                                        event.target.value = '';
+                                                                        if (file) void attachments.upload(file);
+                                                                    }} className="mt-2 block w-full text-xs disabled:opacity-40" />
+                                                                </label>
+                                                            ) : (
+                                                                <p className="mt-2 text-xs">New attachment intake is disabled until scanner qualification.</p>
+                                                            )}
+                                                        </>
+                                                    )}
+                                                    {attachments.busy && <p role="status" className="mt-2 text-xs">Checking private attachment…</p>}
+                                                    {attachments.error && <p role="alert" className="mt-2 text-xs text-amber-300">{attachments.error}</p>}
+                                                    {attachments.retry && (
+                                                        <div className="mt-2 flex flex-wrap gap-2">
+                                                            <button type="button" disabled={busy || attachments.busy || !attachments.ready || !attachmentIntakeEnabled} onClick={() => {
+                                                                const request = attachments.retry;
+                                                                if (request) void attachments.upload(request.file, request.key);
+                                                            }} className="rounded-lg border px-3 py-2 text-xs">Retry same file</button>
+                                                            <button type="button" disabled={attachments.busy} onClick={attachments.discardRetry} className="rounded-lg border px-3 py-2 text-xs">Discard pending upload and reload</button>
+                                                        </div>
+                                                    )}
+                                                </section>
+                                            )}
                                             <div className="kmj-mail-compose-preview-actions">
                                                 <span className="text-muted-foreground text-xs">
                                                     Branded external email ·
@@ -1884,8 +1955,8 @@ export default function MailCenter({
                                             <p className="text-muted-foreground text-xs leading-5">
                                                 Up to five external recipients
                                                 including Cc and Bcc. Reply-all
-                                                and attachments are not
-                                                supported yet.
+                                                is not supported yet. Attachment
+                                                delivery remains disabled.
                                             </p>
                                             <p
                                                 role="status"
