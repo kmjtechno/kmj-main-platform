@@ -344,7 +344,7 @@ export default function MailCenter({
               ? { recipient_id: Number(recipientId) }
               : {};
         const params =
-            action === 'send'
+            action === 'send' && !draftId
                 ? {
                       ...destination,
                       subject,
@@ -355,7 +355,9 @@ export default function MailCenter({
                 : {
                       ...destination,
                       recipient_type: recipientType,
-                      ...(draftId ? { draft_id: draftId } : {}),
+                      ...(action === 'draft' && draftId
+                          ? { draft_id: draftId }
+                          : {}),
                       subject,
                       body,
                   };
@@ -363,9 +365,11 @@ export default function MailCenter({
             base +
                 (action === 'draft'
                     ? '/drafts'
-                    : external
-                      ? '/send-external'
-                      : '/send'),
+                    : draftId
+                      ? '/drafts/' + draftId + '/send'
+                      : external
+                        ? '/send-external'
+                        : '/send'),
             params,
             {
                 preserveScroll: true,
