@@ -60,6 +60,7 @@ final class NativeExternalMailService
         string $body,
         string $clientKey,
         ?int $replyToId = null,
+        ?ExternalRecipientSet $recipients = null,
     ): int {
         $from = $this->senderAddress($sender);
         if ($from === null) {
@@ -67,10 +68,12 @@ final class NativeExternalMailService
         }
 
         $email = $this->normalizeRecipient($recipientEmail);
+        $recipients ??= ExternalRecipientSet::fromAddresses($email);
+        abort_unless($recipients->to === $email && ($replyToId === null || $recipients->deliveryCount() === 1), 422);
         $subject = trim($subject);
         $this->checkContent($subject, $body);
 
-        return DB::transaction(function () use ($sender, $email, $subject, $body, $clientKey, $replyToId, $from): int {
+        return DB::transaction(function () use ($sender, $email, $subject, $body, $clientKey, $replyToId, $from, $recipients): int {
             $id = (int) $sender->getKey();
 
             // Serialize concurrent idempotency checks and per-day quota for one sender.
@@ -80,14 +83,15 @@ final class NativeExternalMailService
                 ->where('mailbox_user_id', $id)->where('client_key', $clientKey)->first();
             if ($existing !== null) {
                 if ($existing->folder !== 'sent' || $existing->recipient_email !== $email || $existing->subject !== $subject
-                    || $existing->body !== $body || $existing->sender_email !== $from) {
+                    || $existing->body !== $body || $existing->sender_email !== $from
+                    || $existing->external_recipient_extras !== $recipients->storedExtras()) {
                     throw ValidationException::withMessages(['client_key' => 'This submission key is already used for another message.']);
                 }
 
                 return (int) $existing->id;
             }
 
-            $this->enforceDailyQuota($sender);
+            $this->enforceDailyQuota($sender, $recipients->deliveryCount());
 
             $thread = $replyToId === null
                 ? (string) Str::uuid()
@@ -99,6 +103,7 @@ final class NativeExternalMailService
                 'sender_user_id' => $id,
                 'recipient_user_id' => null,
                 'recipient_email' => $email,
+                'external_recipient_extras' => $recipients->storedExtras(),
                 'sender_email' => $from,
                 'thread_id' => $thread,
                 'folder' => 'sent',
@@ -112,7 +117,7 @@ final class NativeExternalMailService
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
-            $this->audit($id, 'kmj_mail_external_queued', $messageId);
+            $this->auditSubmission($id, $messageId, $recipients->deliveryCount());
 
             SubmitNativeExternalMail::dispatch($messageId)->afterCommit();
 
@@ -127,14 +132,18 @@ final class NativeExternalMailService
         string $subject,
         string $body,
         ?int $replyToId = null,
+        ?ExternalRecipientSet $recipients = null,
     ): int {
         abort_unless($this->internal->allowed($user), 403);
 
         $recipientEmail = $recipientEmail === null || trim($recipientEmail) === ''
             ? null : $this->normalizeRecipient($recipientEmail);
+        abort_if($recipients !== null && ($recipients->to !== $recipientEmail
+            || ($replyToId !== null && $recipients->deliveryCount() !== 1)), 422);
+        $extras = $recipients?->storedExtras();
 
-        return DB::transaction(function () use ($user, $draftId, $recipientEmail, $subject, $body, $replyToId): int {
-            $thread = $this->internal->draftThreadId($user, $draftId, null, $recipientEmail, $replyToId);
+        return DB::transaction(function () use ($user, $draftId, $recipientEmail, $subject, $body, $replyToId, $extras): int {
+            $thread = $this->internal->draftThreadId($user, $draftId, null, $recipientEmail, $replyToId, $extras);
             $userId = (int) $user->getKey();
             $now = now();
 
@@ -146,6 +155,7 @@ final class NativeExternalMailService
                     ->update([
                         'recipient_user_id' => null,
                         'recipient_email' => $recipientEmail,
+                'external_recipient_extras' => $extras,
                         'thread_id' => $thread,
                         'subject' => $subject,
                         'body' => $body,
@@ -161,6 +171,7 @@ final class NativeExternalMailService
                 'sender_user_id' => $userId,
                 'recipient_user_id' => null,
                 'recipient_email' => $recipientEmail,
+                        'external_recipient_extras' => $extras,
                 'thread_id' => $thread,
                 'folder' => 'drafts',
                 'subject' => $subject,
@@ -202,9 +213,9 @@ final class NativeExternalMailService
             }
 
             abort_unless($row->folder === 'drafts' && $row->recipient_email !== null, 409);
-            $email = $this->normalizeRecipient((string) $row->recipient_email);
+            $recipients = ExternalRecipientSet::fromStored((string) $row->recipient_email, $row->external_recipient_extras);
             $this->checkContent((string) $row->subject, (string) $row->body);
-            $this->enforceDailyQuota($sender);
+            $this->enforceDailyQuota($sender, $recipients->deliveryCount());
 
             $now = now();
             DB::table('kmj_mail_messages')->where('id', $messageId)
@@ -218,7 +229,7 @@ final class NativeExternalMailService
                     'updated_at' => $now,
                 ]);
 
-            $this->audit($userId, 'kmj_mail_external_queued', $messageId);
+            $this->auditSubmission($userId, $messageId, $recipients->deliveryCount());
             SubmitNativeExternalMail::dispatch($messageId)->afterCommit();
 
             return $messageId;
@@ -306,7 +317,7 @@ final class NativeExternalMailService
         }
     }
 
-    private function enforceDailyQuota(User $user): void
+    private function enforceDailyQuota(User $user, int $recipientCount): void
     {
         $limit = $this->owner->allows($user) ? 20 : 5;
         // Count submission events, not draft creation timestamps. The queue
@@ -314,13 +325,22 @@ final class NativeExternalMailService
         // Saving a draft yesterday must not bypass today's send limit.
         $used = OperatorActionAudit::query()
             ->where('actor_user_id', (int) $user->getKey())
-            ->where('action', 'kmj_mail_external_queued')
+            ->whereIn('action', ['kmj_mail_external_queued', 'kmj_mail_external_recipient_unit'])
             ->where('outcome', 'queued')
             ->where('created_at', '>=', now()->startOfDay())
             ->count();
 
-        if ($used >= $limit) {
+        if ($used + $recipientCount > $limit) {
             throw ValidationException::withMessages(['recipient_email' => 'Daily external send limit reached for this mailbox.']);
+        }
+    }
+
+    private function auditSubmission(int $actorId, int $messageId, int $recipientCount): void
+    {
+        $this->audit($actorId, 'kmj_mail_external_queued', $messageId);
+        // One unit per extra recipient, including hidden Bcc. No addresses in audits.
+        for ($unit = 1; $unit < $recipientCount; $unit++) {
+            $this->audit($actorId, 'kmj_mail_external_recipient_unit', $messageId);
         }
     }
 
