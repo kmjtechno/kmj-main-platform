@@ -41,6 +41,11 @@ class StagingMonitorContractTests(unittest.TestCase):
         self.assertIn("DNS:$host", workflow)
         self.assertNotIn("curl -k", workflow)
         self.assertNotIn("ops/staging/verify-monitor.py", workflow)
+        health = workflow.split(
+            "      - name: Verify staging HTTP health", 1
+        )[1].split("      - name: Verify native Main Platform root", 1)[0]
+        self.assertNotIn("--location", health)
+        self.assertIn("never follow a redirect into production", health)
         self.assertNotIn("https://staging.kmjtechno.com/info", workflow)
 
     def test_staging_readback_requires_strict_same_origin_sha_and_http_200(self):
@@ -130,6 +135,10 @@ class StagingMonitorContractTests(unittest.TestCase):
             )[0],
         )
         self.assertIn("steps.classify.outputs.tls_repair == 'false'", workflow)
+        self.assertIn("steps.classify.outputs.owner_sha_mismatch == 'false'", workflow)
+        self.assertIn("STAGING_RECOVERY=BLOCKED UNAPPROVED_OWNER_SHA", workflow)
+        self.assertIn("STAGING_RETRY=SKIPPED UNAPPROVED_OWNER_SHA", workflow)
+        self.assertIn("steps.classify.outputs.owner_sha_mismatch == 'true'", workflow)
         self.assertNotIn("STAGING_SSH_PRIVATE_KEY", workflow)
         self.assertNotIn("ssh-keyscan -", workflow)
         self.assertNotIn("sudo -n /root/KMJ_STAGE_TLS_REPAIR.sh", workflow)
