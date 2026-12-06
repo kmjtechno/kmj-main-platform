@@ -257,7 +257,13 @@ export default function MailCenter({
         busy,
     });
     const draftId = draftAutosave.draftId;
-    const attachments = usePrivateDraftAttachments(base, draftId, view === 'compose', attachmentStorageReady);
+    const attachments = usePrivateDraftAttachments(
+        base,
+        draftId,
+        view === 'compose',
+        attachmentStorageReady,
+        clientKey,
+    );
     const draftBlocked =
         draftAutosave.status === 'saving' ||
         draftAutosave.status === 'error' ||
@@ -322,6 +328,7 @@ export default function MailCenter({
     };
 
     const startCompose = () => {
+        if (!canLeaveComposer()) return false;
         setCcText('');
         setBccText('');
         setRecipientId('');
@@ -336,9 +343,11 @@ export default function MailCenter({
         setComposerFocused(preferredComposerFocus());
         setComposePreview(null);
         setView('compose');
+        return true;
     };
 
     const startReply = () => {
+        if (!canLeaveComposer()) return false;
         const eligible = selectedThread?.items.filter((item) =>
             ['inbox', 'sent', 'archive'].includes(item.folder),
         );
@@ -376,9 +385,11 @@ export default function MailCenter({
         setComposerFocused(preferredComposerFocus());
         setComposePreview(null);
         setView('compose');
+        return true;
     };
 
     const editDraft = () => {
+        if (!canLeaveComposer()) return false;
         const drafts = selectedThread?.items.filter(
             (item) => item.folder === 'drafts',
         );
@@ -413,6 +424,7 @@ export default function MailCenter({
         setComposerFocused(preferredComposerFocus());
         setComposePreview(null);
         setView('compose');
+        return true;
     };
 
     const sendBlockReason =
@@ -592,6 +604,7 @@ export default function MailCenter({
         setComposerFocused(preferredComposerFocus());
         setComposePreview(null);
         setView('compose');
+        return true;
     };
 
     const deliveryLabel = (state: string | null) => {
@@ -2057,7 +2070,7 @@ export default function MailCenter({
                                         type="button"
                                         className="rounded-lg border px-3 py-2 text-sm font-semibold"
                                         onClick={() => {
-                                            startCompose();
+                                            if (!startCompose()) return;
                                             setSubject(activeTemplate.subject);
                                             setBody(
                                                 [
@@ -2117,7 +2130,7 @@ export default function MailCenter({
                                     onClick={() => {
                                         const incoming = externalInbox.selected;
                                         if (!incoming) return;
-                                        startCompose();
+                                        if (!startCompose()) return;
                                         setRecipientEmail(incoming.sender);
                                         setSubject(
                                             incoming.subject
@@ -2568,14 +2581,14 @@ export default function MailCenter({
                         base={base}
                         selectedMessageId={selected?.id ?? null}
                         onUseCompose={(suggestedSubject, suggestedBody) => {
-                            if (view !== 'compose') startCompose();
+                            if (view !== 'compose' && !startCompose()) return;
                             setComposerMinimized(false);
                             setSubject(suggestedSubject);
                             setBody(suggestedBody);
                         }}
                         onUseReply={(suggestedBody) => {
                             if (!selected) return;
-                            startReply();
+                            if (!startReply()) return;
                             setBody(suggestedBody);
                         }}
                     />
