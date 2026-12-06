@@ -235,12 +235,31 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         self::assertNull($issuer->issue($deviceCredential));
         config()->set('codebridge.modelfabric_device_credential_enabled', true);
         self::assertNull($issuer->issue($deviceCredential));
+        $exchange = fn (string $url = 'https://kmjtechno.com/api/modelfabric/v1/device-credential', ?string $credential = null, ?string $expectedScope = null, string $body = ''): TestResponse => $this->call('POST', $url, [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.($credential ?? $deviceCredential),
+            'HTTP_X_MODELFABRIC_SCOPE_DIGEST' => $expectedScope ?? $digest,
+        ], $body);
+        $exchange()->assertStatus(503)->assertJsonMissingPath('token');
+        config()->set('codebridge.modelfabric_device_exchange_enabled', true);
+        $exchange()->assertUnauthorized()->assertJsonMissingPath('token');
         $grant = $consents->approve($owner, $tenant, 'vps1', 'project1', $digest, 1, true);
         self::assertNull($issuer->issue(Str::random(64)));
+        $exchange(credential: Str::random(64))->assertUnauthorized()->assertJsonMissingPath('token');
+        $exchange(expectedScope: hash('sha256', 'wrong scope'))->assertUnauthorized()->assertJsonMissingPath('token');
+        $exchange('http://kmjtechno.com/api/modelfabric/v1/device-credential')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange('https://other.example/api/modelfabric/v1/device-credential')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange('https://kmjtechno.com/api/modelfabric/v1/device-credential?scope=other')->assertBadRequest()->assertJsonMissingPath('token');
+        $exchange(body: '{"project":"other-project"}')->assertBadRequest()->assertJsonMissingPath('token');
         self::assertDatabaseCount('ai_model_tokens', 0);
 
-        $issued = $issuer->issue($deviceCredential);
+        $response = $exchange()->assertCreated()
+            ->assertJsonPath('scope', 'device-bound-provisioning')
+            ->assertJsonPath('inference_authorized', false);
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $issued = $response->json();
         self::assertNotNull($issued);
+        $exchange()->assertUnauthorized()->assertJsonMissingPath('token');
         $plain = $issued['token'];
         self::assertStringStartsWith(ModelFabricDeviceCredential::PREFIX, $plain);
         self::assertSame($digest, $issued['scope_digest']);
