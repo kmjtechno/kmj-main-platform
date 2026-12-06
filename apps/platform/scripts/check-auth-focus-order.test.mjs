@@ -23,17 +23,17 @@ void test('password reveal button remains keyboard reachable', () => {
         'utf8',
     );
     const start = source.indexOf('<button');
-    const end = source.indexOf('\\n            >', start);
+    const end = source.indexOf('\n            >', start);
     assert.ok(start >= 0 && end > start, 'password reveal button missing');
     const reveal = source.slice(start, end);
     assert.match(reveal, /type="button"/);
     assert.match(
         reveal,
-        /aria-label=\\{showPassword \\? 'Hide password' : 'Show password'\\}/,
+        /aria-label=\{showPassword \? 'Hide password' : 'Show password'\}/,
     );
     assert.doesNotMatch(
         reveal,
-        /\\btabIndex=\\{-\\d+\\}/,
+        /\btabIndex=\{-\d+\}/,
         'keyboard-only users must be able to reach the reveal button',
     );
 });
