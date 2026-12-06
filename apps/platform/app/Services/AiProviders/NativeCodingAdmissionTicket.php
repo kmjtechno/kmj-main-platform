@@ -121,7 +121,11 @@ final class NativeCodingAdmissionTicket
                 || $fresh->organization_id !== $token->organization_id) {
                 return null;
             }
-            Cache::forget($key);
+            // A failed removal must never admit a replayable ticket. The
+            // cache backend must confirm consumption before dispatch.
+            if (! Cache::forget($key)) {
+                return null;
+            }
 
             return ['provider_id' => $entry['provider_id'], 'model' => $entry['model']];
         }) ?: null;
