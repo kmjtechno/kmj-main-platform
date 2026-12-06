@@ -16,6 +16,7 @@ use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Mail\WorkforceMailActions;
 use App\Services\Mail\WorkforceMailCatalog;
 use App\Services\PlatformOwnerAccess;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -290,6 +291,46 @@ final class NativeMailController
 
         return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine' : '/operator/mail')
             ->with('status', 'KMJ internal staff-mail access revoked.');
+    }
+
+    /**
+     * Render the actual first-party email views without queuing or sending mail.
+     * The preview is private and never accepts caller HTML, URLs or sender identities.
+     */
+    public function renderHtmlPreview(Request $request, string $portal): JsonResponse
+    {
+        $user = $this->user($request, $portal);
+        $input = $request->validate([
+            'mode' => ['required', 'in:catalog,compose'],
+            'kind' => ['exclude_unless:mode,catalog', 'required', 'string', 'max:80'],
+            'subject' => ['exclude_unless:mode,compose', 'nullable', 'string', 'max:180'],
+            'body' => ['exclude_unless:mode,compose', 'nullable', 'string', 'max:12000'],
+        ]);
+
+        if ($input['mode'] === 'catalog') {
+            $audience = $portal === 'operator' ? 'owner' : 'team';
+            $kind = (string) $input['kind'];
+            $allowed = array_column(WorkforceMailCatalog::forAudience($audience), 'kind');
+            abort_unless(in_array($kind, $allowed, true), 404);
+            $message = WorkforceMailCatalog::previewMessage($kind, $audience, 'KMJ colleague');
+            $html = view('emails.kmj-transactional', $message->viewData)->render();
+            $text = view('emails.kmj-transactional-text', $message->viewData)->render();
+        } else {
+            $data = [
+                'heading' => trim((string) ($input['subject'] ?? '')) ?: 'Your email subject',
+                'body' => (string) ($input['body'] ?? ''),
+                // A sample identity must never be represented as a live sender.
+                'senderAddress' => $this->external->senderAddress($user) ?? 'preview@kmjtechno.invalid',
+            ];
+            $html = view('emails.kmj-native-outgoing', $data)->render();
+            $text = view('emails.kmj-native-outgoing-text', $data)->render();
+        }
+
+        return response()->json(['html' => $html, 'text' => $text], 200, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function preview(Request $request, string $portal): RedirectResponse
