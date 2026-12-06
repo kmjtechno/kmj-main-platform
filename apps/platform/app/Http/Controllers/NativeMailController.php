@@ -16,6 +16,7 @@ use App\Services\Mail\WorkforceMailCatalog;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -83,8 +84,27 @@ final class NativeMailController
     {
         $owner = $this->user($request, 'operator');
         $smtp = $settings->snapshot($owner);
+        // Aggregate only: never return staff messages, sender/recipient addresses,
+        // or SMTP credentials in the engine administration payload.
+        $states = ['queued', 'submitting', 'mta_accepted', 'failed', 'blocked'];
+        $queue = null;
+        if (Schema::hasColumn('kmj_mail_messages', 'delivery_state')) {
+            $observed = DB::table('kmj_mail_messages')
+                ->whereIn('delivery_state', $states)
+                ->select('delivery_state')
+                ->selectRaw('COUNT(*) AS total')
+                ->groupBy('delivery_state')
+                ->pluck('total', 'delivery_state');
+            $queue = [];
+            foreach ($states as $state) {
+                $queue[$state] = (int) ($observed[$state] ?? 0);
+            }
+        }
 
         return Inertia::render('operator-mail-engine', [
+            // This is the Platform's persisted submission state, not a native
+            // Mail Engine queue or proof of delivery to a recipient.
+            'platformSubmissionCounts' => $queue,
             'staff' => $this->mail->activeStaff(),
             'legacyTransport' => [
                 'active' => $smtp['active'],
