@@ -11,6 +11,8 @@ type StaffMember = {
 
 type Props = {
     staff: StaffMember[];
+    deliveryMode?: 'isolated_staging' | 'standard';
+    ownerOutboundState?: 'not_activated' | 'ready_to_queue';
     legacyTransport: {
         active: string;
         sender: string;
@@ -28,6 +30,8 @@ type Props = {
 
 export default function OperatorMailEngine({
     staff,
+    deliveryMode = 'standard',
+    ownerOutboundState = 'not_activated',
     legacyTransport,
     ownerJmapPilotConfigured,
     platformSubmissionCounts,
@@ -36,6 +40,12 @@ export default function OperatorMailEngine({
     const page = usePage();
     const [busy, setBusy] = useState(false);
     const [staffId, setStaffId] = useState('');
+    const setupSteps = [
+        { label: 'Private native runtime', state: nativeHealth.status === 'verified' ? 'Verified' : 'Not verified', ready: nativeHealth.status === 'verified' },
+        { label: 'Scoped owner JMAP', state: ownerJmapPilotConfigured ? 'Configured · test required' : 'Setup required', ready: false },
+        { label: 'Owner external submission', state: deliveryMode === 'isolated_staging' ? 'Isolated staging' : ownerOutboundState === 'ready_to_queue' ? 'Ready to queue' : 'Setup required', ready: ownerOutboundState === 'ready_to_queue' },
+        { label: 'Recipient inbox delivery', state: 'Not independently verified', ready: false },
+    ];
     const [aliasDrafts, setAliasDrafts] = useState<Record<number, string>>({});
     const flash = page.props.flash;
     const errors = page.props.errors;
@@ -118,6 +128,29 @@ export default function OperatorMailEngine({
                         {error ?? status}
                     </p>
                 )}
+                <section aria-label="Mail setup readiness" className="space-y-4 rounded-2xl border border-slate-700 bg-[#101c2c] p-5 text-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Delivery control plane</p>
+                            <h2 className="mt-1 text-xl font-semibold">Setup &amp; readiness</h2>
+                        </div>
+                        <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+                            {deliveryMode === 'isolated_staging' ? 'Staging · external send disabled' : 'Verify before live delivery'}
+                        </span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        {setupSteps.map((step, index) => (
+                            <div key={step.label} className="min-w-0 rounded-xl border border-slate-700 bg-[#0c1523] p-4">
+                                <span className="text-xs font-semibold text-slate-400">{String(index + 1).padStart(2, '0')} / 04</span>
+                                <p className="mt-2 text-sm font-medium">{step.label}</p>
+                                <p className={step.ready ? 'mt-2 text-xs font-semibold text-emerald-300' : 'mt-2 text-xs font-semibold text-amber-200'}>{step.state}</p>
+                            </div>
+                        ))}
+                    </div>
+                    <p className="text-xs leading-6 text-slate-300">
+                        Native process health, account configuration, submission and recipient delivery are separate checks. No setup indicator sends an email or changes routing.
+                    </p>
+                </section>
                 <section className="bg-card space-y-4 rounded-2xl border p-5">
                     <h2 className="text-lg font-bold">Native runtime health</h2>
                     <p className="text-muted-foreground text-sm">
@@ -172,7 +205,7 @@ export default function OperatorMailEngine({
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="rounded-xl border p-4">
                             <p className="text-muted-foreground text-xs">
-                                Current Platform outbound profile
+                                Selected legacy Platform outbound profile
                             </p>
                             <strong className="mt-2 block">
                                 {legacyTransport.active === 'loopback'
@@ -184,6 +217,9 @@ export default function OperatorMailEngine({
                             <p className="text-muted-foreground mt-2 text-xs break-all">
                                 {legacyTransport.sender ||
                                     'Sender not configured'}
+                            </p>
+                            <p className="mt-2 text-xs font-medium text-slate-300">
+                                {legacyTransport.active === 'loopback' && legacyTransport.loopbackReady || legacyTransport.active === 'brevo' && legacyTransport.brevoReady ? 'Profile configuration ready' : 'Selected profile is not ready'}
                             </p>
                         </div>
                         <div className="rounded-xl border p-4">
