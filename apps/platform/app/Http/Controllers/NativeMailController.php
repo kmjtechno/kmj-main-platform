@@ -11,6 +11,7 @@ use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\NativeInboundTextPilot;
 use App\Services\Mail\NativeMailService;
 use App\Services\Mail\OwnerNativeSmtpSettings;
+use App\Services\Mail\PrivateMailHealthReceipt;
 use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Mail\WorkforceMailActions;
 use App\Services\Mail\WorkforceMailCatalog;
@@ -82,7 +83,7 @@ final class NativeMailController
         ]);
     }
 
-    public function engineSettings(Request $request, OwnerNativeSmtpSettings $settings): Response
+    public function engineSettings(Request $request, OwnerNativeSmtpSettings $settings, PrivateMailHealthReceipt $health): Response
     {
         $owner = $this->user($request, 'operator');
         $smtp = $settings->snapshot($owner);
@@ -107,6 +108,7 @@ final class NativeMailController
             // This is the Platform's persisted submission state, not a native
             // Mail Engine queue or proof of delivery to a recipient.
             'platformSubmissionCounts' => $queue,
+            'nativeHealth' => $health->snapshot(),
             'staff' => $this->mail->activeStaff(),
             'legacyTransport' => [
                 'active' => $smtp['active'],
