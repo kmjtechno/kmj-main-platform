@@ -38,7 +38,7 @@ def authorized_promotion(source: str) -> bool:
         block = job_block(source, "promote")
         write = block.split("      - name: Move staging-approved only after all verification passes\n", 1)[1]
         write_gate = write.split("        env:\n", 1)[0].strip()
-        skipped = block.split("      - name: Record blocked staging promotion when not a main push or auto-advance is switched off\n", 1)[1]
+        skipped = block.split("      - name: Skip staging promotion without exact reviewed main SHA and explicit opt-in\n", 1)[1]
         no_approval_gate = skipped.split("        run:\n", 1)[0].strip()
     except (ValueError, IndexError):
         return False
@@ -50,11 +50,11 @@ def authorized_promotion(source: str) -> bool:
     )
     allowed_write = (
         "if: ${{ github.ref == 'refs/heads/main' && "
-        "vars." + KILL_SWITCH + " != 'off' }}"
+        "vars." + KILL_SWITCH + " == 'on' && vars." + OWNER_VAR + " == github.sha }}"
     )
     blocked_write = (
         "if: ${{ github.ref != 'refs/heads/main' || "
-        "vars." + KILL_SWITCH + " == 'off' }}"
+        "vars." + KILL_SWITCH + " != 'on' || vars." + OWNER_VAR + " != github.sha }}"
     )
     return (all(cond.count(x) == 1 for x in required)
             and " || " not in cond
@@ -103,10 +103,20 @@ class ExactShaStagingApprovalContract(unittest.TestCase):
     def test_unapproved_green_push_cannot_promote(self):
         source = PROMOTION.read_text()
         for broken in (
-            source.replace(" && vars." + KILL_SWITCH + " != 'off'", ""),
-            source.replace("vars." + KILL_SWITCH + " != 'off'", "true"),
+            source.replace(" && vars." + KILL_SWITCH + " == 'on'", ""),
+            source.replace("vars." + KILL_SWITCH + " == 'on'", "true"),
+            source.replace(" && vars." + OWNER_VAR + " == github.sha", ""),
+            source.replace("vars." + OWNER_VAR + " == github.sha", "true"),
             source.replace("github.ref == 'refs/heads/main'", "true"),
             source.replace("needs.owner_auth.result == 'success'", "true"),
+        ):
+            self.assertFalse(authorized_promotion(broken))
+
+    def test_staging_promotion_skipped_step_is_also_exact_sha_gated(self):
+        source = PROMOTION.read_text()
+        for broken in (
+            source.replace(" || vars." + KILL_SWITCH + " != 'on'", ""),
+            source.replace(" || vars." + OWNER_VAR + " != github.sha", ""),
         ):
             self.assertFalse(authorized_promotion(broken))
 
@@ -122,11 +132,11 @@ class ExactShaStagingApprovalContract(unittest.TestCase):
     def test_skipped_promotion_has_explicit_no_deployment_receipt(self):
         job = job_block(PROMOTION.read_text(), "promote")
         skipped = job.split(
-            "      - name: Record blocked staging promotion when not a main push or auto-advance is switched off\n", 1
+            "      - name: Skip staging promotion without exact reviewed main SHA and explicit opt-in\n", 1
         )[1].split("      - name: Move staging-approved only after all verification passes\n", 1)[0]
         self.assertIn("id: skipped", skipped)
         self.assertIn("echo 'performed=false' >> \"$GITHUB_OUTPUT\"", skipped)
-        self.assertIn("STAGING_PROMOTION=SKIPPED_NOT_MAIN_OR_AUTO_OFF", skipped)
+        self.assertIn("STAGING_PROMOTION=SKIPPED_NOT_EXACT_OWNER_APPROVED_MAIN", skipped)
         self.assertIn("Staging promotion NOT performed", skipped)
         self.assertIn(
             "auto_promotion_skipped: ${{ steps.skipped.outputs.performed == 'false' }}", job
