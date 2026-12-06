@@ -175,8 +175,13 @@ export default function MailCenter({
     >('primary');
     const [composerMinimized, setComposerMinimized] = useState(false);
     const [composerFocused, setComposerFocused] = useState(false);
-    const [composePreview, setComposePreview] = useState<{ subject: string; body: string } | null>(null);
-    const preferredComposerFocus = () => window.matchMedia('(max-width: 1120px)').matches;
+    const [composePreview, setComposePreview] = useState<{
+        subject: string;
+        body: string;
+        revision: number;
+    } | null>(null);
+    const preferredComposerFocus = () =>
+        window.matchMedia('(max-width: 1120px)').matches;
     const [search, setSearch] = useState(q);
     const activeSearch = q.trim();
     const [busy, setBusy] = useState(false);
@@ -1593,10 +1598,18 @@ export default function MailCenter({
                                                 </span>
                                             </label>
                                             <div className="kmj-mail-compose-preview-actions">
-                                                <span className="text-muted-foreground text-xs">KMJ branded HTML + plain-text delivery</span>
+                                                <span className="text-muted-foreground text-xs">
+                                                    Branded external email · HTML and plain text
+                                                </span>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setComposePreview({ subject, body })}
+                                                    onClick={() =>
+                                                        setComposePreview((old) => ({
+                                                            subject,
+                                                            body,
+                                                            revision: (old?.revision ?? 0) + 1,
+                                                        }))
+                                                    }
                                                     disabled={busy}
                                                     className="rounded-lg border px-3 py-2 text-xs font-semibold"
                                                 >
@@ -1611,7 +1624,7 @@ export default function MailCenter({
                                                     {(composePreview.subject !== subject || composePreview.body !== body) && (
                                                         <p role="status" className="text-xs text-amber-300">Draft changed. Refresh HTML preview to see your latest edits.</p>
                                                     )}
-                                                    <MailHtmlPreview key={JSON.stringify(composePreview)} base={base} mode="compose" subject={composePreview.subject} body={composePreview.body} />
+                                                    <MailHtmlPreview key={composePreview.revision} base={base} mode="compose" subject={composePreview.subject} body={composePreview.body} />
                                                 </>
                                             )}
                                             <p className="text-muted-foreground text-xs leading-5">
