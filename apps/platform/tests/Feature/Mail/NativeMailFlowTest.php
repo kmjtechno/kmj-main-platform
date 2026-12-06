@@ -127,6 +127,9 @@ final class NativeMailFlowTest extends TestCase
                 ->where('staff.0.user_id', $staff->id)
                 ->where('platformSubmissionCounts.queued', 0)
                 ->where('platformSubmissionCounts.mta_accepted', 0)
+                ->has('nativeHealth.status')
+                ->has('nativeHealth.age_seconds')
+                ->has('nativeHealth.candidate_pid')
                 ->missing('mailbox')
                 ->missing('externalInbox')
                 ->missing('selectedThread'));
@@ -156,7 +159,8 @@ final class NativeMailFlowTest extends TestCase
                 ->where('jmapOwnerInboxEnabled', false)
                 ->where('externalInbox', null)
                 ->missing('legacyTransport')
-                ->missing('platformSubmissionCounts'));
+                ->missing('platformSubmissionCounts')
+                ->missing('nativeHealth'));
         $this->postJson('/operator/mail/ai/generate', [
             'mode' => 'compose',
             'instruction' => 'Write an email',
