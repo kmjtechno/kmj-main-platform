@@ -305,7 +305,9 @@ export default function MailCenter({
         const eligible = selectedThread?.items.filter((item) =>
             ['inbox', 'sent', 'archive'].includes(item.folder),
         );
-        const latest = eligible?.find((item) => item.id === selectedMessageId) ?? eligible?.at(-1);
+        const latest =
+            eligible?.find((item) => item.id === selectedMessageId) ??
+            eligible?.at(-1);
         if (!latest) return;
         const other =
             latest.from_id === myUserId ? latest.to_id : latest.from_id;
@@ -338,8 +340,12 @@ export default function MailCenter({
     };
 
     const editDraft = () => {
-        const drafts = selectedThread?.items.filter((item) => item.folder === 'drafts');
-        const selected = drafts?.find((item) => item.id === selectedMessageId) ?? drafts?.at(-1);
+        const drafts = selectedThread?.items.filter(
+            (item) => item.folder === 'drafts',
+        );
+        const selected =
+            drafts?.find((item) => item.id === selectedMessageId) ??
+            drafts?.at(-1);
         if (!selected) return;
         const type =
             selected.recipient_email || selected.to_id === null
@@ -1515,7 +1521,10 @@ export default function MailCenter({
                                                 </p>
                                                 {replyId !== null && (
                                                     <p className="text-muted-foreground mb-2 text-xs">
-                                                        Replying in the original conversation. Use Forward to choose another recipient.
+                                                        Replying in the original
+                                                        conversation. Use
+                                                        Forward to choose
+                                                        another recipient.
                                                     </p>
                                                 )}
                                                 <div className="flex flex-wrap gap-2">
@@ -1525,7 +1534,9 @@ export default function MailCenter({
                                                             recipientType ===
                                                             'external'
                                                         }
-                                                        disabled={replyId !== null}
+                                                        disabled={
+                                                            replyId !== null
+                                                        }
                                                         onClick={() =>
                                                             setRecipientType(
                                                                 'external',
@@ -1547,7 +1558,9 @@ export default function MailCenter({
                                                             recipientType ===
                                                             'internal'
                                                         }
-                                                        disabled={replyId !== null}
+                                                        disabled={
+                                                            replyId !== null
+                                                        }
                                                         onClick={() =>
                                                             setRecipientType(
                                                                 'internal',
@@ -1573,7 +1586,9 @@ export default function MailCenter({
                                                         <input
                                                             type="email"
                                                             aria-label="External recipient email address"
-                                                            readOnly={replyId !== null}
+                                                            readOnly={
+                                                                replyId !== null
+                                                            }
                                                             inputMode="email"
                                                             autoComplete="email"
                                                             maxLength={254}
@@ -1607,7 +1622,9 @@ export default function MailCenter({
                                                     To · verified KMJ colleague
                                                     <select
                                                         aria-label="KMJ recipient"
-                                                        disabled={replyId !== null}
+                                                        disabled={
+                                                            replyId !== null
+                                                        }
                                                         value={recipientId}
                                                         onChange={(event) =>
                                                             setRecipientId(
