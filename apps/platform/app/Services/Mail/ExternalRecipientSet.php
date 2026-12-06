@@ -30,7 +30,7 @@ final readonly class ExternalRecipientSet
     {
         $email = strtolower(trim($raw));
         if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || preg_match('/[\x00-\x20\x7F]/', $email) === 1
+            || preg_match('/[\x00-\x20\x7F<>,;"]/', $email) === 1
             || preg_match('/[\x00-\x1F\x7F]/', $raw) === 1) {
             throw ValidationException::withMessages(['recipient_email' => 'Enter one valid email address without display names or separators.']);
         }
@@ -51,6 +51,7 @@ final readonly class ExternalRecipientSet
 
         $primary = self::normalizeAddress($to);
         $seen = [$primary => true];
+        /** @param list<mixed> $values @return list<string> */
         $normalize = static function (array $values) use (&$seen): array {
             $result = [];
             foreach ($values as $value) {
