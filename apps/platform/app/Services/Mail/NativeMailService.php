@@ -190,13 +190,15 @@ final class NativeMailService
     /** Fingerprint the saved draft, not the browser's unsaved text. */
     public static function draftRevision(object $row): string
     {
+        $fields = get_object_vars($row);
+
         return hash('sha256', json_encode([
-            (int) $row->id,
-            (string) $row->folder,
-            $row->recipient_user_id === null ? null : (int) $row->recipient_user_id,
-            $row->recipient_email,
-            (string) $row->subject,
-            (string) $row->body,
+            (int) $fields['id'],
+            (string) $fields['folder'],
+            $fields['recipient_user_id'] === null ? null : (int) $fields['recipient_user_id'],
+            $fields['recipient_email'],
+            (string) $fields['subject'],
+            (string) $fields['body'],
         ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
