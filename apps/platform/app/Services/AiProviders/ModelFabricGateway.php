@@ -68,9 +68,10 @@ final class ModelFabricGateway
      * @param  array{provider_id: string, model: string}|null  $selectedRoute
      * @param  array{provider_id: string, model: string}|null  $nativeRoute
      * @param  array<string, mixed>|null  $structuredSchema
+     * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int}
      */
-    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null): array
+    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
     {
         $profile = $this->profiler->classify($messages, $capability);
         if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
@@ -200,7 +201,7 @@ final class ModelFabricGateway
 
             $attempts++;
             $started = hrtime(true);
-            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource, $structuredSchema);
+            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource, $structuredSchema, $dispatchAllowed);
             $latency = (int) ((hrtime(true) - $started) / 1_000_000);
 
             $attempt->update([

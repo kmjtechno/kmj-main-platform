@@ -273,9 +273,10 @@ final class ProviderManager
      *
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array<string, mixed>|null  $structuredSchema
+     * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
      */
-    public function complete(AiProvider $provider, string $model, array $messages, ?int $strictCodingTokens = null, ?AiModelRequest $attempt = null, bool $publicPromptsConfirmed = false, bool $privateData = false, ?array $structuredSchema = null): array
+    public function complete(AiProvider $provider, string $model, array $messages, ?int $strictCodingTokens = null, ?AiModelRequest $attempt = null, bool $publicPromptsConfirmed = false, bool $privateData = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
     {
         try {
             $this->assertInferenceAllowed($provider, $model);
@@ -299,7 +300,7 @@ final class ProviderManager
             return ['ok' => false, 'content' => null, 'error_code' => 'gateway_reservation_required'];
         }
 
-        return $this->adapter->complete($provider->base_url, $provider->api_key, $this->approvedHosts(), $model, $messages, $strictCodingTokens, $privateData, $structuredSchema);
+        return $this->adapter->complete($provider->base_url, $provider->api_key, $this->approvedHosts(), $model, $messages, $strictCodingTokens, $privateData, $structuredSchema, $dispatchAllowed);
     }
 
     /** @return array<string, mixed> */

@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-native-device-one-shot-pilot-20261206',
+        title: 'ModelFabric: exact owner-reviewed native device pilot',
+        state: 'active',
+        detail: 'SOURCE ONLY: one default-off device dispatch route accepts only the exact reviewed request bytes bound to the tenant, device, project and approved revision. A durable consent fence denies duplicate dispatch, and the provider adapter revalidates current consent after native quota and price preflight.',
+        evidence:
+            'Regression covers an exact synthetic payload, changed body, disabled pilot, wrong credential, repeated dispatch after credential renewal, provider quota uncertainty and revocation during provider recheck. Fresh CI, independent review, signed client integration and authorized runtime proof remain required; no live source transfer or billing proof is claimed.',
+    },
+    {
         id: 'modelfabric-scoped-device-credential-20261206',
         title: 'ModelFabric: device-bound short-lived credential provisioning',
         state: 'active',
