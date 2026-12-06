@@ -38,6 +38,37 @@ from controller.persistent_worker import (
 
 
 class PersistentWorkerSafetyTests(unittest.TestCase):
+    def test_direct_execute_one_fails_closed_before_github_access(self):
+        gh = Mock()
+        # Even a direct execute_one call cannot label a task, select an issue,
+        # or launch a shell without the same gates as main().
+        for env in (
+            {},
+            {"KMJ_MODELFABRIC_ONLY": "true"},
+            {"KMJ_MODELFABRIC_ONLY": "false",
+             "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+             "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token"},
+        ):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), \
+                 patch("controller.persistent_worker.run") as shell:
+                self.assertEqual(execute_one(gh), (False, set()))
+                self.assertEqual(gh.mock_calls, [])
+                shell.assert_not_called()
+
+    def test_direct_execute_one_refuses_catalog_without_native_admission(self):
+        gh = Mock()
+        env = {"KMJ_MODELFABRIC_ONLY": "true",
+               "KMJ_MODELFABRIC_PRIVATE_SOURCE_APPROVED": "true",
+               "KMJ_MODELFABRIC_TOKEN": "synthetic-scoped-token"}
+        with patch.dict(os.environ, env, clear=True), \
+             patch("controller.persistent_worker.ModelFabricOnlyClient.status",
+                   new=AsyncMock(return_value={"eligible_confidential_verified_zero": 0})) as status, \
+             patch("controller.persistent_worker.run") as shell:
+            self.assertEqual(execute_one(gh), (False, set()))
+            status.assert_awaited_once()
+            self.assertEqual(gh.mock_calls, [])
+            shell.assert_not_called()
+
     def test_missing_private_source_consent_does_not_touch_checkout(self):
         from controller.model_router import NoFreeRouteAvailable
 
@@ -96,7 +127,7 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
                    new=AsyncMock(return_value={"eligible_confidential_verified_zero": 0})) as admission, \
              patch("controller.persistent_worker.run") as shell:
             self.assertEqual(main(), 0)
-            gh.assert_not_called()
+            self.assertEqual(gh.mock_calls, [])
             shell.assert_not_called()
             admission.assert_awaited_once()
 
@@ -111,6 +142,7 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
              patch("controller.persistent_worker.propose_patch", new=AsyncMock(return_value=(proposed, {}))), \
              patch("controller.persistent_worker.apply_patch") as apply, \
              patch("controller.persistent_worker.run_verification", return_value=(False, "test failed")), \
+             patch("controller.persistent_worker.native_worker_admitted", return_value=True), \
              patch("controller.persistent_worker.run") as shell:
             result = execute_one(gh)
             self.assertEqual(result, (True, set()))
@@ -179,7 +211,7 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
     def test_overlapping_declared_scope_does_not_call_ai(self):
         gh = Mock()
         issue = {"number": 200, "body": "## Task files\n- `docs/a.md`\n"}
-        with patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.propose_patch") as propose:
+        with patch("controller.persistent_worker.native_worker_admitted", return_value=True), patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.propose_patch") as propose:
             self.assertEqual(execute_one(gh, {"docs/a.md"}), (False, set()))
             propose.assert_not_called()
 
@@ -187,7 +219,7 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
         gh = Mock()
         issue = {"number": 200, "body": "## Task files\n- `docs/a.md`\n"}
         payload = {"patch": "diff --git a/docs/b.md b/docs/b.md\n--- a/docs/b.md\n+++ b/docs/b.md\n"}
-        with patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.prepare_branch"), patch("controller.persistent_worker.task_context", return_value="source"), patch("controller.persistent_worker.propose_patch", return_value=(payload, {})), patch("controller.persistent_worker.apply_patch") as apply:
+        with patch("controller.persistent_worker.native_worker_admitted", return_value=True), patch("controller.persistent_worker.select_issue", return_value=issue), patch("controller.persistent_worker.prepare_branch"), patch("controller.persistent_worker.task_context", return_value="source"), patch("controller.persistent_worker.propose_patch", return_value=(payload, {})), patch("controller.persistent_worker.apply_patch") as apply:
             execute_one(gh)
             apply.assert_not_called()
             gh.add_labels.assert_any_call(200, [BLOCKED_LABEL])
@@ -216,7 +248,8 @@ class PersistentWorkerSafetyTests(unittest.TestCase):
         with patch("controller.persistent_worker.select_issue", return_value=issue), \
              patch("controller.persistent_worker.prepare_branch"), \
              patch("controller.persistent_worker.task_context", return_value="source"), \
-             patch("controller.persistent_worker.propose_patch", side_effect=ValueError("PATCH_NOT_UNIFIED_DIFF")):
+             patch("controller.persistent_worker.propose_patch", side_effect=ValueError("PATCH_NOT_UNIFIED_DIFF")), \
+             patch("controller.persistent_worker.native_worker_admitted", return_value=True):
             self.assertEqual(execute_one(gh), (False, set()))
         self.assertNotIn((142, [BLOCKED_LABEL]), [call.args for call in gh.add_labels.call_args_list])
         gh.remove_label.assert_any_call(142, "autonomous-running")

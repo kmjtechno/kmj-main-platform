@@ -577,7 +577,30 @@ def open_agent_paths(gh: GitHubClient) -> set[str]:
     return occupied
 
 
+def native_worker_admitted() -> bool:
+    """Verify owner consent and one current native route without source upload.
+
+    This is repeated at direct per-task entrypoints so bypassing main() cannot
+    mutate GitHub labels or checkouts. The synthetic GET preflight is read-only.
+    """
+    if not enabled("KMJ_MODELFABRIC_ONLY"):
+        return False
+    try:
+        ModelFabricOnlyClient._token()
+        state = asyncio.run(ModelFabricOnlyClient().status())
+    except (NoFreeRouteAvailable, RuntimeError, ValueError, TypeError):
+        return False
+    return (
+        isinstance(state, dict)
+        and type(state.get("eligible_confidential_verified_zero")) is int
+        and state["eligible_confidential_verified_zero"] == 1
+    )
+
+
 def execute_one(gh: GitHubClient, occupied_paths: set[str] | None = None) -> tuple[bool, set[str]]:
+    if not native_worker_admitted():
+        print("KMJ worker: native free admission missing; no GitHub or checkout writes.")
+        return False, set()
     issue = select_issue(gh)
     if not issue:
         return False, set()
@@ -701,19 +724,10 @@ def main() -> int:
     if not enabled("KMJ_EXECUTION_ENABLED") or not enabled("KMJ_AUTONOMOUS_WRITE_ENABLED"):
         print("KMJ autonomous worker: execution gate is closed; no repository writes performed.")
         return 0
-    if os.getenv("KMJ_MODELFABRIC_ONLY", "").lower() != "true":
-        print("KMJ autonomous worker: ModelFabric-only gate is closed; no repository writes.")
-        return 0
-    try:
-        ModelFabricOnlyClient._token()
-    except NoFreeRouteAvailable:
-        print("KMJ autonomous worker: approved ModelFabric token unavailable; no checkout or repository writes.")
-        return 0
-    # Native admission is verified before touching GitHub labels or the local
-    # source checkout. The GET is synthetic, read-only, and sends no source.
-    admission = asyncio.run(ModelFabricOnlyClient().status())
-    if admission["eligible_confidential_verified_zero"] != 1:
-        print("KMJ autonomous worker: no native admitted free route; source and GitHub unchanged.")
+    # Both the scheduled main worker and direct task entrypoints share one
+    # fail-closed check before any GitHub label or checkout mutation.
+    if not native_worker_admitted():
+        print("KMJ autonomous worker: approved native free route is unavailable; no repository writes.")
         return 0
     gh = GitHubClient()
     gh.ensure_labels()
