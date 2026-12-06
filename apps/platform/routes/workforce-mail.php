@@ -75,6 +75,9 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
     // or alternate mailbox identity is introduced here.
     Route::prefix('operator/mail-engine')->name('kmj-mail-engine.')->group(function (): void {
         Route::get('/', [NativeMailController::class, 'engineSettings'])->name('index');
+        Route::post('connection/check', [NativeMailController::class, 'checkEngineConnection'])
+            ->middleware('throttle:4,1,kmj-jmap-owner-inbox')
+            ->name('connection-check');
         Route::get('smtp', [OwnerNativeSmtpController::class, 'index'])->name('smtp-settings');
         Route::post('smtp/credentials', [OwnerNativeSmtpController::class, 'credentials'])
             ->middleware('throttle:3,10,kmj-native-smtp-credentials')
