@@ -576,6 +576,74 @@ final class NativeExternalMailFlowTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_multi_recipient_draft_round_trip_and_worker_keep_bcc_private(): void
+    {
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $payload = [
+            'client_key' => (string) Str::uuid(), 'recipient_type' => 'external',
+            'recipient_email' => 'to@example.net',
+            'cc_addresses' => ['copy@example.net'], 'bcc_addresses' => ['blind@example.net'],
+            'subject' => 'Private recipients', 'body' => 'Synthetic message only',
+        ];
+        $saved = $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk();
+        $id = (int) $saved->json('draft_id');
+        $this->postJson('/operator/mail/drafts/autosave', $payload)->assertOk()->assertExactJson($saved->json());
+        $this->assertDatabaseCount('kmj_mail_messages', 1);
+        $this->get('/operator/mail?folder=drafts&message='.$id)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('selectedThread.items.0.recipient_extras.cc', ['copy@example.net'])
+                ->where('selectedThread.items.0.recipient_extras.bcc', ['blind@example.net']));
+        Queue::assertNothingPushed();
+
+        $edit = array_replace($payload, [
+            'draft_id' => $id, 'draft_revision' => $saved->json('draft_revision'),
+        ]);
+        $legacy = $edit;
+        unset($legacy['cc_addresses'], $legacy['bcc_addresses']);
+        $this->postJson('/operator/mail/drafts/autosave', $legacy)->assertConflict();
+
+        $this->activateOutbound();
+        $this->post('/operator/mail/drafts/'.$id.'/send', $edit)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$id.'/send', $edit)
+            ->assertRedirect('/operator/mail?folder=sent');
+        $this->post('/operator/mail/drafts/'.$id.'/send', array_replace($edit, [
+            'bcc_addresses' => ['changed@example.net'],
+        ]))->assertConflict();
+
+        Queue::assertPushed(SubmitNativeExternalMail::class, 1);
+        $transport = $this->useReceiptMailer();
+        $this->runQueuedJob();
+        $sent = $transport->messages()->first();
+        self::assertNotNull($sent);
+        $addresses = array_map(static fn ($address): string => $address->getAddress(), $sent->getEnvelope()->getRecipients());
+        sort($addresses);
+        self::assertSame(['blind@example.net', 'copy@example.net', 'to@example.net'], $addresses);
+        self::assertStringNotContainsString('blind@example.net', $sent->getMessage()->toString());
+        $this->assertDatabaseHas('kmj_mail_messages', ['id' => $id, 'delivery_state' => 'mta_accepted']);
+        self::assertSame(2, DB::table('operator_action_audits')->where('action', 'kmj_mail_external_recipient_unit')->count());
+    }
+
+    public function test_multi_recipient_quota_counts_every_address_and_retry_only_once(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $service = app(NativeExternalMailService::class);
+        $set = ExternalRecipientSet::fromAddresses('to@example.net', ['a@example.net', 'b@example.net'], ['c@example.net', 'd@example.net']);
+        for ($i = 0; $i < 4; $i++) {
+            $key = (string) Str::uuid();
+            $first = $service->queue($owner, $set->to, 'Quota test', 'Synthetic body', $key, null, $set);
+            self::assertSame($first, $service->queue($owner, $set->to, 'Quota test', 'Synthetic body', $key, null, $set));
+        }
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('next@example.net'))
+            ->assertSessionHasErrors('recipient_email');
+        $this->assertDatabaseCount('kmj_mail_messages', 4);
+        Queue::assertPushed(SubmitNativeExternalMail::class, 4);
+        self::assertSame(16, DB::table('operator_action_audits')->where('action', 'kmj_mail_external_recipient_unit')->count());
+    }
+
     public function test_old_drafts_count_toward_today_submission_quota(): void
     {
         $owner = $this->owner();
