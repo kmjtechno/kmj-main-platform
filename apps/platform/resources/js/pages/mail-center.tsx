@@ -2,6 +2,7 @@ import { INDIA_DISPLAY_LOCALE } from '@/lib/india-region.mjs';
 import { Head, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
+import MailHtmlPreview from '@/components/mail-html-preview';
 import '../../css/kmj-mail-approved.css';
 import { useMemo, useState } from 'react';
 import {
@@ -173,7 +174,9 @@ export default function MailCenter({
         'primary' | 'team' | 'updates' | 'system'
     >('primary');
     const [composerMinimized, setComposerMinimized] = useState(false);
-    const [composerFocused, setComposerFocused] = useState(true);
+    const [composerFocused, setComposerFocused] = useState(false);
+    const [composePreview, setComposePreview] = useState<{ subject: string; body: string } | null>(null);
+    const preferredComposerFocus = () => window.matchMedia('(max-width: 1120px)').matches;
     const [search, setSearch] = useState(q);
     const activeSearch = q.trim();
     const [busy, setBusy] = useState(false);
@@ -236,7 +239,8 @@ export default function MailCenter({
         setDraftId(null);
         setReplyId(null);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
     };
 
@@ -268,7 +272,8 @@ export default function MailCenter({
         setDraftId(null);
         setReplyId(latest.id);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
     };
 
@@ -286,7 +291,8 @@ export default function MailCenter({
         setDraftId(selected.id);
         setReplyId(null);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
     };
 
@@ -439,7 +445,8 @@ export default function MailCenter({
         setDraftId(null);
         setReplyId(null);
         setComposerMinimized(false);
-        setComposerFocused(true);
+        setComposerFocused(preferredComposerFocus());
+        setComposePreview(null);
         setView('compose');
     };
 
@@ -1585,6 +1592,28 @@ export default function MailCenter({
                                                     {body.length}/12,000
                                                 </span>
                                             </label>
+                                            <div className="kmj-mail-compose-preview-actions">
+                                                <span className="text-muted-foreground text-xs">KMJ branded HTML + plain-text delivery</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setComposePreview({ subject, body })}
+                                                    disabled={busy}
+                                                    className="rounded-lg border px-3 py-2 text-xs font-semibold"
+                                                >
+                                                    Preview HTML
+                                                </button>
+                                                {composePreview && (
+                                                    <button type="button" onClick={() => setComposePreview(null)} className="rounded-lg border px-3 py-2 text-xs">Close preview</button>
+                                                )}
+                                            </div>
+                                            {composePreview && (
+                                                <>
+                                                    {(composePreview.subject !== subject || composePreview.body !== body) && (
+                                                        <p role="status" className="text-xs text-amber-300">Draft changed. Refresh HTML preview to see your latest edits.</p>
+                                                    )}
+                                                    <MailHtmlPreview key={JSON.stringify(composePreview)} base={base} mode="compose" subject={composePreview.subject} body={composePreview.body} />
+                                                </>
+                                            )}
                                             <p className="text-muted-foreground text-xs leading-5">
                                                 One external recipient per
                                                 message. CC/BCC and attachments
@@ -1634,68 +1663,36 @@ export default function MailCenter({
                             </div>
                         ) : view === 'templates' && activeTemplate ? (
                             <>
-                                <div className="border-b p-5">
-                                    <span className="text-xs font-bold tracking-widest text-red-500 uppercase">
-                                        EMAIL TEMPLATE PREVIEW
-                                    </span>
-                                    <h2 className="mt-2 text-lg font-bold">
-                                        {activeTemplate.subject}
-                                    </h2>
-                                </div>
-                                <div className="bg-[#edf0f4] p-5">
-                                    <div className="mx-auto max-w-xl overflow-hidden rounded-xl border bg-white shadow-sm">
-                                        <div className="border-t-4 border-[#d61f42] bg-[#111927] p-6">
-                                            <div className="flex items-center gap-3">
-                                                <img
-                                                    src="/assets/brand/kmj-sender-avatar.png"
-                                                    width="64"
-                                                    height="64"
-                                                    className="size-16 shrink-0 object-contain"
-                                                    alt="KMJ TECHNO"
-                                                />
-                                                <div className="min-w-0">
-                                                    <p className="text-[27px] leading-8 font-extrabold tracking-tight">
-                                                        <span className="text-[#ff263f]">
-                                                            KMJ
-                                                        </span>{' '}
-                                                        <span className="text-white">
-                                                            TECHNO
-                                                        </span>
-                                                    </p>
-                                                    <p className="text-[13px] leading-5 font-bold text-white">
-                                                        INNOVATE{' '}
-                                                        <span className="text-[#ff314a]">
-                                                            |
-                                                        </span>{' '}
-                                                        BUILD{' '}
-                                                        <span className="text-[#ff314a]">
-                                                            |
-                                                        </span>{' '}
-                                                        SCALE
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <p className="mt-6 text-[11px] font-bold tracking-widest text-[#bec8d7] uppercase">
-                                                {activeTemplate.category}
-                                            </p>
-                                        </div>
-                                        <div className="space-y-5 p-6 text-[#172236]">
-                                            <h3 className="text-2xl font-black">
-                                                {activeTemplate.heading}
-                                            </h3>
-                                            <p className="text-sm leading-7">
-                                                {activeTemplate.intro}
-                                            </p>
-                                            <p className="border-l-4 border-[#d61f42] bg-[#fff6f8] p-4 text-xs leading-6">
-                                                {activeTemplate.notice}
-                                            </p>
-                                        </div>
-                                        <p className="border-t bg-[#f9fafc] p-6 text-xs font-bold text-[#35445b]">
-                                            KMJ TECHNO · INNOVATE | BUILD |
-                                            SCALE
+                                <div className="kmj-mail-template-heading border-b p-4">
+                                    <div>
+                                        <span className="text-xs font-bold tracking-widest text-red-400 uppercase">
+                                            KMJ BRAND LIBRARY
+                                        </span>
+                                        <h2 className="mt-2 text-lg font-bold">
+                                            {activeTemplate.subject}
+                                        </h2>
+                                        <p className="text-muted-foreground mt-1 text-xs">
+                                            Review the template before using it in correspondence.
                                         </p>
                                     </div>
+                                    <button
+                                        type="button"
+                                        className="rounded-lg border px-3 py-2 text-sm font-semibold"
+                                        onClick={() => {
+                                            startCompose();
+                                            setSubject(activeTemplate.subject);
+                                            setBody([activeTemplate.intro, activeTemplate.notice].join('\n\n'));
+                                        }}
+                                    >
+                                        Use as draft
+                                    </button>
                                 </div>
+                                <MailHtmlPreview
+                                    key={activeTemplate.kind}
+                                    base={base}
+                                    mode="catalog"
+                                    kind={activeTemplate.kind}
+                                />
                             </>
                         ) : externalInbox?.selected ? (
                             <div className="p-5">
