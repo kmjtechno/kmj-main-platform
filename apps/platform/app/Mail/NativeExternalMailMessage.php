@@ -28,8 +28,8 @@ final class NativeExternalMailMessage extends Mailable
         return new Envelope(
             from: new Address($this->senderAddress, 'KMJ TECHNO'),
             to: $this->recipientSet === null ? [] : [new Address($this->recipientSet->to)],
-            cc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet?->cc ?? []),
-            bcc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet?->bcc ?? []),
+            cc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet->cc ?? []),
+            bcc: array_map(static fn (string $email): Address => new Address($email), $this->recipientSet->bcc ?? []),
             subject: $this->heading,
         );
     }
