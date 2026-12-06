@@ -223,7 +223,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: server-side default-deny policy requires verified email, registered passkey and an existing owner-audited `kmj_mail_staff` grant for Mail Engine mailbox read/send; native internal mail routes now deny customer profiles even with an accidental grant. Only the exact configured Platform Owner may administer mail and recover data. No mail protocol credentials or endpoints are exposed by this change. The directory query now includes the owner email needed by the canonical identity check without returning email to clients; passkey and customer eligibility are checked before the bounded result limit.',
         evidence:
-            'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. Real protocol authorization and production acceptance remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending.',
+            'PRs #1334 and #1336 merged staff grants/passkeys. P0 follow-on owner guard applies canonical configured owner email to native mailbox, private Mail AI, SMTP profile administration, direct staff grant/revocation, sender aliases and directory role classification, with negative wrong-owner tests. The owner JMAP pilot now additionally requires the exact configured Mail Engine owner and mail.admin scope at both the route and service; staff may only open their own mailbox and never owner settings. Real protocol authorization, production approval and deployment remain separate. PR #1342 adds a directory regression for the configured owner, eligible staff, stale customer grant, wrong owner and revoked staff; new exact-head CI and independent review pending. Source-only PR #1367 adds a controller/service owner-identity guard and explicit staff-denied-settings tests; the initial CI proved wrong-owner JMAP returned 503 instead of 403, while the staff-only mailbox test PASSED. Full exact-head CI, independent approval and live security acceptance remain required.',
     },
     {
         id: 'p0-backup-launcher-failure-verdict-20261202',
@@ -301,9 +301,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'main-platform-india-region-ist-20261201',
         title: 'India regional dates and time across Main Platform',
         state: 'active',
-        detail: 'SOURCE ONLY: shared customer and owner date formatters use India locale en-IN, Asia/Kolkata IST and DD/MM/YYYY, with DDMMYYYY compact dates and INR grouping. A server presentation helper and HTML region markers are added. Canonical UTC timestamps in database, API, signing, accounting and backups remain unchanged for compatibility.',
+        detail: 'SOURCE ONLY: shared customer, owner and staff presentation date formatters use India locale en-IN, Asia/Kolkata IST and DDMMYYYY without separators, with HH:mm:ss IST clock and INR grouping. The PHP and TypeScript helpers and HTML presentation configuration agree. Canonical UTC timestamps in databases, APIs, signed grants, mail protocols, accounting and backups are unchanged.',
         evidence:
-            'PR #1316; exact-head CI, code review, authenticated UI acceptance and protected Elite release still required. No production change claimed.',
+            'PR #1316 established the India presentation layer. PR #1366 updates DDMMYYYY formatting in both PHP and TypeScript plus tests; focused RED/GREEN GitHub Actions 6/6 PASS. Full exact-head Main Platform CI, independent CODEOWNER review, authenticated UI acceptance and protected ELITE release are separate pending requirements. No production change claimed.',
     },
     {
         id: 'autonomous-ide-licensing-platform-authority-20261130',

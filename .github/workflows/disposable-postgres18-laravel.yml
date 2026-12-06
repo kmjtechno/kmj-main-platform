@@ -7,6 +7,9 @@ on:
     branches:
       - integration/main-platform-all-features-20261205
     paths:
+      # Run isolated PG18 when owner-approved Indian date policy changes.
+      - 'apps/platform/app/Support/IndiaDateDisplay.php'
+      - 'apps/platform/tests/Feature/IndiaDateDisplayTest.php'
       - 'scripts/ci/verify-postgres18-laravel.sh'
       - 'scripts/ci/verify-postgres18-populated-upgrade.sh'
       - 'tests/test_postgres18_laravel_contract.py'

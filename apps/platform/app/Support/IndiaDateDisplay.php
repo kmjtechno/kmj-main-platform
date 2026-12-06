@@ -49,20 +49,9 @@ final class IndiaDateDisplay
         }
     }
 
-    /**
-     * Build separators literally so public Indian dates cannot silently look
-     * like the compact DDMMYYYY identifier format. Never change stored UTC.
-     */
     public static function date(DateTimeInterface|string|null $value, string $fallback = '—'): string
     {
-        $time = self::indiaTime($value);
-
-        return $time === null ? $fallback : self::readableDate($time);
-    }
-
-    private static function readableDate(CarbonImmutable $time): string
-    {
-        return $time->format('d').'/'.$time->format('m').'/'.$time->format('Y');
+        return self::indiaTime($value)?->format('dmY') ?? $fallback;
     }
 
     public static function compactDate(DateTimeInterface|string|null $value, string $fallback = '—'): string
@@ -74,6 +63,6 @@ final class IndiaDateDisplay
     {
         $time = self::indiaTime($value);
 
-        return $time === null ? $fallback : self::readableDate($time).' '.$time->format('H:i:s').' IST';
+        return $time === null ? $fallback : $time->format('dmY H:i:s').' IST';
     }
 }

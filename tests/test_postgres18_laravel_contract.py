@@ -78,6 +78,8 @@ class PG18Contract(unittest.TestCase):
         ):
             self.assertIn(marker, self.upgrade, marker)
         self.assertIn("--network none", self.script)
+        self.assertIn("apps/platform/app/Support/IndiaDateDisplay.php", self.workflow)
+        self.assertIn("apps/platform/tests/Feature/IndiaDateDisplayTest.php", self.workflow)
         self.assertIn("verify-postgres18-populated-upgrade.sh", self.script)
         self.assertIn("PG18_POPULATED_UPGRADE_ISOLATED=PASS", self.script)
         self.assertNotIn("MAIL_HOST=", self.upgrade)
