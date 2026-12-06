@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-receipt-journal-continuity-20261205',
+        title: 'CodeBridge: complete ordered device report journals',
+        state: 'active',
+        detail: 'SOURCE ONLY: reject gaps, invalid first sequence and backward event timestamps in the bounded device completion journal. Consistent server reports remain unsigned and non-billable.',
+        evidence:
+            'Database-backed negative and positive regressions authored; exact-head CI and independent review required. No runtime, billing or production changes.',
+    },
+    {
         id: 'staging-final-path-blade-cache-20261204',
         title: 'Main Platform: final-path staging startup readiness',
         state: 'active',
