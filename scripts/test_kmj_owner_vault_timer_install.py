@@ -57,6 +57,22 @@ class OwnerVaultTimerInstallContract(unittest.TestCase):
         self.assertIn('OWNER_VAULT_TIMER=ROLLBACK_UNVERIFIED', self.text)
         self.assertIn('systemctl daemon-reload || failed=1', self.text)
 
+    def test_service_attestation_is_required_before_enabling_timer(self):
+        # Previous installer silently swallowed a failed backup oneshot
+        # and printed INSTALLED even when no owner decryptable vault existed.
+        service = 'systemctl start kmj-owner-key-vault.service'
+        timer = 'systemctl enable --now kmj-owner-key-vault.timer'
+        self.assertIn(service, self.text)
+        self.assertIn('BACKUP_SERVICE_START_FAILED', self.text)
+        self.assertIn('BACKUP_SERVICE_RESULT_UNREADABLE', self.text)
+        self.assertIn('BACKUP_SERVICE_EXIT_UNREADABLE', self.text)
+        self.assertIn('BACKUP_SERVICE_NOT_VERIFIED', self.text)
+        self.assertIn('TIMER_NOT_VERIFIED_ACTIVE', self.text)
+        self.assertLess(self.text.index(service), self.text.index(timer))
+        self.assertLess(self.text.index(timer),
+                        self.text.index('echo "OWNER_VAULT_TIMER=INSTALLED"'))
+        self.assertNotIn('systemctl start kmj-owner-key-vault.service || true', self.text)
+
     def test_rolls_back_on_unit_verification_failure(self):
         self.assertIn("systemd-analyze verify", self.text)
         self.assertIn("rollback; die UNIT_VERIFY_FAILED", self.text)
