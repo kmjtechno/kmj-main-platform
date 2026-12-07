@@ -146,3 +146,41 @@
         @apply bg-background text-foreground;
     }
 }
+
+/*
+ * 24px interactive target for the Login Remember me Radix button.
+ * Only the painted 16px checkbox is inset, preserving the locked UI.
+ */
+.kmj-login-remember-target {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    margin-inline: -4px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.kmj-login-remember-target::before {
+    position: absolute;
+    inset: 4px;
+    border: 1px solid var(--input);
+    border-radius: 4px;
+    box-shadow: var(--shadow-xs);
+    pointer-events: none;
+    content: '';
+}
+
+.kmj-login-remember-target[data-state='checked'] {
+    background: transparent;
+}
+
+.kmj-login-remember-target[data-state='checked']::before {
+    border-color: var(--primary);
+    background: var(--primary);
+}
+
+.kmj-login-remember-target [data-slot='checkbox-indicator'] {
+    position: relative;
+    z-index: 1;
+}
