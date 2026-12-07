@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'elite-release-prepare-status-stable-read-20261207',
+        title: 'ELITE release prepare: stable owner-visible broker status readback',
+        state: 'active',
+        detail: 'SOURCE ONLY: the existing owner Ops release prepare status reader rejects linked, multi-link, group/world-writable, special or replaced report files and validates the same bounded inode before and after read. This changes no release intent, approval, protected root broker or deployment authority.',
+        evidence:
+            'Draft PR #1404 adds file-identity and permissions checks plus HTTP/source regressions for regular status, symlink, hardlink, world-writable report, special FIFO and readback recovery. Exact-head CI and independent review are required. Old Elite LIVE release is unchanged; no staging, offsite restore or signed release is claimed.',
+    },
+    {
         id: 'login-remember-checkbox-hit-target-20261207',
         title: 'Login: accessible Remember me hit target with preserved locked visual',
         state: 'active',
