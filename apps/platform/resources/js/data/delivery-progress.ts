@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'elite-release-intent-conflict-feedback-20261207',
+        title: 'Elite release control: safe conflict and already-live feedback',
+        state: 'active',
+        detail: 'SOURCE ONLY: Inertia release intent conflicts return inline reconciliation feedback; non-Inertia HTTP 409 behavior, create-only inbox, owner authorization and root release gates remain unchanged. Already-live state is distinguished from a queued request.',
+        evidence:
+            'PR #1398 adds duplicate, stale, already-live and prepare conflict regressions. Exact-head CI, independent review and separately protected deployment of this fix remain required. The existing production release 3a4b96c3ed01 was independently observed live; this change is not deployed.',
+    },
+    {
         id: 'mail-legacy-source-snapshot-20261207',
         title: 'KMJ Mail: exact owner-scoped legacy migration snapshot',
         state: 'active',
