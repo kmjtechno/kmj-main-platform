@@ -259,6 +259,8 @@ def verify_existing_snapshot(output, stage_sha, candidate_sha):
     need(real_dir(output) and output.lstat().st_uid == os.geteuid() and
          not stat.S_IMODE(output.lstat().st_mode) & 0o077,
          'SNAPSHOT_DIRECTORY_UNSAFE')
+    need(set(os.listdir(output)) == {'manifest.json', 'storage.tar.gz',
+                                    'artwork.tar.gz'}, 'SNAPSHOT_UNEXPECTED_ENTRY')
     report = read_private_manifest(output / 'manifest.json')
     need(type(report) is dict and set(report) == {
         'schema', 'stageSha', 'candidateSha', 'storageFiles', 'artworkFiles',
@@ -270,7 +272,8 @@ def verify_existing_snapshot(output, stage_sha, candidate_sha):
          report['offsiteRestoreVerified'] is False and
          report['productionApproval'] is False, 'SNAPSHOT_IDENTITY_MISMATCH')
     for key in ('storageFiles', 'artworkFiles', 'storageBytes', 'artworkBytes'):
-        need(type(report[key]) is int and 0 <= report[key] <= MAX_BYTES,
+        limit = MAX_ENTRIES if key.endswith('Files') else MAX_BYTES
+        need(type(report[key]) is int and 0 <= report[key] <= limit,
              'SNAPSHOT_COUNTER_INVALID')
     for filename, digest_key in (
         ('storage.tar.gz', 'storageTarSha256'),
@@ -282,7 +285,8 @@ def verify_existing_snapshot(output, stage_sha, candidate_sha):
         archive = output / filename
         st = os.lstat(archive)
         need(stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and
-             st.st_nlink == 1 and not st.st_mode & 0o077,
+             st.st_nlink == 1 and not st.st_mode & 0o077 and
+             0 < st.st_size <= MAX_BYTES,
              'SNAPSHOT_ARCHIVE_UNSAFE')
         need(digest_file(archive) == want, 'SNAPSHOT_ARCHIVE_DIGEST_MISMATCH')
     return report
