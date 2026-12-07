@@ -98,7 +98,7 @@ class StageRootFinalizerTests(unittest.TestCase):
         with mock.patch.object(m.os, "fstat", side_effect=trusted_tmp):
             if os.getuid() != 0:
                 self.assertEqual(m.read_predecessor_env(
-                    app, os.getuid(), os.getgid()), b"APP_ENV=staging\\n")
+                    app, os.getuid(), os.getgid()), b"APP_ENV=staging\n")
             alias = app / "env-alias"
             os.link(env, alias)
             with self.assertRaisesRegex(m.Block, "PREDECESSOR_ENV_UNTRUSTED"):
