@@ -1,0 +1,43 @@
+name: ELITE staging artwork snapshot QA
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/operations/elite_stage_artwork_snapshot.py'
+      - 'scripts/test_elite_stage_artwork_snapshot.py'
+      - 'docs/operations/ELITE_STAGE_ARTWORK_BACKUP_PROPOSAL_07122026.md'
+      - '.github/workflows/elite-stage-artwork-snapshot-qa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/operations/elite_stage_artwork_snapshot.py'
+      - 'scripts/test_elite_stage_artwork_snapshot.py'
+      - '.github/workflows/elite-stage-artwork-snapshot-qa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  nofollow-artwork:
+    name: Strict nofollow and negative archive regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Execute offline mock-root safety tests
+        run: python3 -B -m unittest scripts/test_elite_stage_artwork_snapshot.py -v
+      - name: Verify syntax without writing bytecode
+        run: |
+          python3 -B - <<'PY'
+          import ast
+          from pathlib import Path
+          for path in (
+              'scripts/operations/elite_stage_artwork_snapshot.py',
+              'scripts/test_elite_stage_artwork_snapshot.py',
+          ):
+              ast.parse(Path(path).read_text(encoding='utf-8'))
+          print('STAGE_ARTWORK_SOURCE_SYNTAX=PASS')
+          PY
