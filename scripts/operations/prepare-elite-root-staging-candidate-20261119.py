@@ -235,6 +235,54 @@ def normalize_candidate_mailer(raw: bytes) -> bytes:
     return result
 
 
+def predecessor_env_metadata_valid(st: os.stat_result, stage_uid: int,
+                                   stage_gid: int, root_chain: bool) -> bool:
+    """Allow legacy private staging env or the exact root-sealed format we publish."""
+    if not (stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+            and 0 < st.st_size <= 1024 * 1024):
+        return False
+    mode = stat.S_IMODE(st.st_mode)
+    return ((stage_uid != 0 and st.st_uid == stage_uid and mode in (0o400, 0o600))
+            or (root_chain and st.st_uid == 0 and st.st_gid == stage_gid
+                and mode == 0o640))
+
+
+def read_predecessor_env(app: Path, stage_uid: int, stage_gid: int) -> bytes:
+    """Bounded, descriptor-relative no-follow read; never print dotenv bytes."""
+    require(app.is_absolute() and ".." not in app.parts,
+            "PREDECESSOR_ENV_PATH")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    dirs = []
+    try:
+        dirs.append(os.open("/", flags))
+        root_chain = True
+        for part in app.parts[1:]:
+            dirs.append(os.open(part, flags, dir_fd=dirs[-1]))
+            directory = os.fstat(dirs[-1])
+            require(directory.st_uid in (0, stage_uid)
+                    and not directory.st_mode & 0o022,
+                    "PREDECESSOR_ENV_PARENT_UNTRUSTED")
+            root_chain = root_chain and directory.st_uid == 0
+        fd = os.open(".env", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                     | os.O_CLOEXEC, dir_fd=dirs[-1])
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            require(predecessor_env_metadata_valid(
+                before, stage_uid, stage_gid, root_chain),
+                "PREDECESSOR_ENV_UNTRUSTED")
+            data = stream.read(1024 * 1024 + 1)
+            current = os.stat(".env", dir_fd=dirs[-1], follow_symlinks=False)
+            require(len(data) == before.st_size and file_stamp(before)
+                    == file_stamp(os.fstat(stream.fileno())) == file_stamp(current),
+                    "PREDECESSOR_ENV_DRIFT")
+            return data
+    except OSError:
+        raise Block("PREDECESSOR_ENV_UNREADABLE") from None
+    finally:
+        for directory in reversed(dirs):
+            os.close(directory)
+
+
 def inspect(sha: str, old: str, live: str) -> tuple[Path, Path, list]:
     require(os.geteuid() == 0 and socket.gethostname().split(".")[0] ==
             "KMJ-elite", "ROOT_ELITE_ONLY")
@@ -254,12 +302,8 @@ def inspect(sha: str, old: str, live: str) -> tuple[Path, Path, list]:
             "STAGE_SERVICES_INACTIVE")
     require(Path("/run/php/kmjstage-php84-fpm.sock").is_socket(),
             "STAGE_PHP_SOCKET_MISSING")
-    old_env = old_app / ".env"
-    require(old_env.is_file() and not old_env.is_symlink() and
-            old_env.stat().st_uid == st_uid and
-            stat.S_IMODE(old_env.stat().st_mode) in (0o400, 0o600),
-            "PREDECESSOR_ENV_UNTRUSTED")
-    data = old_env.read_bytes()
+    st_gid = int(fixed(["/usr/bin/id", "-g", STAGE_USER]))
+    data = read_predecessor_env(old_app, st_uid, st_gid)
     failed_fields = staging_env_policy_failures(data)
     # Never call a safely isolated legacy mailer an unresolved blocker.
     # Only fixed policy labels are emitted, never values or secrets.
@@ -344,7 +388,10 @@ def build_stage(sha: str, old_app: Path, scratch: Path) -> Path:
     # MAIL_MAILER=log in the *new scratch candidate*. Old staging remains
     # unchanged. Re-validate on this second read to reject concurrent drift.
     env = app / ".env"
-    candidate_env = normalize_candidate_mailer((old_app / ".env").read_bytes())
+    uid = int(fixed(["/usr/bin/id", "-u", STAGE_USER]))
+    gid = int(fixed(["/usr/bin/id", "-g", STAGE_USER]))
+    candidate_env = normalize_candidate_mailer(
+        read_predecessor_env(old_app, uid, gid))
     fd = os.open(env, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
                  os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     with os.fdopen(fd, "wb") as stream:
@@ -354,8 +401,6 @@ def build_stage(sha: str, old_app: Path, scratch: Path) -> Path:
     require(env.read_bytes() == candidate_env and
             staging_env_isolated(candidate_env),
             "STAGING_ENV_CANDIDATE_READBACK_FAILED")
-    uid = int(fixed(["/usr/bin/id", "-u", STAGE_USER]))
-    gid = int(fixed(["/usr/bin/id", "-g", STAGE_USER]))
     os.chown(env, uid, gid, follow_symlinks=False)
     stage_run("/bin/bash", "-c",
               'set -Eeuo pipefail; cd "$1"; COMPOSER_MEMORY_LIMIT=-1 '
