@@ -38,22 +38,43 @@ void test('password reveal button remains keyboard reachable', () => {
     );
 });
 
-void test('login remember checkbox has a 24px actual button target and keeps the 16px painted check', () => {
-    const source = readFileSync('resources/js/pages/auth/login.tsx', 'utf8');
-    const start = source.indexOf('<Checkbox');
-    const end = source.indexOf('/>', start);
-    assert.ok(start >= 0 && end > start, 'remember control missing');
-    const checkbox = source.slice(start, end);
-    assert.match(checkbox, /id="remember"/);
-    assert.match(checkbox, /name="remember"/);
-    assert.match(checkbox, /relative -mx-1 size-6 border-0 bg-transparent/);
-    assert.match(checkbox, /before:inset-1/);
-    assert.match(checkbox, /before:border-input/);
-    assert.match(checkbox, /data-\[state=checked\]:before:bg-primary/);
-    assert.match(checkbox, /checkbox-indicator/);
-    assert.doesNotMatch(checkbox, /\btabIndex=\{-?\d+\}/);
-    assert.match(source, /<Label htmlFor="remember">Remember me<\/Label>/);
-    const primitive = readFileSync('resources/js/components/ui/checkbox.tsx', 'utf8');
-    assert.match(primitive, /<CheckboxPrimitive\.Root/);
-    assert.match(primitive, /size-4 shrink-0/);
-});
+void test(
+    'login remember checkbox has a 24px hit target and 16px visual',
+    () => {
+        const source = readFileSync(
+            'resources/js/pages/auth/login.tsx',
+            'utf8',
+        );
+        const start = source.indexOf('<Checkbox');
+        const end = source.indexOf('/>', start);
+        assert.ok(start >= 0 && end > start);
+        const checkbox = source.slice(start, end);
+        assert.match(checkbox, /id="remember"/);
+        assert.match(checkbox, /name="remember"/);
+        assert.match(checkbox, /className="kmj-login-remember-target"/);
+        assert.doesNotMatch(checkbox, /\\btabIndex=\\{-?\\d+\\}/);
+        assert.match(
+            source,
+            /<Label htmlFor="remember">Remember me<\\/Label>/,
+        );
+
+        const styles = readFileSync('resources/css/app.css', 'utf8');
+        const startRule = styles.indexOf('.kmj-login-remember-target');
+        assert.ok(startRule >= 0);
+        const rules = styles.slice(startRule);
+        assert.match(rules, /width: 24px;/);
+        assert.match(rules, /height: 24px;/);
+        assert.match(rules, /margin-inline: -4px;/);
+        assert.match(rules, /inset: 4px;/);
+        assert.match(rules, /border: 1px solid var\\(--input\\);/);
+        assert.match(rules, /\\[data-state='checked'\\]::before/);
+        assert.match(rules, /\\[data-slot='checkbox-indicator'\\]/);
+
+        const primitive = readFileSync(
+            'resources/js/components/ui/checkbox.tsx',
+            'utf8',
+        );
+        assert.match(primitive, /<CheckboxPrimitive\\.Root/);
+        assert.match(primitive, /size-4 shrink-0/);
+    },
+);
