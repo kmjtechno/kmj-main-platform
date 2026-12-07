@@ -10,7 +10,7 @@ set -Eeuo pipefail
 umask 022
 
 SRC=/root/kmj-bootstrap/kmj-owner-key-backup-vault.sh
-SRC_SHA=9b0b585999bebf2335da02ffbc2fdbf325e2defea849d1d9d908ac13033fe231
+SRC_SHA=9c31e5cba3b1558b80e0419132af5914acb49275ecf36899405716c93642e227
 DST=/usr/local/sbin/kmj-owner-key-backup-vault
 RCPT=/root/kmj-bootstrap/owner-age-recipient.txt
 SVC=/etc/systemd/system/kmj-owner-key-vault.service
