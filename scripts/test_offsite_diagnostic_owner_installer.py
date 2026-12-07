@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent
 INSTALLER = ROOT / "operations/install-offsite-diagnostic-owner-20261031.sh"
 DIAGNOSTIC = ROOT / "operations/diagnose-offsite-backup-unit-20261029.sh"
-PIN = "fa1c311ce42318a88906be235cabae94e93b26beb85cd81867ed2aafaa4608aa"
+PIN = "77e69914a532ef81edfe8c0b9b61d95cf54c3e3734f65c53ce4fbc26d0700959"
 
 
 def run(path, mode):
