@@ -441,7 +441,7 @@ export default function Operator({
 
                         <Link
                             href="/super-admin/omnidesk"
-                            className="border-border hover:bg-accent inline-flex w-fit min-h-10 items-center rounded-lg border px-3 text-sm font-semibold"
+                            className="border-border hover:bg-accent inline-flex min-h-10 w-fit items-center rounded-lg border px-3 text-sm font-semibold"
                         >
                             OmniDesk settings
                         </Link>

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CodeBridgeOAuthLinkController;
 use App\Http\Controllers\HuggingFaceConnectController;
+use App\Http\Controllers\OmniDeskSettingsController;
 use App\Http\Controllers\OrderRefundRecordController;
 use App\Http\Controllers\OrderRefundRevokeAccessController;
 use App\Models\LicenseAuditEvent;
@@ -888,9 +889,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('operator', $ownerCommandDashboard)
         ->name('operator.index')->middleware('password.confirm');
-    Route::get('super-admin/omnidesk', [\App\Http\Controllers\OmniDeskSettingsController::class, 'show'])
+    Route::get('super-admin/omnidesk', [OmniDeskSettingsController::class, 'show'])
         ->name('super-admin.omnidesk.show')->middleware('password.confirm');
-    Route::put('super-admin/omnidesk', [\App\Http\Controllers\OmniDeskSettingsController::class, 'update'])
+    Route::put('super-admin/omnidesk', [OmniDeskSettingsController::class, 'update'])
         ->name('super-admin.omnidesk.update')->middleware('password.confirm');
 
     Route::get('super-admin', $ownerCommandDashboard)
