@@ -50,10 +50,10 @@ class SnapshotTests(unittest.TestCase):
         for filename in ('storage.tar.gz', 'artwork.tar.gz', 'manifest.json'):
             self.assertEqual((out / filename).stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads((out / 'manifest.json').read_text()), report)
-        verified = a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+        verified = a.verify_existing_snapshot(out, self.sha, 'b' * 40, artwork_link=self.artwork)
         self.assertEqual(verified['storageTarSha256'], report['storageTarSha256'])
         with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_IDENTITY_MISMATCH'):
-            a.verify_existing_snapshot(out, self.sha, 'c' * 40)
+            a.verify_existing_snapshot(out, self.sha, 'c' * 40, artwork_link=self.artwork)
         with tarfile.open(out / 'storage.tar.gz', 'r:gz') as t:
             link = t.getmember('storage/app/private/product-artwork')
             self.assertTrue(link.issym())
@@ -100,12 +100,12 @@ class SnapshotTests(unittest.TestCase):
         with (out / 'artwork.tar.gz').open('ab') as f:
             f.write(b'TAMPER')
         with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_ARCHIVE_DIGEST_MISMATCH'):
-            a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+            a.verify_existing_snapshot(out, self.sha, 'b' * 40, artwork_link=self.artwork)
         # Do not follow a forged manifest link, even when its target exists.
         (out / 'manifest.json').unlink()
         (out / 'manifest.json').symlink_to('/etc/passwd')
         with self.assertRaisesRegex(a.Blocked, 'MANIFEST_FILE_UNSAFE'):
-            a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+            a.verify_existing_snapshot(out, self.sha, 'b' * 40, artwork_link=self.artwork)
 
     def test_reject_unexpected_private_snapshot_entry(self):
         storage, artwork = a.fixed_sources(self.stage, self.sha)
@@ -113,7 +113,39 @@ class SnapshotTests(unittest.TestCase):
         a.write_snapshot(storage, artwork, out, self.sha, 'b' * 40)
         (out / 'unexpected').write_bytes(b'never publish extra payloads')
         with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_UNEXPECTED_ENTRY'):
-            a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+            a.verify_existing_snapshot(out, self.sha, 'b' * 40, artwork_link=self.artwork)
+
+    def test_readback_rejects_false_manifest_counts(self):
+        storage, artwork = a.fixed_sources(self.stage, self.sha)
+        out = self.backups / 'bad-counts'
+        a.write_snapshot(storage, artwork, out, self.sha, 'b' * 40)
+        manifest = out / 'manifest.json'
+        data = json.loads(manifest.read_text())
+        data['artworkFiles'] += 1
+        manifest.write_text(json.dumps(data, sort_keys=True))
+        with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_COUNTER_MISMATCH'):
+            a.verify_existing_snapshot(
+                out, self.sha, 'b' * 40, artwork_link=self.artwork,
+            )
+
+    def test_readback_rejects_traversal_even_with_updated_archive_sha(self):
+        storage, artwork = a.fixed_sources(self.stage, self.sha)
+        out = self.backups / 'bad-members'
+        a.write_snapshot(storage, artwork, out, self.sha, 'b' * 40)
+        archive = out / 'artwork.tar.gz'
+        with tarfile.open(archive, mode='w:gz') as tar:
+            member = tarfile.TarInfo('product-artwork/../../escape')
+            member.size = 1
+            tar.addfile(member, io.BytesIO(b'X'))
+        manifest = out / 'manifest.json'
+        data = json.loads(manifest.read_text())
+        data['artworkTarSha256'] = a.digest_file(archive)
+        data['artworkBytes'] = 1
+        manifest.write_text(json.dumps(data, sort_keys=True))
+        with self.assertRaisesRegex(a.Blocked, 'UNSAFE_NAME'):
+            a.verify_existing_snapshot(
+                out, self.sha, 'b' * 40, artwork_link=self.artwork,
+            )
 
     def test_reject_bad_archive_content_and_traversal(self):
         store, art = a.fixed_sources(self.stage, self.sha)
