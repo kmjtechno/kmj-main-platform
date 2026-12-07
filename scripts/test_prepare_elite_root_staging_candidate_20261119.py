@@ -391,6 +391,22 @@ class StageRootFinalizerTests(unittest.TestCase):
         self.assertEqual(copy.stat().st_mtime_ns, file.stat().st_mtime_ns)
         self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o444)
 
+    def test_compiled_copy_allows_two_inline_templates_but_refuses_more(self):
+        source, target, file = self.compiled_fixture()
+        for letter in ('b', 'c'):
+            raw = source / (letter * 32 + '.blade.php')
+            raw.write_bytes(b'fixed inline component')
+            raw.chmod(0o600)
+        self.assertEqual(m.copy_compiled_views(source, target, os.getuid()), 3)
+        other = target.parent / 'frozen-excess'
+        other.mkdir(mode=0o700)
+        extra = source / ('d' * 32 + '.blade.php')
+        extra.write_bytes(b'unexpected third template')
+        extra.chmod(0o600)
+        with self.assertRaisesRegex(m.Block, 'COMPILED_INLINE_COUNT'):
+            m.copy_compiled_views(source, other, os.getuid())
+        self.assertEqual(list(other.iterdir()), [])
+
     def test_compiled_copy_rejects_symlink_hardlink_and_special_file(self):
         source, target, file = self.compiled_fixture()
         data = file.read_bytes()
@@ -502,7 +518,7 @@ class StageRootFinalizerTests(unittest.TestCase):
             if failed_probe:
                 raise m.Block('TEST_PROBE_FAILED')
             return '\n'.join('STAGING_BLADE_' + kind + '=PASS'
-                             for kind in ('HEALTH', 'FIXTURE', 'ERROR'))
+                             for kind in ('HEALTH', 'FIXTURE', 'ERROR', 'INERTIA'))
 
         def copy(source, destination, uid):
             events.append('copy_after_revocation')

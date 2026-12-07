@@ -526,9 +526,12 @@ def copy_compiled_views(source: Path, destination: Path, producer_uid: int) -> i
             and not list(destination.iterdir()), "COMPILED_TARGET_UNSAFE")
     names = sorted(os.listdir(source))
     require(1 <= len(names) <= 1000, "COMPILED_VIEW_COUNT")
+    # Only the two fixed Inertia inline raw templates may accompany compiled PHP.
+    require(sum(name.endswith(".blade.php") for name in names) <= 2,
+            "COMPILED_INLINE_COUNT")
     total = 0
     for name in names:
-        require(re.fullmatch(r"[a-f0-9]{32}\.php", name) is not None,
+        require(re.fullmatch(r"[a-f0-9]{32}(?:\.blade)?\.php", name) is not None,
                 "COMPILED_VIEW_NAME")
         path = source / name
         before = os.lstat(path)
@@ -638,7 +641,7 @@ def finalize_view_cache(candidate: Path, stage_uid: int, stage_gid: int,
         swapped = True
         installed_digest = seal_sha(app)
         expected = "\n".join("STAGING_BLADE_" + kind + "=PASS"
-                             for kind in ("HEALTH", "FIXTURE", "ERROR"))
+                             for kind in ("HEALTH", "FIXTURE", "ERROR", "INERTIA"))
         require(stage_run(*command, "probe", str(app), "all", timeout=90) == expected,
                 "FINAL_PATH_HTML_PROBE_FAILED")
         require(seal_sha(app) == installed_digest, "SOURCE_CHANGED_DURING_HTML_PROBE")
