@@ -8,7 +8,9 @@ from pathlib import Path
 SCRIPT = Path(__file__).parent / "operations" / "diagnose-offsite-backup-unit-20261029.sh"
 
 
-def run(log: str, args=(), *, invocation="a" * 32, status="255", stale_log=""):
+def run(log: str, args=(), *, invocation="a" * 32, status="255", stale_log="",
+        result="exit-code", load="loaded", active="failed", sub="failed",
+        exited="123456", next_exited=None):
     """Run with stubbed systemctl/journalctl/id; stale log must never be classified."""
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp)
@@ -17,8 +19,11 @@ def run(log: str, args=(), *, invocation="a" * 32, status="255", stale_log=""):
                 '#!/bin/sh\ncase "$*" in '
                 f'*InvocationID*) echo "{invocation}";; '
                 f'*ExecMainStatus*) echo "{status}";; '
-                '*Result*) echo exit-code;; '
-                "*ActiveState*) echo '/root/private_key.pem';; "
+                f'*Result*) echo "{result}";; '
+                f'*LoadState*) echo "{load}";; '
+                f'*ActiveState*) echo "{active}";; '
+                f'*SubState*) echo "{sub}";; '
+                f'*ExecMainExitTimestampMonotonic*) echo "{exited}";; '
                 '*) echo ;; esac\n'
             ),
             "journalctl": (
@@ -31,6 +36,15 @@ def run(log: str, args=(), *, invocation="a" * 32, status="255", stale_log=""):
             ),
             "id": "#!/bin/sh\necho 0\n",
         }
+        if next_exited is not None:
+            # Change the exit timestamp on the second metadata snapshot.
+            old = f'*ExecMainExitTimestampMonotonic*) echo "{exited}";; '
+            new = (
+                '*ExecMainExitTimestampMonotonic*) '
+                f'if [ -f "{bin_dir}/seen" ]; then echo "{next_exited}"; '
+                f'else touch "{bin_dir}/seen"; echo "{exited}"; fi;; '
+            )
+            stubs["systemctl"] = stubs["systemctl"].replace(old, new)
         for name, body in stubs.items():
             path = bin_dir / name
             path.write_text(body)
@@ -102,8 +116,8 @@ class DiagnoseOffsiteBackupUnit(unittest.TestCase):
 
     def test_non_255_exit_does_not_classify_old_or_current_journal(self):
         result = run(
-            "Permission denied (publickey).", status="0",
-            stale_log="Permission denied (publickey).",
+            "Permission denied (publickey).", status="0", result="success",
+            active="inactive", sub="dead", stale_log="Permission denied (publickey).",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("journal_scope=UNAVAILABLE", result.stdout)
@@ -117,6 +131,36 @@ class DiagnoseOffsiteBackupUnit(unittest.TestCase):
         self.assertIn("failure_class=NOT_EXIT_255", result.stdout)
         self.assertNotIn("SSH_AUTH_KEY_REJECTED", result.stdout)
         self.assertIn("mutations=NONE", result.stdout)
+
+    def test_unproven_completion_stays_unknown(self):
+        cases = [
+            {"exited": "0"},
+            {"exited": "unknown"},
+            {"load": "not-found"},
+            {"active": "active", "sub": "running"},
+            {"active": "activating", "sub": "start"},
+        ]
+        for overrides in cases:
+            with self.subTest(overrides=overrides):
+                args = {"status": "0", "result": "success", "active": "inactive",
+                        "sub": "dead", **overrides}
+                out = run("Permission denied (publickey).", **args)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertIn("failure_class=UNKNOWN_EXIT_255_NEEDS_LOG", out.stdout)
+                self.assertIn("journal_scope=UNAVAILABLE", out.stdout)
+                self.assertNotIn("SSH_AUTH_KEY_REJECTED", out.stdout)
+
+    def test_changing_snapshot_discards_classification(self):
+        for status in ("0", "255"):
+            out = run("Permission denied (publickey).", status=status, next_exited="123457")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("failure_class=UNKNOWN_EXIT_255_NEEDS_LOG", out.stdout)
+            self.assertIn("journal_scope=UNAVAILABLE", out.stdout)
+
+    def test_zero_invocation_id_is_not_a_journal_identity(self):
+        out = run("Permission denied (publickey).", invocation="0" * 32)
+        self.assertIn("journal_scope=UNAVAILABLE", out.stdout)
+        self.assertIn("failure_class=UNKNOWN_EXIT_255_NEEDS_LOG", out.stdout)
 
     def test_script_is_read_only(self):
         code = "\n".join(
@@ -144,7 +188,7 @@ class DiagnoseOffsiteBackupUnit(unittest.TestCase):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, code)
         self.assertIn("kv metadata_paths_exposed no", code)
-        result = run("nothing special")
+        result = run("nothing special", active="/root/private_key.pem", sub="")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("/root/private_key.pem", result.stdout)
         self.assertIn("active_state=unknown/", result.stdout)
@@ -155,7 +199,8 @@ class DiagnoseOffsiteBackupUnit(unittest.TestCase):
         queried = set(re.findall(r"\bshow(?:_enum)?\s+([A-Za-z]+)", code))
         self.assertEqual(
             queried,
-            {"LoadState", "ActiveState", "SubState", "Result", "ExecMainStatus", "InvocationID"},
+            {"LoadState", "ActiveState", "SubState", "Result", "ExecMainStatus",
+             "InvocationID", "ExecMainExitTimestampMonotonic"},
         )
 
 
