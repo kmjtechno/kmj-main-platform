@@ -37,9 +37,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'modelfabric-codebridge-native-admission-contract-20261206',
         title: 'ModelFabric: CodeBridge native free-cloud admission contract',
         state: 'active',
-        detail: 'SOURCE ONLY: native coding tickets attest an exact verified zero-price cloud route, current private-source consent and single-use request binding. The server checks quota and stored ticket identity; revoked consent or nonzero prices deny admission. No paid or local inference fallback is enabled.',
+        detail: 'SOURCE ONLY: native coding tickets are bound to a single eligible verified-zero route and exact private-source request consent. PR #1393 extends the existing source with provider-reported positive free-model quota eligibility for either documented boolean OpenRouter account-tier value; every historical usage/BYOK counter must still be explicitly zero, with exact catalog all-zero prices. A successful native coding response must also have an actual exact-zero cost witness before its patch may be returned; nonzero, unknown, malformed and replayed responses fail closed. Paid and local fallback remain denied.',
         evidence:
-            'Draft PR #1369 adds native admission compatibility and negative consent and pricing regressions. Exact-head CI, independent review, provider-account evidence and authorized runtime activation remain required; no production inference or credential enrollment is claimed.',
+            'PR #1393 (CI/review pending) contains five offline quota/pricing regression cases, two exact native coding cost-receipt negatives and updated synthetic device fixture. This is source-only: no provider account/key was enrolled, no live provider request sent and no billing/owner consent proven. Genuine protected device enrollment, actual free quota, private-source permissions, signed rollout, real coding task and independent QA remain required.',
     },
     {
         id: 'enterprise-mail-attachment-mime-20261206',

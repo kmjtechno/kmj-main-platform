@@ -251,7 +251,8 @@ final class ModelFabricApiTest extends TestCase
             && $request['provider']['max_price']['completion'] === 0
             && $request['provider']['allow_fallbacks'] === false
             && $request['provider']['data_collection'] === 'deny'
-            && $request['provider']['zdr'] === true);
+            && $request['provider']['zdr'] === true
+            && $request['usage']['include'] === true);
     }
 
     public function test_strict_coding_rejects_incomplete_provider_output(): void
@@ -288,6 +289,43 @@ final class ModelFabricApiTest extends TestCase
 
         $this->postJson('/api/modelfabric/v1/chat/completions', $body, [...$headers, 'X-ModelFabric-Admission-Ticket' => $ticket])
             ->assertOk()->assertJsonPath('choices.0.message.content', $content);
+        Http::assertSentCount(5);
+    }
+
+    public function test_native_coding_rejects_nonzero_reported_charge_after_upstream_completion(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter',
+            'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        // Even an underflow-shaped amount must not be accepted as exact zero.
+        $this->fakeNativeOpenRouter('do not apply patch', 'stop', 5, '1e-9999');
+        $plain = $this->token();
+        $body = ['messages' => [['role' => 'user', 'content' => 'synthetic patch']], 'max_tokens' => 1024];
+        $ticket = $this->nativeTicket($plain, $body);
+        $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
+            'Authorization' => 'Bearer '.$plain,
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Admission-Ticket' => $ticket,
+        ])->assertStatus(502)->assertJsonPath('error.code', 'RESPONSE_COST_REPORTED_NONZERO');
+        Http::assertSentCount(5);
+    }
+
+    public function test_native_coding_requires_a_provider_cost_receipt_or_denies_completion(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter',
+            'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('do not apply unknown-cost patch', 'stop', 5, null);
+        $plain = $this->token();
+        $body = ['messages' => [['role' => 'user', 'content' => 'synthetic patch']], 'max_tokens' => 1024];
+        $ticket = $this->nativeTicket($plain, $body);
+        $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
+            'Authorization' => 'Bearer '.$plain,
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Admission-Ticket' => $ticket,
+        ])->assertStatus(502)->assertJsonPath('error.code', 'RESPONSE_COST_NOT_VERIFIED_ZERO');
         Http::assertSentCount(5);
     }
 
@@ -737,7 +775,7 @@ final class ModelFabricApiTest extends TestCase
         return $ticket;
     }
 
-    private function fakeNativeOpenRouter(string $content, string $finish = 'stop', int $remaining = 5): void
+    private function fakeNativeOpenRouter(string $content, string $finish = 'stop', int $remaining = 5, int|string|null $reportedCost = 0): void
     {
         $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
         Http::fake([
@@ -748,7 +786,10 @@ final class ModelFabricApiTest extends TestCase
                 'free_model_daily_requests' => ['limit' => 50, 'used' => 50 - $remaining, 'remaining' => $remaining],
             ]]),
             'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0', 'request' => '0']]]]),
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => $content], 'finish_reason' => $finish]]]),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => $content], 'finish_reason' => $finish]],
+                'usage' => ['cost' => $reportedCost],
+            ]),
         ]);
     }
 

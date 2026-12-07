@@ -685,7 +685,8 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
             && $request['messages'][0]['content'] === 'synthetic reviewed source'
             && $request['provider']['allow_fallbacks'] === false
             && $request['provider']['max_price']['prompt'] === 0
-            && $request['provider']['max_price']['completion'] === 0);
+            && $request['provider']['max_price']['completion'] === 0
+            && $request['usage']['include'] === true);
         $this->nativeDeviceRequest($pilot)->assertForbidden();
         DB::table('ai_model_tokens')->update(['expires_at' => now()->subSecond()]);
         $renewed = app(ModelFabricDeviceCredential::class)->issue($pilot['credential']);
@@ -836,7 +837,10 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
                 ]]);
             },
             'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0', 'request' => '0']]]]),
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'synthetic patch'], 'finish_reason' => 'stop']]]),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'synthetic patch'], 'finish_reason' => 'stop']],
+                'usage' => ['cost' => 0],
+            ]),
         ]);
     }
 
