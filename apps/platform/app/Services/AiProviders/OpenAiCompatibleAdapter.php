@@ -341,6 +341,18 @@ final class OpenAiCompatibleAdapter
             if ($response->json('choices.0.finish_reason') !== 'stop' || mb_strlen($content) > self::MAX_CODING_CHARS || str_contains($content, "\0")) {
                 return $fail('incomplete_coding_output');
             }
+            // Catalog pricing and account quota are PRE-dispatch facts, not a
+            // receipt for this completion. Never mark a source-code patch
+            // successful without provider-reported exact zero charged cost.
+            // Use the existing bounded, pinned OpenRouter receipt verifier;
+            // it cannot start a second inference request or paid fallback.
+            if ($dispatchAllowed !== null && $dispatchAllowed() !== true) {
+                return $fail('native_device_consent_invalid');
+            }
+            $receiptError = $this->structuredZeroReceipt($response, $target['base'], $target['host'], $target['ip'], $apiKey);
+            if ($receiptError !== null) {
+                return $fail($receiptError);
+            }
 
             return ['ok' => true, 'content' => $content, 'error_code' => null, 'rate' => $rate];
         }

@@ -836,7 +836,10 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
                 ]]);
             },
             'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0', 'request' => '0']]]]),
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'synthetic patch'], 'finish_reason' => 'stop']]]),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'synthetic patch'], 'finish_reason' => 'stop']],
+                'usage' => ['cost' => 0],
+            ]),
         ]);
     }
 

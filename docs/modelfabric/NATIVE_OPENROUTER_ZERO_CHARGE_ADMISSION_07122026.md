@@ -47,3 +47,24 @@ No provider pricing or data-handling assertion may be created from these tests.
    generation zero-cost receipt before calling any workflow fully operational.
 
 Documentation: https://openrouter.ai/docs/api-reference/limits
+
+## Per-generation zero-cost acceptance
+
+For native coding (not just structured-output playground drafts), a completed
+provider reply now requires an **actual exact-zero cost witness** before the
+result is returned. Provider-reported `usage.cost=0` is accepted; otherwise
+the existing pinned, bounded `GET /api/v1/generation?id=...` readback must
+show both `total_cost=0` and `is_byok=false`. Unknown cost, malformed ID,
+rejected receipt, underflow-shaped nonzero price or lost authorization is FAIL.
+The lookup is read-only; it never makes a second model inference.
+
+Upstream may already have processed a request before a nonzero amount is
+reported. This guard cannot undo an unexpected provider charge; therefore
+pre-dispatch all-zero catalog/pricing and quota admission remain mandatory.
+This update prevents *false success* and allows independent anomaly review,
+not a promise of money-back or confirmed live billing until real owner
+provider evidence is obtained.
+
+Main Platform's native device pilot controller intentionally continues to
+report `billing_verified: false`: an isolated successful receipt is not a
+reconciled account invoice. No artificial zero-cost claims are introduced.
