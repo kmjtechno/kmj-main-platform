@@ -16,7 +16,7 @@ mode="$1"
 script_dir="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 source="$script_dir/diagnose-offsite-backup-unit-20261029.sh"
 target=/usr/local/libexec/kmj-main-platform-diagnose-offsite-backup-unit-20261029.sh
-expected_sha=fa1c311ce42318a88906be235cabae94e93b26beb85cd81867ed2aafaa4608aa
+expected_sha=77e69914a532ef81edfe8c0b9b61d95cf54c3e3734f65c53ce4fbc26d0700959
 [[ -f "$source" && ! -L "$source" ]] || block SOURCE_MISSING_OR_SYMLINK
 [[ "$(sha256sum "$source" | cut -d' ' -f1)" == "$expected_sha" ]] || block SOURCE_HASH
 
