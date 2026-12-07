@@ -45,6 +45,16 @@ class OwnerVaultTimerInstallContract(unittest.TestCase):
         self.assertNotIn("kmj-v3-dual-local-health", self.text)
         self.assertNotIn("offsite-age-recipients", self.text)
 
+    def test_source_is_backed_up_before_install_and_rollback_restores_it(self):
+        self.assertIn('mktemp -d /root/.kmj-owner-vault-timer-backup.', self.text)
+        self.assertIn('for f in "$DST" "$SVC" "$TMR"; do', self.text)
+        self.assertLess(self.text.index('backup_dir="$(mktemp'),
+                        self.text.index('install -o root -g root -m 0750 "$SRC" "$DST"'))
+        self.assertIn('rollback; die DST_INSTALL_FAILED 4', self.text)
+        self.assertIn('rollback; die INSTALLED_SHA_MISMATCH 4', self.text)
+        self.assertIn('[[ ! -L "$f" ]] || die INSTALLED_PATH_SYMLINK', self.text)
+        self.assertIn('cp -p -- "$backup_dir/$(basename "$f").prev" "$f"', self.text)
+
     def test_rolls_back_on_unit_verification_failure(self):
         self.assertIn("systemd-analyze verify", self.text)
         self.assertIn("rollback; die UNIT_VERIFY_FAILED", self.text)
