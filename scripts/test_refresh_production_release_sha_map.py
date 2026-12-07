@@ -57,6 +57,110 @@ class TransactionTests(unittest.TestCase):
         write.assert_not_called()
         reload.assert_not_called()
 
+
+class MissingCurrentRecoveryTests(unittest.TestCase):
+    def test_http_identity_distinguishes_missing_from_wrong_or_malformed(self):
+        sha = "a" * 40
+        base = "HTTP/2 200\r\n\r\nKMJ_HTTP_STATUS=200"
+        self.assertEqual(m.http_identity(base), "")
+        self.assertEqual(m.http_identity(
+            "HTTP/2 200\r\nX-KMJ-Deploy-SHA: " + sha + "\r\nKMJ_HTTP_STATUS=200"), sha)
+        for response in (
+            None, "", "HTTP/2 302\nKMJ_HTTP_STATUS=302",
+            "HTTP/2 200\nHTTP/2 200\nKMJ_HTTP_STATUS=200",
+            "HTTP/2 200\nX-KMJ-Deploy-SHA: malformed\nKMJ_HTTP_STATUS=200",
+            "HTTP/2 200\nX-KMJ-Deploy-SHA: " + sha
+            + "\nX-KMJ-Deploy-SHA: " + sha + "\nKMJ_HTTP_STATUS=200",
+            "HTTP/2 200\nX-KMJ-Deploy-SHA:\nKMJ_HTTP_STATUS=200",
+        ):
+            with self.subTest(response=response):
+                self.assertIsNone(m.http_identity(response))
+
+    def test_discovery_requires_full_clean_git_identity(self):
+        import re
+        sha = "a" * 40
+        gate = Mock(RELEASE_RE=re.compile(r"platform-[a-f0-9]{12}"),
+                    SHA_RE=re.compile(r"[a-f0-9]{40}"),
+                    RELEASES=Path("/home/kmjprod/releases"))
+        gate.fixed_run.return_value = sha
+        gate.candidate_sha.return_value = sha
+        self.assertEqual(m.discover_current_sha(gate, "platform-" + sha[:12]), sha)
+        self.assertEqual(gate.fixed_run.call_args.args[0][:5],
+                         ["/usr/sbin/runuser", "-u", "kmjprod", "--", "/usr/bin/git"])
+        gate.candidate_sha.return_value = ""
+        with self.assertRaisesRegex(ValueError, "CURRENT_GIT_IDENTITY"):
+            m.discover_current_sha(gate, "platform-" + sha[:12])
+        gate.candidate_sha.return_value = sha
+        with self.assertRaisesRegex(ValueError, "CURRENT_GIT_IDENTITY"):
+            m.discover_current_sha(gate, "platform-" + "b" * 12)
+
+    def test_recovery_binding_requires_loaded_map_header_and_live_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "map.conf"
+            public = root / "public"
+            public.mkdir()
+            conf = ('# configuration file ' + str(path) + ':\n'
+                    + 'root ' + str(public) + ';\n'
+                    + 'add_header X-KMJ-Deploy-SHA $kmj_production_release_sha;\n')
+            m.assert_nginx_binding(conf, path, public)
+            for malformed, reason in (
+                (conf.replace(str(path), str(root / "other.conf")), "MAP_NOT_LOADED"),
+                (conf.replace("X-KMJ-Deploy-SHA", "X-Other"), "SHA_HEADER"),
+                (conf.replace(str(public), str(root / "other")), "LIVE_ROOT"),
+            ):
+                with self.assertRaisesRegex(ValueError, reason):
+                    m.assert_nginx_binding(malformed, path, public)
+
+    def test_dual_https_witness_recovers_only_missing_baseline(self):
+        sha = "a" * 40
+        for invalid in ((sha, ""), ("b" * 40, ""), (None, "")):
+            self.assertFalse(m.recovery_witness(
+                "old", "new", lambda: "old", lambda: invalid, sha))
+        self.assertTrue(m.recovery_witness(
+            "old", "new", lambda: "old", lambda: ("", ""), sha))
+        probe = Mock(side_effect=[("", sha), (sha, sha)])
+        sleep = Mock()
+        self.assertTrue(m.recovery_witness(
+            "old", "new", lambda: "new", probe, sha, sleep))
+        sleep.assert_called_once_with(1)
+        wrong = Mock(return_value=(sha, "b" * 40))
+        self.assertFalse(m.recovery_witness(
+            "old", "new", lambda: "new", wrong, sha, sleep))
+        wrong.assert_called_once()
+
+    def test_missing_map_repair_rolls_back_unverified_public_sha(self):
+        sha = "a" * 40
+        current = ["old"]
+        def write(value):
+            current[0] = value
+        def probe():
+            return ("", "") if current[0] == "old" else (sha, "b" * 40)
+        def witness():
+            return m.recovery_witness("old", "new", lambda: current[0],
+                                      probe, sha, lambda _: None)
+        reload = Mock()
+        with self.assertRaisesRegex(ValueError, "POST_MAP_WITNESS"):
+            m.transaction("old", "new", lambda: True, write, Mock(), reload, witness)
+        self.assertEqual(current[0], "old")
+        self.assertEqual(reload.call_count, 2)
+
+    def test_missing_map_repair_succeeds_only_after_exact_dual_readback(self):
+        sha = "a" * 40
+        current = ["old"]
+        def write(value):
+            current[0] = value
+        def probe():
+            return ("", "") if current[0] == "old" else (sha, sha)
+        def witness():
+            return m.recovery_witness("old", "new", lambda: current[0],
+                                      probe, sha, lambda _: None)
+        self.assertEqual(m.transaction(
+            "old", "new", lambda: True, write, Mock(), Mock(), witness),
+            "MAP_REFRESHED")
+        self.assertEqual(current[0], "new")
+
+
 class UnitContractTests(unittest.TestCase):
     def test_admission_depends_on_fixed_preparation_unit(self):
         root = Path(__file__).resolve().parents[1] / "infra/server/systemd"
