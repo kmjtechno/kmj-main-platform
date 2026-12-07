@@ -81,6 +81,29 @@ class OwnerVaultTimerInstallContract(unittest.TestCase):
         self.assertIn('mkdir -m 0700 -- "$vault"', self.text)
         self.assertIn('"$(stat -c \'%u:%a\' -- "$vault")" == 0:700', self.text)
 
+    def test_failed_timer_enable_restores_previous_enabled_and_active_state(self):
+        # A failed enable --now can leave a timer partly enabled or running.
+        # Rollback must restore the state seen BEFORE overwriting the units.
+        self.assertIn('timer_enabled_before="$(systemctl is-enabled', self.text)
+        self.assertIn('timer_active_before="$(systemctl is-active', self.text)
+        self.assertIn('TIMER_PREVIOUS_ENABLE_STATE_UNSUPPORTED', self.text)
+        self.assertIn('TIMER_PREVIOUS_ACTIVE_STATE_UNSUPPORTED', self.text)
+        self.assertIn('timer_enable_attempted=0', self.text)
+        self.assertIn('timer_enable_attempted=1', self.text)
+        self.assertIn('if (( timer_enable_attempted )); then', self.text)
+        self.assertIn('systemctl disable --now kmj-owner-key-vault.timer', self.text)
+        self.assertIn('systemctl enable kmj-owner-key-vault.timer || failed=1', self.text)
+        self.assertIn('systemctl start kmj-owner-key-vault.timer || failed=1', self.text)
+        self.assertIn('enabled_after="$(systemctl is-enabled', self.text)
+        self.assertIn('active_after="$(systemctl is-active', self.text)
+        self.assertIn('"$enabled_after" == "$timer_enabled_before"', self.text)
+        self.assertIn('"$active_after" == "$timer_active_before"', self.text)
+        self.assertLess(self.text.index('timer_enabled_before="$(systemctl'),
+                        self.text.index('install -o root -g root -m 0750'))
+        self.assertLess(self.text.index('timer_enable_attempted=1'),
+                        self.text.index('systemctl enable --now kmj-owner-key-vault.timer'))
+        self.assertIn('OWNER_VAULT_TIMER=ROLLBACK_UNVERIFIED', self.text)
+
     def test_rolls_back_on_unit_verification_failure(self):
         self.assertIn("systemd-analyze verify", self.text)
         self.assertIn("rollback; die UNIT_VERIFY_FAILED", self.text)
