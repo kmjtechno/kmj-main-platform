@@ -103,11 +103,13 @@ def pinned_runner(path):
 
 
 def copy_trees(work, sources):
+    import grp
+    gid = grp.getgrnam("kmjstage").gr_gid
     for label, source in zip(("previous", "candidate"), sources):
         destination = work / label
         destination.mkdir(mode=0o750)
         subprocess.run([
-            "/usr/bin/rsync", "-r", "-t", "--no-links", "--no-devices",
+            "/usr/bin/rsync", "-r", "-t", "-o", "-g", "--no-links", "--no-devices",
             "--no-specials", "--chown=root:kmjstage", "--chmod=D750,F640",
             "--exclude=.env*", "--exclude=/storage", "--exclude=/public/storage",
             "--exclude=/node_modules", "--exclude=/.git", "--exclude=/bootstrap/cache/*.php",
@@ -118,12 +120,13 @@ def copy_trees(work, sources):
             for name in dirs + files:
                 s = (Path(base) / name).lstat()
                 need((stat.S_ISDIR(s.st_mode) or stat.S_ISREG(s.st_mode))
-                     and s.st_uid == 0 and not s.st_mode & 0o022, "COPIED_TREE_UNSAFE")
+                     and s.st_uid == 0 and s.st_gid == gid and not s.st_mode & 0o022,
+                     "COPIED_TREE_UNSAFE")
         need((destination / "artisan").is_file() and
              (destination / "vendor/autoload.php").is_file(), "COPY_INCOMPLETE")
 
 
-def sandbox_argv(work, sha):
+def sandbox_argv(work, sha, host_netns):
     return [
         "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect",
         "-p", "DynamicUser=yes", "-p", "SupplementaryGroups=kmjstage",
@@ -137,16 +140,28 @@ def sandbox_argv(work, sha):
         "-p", "MemoryMax=3G", "-p", "CPUQuota=200%", "-p", "TasksMax=256",
         "-p", "RuntimeMaxSec=3500s",
         "/usr/bin/python3", "-I", "-B", str(work / "launcher.py"),
-        "--sandbox", "--candidate-sha", sha, "--work", str(work)
+        "--sandbox", "--candidate-sha", sha, "--work", str(work),
+        "--host-netns", str(host_netns)
     ]
 
 
-def sandbox(work, sha):
+def inaccessible(path):
+    try:
+        path.stat()
+        return False
+    except (FileNotFoundError, PermissionError):
+        return True
+
+
+def sandbox(work, sha, host_netns):
     need(os.geteuid() != 0 and SHA.fullmatch(sha) and
          work.parent == Path("/var/lib") and work.name.startswith(WORK_PREFIX),
          "SANDBOX_SCOPE")
-    need(not Path("/home/kmjprod/current").exists() and
-         not Path("/run/postgresql/.s.PGSQL.5432").exists(), "HOST_NOT_ISOLATED")
+    need(type(host_netns) is int and host_netns > 0 and
+         os.stat("/proc/self/ns/net").st_ino != host_netns and
+         inaccessible(Path("/home/kmjprod/current")) and
+         inaccessible(Path("/home/kmjstage/htdocs")) and
+         inaccessible(Path("/run/postgresql/.s.PGSQL.5432")), "HOST_NOT_ISOLATED")
     for name in ("initdb", "pg_ctl", "psql", "pg_restore", "createdb"):
         need((PG / name).is_file(), "PG18_MISSING")
     with tempfile.TemporaryDirectory(prefix="kmj-pg18-rehearsal-") as tmp:
@@ -232,7 +247,7 @@ def root_run(sha, expected):
         tar = subprocess.Popen(["/usr/bin/tar", "-xOzf", str(bundle), "database.dump"],
                                cwd="/", env=ENV, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
-            result = subprocess.run(sandbox_argv(work, sha), stdin=tar.stdout,
+            result = subprocess.run(sandbox_argv(work, sha, os.stat("/proc/self/ns/net").st_ino), stdin=tar.stdout,
                                     cwd="/", env=ENV, stderr=subprocess.DEVNULL,
                                     timeout=3600)
         finally:
@@ -254,15 +269,16 @@ def main():
     parser.add_argument("--candidate-sha", required=True)
     parser.add_argument("--expected-release", default="")
     parser.add_argument("--work", type=Path)
+    parser.add_argument("--host-netns", type=int)
     a = parser.parse_args()
     os.umask(0o077)
     try:
         if a.run:
-            need(a.work is None, "ROOT_WORK_OVERRIDE_FORBIDDEN")
+            need(a.work is None and a.host_netns is None, "ROOT_WORK_OVERRIDE_FORBIDDEN")
             root_run(a.candidate_sha, a.expected_release)
         else:
             need(a.work is not None and not a.expected_release, "SANDBOX_ARGUMENTS")
-            sandbox(a.work, a.candidate_sha)
+            sandbox(a.work, a.candidate_sha, a.host_netns)
         return 0
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
         reason = str(exc)
