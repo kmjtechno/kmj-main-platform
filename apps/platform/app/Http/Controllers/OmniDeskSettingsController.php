@@ -82,7 +82,7 @@ final class OmniDeskSettingsController
         $row = DB::table('omnidesk_settings')->where('id', 1)->first();
 
         return [
-            'relay_enabled' => (bool) ($row?->relay_enabled ?? false),
+            'relay_enabled' => (bool) ($row->relay_enabled ?? false),
             'relay_url' => $row?->relay_url,
         ];
     }
