@@ -74,7 +74,7 @@ class PG18Contract(unittest.TestCase):
             "PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=PASS",
             "PG18_POPULATED_PRIOR_SCHEMA_UPGRADE=PASS",
             "VENDOR.PREUPGRADE.A", "VENDOR.PREUPGRADE.B",
-            "latest", "expected", "LIMIT 10", "migrate:rollback --step=10",
+            "latest", "expected", "LIMIT 11", "migrate:rollback --step=11", "PG18_UPGRADE_OMNIDESK_RELAY_SETTINGS_EMPTY=PASS",
             "2026_12_06_203000_add_kmj_mail_attachment_manifest",
             "2026_12_06_201500_add_native_dispatch_fence_to_ai_model_device_consents",
             "PG18_UPGRADE_NATIVE_DISPATCH_FENCE=PASS",
