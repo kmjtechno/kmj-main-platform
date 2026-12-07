@@ -47,9 +47,10 @@ final class OmniDeskSettingsController
                 'regex:~\Awss://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/[a-z0-9/_-]+\z~i',
             ],
         ]);
+        $url = $input['relay_url'] ?? null;
         $changes = [
             'relay_enabled' => $request->boolean('relay_enabled'),
-            'relay_url' => $input['relay_url'] ?? null,
+            'relay_url' => $url === null ? null : 'wss://'.substr($url, 6),
         ];
         if (array_key_exists('relay_lite_mode', $input)) {
             $changes['relay_lite_mode'] = $request->boolean('relay_lite_mode');

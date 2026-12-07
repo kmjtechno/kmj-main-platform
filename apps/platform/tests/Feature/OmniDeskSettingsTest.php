@@ -57,8 +57,8 @@ final class OmniDeskSettingsTest extends TestCase
                 ->assertUnprocessable()->assertJsonValidationErrors('relay_url');
         }
         $url = 'wss://relay.example.com/relay';
-        $this->put(self::OWNER, ['relay_enabled' => true, 'relay_url' => $url])->assertRedirect(self::OWNER);
-        $this->getJson(self::CLIENT)->assertOk()->assertJsonPath('relay_lite_mode', false);
+        $this->put(self::OWNER, ['relay_enabled' => true, 'relay_url' => 'WSS://relay.example.com/relay'])->assertRedirect(self::OWNER);
+        $this->getJson(self::CLIENT)->assertOk()->assertJsonPath('relay_url', $url)->assertJsonPath('relay_lite_mode', false);
         $this->putJson(self::OWNER, ['relay_enabled' => true, 'relay_url' => $url, 'relay_lite_mode' => 'invalid'])
             ->assertUnprocessable()->assertJsonValidationErrors('relay_lite_mode');
         $this->put(self::OWNER, ['relay_enabled' => true, 'relay_url' => $url, 'relay_lite_mode' => true])->assertRedirect(self::OWNER);
