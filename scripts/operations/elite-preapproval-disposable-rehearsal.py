@@ -109,7 +109,7 @@ def copy_trees(work, sources):
         destination = work / label
         destination.mkdir(mode=0o750)
         subprocess.run([
-            "/usr/bin/rsync", "-r", "-t", "-o", "-g", "--no-links", "--no-devices",
+            "/usr/bin/rsync", "-r", "-t", "-o", "-g", "-p", "--no-links", "--no-devices",
             "--no-specials", "--chown=root:kmjstage", "--chmod=D750,F640",
             "--exclude=.env*", "--exclude=/storage", "--exclude=/public/storage",
             "--exclude=/node_modules", "--exclude=/.git", "--exclude=/bootstrap/cache/*.php",
@@ -120,7 +120,8 @@ def copy_trees(work, sources):
             for name in dirs + files:
                 s = (Path(base) / name).lstat()
                 need((stat.S_ISDIR(s.st_mode) or stat.S_ISREG(s.st_mode))
-                     and s.st_uid == 0 and s.st_gid == gid and not s.st_mode & 0o022,
+                     and s.st_uid == 0 and s.st_gid == gid and not s.st_mode & 0o022
+                     and stat.S_IMODE(s.st_mode) == (0o750 if stat.S_ISDIR(s.st_mode) else 0o640),
                      "COPIED_TREE_UNSAFE")
         need((destination / "artisan").is_file() and
              (destination / "vendor/autoload.php").is_file(), "COPY_INCOMPLETE")
