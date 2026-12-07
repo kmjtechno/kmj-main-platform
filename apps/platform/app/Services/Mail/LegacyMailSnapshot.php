@@ -132,7 +132,7 @@ final class LegacyMailSnapshot
     }
 
     /**
-     * @param list<array<string, mixed>> $originals
+     * @param  list<array<string, mixed>>  $originals
      * @return list<array<string, mixed>>
      */
     private function readProjections(int $ownerId, array $originals): array
