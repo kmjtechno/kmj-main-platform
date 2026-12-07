@@ -222,6 +222,72 @@ def digest_file(path):
     return h.hexdigest()
 
 
+def unique_manifest_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        need(key not in result, 'MANIFEST_DUPLICATE_KEY')
+        result[key] = value
+    return result
+
+
+def read_private_manifest(path):
+    before = os.lstat(path)
+    need(stat.S_ISREG(before.st_mode) and before.st_uid == os.geteuid() and
+         before.st_nlink == 1 and not before.st_mode & 0o077 and
+         0 < before.st_size < 4096, 'MANIFEST_FILE_UNSAFE')
+    fd = os.open(path, F)
+    try:
+        need(identity(os.fstat(fd)) == identity(before), 'MANIFEST_INODE_CHANGED')
+        content = os.read(fd, 4096)
+        need(len(content) == before.st_size and
+             identity(os.fstat(fd)) == identity(before) and
+             identity(os.lstat(path)) == identity(before), 'MANIFEST_CHANGED')
+        return json.loads(content.decode('ascii'), object_pairs_hook=unique_manifest_pairs)
+    finally:
+        os.close(fd)
+
+
+def verify_existing_snapshot(output, stage_sha, candidate_sha):
+    """Rehash one exact private snapshot for restart/readback, never restore.
+
+    This verifies archived bytes against the original root-only manifest.
+    It is NOT live-source parity, quiescence, offsite or owner approval.
+    """
+    need(real_dir(output.parent) and output.parent.lstat().st_uid == os.geteuid() and
+         not stat.S_IMODE(output.parent.lstat().st_mode) & 0o077,
+         'BACKUP_PARENT_UNSAFE')
+    need(real_dir(output) and output.lstat().st_uid == os.geteuid() and
+         not stat.S_IMODE(output.lstat().st_mode) & 0o077,
+         'SNAPSHOT_DIRECTORY_UNSAFE')
+    report = read_private_manifest(output / 'manifest.json')
+    need(type(report) is dict and set(report) == {
+        'schema', 'stageSha', 'candidateSha', 'storageFiles', 'artworkFiles',
+        'storageBytes', 'artworkBytes', 'storageTarSha256', 'artworkTarSha256',
+        'offsiteRestoreVerified', 'productionApproval',
+    }, 'SNAPSHOT_MANIFEST_SCHEMA')
+    need(report['schema'] == 'kmj.stage.artwork-snapshot.v1' and
+         report['stageSha'] == stage_sha and report['candidateSha'] == candidate_sha and
+         report['offsiteRestoreVerified'] is False and
+         report['productionApproval'] is False, 'SNAPSHOT_IDENTITY_MISMATCH')
+    for key in ('storageFiles', 'artworkFiles', 'storageBytes', 'artworkBytes'):
+        need(type(report[key]) is int and 0 <= report[key] <= MAX_BYTES,
+             'SNAPSHOT_COUNTER_INVALID')
+    for filename, digest_key in (
+        ('storage.tar.gz', 'storageTarSha256'),
+        ('artwork.tar.gz', 'artworkTarSha256'),
+    ):
+        want = report[digest_key]
+        need(isinstance(want, str) and re.fullmatch(r'[a-f0-9]{64}', want),
+             'SNAPSHOT_SHA_INVALID')
+        archive = output / filename
+        st = os.lstat(archive)
+        need(stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and
+             st.st_nlink == 1 and not st.st_mode & 0o077,
+             'SNAPSHOT_ARCHIVE_UNSAFE')
+        need(digest_file(archive) == want, 'SNAPSHOT_ARCHIVE_DIGEST_MISMATCH')
+    return report
+
+
 def write_snapshot(storage, artwork, output, stage_sha, candidate_sha):
     """New private directory only. Existing names are never overwritten."""
     need(real_dir(output.parent) and output.parent.lstat().st_uid == os.geteuid()
@@ -282,7 +348,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--expected-stage-sha', required=True)
     parser.add_argument('--candidate-sha', required=True)
-    parser.add_argument('--backup', action='store_true')
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument('--backup', action='store_true')
+    actions.add_argument('--verify-existing', action='store_true')
     args = parser.parse_args(argv)
     try:
         need(os.geteuid() == 0 and socket.gethostname().split('.')[0] == 'KMJ-elite',
@@ -291,6 +359,14 @@ def main(argv=None):
              args.candidate_sha != args.expected_stage_sha, 'CANDIDATE_INVALID')
         os.umask(0o077)
         storage, artwork = fixed_sources(STAGE, args.expected_stage_sha)
+        if args.verify_existing:
+            # Only the original root-owned, immutable archive set is read;
+            # do not call this a source parity check or production authorization.
+            verify_existing_snapshot(BACKUP_ROOT / args.candidate_sha,
+                                     args.expected_stage_sha, args.candidate_sha)
+            print('STAGE_ARTWORK_EXISTING_SNAPSHOT=SHA256_VERIFIED')
+            print('OFFSITE_RESTORE=NOT_VERIFIED PRODUCTION=UNCHANGED')
+            return 0
         if not args.backup:
             print('STAGE_ARTWORK_PREFLIGHT=PASS BACKUP=NOT_ATTEMPTED')
             return 0
