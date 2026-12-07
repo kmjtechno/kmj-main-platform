@@ -440,7 +440,7 @@ export default function OperatorOps({
             {
                 preserveScroll: true,
                 onError: showIntentError,
-                onSuccess: showIntentQueued
+                onSuccess: showIntentQueued,
                 onFinish: () => setActivationRequesting(false),
             },
         );
@@ -488,7 +488,7 @@ export default function OperatorOps({
             {
                 preserveScroll: true,
                 onError: showIntentError,
-                onSuccess: showIntentQueued
+                onSuccess: showIntentQueued,
                 onFinish: () => setAdmissionRequesting(false),
             },
         );
@@ -536,7 +536,7 @@ export default function OperatorOps({
             {
                 preserveScroll: true,
                 onError: showIntentError,
-                onSuccess: showIntentQueued
+                onSuccess: showIntentQueued,
                 onFinish: () => setPrepareRequesting(false),
             },
         );
