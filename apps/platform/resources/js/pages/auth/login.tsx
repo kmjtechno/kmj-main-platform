@@ -84,7 +84,11 @@ export default function Login({ status, canResetPassword }: Props) {
                             </div>
 
                             <div className="flex items-center space-x-3">
-                                <Checkbox id="remember" name="remember" />
+                                <Checkbox
+                                    id="remember"
+                                    name="remember"
+                                    className="kmj-login-remember-target"
+                                />
                                 <Label htmlFor="remember">Remember me</Label>
                             </div>
 

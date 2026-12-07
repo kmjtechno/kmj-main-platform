@@ -243,4 +243,18 @@ final class EliteReleasePrepareIntentTest extends TestCase
                 ->assertInertia(fn ($page) => $page->where('releasePrepare.status', null));
         }
     }
+
+    public function test_inertia_prepare_conflict_preserves_pending_request_and_reports_inline_error(): void
+    {
+        $owner = $this->owner();
+        File::put($this->requestPath, 'pending');
+
+        $this->withHeader('X-Inertia', 'true');
+        $this->submit($owner, $this->request())
+            ->assertRedirect(route('operator.ops.index'))
+            ->assertSessionHasErrors('release_intent');
+
+        $this->assertSame('pending', File::get($this->requestPath));
+        $this->assertDatabaseCount('operator_action_audits', 0);
+    }
 }

@@ -195,7 +195,8 @@ function uptime(seconds: number | null): string {
 }
 
 function statusTone(status: string): string {
-    if (['healthy', 'fresh', 'enabled'].includes(status)) {
+    const alreadyLive = status === 'already_live_observed';
+    if (alreadyLive || ['healthy', 'fresh', 'enabled'].includes(status)) {
         return 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
     }
 
@@ -312,12 +313,29 @@ export default function OperatorOps({
     const [restarting, setRestarting] = useState(false);
     const [activationRequesting, setActivationRequesting] = useState(false);
     const [admissionRequesting, setAdmissionRequesting] = useState(false);
+    const [intentError, setIntentError] = useState<string | null>(null);
+    const [intentNotice, setIntentNotice] = useState<string | null>(null);
     const [qaAttested, setQaAttested] = useState(false);
     const [prepareRequesting, setPrepareRequesting] = useState(false);
     const [backupRollbackAttested, setBackupRollbackAttested] = useState(false);
     const [migrateAccepted, setMigrateAccepted] = useState(false);
 
+    const clearIntentFeedback = () => {
+        setIntentError(null);
+        setIntentNotice(null);
+    };
+
+    const showIntentError = (errors: Record<string, string>) => {
+        const fallback = 'Check release readiness before retrying.';
+        setIntentError(errors.release_intent ?? fallback);
+    };
+
+    const showIntentQueued = () => {
+        setIntentNotice('Request queued; check release readiness.');
+    };
+
     const refresh = () => {
+        clearIntentFeedback();
         setRefreshing(true);
         router.reload({
             only: [
@@ -410,6 +428,7 @@ export default function OperatorOps({
             return;
         }
 
+        clearIntentFeedback();
         setActivationRequesting(true);
         router.post(
             '/operator/ops/actions/release-activation-intent',
@@ -420,6 +439,8 @@ export default function OperatorOps({
             },
             {
                 preserveScroll: true,
+                onError: showIntentError,
+                onSuccess: showIntentQueued,
                 onFinish: () => setActivationRequesting(false),
             },
         );
@@ -454,6 +475,7 @@ export default function OperatorOps({
             return;
         }
 
+        clearIntentFeedback();
         setAdmissionRequesting(true);
         router.post(
             '/operator/ops/actions/release-admission-intent',
@@ -465,6 +487,8 @@ export default function OperatorOps({
             },
             {
                 preserveScroll: true,
+                onError: showIntentError,
+                onSuccess: showIntentQueued,
                 onFinish: () => setAdmissionRequesting(false),
             },
         );
@@ -499,6 +523,7 @@ export default function OperatorOps({
             return;
         }
 
+        clearIntentFeedback();
         setPrepareRequesting(true);
         router.post(
             '/operator/ops/actions/release-prepare-intent',
@@ -510,6 +535,8 @@ export default function OperatorOps({
             },
             {
                 preserveScroll: true,
+                onError: showIntentError,
+                onSuccess: showIntentQueued,
                 onFinish: () => setPrepareRequesting(false),
             },
         );
@@ -638,9 +665,11 @@ export default function OperatorOps({
                         {eliteRelease.captured_at_unix
                             ? `Root snapshot: ${formatIstStamp(eliteRelease.captured_at_unix * 1000)} · `
                             : 'No fresh root receipt · '}
-                        Deployment not triggered. Independent disaster recovery
-                        not verified. Google VPS is not a Main Platform
-                        dependency.
+                        {eliteRelease.status === 'already_live_observed'
+                            ? 'The approved release is already live. No further activation is needed. '
+                            : 'This snapshot does not trigger deployment. '}
+                        Independent disaster recovery not verified. Google VPS
+                        is not a Main Platform dependency.
                     </p>
                     <button
                         type="button"
@@ -653,6 +682,24 @@ export default function OperatorOps({
                         />
                         Check release readiness
                     </button>
+                    {intentError && (
+                        <p
+                            role="alert"
+                            className="mt-3 text-xs text-amber-600 dark:text-amber-300"
+                            data-testid="release-intent-error"
+                        >
+                            {intentError}
+                        </p>
+                    )}
+                    {intentNotice && (
+                        <p
+                            role="status"
+                            className="text-muted-foreground mt-3 text-xs"
+                            data-testid="release-intent-notice"
+                        >
+                            {intentNotice}
+                        </p>
+                    )}
                     <button
                         type="button"
                         onClick={requestActivation}

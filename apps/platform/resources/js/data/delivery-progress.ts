@@ -10,6 +10,22 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'login-remember-checkbox-hit-target-20261207',
+        title: 'Login: accessible Remember me hit target with preserved locked visual',
+        state: 'active',
+        detail: 'SOURCE ONLY: the 16px rendered Remember me checkbox remains visually centered while its actual Radix button receives a 24px hit area and retains its label, checked semantics, and keyboard focus order.',
+        evidence:
+            'Observed anonymous live Chrome semantic QA at desktop/tablet/mobile found one 16px native button on /login while 9/9 routes stayed healthy. Issue #1400 and this candidate regression cover the 16px checkbox found in source. Exact-head CI, authenticated browser verification, independent review and protected production release remain pending; existing live release is unchanged.',
+    },
+    {
+        id: 'elite-release-intent-conflict-feedback-20261207',
+        title: 'Elite release control: safe conflict and already-live feedback',
+        state: 'active',
+        detail: 'SOURCE ONLY: Inertia release intent conflicts return inline reconciliation feedback; non-Inertia HTTP 409 behavior, create-only inbox, owner authorization and root release gates remain unchanged. Already-live state is distinguished from a queued request.',
+        evidence:
+            'PR #1398 adds duplicate, stale, already-live and prepare conflict regressions. Exact-head CI, independent review and separately protected deployment of this fix remain required. The existing production release 3a4b96c3ed01 was independently observed live; this change is not deployed.',
+    },
+    {
         id: 'mail-legacy-source-snapshot-20261207',
         title: 'KMJ Mail: exact owner-scoped legacy migration snapshot',
         state: 'active',
