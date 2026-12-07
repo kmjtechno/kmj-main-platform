@@ -100,18 +100,18 @@ class OwnerKeyVaultTest(unittest.TestCase):
     def test_orphan_sidecar_is_not_overwritten(self):
         self.out.mkdir(mode=0o700)
         sidecar = self.out / "20261124T145907Z.tar.age.sha256"
-        sidecar.write_text("bad historical sidecar\\n")
+        sidecar.write_text("bad historical sidecar\n")
         sidecar.chmod(0o600)
         r = self.run_script()
         self.assertEqual(r.returncode, 7)
         self.assertIn("EXISTING_PAIR_INCOMPLETE", r.stderr)
-        self.assertEqual(sidecar.read_text(), "bad historical sidecar\\n")
+        self.assertEqual(sidecar.read_text(), "bad historical sidecar\n")
         self.assertFalse((self.out / "20261124T145907Z.tar.age").exists())
 
     def test_existing_sidecar_digest_mismatch_fails_closed(self):
         self.assertEqual(self.run_script().returncode, 0)
         sidecar = self.out / "20261124T145907Z.tar.age.sha256"
-        sidecar.write_text("0" * 64 + "  20261124T145907Z.tar.age\\n")
+        sidecar.write_text("0" * 64 + "  20261124T145907Z.tar.age\n")
         r = self.run_script()
         self.assertEqual(r.returncode, 7)
         self.assertIn("EXISTING_PAIR_DIGEST_MISMATCH", r.stderr)
