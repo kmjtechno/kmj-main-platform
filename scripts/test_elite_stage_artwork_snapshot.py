@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import stat
 import tarfile
 import tempfile
 import unittest
@@ -101,10 +102,26 @@ class SnapshotTests(unittest.TestCase):
                     t.addfile(item, io.BytesIO(data))
                 else:
                     t.addfile(item)
+        file_stat = (self.artwork / 'official-logo.png').stat()
+        expected_row = (
+            'file', 'product-artwork/official-logo.png',
+            a.hashlib.sha256(b'ARTWORK TEST BYTES').hexdigest(),
+            stat.S_IMODE(file_stat.st_mode), file_stat.st_uid, file_stat.st_gid,
+            int(file_stat.st_mtime),
+        )
         with self.assertRaisesRegex(a.Blocked, 'ARCHIVE_CONTENT_MISMATCH'):
-            a.verify_archive(out / 'artwork.tar.gz',
-                             [('file', 'product-artwork/official-logo.png',
-                               a.hashlib.sha256(b'ARTWORK TEST BYTES').hexdigest())])
+            a.verify_archive(out / 'artwork.tar.gz', [expected_row])
+        # Even correct file bytes cannot justify a backup whose permissions,
+        # ownership or modification time were changed inside the archive.
+        with tarfile.open(out / 'artwork.tar.gz', 'w:gz') as t:
+            item = tarfile.TarInfo('product-artwork/official-logo.png')
+            item.size = len(b'ARTWORK TEST BYTES')
+            item.mode = 0o777
+            item.uid, item.gid = file_stat.st_uid, file_stat.st_gid
+            item.mtime = int(file_stat.st_mtime)
+            t.addfile(item, io.BytesIO(b'ARTWORK TEST BYTES'))
+        with self.assertRaisesRegex(a.Blocked, 'ARCHIVE_METADATA_DRIFT'):
+            a.verify_archive(out / 'artwork.tar.gz', [expected_row])
         with tarfile.open(out / 'artwork.tar.gz', 'w:gz') as t:
             item = tarfile.TarInfo('product-artwork/../../outside')
             item.size = 1
