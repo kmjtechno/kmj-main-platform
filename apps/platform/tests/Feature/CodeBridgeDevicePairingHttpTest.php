@@ -685,7 +685,8 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
             && $request['messages'][0]['content'] === 'synthetic reviewed source'
             && $request['provider']['allow_fallbacks'] === false
             && $request['provider']['max_price']['prompt'] === 0
-            && $request['provider']['max_price']['completion'] === 0);
+            && $request['provider']['max_price']['completion'] === 0
+            && $request['usage']['include'] === true);
         $this->nativeDeviceRequest($pilot)->assertForbidden();
         DB::table('ai_model_tokens')->update(['expires_at' => now()->subSecond()]);
         $renewed = app(ModelFabricDeviceCredential::class)->issue($pilot['credential']);

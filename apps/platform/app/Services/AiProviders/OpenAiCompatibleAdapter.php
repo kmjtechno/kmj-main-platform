@@ -275,6 +275,10 @@ final class OpenAiCompatibleAdapter
                 'zdr' => true,
                 'max_price' => ['prompt' => 0, 'completion' => 0, 'request' => 0, 'image' => 0],
             ];
+            // Request exact usage accounting inline to avoid a later network
+            // receipt lookup when the provider supports usage.cost. An absent
+            // or unverifiable receipt still fails closed after completion.
+            $body['usage'] = ['include' => true];
         }
 
         try {

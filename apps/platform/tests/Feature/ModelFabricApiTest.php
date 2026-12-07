@@ -251,7 +251,8 @@ final class ModelFabricApiTest extends TestCase
             && $request['provider']['max_price']['completion'] === 0
             && $request['provider']['allow_fallbacks'] === false
             && $request['provider']['data_collection'] === 'deny'
-            && $request['provider']['zdr'] === true);
+            && $request['provider']['zdr'] === true
+            && $request['usage']['include'] === true);
     }
 
     public function test_strict_coding_rejects_incomplete_provider_output(): void
