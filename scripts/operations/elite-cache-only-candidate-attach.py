@@ -20,7 +20,6 @@ import runpy
 import socket
 import stat
 import subprocess
-import time
 
 ROOT = Path("/home/kmjprod")
 SHARED = ROOT / "shared/storage"
@@ -59,6 +58,9 @@ def load_pinned(path, expected):
 
 
 def protected_json(path):
+    for parent in path.parents:
+        s = parent.lstat()
+        require(stat.S_ISDIR(s.st_mode) and s.st_uid == 0 and not s.st_mode & 0o022, "APPROVAL_PARENT")
     try:
         s = path.lstat()
     except FileNotFoundError:
@@ -73,6 +75,17 @@ def git(release, *args):
                            "/usr/bin/git", "--no-optional-locks", "-c", "core.fsmonitor=false",
                            "-c", "core.untrackedCache=false", "-C", str(release), *args],
                           env=ENV, cwd="/", capture_output=True, check=True, timeout=60).stdout
+
+
+def reject_candidate_mounts(storage, mountinfo=None):
+    if mountinfo is None:
+        mountinfo = Path("/proc/self/mountinfo").read_text()
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        require(len(fields) >= 10 and "-" in fields, "MOUNTINFO_FORMAT")
+        raw = fields[4]
+        mount = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), raw))
+        require(mount != storage and storage not in mount.parents, "CANDIDATE_STORAGE_MOUNT")
 
 
 def scope(sha, expected, release, app, stage, attest):
@@ -208,10 +221,11 @@ def run(sha, expected, apply, confirm):
         oldfd = os.open("storage", DIR, dir_fd=appfd)
         shared_id = SHARED.stat()
         top = os.fstat(oldfd)
-        require(top.st_dev == shared_id.st_dev and
+        require(not os.path.samestat(top, shared_id) and top.st_dev == shared_id.st_dev and
                 (stat.S_IMODE(top.st_mode), top.st_uid, top.st_gid) ==
                 (stat.S_IMODE(shared_id.st_mode), shared_id.st_uid, shared_id.st_gid),
                 "SHARED_METADATA")
+        reject_candidate_mounts(app / "storage")
         files, dirs = strict_inventory(oldfd, scanner, tracked, SHARED)
         scanned = scanner["scan"](oldfd, {})
         require(all(scanner["klass"](name) == "regenerable" for name in scanned),
@@ -228,12 +242,18 @@ def run(sha, expected, apply, confirm):
             print("SHARED_STORAGE_MUTATION=NONE PRODUCTION=UNCHANGED")
             return
         park.mkdir(mode=0o700)
+        rootfd = os.open("/root", DIR)
+        try:
+            os.fsync(rootfd)
+        finally:
+            os.close(rootfd)
         parkedfd = os.open(park, DIR)
         data = {"candidateSha": sha, "expectedCurrentRelease": expected,
                 "files": files, "directories": dirs, "oldDevice": top.st_dev, "oldInode": top.st_ino,
                 "sharedDevice": shared_id.st_dev, "sharedInode": shared_id.st_ino}
         witness(park, "prepared", data)
         # Only the unserved candidate's old directory is frozen.
+        reject_candidate_mounts(app / "storage")
         scanner["freeze"](oldfd, include_top=False)
         frozen = True
         require(strict_inventory(oldfd, scanner, tracked, SHARED) == (files, dirs), "CANDIDATE_CHANGED")
@@ -242,6 +262,7 @@ def run(sha, expected, apply, confirm):
         require(os.path.samestat(os.fstat(appfd), app.stat()) and
                 os.path.samestat(top, os.stat("storage", dir_fd=appfd, follow_symlinks=False)),
                 "CANDIDATE_INODE_DRIFT")
+        reject_candidate_mounts(app / "storage")
         os.symlink(str(SHARED), "storage", dir_fd=parkedfd)
         os.fsync(parkedfd)
         exchange(appfd, "storage", parkedfd, "storage")
