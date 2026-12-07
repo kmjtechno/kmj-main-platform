@@ -38,7 +38,6 @@ void test('password reveal button remains keyboard reachable', () => {
     );
 });
 
-
 void test('login remember checkbox has a 24px hit target', () => {
     const page = readFileSync('resources/js/pages/auth/login.tsx', 'utf8');
     const css = readFileSync('resources/css/app.css', 'utf8');
