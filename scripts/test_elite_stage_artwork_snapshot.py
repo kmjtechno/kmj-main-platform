@@ -147,6 +147,15 @@ class SnapshotTests(unittest.TestCase):
                 out, self.sha, 'b' * 40, artwork_link=self.artwork,
             )
 
+    def test_local_snapshot_receipt_never_claims_full_recovery(self):
+        source = (Path(__file__).parent /
+                  'operations/elite_stage_artwork_snapshot.py').read_text()
+        self.assertIn('STAGE_ARTWORK_LOCAL_SNAPSHOT=PASS', source)
+        self.assertIn('WRITER_EXCLUSION=NOT_ATTESTED', source)
+        self.assertIn('OFFSITE_RESTORE=NOT_VERIFIED', source)
+        self.assertNotIn('STAGE_ARTWORK_BACKUP=PASS', source)
+        self.assertNotIn('PRODUCTION=LIVE', source)
+
     def test_reject_bad_archive_content_and_traversal(self):
         store, art = a.fixed_sources(self.stage, self.sha)
         out = self.backups / 'new'
