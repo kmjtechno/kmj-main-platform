@@ -18,6 +18,9 @@ The canonical `storage/app/private/product-artwork` link must remain a **link** 
 
 5. After an interrupted or completed run, the separate read-only `--verify-existing` mode rechecks the same private snapshot directory's root-only permissions, exact stage/candidate identity, complete manifest schema and SHA-256 of **both** archives. It also safely streams and validates archive members without extraction: prefixes, relative paths, canonical link, directory ancestry, file bytes and aggregate member counts must agree with the private manifest. A mismatched archive, malformed/traversal tar, dishonest counter, manifest symlink or stale identity is refused. This is only private snapshot readback, **not** a source parity, writer-exclusion, offsite restore or production approval. Re-run only after separately verifying stage identity. An existing snapshot is never overwritten or auto-deleted.
 
+
+**Receipt semantics:** a locally verified archive reports `STAGE_ARTWORK_LOCAL_SNAPSHOT=PASS` together with `WRITER_EXCLUSION=NOT_ATTESTED`, `OFFSITE_RESTORE=NOT_VERIFIED` and `PRODUCTION=UNCHANGED`. These are intentionally not `BACKUP=PASS` or release-admission markers. Writers are not quiesced by this helper; successful archive integrity cannot independently establish a consistent point-in-time application backup.
+
 **Do not blindly extract the absolute canonical symlink from the storage archive.** A separately audited isolated restore must reconstruct the exact canonical link under trusted staging ownership and independently restore artwork from its dedicated archive.
 
 ## Non-goals and release gates
