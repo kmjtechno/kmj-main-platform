@@ -247,7 +247,64 @@ def read_private_manifest(path):
         os.close(fd)
 
 
-def verify_existing_snapshot(output, stage_sha, candidate_sha):
+def scan_existing_archive(path, prefix, *, artwork_link=None):
+    """Check stored tar is structurally usable, without extracting any member.
+
+    A correct SHA alone is not an extraction/recovery proof. This bounded
+    scan checks names, directory ancestry, file bytes and link identity.
+    """
+    kinds = {}
+    files = 0
+    size = 0
+    links = 0
+    with tarfile.open(path, mode='r:gz') as tar:
+        for item in tar:
+            name = item.name.rstrip('/')
+            need(name.startswith(prefix + '/') and
+                 len(kinds) < MAX_ENTRIES, 'ARCHIVE_PREFIX_OR_ENTRY_LIMIT')
+            relative = name[len(prefix) + 1:]
+            parts = relative.split('/')
+            need(0 < len(parts) <= 32, 'ARCHIVE_DEPTH_INVALID')
+            for part in parts:
+                _name_ok(part)
+            need(name not in kinds, 'ARCHIVE_DUPLICATE_MEMBER')
+            if len(parts) > 1:
+                parent = prefix + '/' + '/'.join(parts[:-1])
+                need(kinds.get(parent) == 'dir', 'ARCHIVE_PARENT_INVALID')
+            if item.isdir():
+                need(item.size == 0, 'ARCHIVE_DIRECTORY_SIZE')
+                kinds[name] = 'dir'
+            elif item.isfile():
+                need(item.sparse is None and 0 <= item.size <= MAX_BYTES,
+                     'ARCHIVE_UNSUPPORTED_FILE')
+                size += item.size
+                files += 1
+                need(size <= MAX_BYTES and files <= MAX_ENTRIES,
+                     'ARCHIVE_CONTENT_LIMIT')
+                src = tar.extractfile(item)
+                need(src is not None, 'ARCHIVE_UNREADABLE')
+                read_bytes = 0
+                with src:
+                    while data := src.read(1024 * 1024):
+                        read_bytes += len(data)
+                        need(read_bytes <= item.size, 'ARCHIVE_FILE_OVERRUN')
+                need(read_bytes == item.size, 'ARCHIVE_FILE_SHORT')
+                kinds[name] = 'file'
+            elif item.issym():
+                need(artwork_link is not None and
+                     name == prefix + '/private/product-artwork' and
+                     item.linkname == str(artwork_link) and item.size == 0,
+                     'ARCHIVE_UNEXPECTED_LINK')
+                links += 1
+                kinds[name] = 'link'
+            else:
+                raise Blocked('ARCHIVE_UNSUPPORTED_TYPE')
+    need(links == (1 if artwork_link is not None else 0),
+         'ARCHIVE_CANONICAL_LINK_MISSING')
+    return files, size
+
+
+def verify_existing_snapshot(output, stage_sha, candidate_sha, *, artwork_link=None):
     """Rehash one exact private snapshot for restart/readback, never restore.
 
     This verifies archived bytes against the original root-only manifest.
@@ -289,6 +346,16 @@ def verify_existing_snapshot(output, stage_sha, candidate_sha):
              0 < st.st_size <= MAX_BYTES,
              'SNAPSHOT_ARCHIVE_UNSAFE')
         need(digest_file(archive) == want, 'SNAPSHOT_ARCHIVE_DIGEST_MISMATCH')
+        prefix = 'storage/app' if filename == 'storage.tar.gz' else 'product-artwork'
+        link = artwork_link if filename == 'storage.tar.gz' else None
+        actual_files, actual_bytes = scan_existing_archive(
+            archive, prefix, artwork_link=link,
+        )
+        count_key = 'storageFiles' if filename == 'storage.tar.gz' else 'artworkFiles'
+        bytes_key = 'storageBytes' if filename == 'storage.tar.gz' else 'artworkBytes'
+        need(actual_files == report[count_key] and
+             actual_bytes == report[bytes_key], 'SNAPSHOT_COUNTER_MISMATCH')
+        need(digest_file(archive) == want, 'SNAPSHOT_ARCHIVE_CHANGED')
     return report
 
 
@@ -367,7 +434,8 @@ def main(argv=None):
             # Only the original root-owned, immutable archive set is read;
             # do not call this a source parity check or production authorization.
             verify_existing_snapshot(BACKUP_ROOT / args.candidate_sha,
-                                     args.expected_stage_sha, args.candidate_sha)
+                                     args.expected_stage_sha, args.candidate_sha,
+                                     artwork_link=artwork)
             print('STAGE_ARTWORK_EXISTING_SNAPSHOT=SHA256_VERIFIED')
             print('OFFSITE_RESTORE=NOT_VERIFIED PRODUCTION=UNCHANGED')
             return 0
