@@ -2598,6 +2598,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Main Platform PR #190 merged + KMJ CloudOS adapter PR #4 merged after 6/6 verifier tests + KMJ Calibration Pro adapter PR #9 merged after Debug 7/7 and Release 7/7 tests',
     },
     {
+        id: 'omnidesk-managed-relay-settings',
+        title: 'KMJ OmniDesk relay administration',
+        state: 'active',
+        detail: 'Super Admin controls the public relay address and availability. Paired devices read these settings without a KMJ account. Paid licensing remains in the Licensing Hub.',
+        evidence:
+            'Owner authorization, audited configuration writes, disabled defaults, public settings and the separate native WSS path have test coverage. Protected deployment and two-network Windows verification remain pending.',
+    },
+    {
         id: 'omnidesk-licensing-contract',
         title: 'KMJ OmniDesk licensing contract',
         state: 'active',
