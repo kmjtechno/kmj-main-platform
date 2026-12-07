@@ -52,10 +52,10 @@ void test(
         assert.match(checkbox, /id="remember"/);
         assert.match(checkbox, /name="remember"/);
         assert.match(checkbox, /className="kmj-login-remember-target"/);
-        assert.doesNotMatch(checkbox, /\\btabIndex=\\{-?\\d+\\}/);
+        assert.doesNotMatch(checkbox, /\btabIndex=\{-?\d+\}/);
         assert.match(
             source,
-            /<Label htmlFor="remember">Remember me<\\/Label>/,
+            /<Label htmlFor="remember">Remember me<\/Label>/,
         );
 
         const styles = readFileSync('resources/css/app.css', 'utf8');
@@ -66,15 +66,15 @@ void test(
         assert.match(rules, /height: 24px;/);
         assert.match(rules, /margin-inline: -4px;/);
         assert.match(rules, /inset: 4px;/);
-        assert.match(rules, /border: 1px solid var\\(--input\\);/);
-        assert.match(rules, /\\[data-state='checked'\\]::before/);
-        assert.match(rules, /\\[data-slot='checkbox-indicator'\\]/);
+        assert.match(rules, /border: 1px solid var\(--input\);/);
+        assert.match(rules, /\[data-state='checked'\]::before/);
+        assert.match(rules, /\[data-slot='checkbox-indicator'\]/);
 
         const primitive = readFileSync(
             'resources/js/components/ui/checkbox.tsx',
             'utf8',
         );
-        assert.match(primitive, /<CheckboxPrimitive\\.Root/);
+        assert.match(primitive, /<CheckboxPrimitive\.Root/);
         assert.match(primitive, /size-4 shrink-0/);
     },
 );
