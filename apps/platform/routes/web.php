@@ -888,6 +888,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('operator', $ownerCommandDashboard)
         ->name('operator.index')->middleware('password.confirm');
+    Route::get('super-admin/omnidesk', [\App\Http\Controllers\OmniDeskSettingsController::class, 'show'])
+        ->name('super-admin.omnidesk.show')->middleware('password.confirm');
+    Route::put('super-admin/omnidesk', [\App\Http\Controllers\OmniDeskSettingsController::class, 'update'])
+        ->name('super-admin.omnidesk.update')->middleware('password.confirm');
+
     Route::get('super-admin', $ownerCommandDashboard)
         ->name('super-admin.index')->middleware('password.confirm');
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\OmniDeskSettingsController;
 use App\Services\Licensing\OmniDesk\OmniDeskActivationQueryService;
 use App\Services\Licensing\OmniDesk\OmniDeskApiAuthorizer;
 use App\Services\Licensing\OmniDesk\OmniDeskApiPrincipal;
@@ -182,3 +183,6 @@ Route::prefix('v1/licensing/omnidesk')->group(function () use (
         }
     })->whereUuid('activation_id')->middleware('throttle:20,1');
 });
+
+Route::get('v1/omnidesk/settings', [OmniDeskSettingsController::class, 'client'])
+    ->name('omnidesk.settings.client')->middleware('throttle:120,1');
