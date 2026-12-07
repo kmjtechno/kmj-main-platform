@@ -54,6 +54,8 @@ class OwnerVaultTimerInstallContract(unittest.TestCase):
         self.assertIn('rollback; die INSTALLED_SHA_MISMATCH 4', self.text)
         self.assertIn('[[ ! -L "$f" ]] || die INSTALLED_PATH_SYMLINK', self.text)
         self.assertIn('cp -p -- "$backup_dir/$(basename "$f").prev" "$f"', self.text)
+        self.assertIn('OWNER_VAULT_TIMER=ROLLBACK_UNVERIFIED', self.text)
+        self.assertIn('systemctl daemon-reload || failed=1', self.text)
 
     def test_rolls_back_on_unit_verification_failure(self):
         self.assertIn("systemd-analyze verify", self.text)
