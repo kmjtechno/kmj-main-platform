@@ -56,6 +56,59 @@ class StageRootFinalizerTests(unittest.TestCase):
         self.assertEqual(x["apps/platform/storage/framework/views/rendered.php"],
                          (0, 0, 0o444))
 
+    def test_predecessor_env_accepts_exact_legacy_and_root_sealed_metadata(self):
+        def metadata(uid, gid, mode, links=1, size=128):
+            return SimpleNamespace(st_uid=uid, st_gid=gid,
+                                   st_mode=stat.S_IFREG | mode,
+                                   st_nlink=links, st_size=size)
+
+        for mode in (0o400, 0o600):
+            self.assertTrue(m.predecessor_env_metadata_valid(
+                metadata(4567, 5678, mode), 4567, 5678, False))
+        sealed = metadata(0, 5678, 0o640)
+        self.assertTrue(m.predecessor_env_metadata_valid(sealed, 4567, 5678, True))
+        self.assertFalse(m.predecessor_env_metadata_valid(sealed, 4567, 5678, False))
+        for invalid in (
+                metadata(0, 1234, 0o640), metadata(0, 5678, 0o644),
+                metadata(4567, 5678, 0o640), metadata(0, 5678, 0o660),
+                metadata(0, 5678, 0o640, links=2),
+                metadata(0, 5678, 0o640, size=0),
+                metadata(0, 5678, 0o640, size=1024 * 1024 + 1)):
+            self.assertFalse(m.predecessor_env_metadata_valid(
+                invalid, 4567, 5678, True))
+        sealed.st_mode = stat.S_IFLNK | 0o640
+        self.assertFalse(m.predecessor_env_metadata_valid(sealed, 4567, 5678, True))
+
+    def test_predecessor_reader_rejects_symlink_and_hardlink(self):
+        app = self.tree / "apps/platform"
+        env = app / ".env"
+        env.chmod(0o600)
+        real_fstat = os.fstat
+        # The test's private tempfile sits under shared /tmp. Model only that
+        # directory as a trusted parent; real file descriptors remain checked.
+        tmp_ino = Path(tempfile.gettempdir()).stat().st_ino
+        tmp_dev = Path(tempfile.gettempdir()).stat().st_dev
+
+        def trusted_tmp(fd):
+            st = real_fstat(fd)
+            if stat.S_ISDIR(st.st_mode) and (st.st_dev, st.st_ino) == (tmp_dev, tmp_ino):
+                return SimpleNamespace(st_uid=0, st_mode=stat.S_IFDIR | 0o755)
+            return st
+
+        with mock.patch.object(m.os, "fstat", side_effect=trusted_tmp):
+            if os.getuid() != 0:
+                self.assertEqual(m.read_predecessor_env(
+                    app, os.getuid(), os.getgid()), b"APP_ENV=staging\\n")
+            alias = app / "env-alias"
+            os.link(env, alias)
+            with self.assertRaisesRegex(m.Block, "PREDECESSOR_ENV_UNTRUSTED"):
+                m.read_predecessor_env(app, os.getuid(), os.getgid())
+            alias.unlink()
+            env.unlink()
+            env.symlink_to("/etc/passwd")
+            with self.assertRaisesRegex(m.Block, "PREDECESSOR_ENV_UNREADABLE"):
+                m.read_predecessor_env(app, os.getuid(), os.getgid())
+
     def test_only_runtime_mutable_subtrees_are_stage_owned(self):
         x = self.operations()
         self.assertEqual(x["apps/platform/storage"], (0, 0, 0o755))
