@@ -24,14 +24,37 @@ command -v systemctl >/dev/null 2>&1 || die NO_SYSTEMD 2
 [[ "$(sha256sum "$SRC" | cut -d' ' -f1)" == "$SRC_SHA" ]] || die VAULT_SCRIPT_SHA_MISMATCH 3
 [[ -s "$RCPT" ]] || die RECIPIENT_FILE_MISSING 3
 
-install -o root -g root -m 0750 "$SRC" "$DST"
-[[ "$(sha256sum "$DST" | cut -d' ' -f1)" == "$SRC_SHA" ]] || die INSTALLED_SHA_MISMATCH 4
-
-backup_dir=/root/.kmj-owner-vault-timer-backup
-mkdir -p "$backup_dir"; chmod 700 "$backup_dir"
-for f in "$SVC" "$TMR"; do
-  if [[ -e "$f" ]]; then cp -p "$f" "$backup_dir/$(basename "$f").prev"; fi
+# Take a unique, root-private rollback snapshot of ALL installed source and
+# unit files BEFORE replacing the executable; preserve previous versions on
+# any unit validation or timer activation failure.
+backup_dir="$(mktemp -d /root/.kmj-owner-vault-timer-backup.XXXXXXXX)" ||
+  die BACKUP_DIR_CREATE_FAILED 4
+chmod 700 "$backup_dir"
+for f in "$DST" "$SVC" "$TMR"; do
+  [[ ! -L "$f" ]] || die INSTALLED_PATH_SYMLINK 4
+  if [[ -e "$f" ]]; then
+    [[ -f "$f" ]] || die INSTALLED_PATH_UNSAFE 4
+    cp -p -- "$f" "$backup_dir/$(basename "$f").prev" ||
+      die PRECHANGE_COPY_FAILED 4
+  fi
 done
+
+rollback() {
+  for f in "$DST" "$SVC" "$TMR"; do
+    if [[ -e "$backup_dir/$(basename "$f").prev" ]]; then
+      cp -p -- "$backup_dir/$(basename "$f").prev" "$f" || true
+    else
+      rm -f -- "$f"
+    fi
+  done
+  systemctl daemon-reload || true
+  echo "OWNER_VAULT_TIMER=ROLLED_BACK" >&2
+}
+
+install -o root -g root -m 0750 "$SRC" "$DST" ||
+  { rollback; die DST_INSTALL_FAILED 4; }
+[[ "$(sha256sum "$DST" | cut -d' ' -f1)" == "$SRC_SHA" ]] ||
+  { rollback; die INSTALLED_SHA_MISMATCH 4; }
 
 cat > "$SVC" <<'UNIT'
 [Unit]
@@ -71,14 +94,6 @@ UNIT
 chmod 644 "$SVC" "$TMR"
 
 mkdir -p /var/backups/kmj-owner-vault; chmod 700 /var/backups/kmj-owner-vault
-
-rollback() {
-  for f in "$SVC" "$TMR"; do
-    if [[ -e "$backup_dir/$(basename "$f").prev" ]]; then cp -p "$backup_dir/$(basename "$f").prev" "$f"; else rm -f "$f"; fi
-  done
-  systemctl daemon-reload || true
-  echo "OWNER_VAULT_TIMER=ROLLED_BACK" >&2
-}
 
 if ! systemd-analyze verify "$SVC" "$TMR" >/dev/null 2>&1; then rollback; die UNIT_VERIFY_FAILED 5; fi
 systemctl daemon-reload || { rollback; die DAEMON_RELOAD_FAILED 5; }
