@@ -102,9 +102,24 @@ mkdir -p /var/backups/kmj-owner-vault; chmod 700 /var/backups/kmj-owner-vault
 
 if ! systemd-analyze verify "$SVC" "$TMR" >/dev/null 2>&1; then rollback; die UNIT_VERIFY_FAILED 5; fi
 systemctl daemon-reload || { rollback; die DAEMON_RELOAD_FAILED 5; }
-systemctl enable --now kmj-owner-key-vault.timer || { rollback; die TIMER_ENABLE_FAILED 5; }
-systemctl start kmj-owner-key-vault.service || true
-sleep 15
+
+# An installed backup timer cannot be declared ready until its actual fixed
+# oneshot creates or verifies the latest owner-key archive successfully.
+# Verify before enabling the timer; never hide a failed service under "|| true".
+systemctl start kmj-owner-key-vault.service ||
+  { rollback; die BACKUP_SERVICE_START_FAILED 6; }
+service_result="$(systemctl show kmj-owner-key-vault.service --property=Result --value)" ||
+  { rollback; die BACKUP_SERVICE_RESULT_UNREADABLE 6; }
+service_exit="$(systemctl show kmj-owner-key-vault.service --property=ExecMainStatus --value)" ||
+  { rollback; die BACKUP_SERVICE_EXIT_UNREADABLE 6; }
+[[ "$service_result" == success && "$service_exit" == 0 ]] ||
+  { rollback; die BACKUP_SERVICE_NOT_VERIFIED 6; }
+
+systemctl enable --now kmj-owner-key-vault.timer ||
+  { rollback; die TIMER_ENABLE_FAILED 5; }
+[[ "$(systemctl is-enabled kmj-owner-key-vault.timer)" == enabled &&
+   "$(systemctl is-active kmj-owner-key-vault.timer)" == active ]] ||
+  { rollback; die TIMER_NOT_VERIFIED_ACTIVE 6; }
 
 echo "OWNER_VAULT_TIMER=INSTALLED"
 echo "TIMER_ENABLED=$(systemctl is-enabled kmj-owner-key-vault.timer)"
