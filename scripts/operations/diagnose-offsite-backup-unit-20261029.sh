@@ -39,10 +39,19 @@ kv() { printf '%s=%s\n' "$1" "$2"; }
 
 kv generated_utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 kv unit "$unit"
-kv load_state "$(show_enum LoadState)"
-kv active_state "$(show_enum ActiveState)/$(show_enum SubState)"
-kv result "$(show_enum Result)"
-kv exec_main_status "$(show_status)"
+# Read only fixed, sanitized metadata. Compare again after any journal read
+# so a concurrently changing invocation cannot supply a stale classification.
+snapshot() {
+  printf '%s|%s|%s|%s|%s|%s|%s' "$(show_enum LoadState)" \
+    "$(show_enum ActiveState)" "$(show_enum SubState)" "$(show_enum Result)" \
+    "$(show_status)" "$(show_enum InvocationID)" "$(show_enum ExecMainExitTimestampMonotonic)"
+}
+before="$(snapshot)"
+IFS='|' read -r load active sub result status invocation exited <<< "$before"
+kv load_state "$load"
+kv active_state "$active/$sub"
+kv result "$result"
+kv exec_main_status "$status"
 # Never enumerate or print executable, working-directory, env-file, SSH key or user paths.
 kv metadata_paths_exposed no
 
@@ -50,24 +59,41 @@ kv disk_root_free_kib "$(df -Pk / | awk 'END{print $4}')"
 kv disk_var_free_kib "$(df -Pk /var 2>/dev/null | awk 'END{print $4}')"
 kv disk_var_free_inodes "$(df -Pi /var 2>/dev/null | awk 'END{print $4}')"
 
-# Classify only journal entries belonging to the exact failed systemd invocation.
-# A unit-wide tail may include stale errors from previous attempts and is unsafe.
-# Invalid/missing InvocationID, non-255 exit, or journal query failure => UNKNOWN.
-invocation="$(show InvocationID)"
+# Default systemd values (including success/0) do not prove an execution.
+# Require a loaded terminal service with an actual monotonic exit timestamp.
+completed=no
+if [[ "$load" == loaded &&
+      ( "$active/$sub" == inactive/dead || "$active/$sub" == failed/failed ) &&
+      "$exited" =~ ^[1-9][0-9]{0,19}$ &&
+      "$status" =~ ^[0-9]{1,3}$ &&
+      "$result" =~ ^(success|exit-code|signal|timeout)$ ]] &&
+      (( 10#$status <= 255 )); then
+  completed=yes
+fi
 log=''
 scope=UNAVAILABLE
-if [[ "$(show_status)" == 255 && "$(show_enum Result)" == exit-code &&
-      "$invocation" =~ ^[0-9a-fA-F]{32}$ ]]; then
+if [[ "$completed" == yes && "$status" == 255 && "$result" == exit-code &&
+      "$invocation" =~ ^[0-9a-fA-F]{32}$ && ! "$invocation" =~ ^0{32}$ ]]; then
   if log="$(journalctl --no-pager -o cat -n 200 "_SYSTEMD_INVOCATION_ID=$invocation" 2>/dev/null)"; then
     scope=EXACT_INVOCATION
   else
     log=''
   fi
 fi
+if [[ "$before" != "$(snapshot)" ]]; then
+  completed=no
+  scope=UNAVAILABLE
+  log=''
+fi
 kv journal_scope "$scope"
 kv journal_lines_scanned "$(printf '%s' "$log" | grep -c '' || true)"
 
+# A completed non-255 invocation has no exit-255 cause to classify.
+# This is status metadata only, never a backup or remote integrity claim.
 class=UNKNOWN_EXIT_255_NEEDS_LOG
+if [[ "$completed" == yes && "$status" != 255 ]]; then
+  class=NOT_EXIT_255
+fi
 match() { printf '%s\n' "$log" | grep -Eiq "$1"; }
 if [[ "$scope" == EXACT_INVOCATION && -n "$log" ]]; then
   if   match 'Permission denied \(publickey|Too many authentication failures|no mutual signature'; then class=SSH_AUTH_KEY_REJECTED
