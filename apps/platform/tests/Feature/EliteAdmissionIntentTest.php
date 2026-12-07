@@ -207,4 +207,27 @@ final class EliteAdmissionIntentTest extends TestCase
         $this->submit($owner, $this->request())->assertStatus(409);
         $this->assertTrue(is_link($this->requestPath));
     }
+
+    public function test_inertia_duplicate_or_stale_admission_returns_inline_errors_without_new_intent(): void
+    {
+        $this->installProof();
+        $owner = $this->owner();
+        $this->submit($owner, $this->request())->assertRedirect(route('operator.ops.index'));
+        $old = File::get($this->requestPath);
+
+        $this->withHeader('X-Inertia', 'true');
+        $this->submit($owner, $this->request())
+            ->assertRedirect(route('operator.ops.index'))
+            ->assertSessionHasErrors('release_intent');
+        $this->assertSame($old, File::get($this->requestPath));
+        $this->assertDatabaseCount('operator_action_audits', 1);
+
+        File::delete($this->requestPath);
+        $this->installProof(['captured_at_unix' => time() - 300]);
+        $this->submit($owner, $this->request())
+            ->assertRedirect(route('operator.ops.index'))
+            ->assertSessionHasErrors('release_intent');
+        $this->assertFileDoesNotExist($this->requestPath);
+        $this->assertDatabaseCount('operator_action_audits', 1);
+    }
 }
