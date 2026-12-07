@@ -115,7 +115,7 @@ def archive_tree(root, tar, prefix, *, artwork_link=None):
                 if stat.S_ISDIR(st.st_mode):
                     item.type = tarfile.DIRTYPE
                     tar.addfile(item)
-                    rows.append(('dir', entry, ''))
+                    rows.append(('dir', entry, '', item.mode, item.uid, item.gid, item.mtime))
                     child = os.open(name, D, dir_fd=dirfd)
                     try:
                         need(identity(os.fstat(child)) == identity(st), 'DIRECTORY_CHANGED')
@@ -134,7 +134,7 @@ def archive_tree(root, tar, prefix, *, artwork_link=None):
                         tar.addfile(item, reader)
                         need(reader.count == st.st_size and
                              identity(os.fstat(fd)) == identity(st), 'FILE_CHANGED')
-                        rows.append(('file', entry, reader.hash.hexdigest()))
+                        rows.append(('file', entry, reader.hash.hexdigest(), item.mode, item.uid, item.gid, item.mtime))
                     finally:
                         os.close(fd)
                 elif stat.S_ISLNK(st.st_mode):
@@ -143,14 +143,18 @@ def archive_tree(root, tar, prefix, *, artwork_link=None):
                          real_dir(artwork_link), 'UNEXPECTED_SYMLINK')
                     item.type, item.linkname = tarfile.SYMTYPE, str(artwork_link)
                     tar.addfile(item)
-                    rows.append(('link', entry, 'canonical-artwork'))
+                    rows.append(('link', entry, 'canonical-artwork', item.mode, item.uid, item.gid, item.mtime))
                 else:
                     raise Blocked('SPECIAL_NODE_REJECTED')
                 need(identity(os.stat(name, dir_fd=dirfd, follow_symlinks=False)) ==
                      identity(st), 'ENTRY_CHANGED')
             need(identity(os.fstat(dirfd)) == identity(before), 'DIRECTORY_CHANGED')
 
+        root_before = os.fstat(root_fd)
         walk(root_fd, '')
+        need(identity(os.fstat(root_fd)) == identity(root_before) and
+             identity(os.stat(root, follow_symlinks=False)) == identity(root_before),
+             'ROOT_CHANGED_DURING_SNAPSHOT')
     finally:
         os.close(root_fd)
     return rows, total_bytes
@@ -158,8 +162,14 @@ def archive_tree(root, tar, prefix, *, artwork_link=None):
 
 def verify_archive(path, rows, *, artwork_link=None):
     """Read members without extraction; fail on any traversal, link or SHA drift."""
-    expected = {name: (kind, digest) for kind, name, digest in rows}
-    need(len(expected) == len(rows), 'DUPLICATE_SOURCE_NAME')
+    # Preserve and check metadata as well as file bytes. A forged archive with
+    # unchanged hashes but new ownership, mode or mtime is not an exact backup.
+    expected = {}
+    for row in rows:
+        need(len(row) == 7, 'SOURCE_RECORD_INVALID')
+        kind, name, digest, mode, uid, gid, mtime = row
+        need(name not in expected, 'DUPLICATE_SOURCE_NAME')
+        expected[name] = (kind, digest, mode, uid, gid, mtime)
     seen = set()
     total = 0
     with tarfile.open(path, mode='r:gz') as tar:
@@ -171,7 +181,9 @@ def verify_archive(path, rows, *, artwork_link=None):
             need(name in expected and name not in seen and
                  len(seen) < MAX_ENTRIES, 'ARCHIVE_UNEXPECTED_MEMBER')
             seen.add(name)
-            kind, digest = expected[name]
+            kind, digest, mode, uid, gid, mtime = expected[name]
+            need((item.mode, item.uid, item.gid, item.mtime) ==
+                 (mode, uid, gid, mtime), 'ARCHIVE_METADATA_DRIFT')
             if kind == 'dir':
                 need(item.isdir() and item.size == 0, 'ARCHIVE_TYPE_DRIFT')
             elif kind == 'link':
@@ -232,7 +244,8 @@ def write_snapshot(storage, artwork, output, stage_sha, candidate_sha):
             'storage.tar.gz', lambda t: archive_tree(storage, t, 'storage/app', artwork_link=artwork))
         artwork_rows, artwork_bytes = new_private_archive(
             'artwork.tar.gz', lambda t: archive_tree(artwork, t, 'product-artwork'))
-        need(('link', 'storage/app/private/product-artwork', 'canonical-artwork') in storage_rows,
+        need(any(row[:3] == ('link', 'storage/app/private/product-artwork',
+                             'canonical-artwork') for row in storage_rows),
              'CANONICAL_LINK_MISSING')
         verify_archive(output / 'storage.tar.gz', storage_rows, artwork_link=artwork)
         verify_archive(output / 'artwork.tar.gz', artwork_rows)
