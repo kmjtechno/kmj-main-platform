@@ -30,7 +30,8 @@ jobs:
       - name: Execute offline mock-root safety tests
         run: python3 -B -m unittest scripts/test_elite_stage_artwork_snapshot.py -v
       - name: Verify syntax without writing bytecode
-        run: python3 -B - <<'PY'
+        run: |
+          python3 -B - <<'PY'
           import ast
           from pathlib import Path
           for path in (
