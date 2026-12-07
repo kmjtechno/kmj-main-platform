@@ -144,10 +144,11 @@ final class EliteReleasePrepareIntentQueue
             'kmj.ops.prepare_status_path',
             storage_path('app/private/ops/release-prepare-status.json'),
         );
-        if ($path === '' || is_link($path) || ! is_file($path) || filesize($path) > 1024) {
+        $bytes = $this->readStableStatusReport($path);
+        if ($bytes === null) {
             return null;
         }
-        $decoded = json_decode((string) file_get_contents($path), true);
+        $decoded = json_decode($bytes, true);
         $keys = is_array($decoded) ? array_keys($decoded) : [];
         sort($keys);
         if (! is_array($decoded)
@@ -171,5 +172,71 @@ final class EliteReleasePrepareIntentQueue
             'detail' => $decoded['detail'],
             'updated_at_unix' => $decoded['updated_at_unix'],
         ];
+    }
+
+    /**
+     * The broker publishes this *advisory* status with atomic replace.
+     * Reject linked or mutable paths and read exactly one stable inode, so
+     * an untrusted file cannot impersonate an owner-visible release result.
+     * This never reads an approval or grants release authority.
+     */
+    private function readStableStatusReport(string $path): ?string
+    {
+        if ($path === '' || strlen($path) > 400) {
+            return null;
+        }
+
+        clearstatcache(true, $path);
+        $parent = @lstat(dirname($path));
+        $before = @lstat($path);
+        if (! is_array($parent) || ! is_array($before)
+            || (($parent['mode'] & 0170000) !== 0040000)
+            || (($before['mode'] & 0170000) !== 0100000)
+            || ($parent['mode'] & 0022) !== 0
+            || ($before['mode'] & 0022) !== 0
+            || $before['nlink'] !== 1
+            || $before['size'] <= 0 || $before['size'] > 1024
+        ) {
+            return null;
+        }
+
+        $handle = @fopen($path, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+
+        try {
+            $opened = @fstat($handle);
+            if (! is_array($opened)) {
+                return null;
+            }
+
+            // Detect path replacement before reading and revalidate the same
+            // opened inode, contents length and path after the bounded read.
+            foreach (['dev', 'ino', 'mode', 'nlink', 'uid', 'gid', 'size', 'mtime', 'ctime'] as $field) {
+                if (($opened[$field] ?? null) !== ($before[$field] ?? null)) {
+                    return null;
+                }
+            }
+
+            $bytes = @stream_get_contents($handle, 1025);
+            $after = @fstat($handle);
+            clearstatcache(true, $path);
+            $linked = @lstat($path);
+            if (! is_string($bytes) || strlen($bytes) !== $before['size']
+                || ! is_array($after) || ! is_array($linked)) {
+                return null;
+            }
+            foreach (['dev', 'ino', 'mode', 'nlink', 'uid', 'gid', 'size', 'mtime', 'ctime'] as $field) {
+                if (($after[$field] ?? null) !== ($before[$field] ?? null)
+                    || ($linked[$field] ?? null) !== ($before[$field] ?? null)) {
+                    return null;
+                }
+            }
+
+            return $bytes;
+        } finally {
+            fclose($handle);
+        }
     }
 }
