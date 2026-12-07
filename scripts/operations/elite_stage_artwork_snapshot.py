@@ -436,8 +436,8 @@ def main(argv=None):
             verify_existing_snapshot(BACKUP_ROOT / args.candidate_sha,
                                      args.expected_stage_sha, args.candidate_sha,
                                      artwork_link=artwork)
-            print('STAGE_ARTWORK_EXISTING_SNAPSHOT=SHA256_VERIFIED')
-            print('OFFSITE_RESTORE=NOT_VERIFIED PRODUCTION=UNCHANGED')
+            print('STAGE_ARTWORK_EXISTING_SNAPSHOT=SHA256_AND_TAR_VERIFIED')
+            print('WRITER_EXCLUSION=NOT_ATTESTED OFFSITE_RESTORE=NOT_VERIFIED PRODUCTION=UNCHANGED')
             return 0
         if not args.backup:
             print('STAGE_ARTWORK_PREFLIGHT=PASS BACKUP=NOT_ATTEMPTED')
@@ -448,16 +448,16 @@ def main(argv=None):
                                 args.expected_stage_sha, args.candidate_sha)
         need(fixed_sources(STAGE, args.expected_stage_sha) == (storage, artwork),
              'STAGING_CHANGED_DURING_BACKUP')
-        print('STAGE_ARTWORK_BACKUP=PASS')
+        print('STAGE_ARTWORK_LOCAL_SNAPSHOT=PASS')
         print('STAGE_ARTWORK_FILE_COUNT=' + str(report['artworkFiles']))
         print('STAGE_STORAGE_FILE_COUNT=' + str(report['storageFiles']))
-        print('OFFSITE_RESTORE=NOT_VERIFIED PRODUCTION=UNCHANGED')
+        print('WRITER_EXCLUSION=NOT_ATTESTED OFFSITE_RESTORE=NOT_VERIFIED PRODUCTION=UNCHANGED')
         return 0
     except (OSError, ValueError, UnicodeError, Blocked, tarfile.TarError) as exc:
         reason = str(exc)
         if not re.fullmatch(r'[A-Z0-9_]+', reason):
             reason = 'VALIDATION_FAILED'
-        print('STAGE_ARTWORK_BACKUP=BLOCKED_' + reason)
+        print('STAGE_ARTWORK_LOCAL_SNAPSHOT=BLOCKED_' + reason)
         return 2
 
 
