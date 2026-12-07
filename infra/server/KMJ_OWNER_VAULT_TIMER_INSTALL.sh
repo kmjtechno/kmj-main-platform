@@ -24,6 +24,20 @@ command -v systemctl >/dev/null 2>&1 || die NO_SYSTEMD 2
 [[ "$(sha256sum "$SRC" | cut -d' ' -f1)" == "$SRC_SHA" ]] || die VAULT_SCRIPT_SHA_MISMATCH 3
 [[ -s "$RCPT" ]] || die RECIPIENT_FILE_MISSING 3
 
+# Bound the prechange timer state before any mutation. A masked, failed or
+# unfamiliar unit requires explicit operator review, not silent replacement.
+timer_enabled_before="$(systemctl is-enabled kmj-owner-key-vault.timer 2>/dev/null || true)"
+timer_active_before="$(systemctl is-active kmj-owner-key-vault.timer 2>/dev/null || true)"
+case "$timer_enabled_before" in
+  enabled|disabled|not-found) ;;
+  *) die TIMER_PREVIOUS_ENABLE_STATE_UNSUPPORTED 4 ;;
+esac
+case "$timer_active_before" in
+  active|inactive|unknown) ;;
+  *) die TIMER_PREVIOUS_ACTIVE_STATE_UNSUPPORTED 4 ;;
+esac
+timer_enable_attempted=0
+
 # Take a unique, root-private rollback snapshot of ALL installed source and
 # unit files BEFORE replacing the executable; preserve previous versions on
 # any unit validation or timer activation failure.
@@ -41,6 +55,13 @@ done
 
 rollback() {
   local failed=0
+  local enabled_after active_after
+  # A partly successful enable --now may have changed systemd state even when
+  # its exit code is nonzero. Stop only a timer that this installer attempted
+  # to enable; never disrupt an unrelated pre-existing timer on early failure.
+  if (( timer_enable_attempted )); then
+    systemctl disable --now kmj-owner-key-vault.timer || failed=1
+  fi
   for f in "$DST" "$SVC" "$TMR"; do
     if [[ -e "$backup_dir/$(basename "$f").prev" ]]; then
       cp -p -- "$backup_dir/$(basename "$f").prev" "$f" || failed=1
@@ -49,6 +70,18 @@ rollback() {
     fi
   done
   systemctl daemon-reload || failed=1
+  if (( timer_enable_attempted )); then
+    if [[ "$timer_enabled_before" == enabled ]]; then
+      systemctl enable kmj-owner-key-vault.timer || failed=1
+    fi
+    if [[ "$timer_active_before" == active ]]; then
+      systemctl start kmj-owner-key-vault.timer || failed=1
+    fi
+    enabled_after="$(systemctl is-enabled kmj-owner-key-vault.timer 2>/dev/null || true)"
+    active_after="$(systemctl is-active kmj-owner-key-vault.timer 2>/dev/null || true)"
+    [[ "$enabled_after" == "$timer_enabled_before" &&
+       "$active_after" == "$timer_active_before" ]] || failed=1
+  fi
   if (( failed )); then
     echo "OWNER_VAULT_TIMER=ROLLBACK_UNVERIFIED" >&2
     return 1
@@ -125,6 +158,7 @@ service_exit="$(systemctl show kmj-owner-key-vault.service --property=ExecMainSt
 [[ "$service_result" == success && "$service_exit" == 0 ]] ||
   { rollback; die BACKUP_SERVICE_NOT_VERIFIED 6; }
 
+timer_enable_attempted=1
 systemctl enable --now kmj-owner-key-vault.timer ||
   { rollback; die TIMER_ENABLE_FAILED 5; }
 [[ "$(systemctl is-enabled kmj-owner-key-vault.timer)" == enabled &&
