@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'login-remember-checkbox-hit-target-20261207',
+        title: 'Login: accessible Remember me hit target with preserved locked visual',
+        state: 'active',
+        detail: 'SOURCE ONLY: the 16px rendered Remember me checkbox remains visually centered while its actual Radix button receives a 24px hit area and retains its label, checked semantics, and keyboard focus order.',
+        evidence:
+            'Observed anonymous live Chrome semantic QA at desktop/tablet/mobile found one 16px native button on /login while 9/9 routes stayed healthy. Issue #1400 and this candidate regression cover the 16px checkbox found in source. Exact-head CI, authenticated browser verification, independent review and protected production release remain pending; existing live release is unchanged.',
+    },
+    {
         id: 'mail-legacy-source-snapshot-20261207',
         title: 'KMJ Mail: exact owner-scoped legacy migration snapshot',
         state: 'active',
