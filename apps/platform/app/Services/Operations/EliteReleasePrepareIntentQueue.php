@@ -214,7 +214,7 @@ final class EliteReleasePrepareIntentQueue
             // Detect path replacement before reading and revalidate the same
             // opened inode, contents length and path after the bounded read.
             foreach (['dev', 'ino', 'mode', 'nlink', 'uid', 'gid', 'size', 'mtime', 'ctime'] as $field) {
-                if (($opened[$field] ?? null) !== ($before[$field] ?? null)) {
+                if ($opened[$field] !== $before[$field]) {
                     return null;
                 }
             }
@@ -228,8 +228,8 @@ final class EliteReleasePrepareIntentQueue
                 return null;
             }
             foreach (['dev', 'ino', 'mode', 'nlink', 'uid', 'gid', 'size', 'mtime', 'ctime'] as $field) {
-                if (($after[$field] ?? null) !== ($before[$field] ?? null)
-                    || ($linked[$field] ?? null) !== ($before[$field] ?? null)) {
+                if ($after[$field] !== $before[$field]
+                    || $linked[$field] !== $before[$field]) {
                     return null;
                 }
             }
