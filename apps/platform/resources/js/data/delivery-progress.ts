@@ -2601,7 +2601,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'omnidesk-managed-relay-settings',
         title: 'KMJ OmniDesk relay administration',
         state: 'active',
-        detail: 'Super Admin controls the public relay address and availability. Paired devices read these settings without a KMJ account. Paid licensing remains in the Licensing Hub.',
+        detail: 'Super Admin controls the public relay address, availability and low-data mode. Paired devices read these settings without a KMJ account. Paid licensing remains in the Licensing Hub.',
         evidence:
             'Owner authorization, audited configuration writes, disabled defaults, public settings and the separate native WSS path have test coverage. Protected deployment and two-network Windows verification remain pending.',
     },

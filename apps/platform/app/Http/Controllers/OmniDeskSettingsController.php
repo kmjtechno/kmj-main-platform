@@ -17,6 +17,8 @@ use Inertia\Response;
 
 final class OmniDeskSettingsController
 {
+    private const DEFAULT_SETTINGS = ['relay_enabled' => false, 'relay_url' => null, 'relay_lite_mode' => false];
+
     public function show(Request $request, PlatformOwnerAccess $access): Response
     {
         $user = $request->user();
@@ -26,7 +28,7 @@ final class OmniDeskSettingsController
 
         return Inertia::render('operator-omnidesk', [
             'storageReady' => $available,
-            'settings' => $available ? $this->settings() : ['relay_enabled' => false, 'relay_url' => null],
+            'settings' => $available ? $this->settings() : self::DEFAULT_SETTINGS,
         ]);
     }
 
@@ -39,23 +41,29 @@ final class OmniDeskSettingsController
 
         $input = $request->validate([
             'relay_enabled' => ['required', 'boolean'],
+            'relay_lite_mode' => ['sometimes', 'required', 'boolean'],
             'relay_url' => [
                 'nullable', 'required_if_accepted:relay_enabled', 'string', 'max:255',
                 'regex:~\Awss://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/[a-z0-9/_-]+\z~i',
             ],
         ]);
-        $enabled = $request->boolean('relay_enabled');
-        $url = $input['relay_url'] ?? null;
+        $changes = [
+            'relay_enabled' => $request->boolean('relay_enabled'),
+            'relay_url' => $input['relay_url'] ?? null,
+        ];
+        if (array_key_exists('relay_lite_mode', $input)) {
+            $changes['relay_lite_mode'] = $request->boolean('relay_lite_mode');
+        }
 
-        DB::transaction(static function () use ($user, $enabled, $url): void {
+        DB::transaction(function () use ($user, $changes): void {
             DB::table('omnidesk_settings')->upsert([
-                ['id' => 1, 'relay_enabled' => $enabled, 'relay_url' => $url],
-            ], ['id'], ['relay_enabled', 'relay_url']);
+                ['id' => 1, ...$changes],
+            ], ['id'], array_keys($changes));
             OperatorActionAudit::create([
                 'actor_user_id' => $user->getKey(),
                 'action' => 'omnidesk.relay.settings.updated',
                 'outcome' => 'success',
-                'metadata' => ['relay_enabled' => $enabled, 'relay_url' => $url],
+                'metadata' => $this->settings(),
             ]);
         });
 
@@ -66,17 +74,18 @@ final class OmniDeskSettingsController
     {
         $settings = Schema::hasTable('omnidesk_settings')
             ? $this->settings()
-            : ['relay_enabled' => false, 'relay_url' => null];
+            : self::DEFAULT_SETTINGS;
         $enabled = $settings['relay_enabled'] && $settings['relay_url'] !== null;
 
         return response()->json([
             'version' => 1,
             'relay_enabled' => $enabled,
             'relay_url' => $enabled ? $settings['relay_url'] : null,
+            'relay_lite_mode' => $enabled && $settings['relay_lite_mode'],
         ])->header('Cache-Control', 'no-store');
     }
 
-    /** @return array{relay_enabled: bool, relay_url: ?string} */
+    /** @return array{relay_enabled: bool, relay_url: ?string, relay_lite_mode: bool} */
     private function settings(): array
     {
         $row = DB::table('omnidesk_settings')->where('id', 1)->first();
@@ -84,6 +93,7 @@ final class OmniDeskSettingsController
         return [
             'relay_enabled' => (bool) ($row->relay_enabled ?? false),
             'relay_url' => $row?->relay_url,
+            'relay_lite_mode' => (bool) ($row->relay_lite_mode ?? false),
         ];
     }
 }

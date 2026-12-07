@@ -12,6 +12,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('id')->primary();
             $table->boolean('relay_enabled')->default(false);
             $table->string('relay_url')->nullable();
+            $table->boolean('relay_lite_mode')->default(false);
         });
     }
 

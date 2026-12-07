@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 type RelaySettings = {
     relay_enabled: boolean;
     relay_url: string | null;
+    relay_lite_mode: boolean;
 };
 
 export default function OperatorOmniDesk({
@@ -16,6 +17,7 @@ export default function OperatorOmniDesk({
     const form = useForm({
         relay_enabled: settings.relay_enabled,
         relay_url: settings.relay_url ?? '',
+        relay_lite_mode: settings.relay_lite_mode,
     });
 
     function save(event: FormEvent<HTMLFormElement>) {
@@ -90,6 +92,23 @@ export default function OperatorOmniDesk({
                                 {form.errors.relay_url}
                             </p>
                         )}
+                        <label className="mt-4 flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={form.data.relay_lite_mode}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'relay_lite_mode',
+                                        event.target.checked,
+                                    )
+                                }
+                            />
+                            Use less data for live viewing over the relay
+                        </label>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            Caps the relay live view at 320 × 180. Local network
+                            sessions keep their usual quality.
+                        </p>
                         <button
                             type="submit"
                             className="bg-primary text-primary-foreground mt-4 rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50"
