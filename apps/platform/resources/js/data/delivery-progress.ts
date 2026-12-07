@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-legacy-source-snapshot-20261207',
+        title: 'KMJ Mail: exact owner-scoped legacy migration snapshot',
+        state: 'active',
+        detail: 'SOURCE ONLY: a bounded local snapshot captures encrypted originals with verified MIME digest, publication links and native owner copies in PostgreSQL repeatable-read read-only isolation. Other users are represented only by aggregate counts.',
+        evidence:
+            'PR #1391 test-first regression for exact MIME, wrong owner, corrupt bytes and cross-owner projection. Reviewed root-local export driver, exact CI, immutable backup, exclusive migration lease and actual native import remain required. No live mail export or public cutover is claimed.',
+    },
+    {
         id: 'modelfabric-native-device-one-shot-pilot-20261206',
         title: 'ModelFabric: exact owner-reviewed native device pilot',
         state: 'active',

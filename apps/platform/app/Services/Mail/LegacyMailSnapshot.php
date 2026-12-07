@@ -47,7 +47,7 @@ final class LegacyMailSnapshot
             }
             $fresh = User::query()->find($owner->getKey());
             $ownerId = (int) $owner->getKey();
-            $this->require($fresh !== null && $ownerId > 0
+            $this->require($fresh instanceof User && $ownerId > 0
                 && $this->access->allows($fresh, 'mail.recover')
                 && config('kmj-mail-inbound.owner_id') === $ownerId
                 && config('kmj-mail-inbound.recipient') === self::RECIPIENT
@@ -224,7 +224,7 @@ final class LegacyMailSnapshot
     private function foreignCount(string $table, int $ownerId, int $localCount): int
     {
         $foreign = DB::table($table)->where('mailbox_user_id', '!=', $ownerId)->count();
-        $this->require($foreign >= 0 && $foreign + $localCount <= self::MAX_ROWS, 'LEGACY_SNAPSHOT_ROW_BOUND');
+        $this->require($foreign + $localCount <= self::MAX_ROWS, 'LEGACY_SNAPSHOT_ROW_BOUND');
 
         return $foreign;
     }
@@ -250,7 +250,10 @@ final class LegacyMailSnapshot
         $this->require(is_string($value) && preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.0{1,6})?\z/D', $value) === 1, 'LEGACY_SNAPSHOT_UTC_TIMESTAMP');
         $stamp = substr($value, 0, 19);
         $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $stamp, new DateTimeZone('UTC'));
-        $this->require($date !== false && $date->format('Y-m-d H:i:s') === $stamp
+        if ($date === false) {
+            throw new RuntimeException('LEGACY_SNAPSHOT_UTC_TIMESTAMP');
+        }
+        $this->require($date->format('Y-m-d H:i:s') === $stamp
             && (int) $date->format('Y') >= 1970 && (int) $date->format('Y') <= 2100,
             'LEGACY_SNAPSHOT_UTC_TIMESTAMP');
 
