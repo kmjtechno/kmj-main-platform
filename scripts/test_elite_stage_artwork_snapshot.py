@@ -50,6 +50,10 @@ class SnapshotTests(unittest.TestCase):
         for filename in ('storage.tar.gz', 'artwork.tar.gz', 'manifest.json'):
             self.assertEqual((out / filename).stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads((out / 'manifest.json').read_text()), report)
+        verified = a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+        self.assertEqual(verified['storageTarSha256'], report['storageTarSha256'])
+        with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_IDENTITY_MISMATCH'):
+            a.verify_existing_snapshot(out, self.sha, 'c' * 40)
         with tarfile.open(out / 'storage.tar.gz', 'r:gz') as t:
             link = t.getmember('storage/app/private/product-artwork')
             self.assertTrue(link.issym())
@@ -87,6 +91,21 @@ class SnapshotTests(unittest.TestCase):
             os.mkfifo(self.artwork / 'pipe')
             with self.assertRaisesRegex(a.Blocked, 'SPECIAL_NODE_REJECTED'):
                 a.write_snapshot(store, art, self.backups / 'unsafe3', self.sha, 'b' * 40)
+
+    def test_reject_resume_archive_tampering_and_manifest_symlink(self):
+        store, art = a.fixed_sources(self.stage, self.sha)
+        out = self.backups / 'restore-check'
+        a.write_snapshot(store, art, out, self.sha, 'b' * 40)
+        # A changed archive with the original root-only manifest is refused.
+        with (out / 'artwork.tar.gz').open('ab') as f:
+            f.write(b'TAMPER')
+        with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_ARCHIVE_DIGEST_MISMATCH'):
+            a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+        # Do not follow a forged manifest link, even when its target exists.
+        (out / 'manifest.json').unlink()
+        (out / 'manifest.json').symlink_to('/etc/passwd')
+        with self.assertRaisesRegex(a.Blocked, 'MANIFEST_FILE_UNSAFE'):
+            a.verify_existing_snapshot(out, self.sha, 'b' * 40)
 
     def test_reject_bad_archive_content_and_traversal(self):
         store, art = a.fixed_sources(self.stage, self.sha)
