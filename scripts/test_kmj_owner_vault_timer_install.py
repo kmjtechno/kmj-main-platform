@@ -73,6 +73,14 @@ class OwnerVaultTimerInstallContract(unittest.TestCase):
                         self.text.index('echo "OWNER_VAULT_TIMER=INSTALLED"'))
         self.assertNotIn('systemctl start kmj-owner-key-vault.service || true', self.text)
 
+    def test_existing_vault_directory_is_not_chmodded_or_followed(self):
+        self.assertNotIn('mkdir -p /var/backups/kmj-owner-vault; chmod 700', self.text)
+        self.assertIn('[[ ! -L "$vault" ]]', self.text)
+        self.assertIn('VAULT_DIR_SYMLINK', self.text)
+        self.assertIn('VAULT_DIR_UNTRUSTED', self.text)
+        self.assertIn('mkdir -m 0700 -- "$vault"', self.text)
+        self.assertIn('"$(stat -c \'%u:%a\' -- "$vault")" == 0:700', self.text)
+
     def test_rolls_back_on_unit_verification_failure(self):
         self.assertIn("systemd-analyze verify", self.text)
         self.assertIn("rollback; die UNIT_VERIFY_FAILED", self.text)
