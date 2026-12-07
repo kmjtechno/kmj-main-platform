@@ -76,6 +76,86 @@ class OwnerKeyVaultTest(unittest.TestCase):
         self.assertIn("ALREADY_PRESENT", r.stdout)
         self.assertEqual(cipher.read_bytes(), before)
 
+    def test_tampered_existing_cipher_never_claims_already_present(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        cipher = self.out / "20261124T145907Z.tar.age"
+        with cipher.open("ab") as stream:
+            stream.write(b"tampered")
+        before = cipher.read_bytes()
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_DIGEST_MISMATCH", r.stderr)
+        self.assertNotIn("ALREADY_PRESENT", r.stdout)
+        self.assertEqual(cipher.read_bytes(), before)
+
+    def test_orphan_cipher_is_not_silently_accepted(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        sidecar = self.out / "20261124T145907Z.tar.age.sha256"
+        sidecar.unlink()
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_INCOMPLETE", r.stderr)
+        self.assertFalse(sidecar.exists())
+
+    def test_orphan_sidecar_is_not_overwritten(self):
+        self.out.mkdir(mode=0o700)
+        sidecar = self.out / "20261124T145907Z.tar.age.sha256"
+        sidecar.write_text("bad historical sidecar\\n")
+        sidecar.chmod(0o600)
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_INCOMPLETE", r.stderr)
+        self.assertEqual(sidecar.read_text(), "bad historical sidecar\\n")
+        self.assertFalse((self.out / "20261124T145907Z.tar.age").exists())
+
+    def test_existing_sidecar_digest_mismatch_fails_closed(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        sidecar = self.out / "20261124T145907Z.tar.age.sha256"
+        sidecar.write_text("0" * 64 + "  20261124T145907Z.tar.age\\n")
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_DIGEST_MISMATCH", r.stderr)
+
+    def test_bad_existing_link_and_file_mode_are_rejected(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        cipher = self.out / "20261124T145907Z.tar.age"
+        cipher.chmod(0o666)
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_UNTRUSTED", r.stderr)
+        cipher.chmod(0o600)
+        old = cipher.with_name("hidden.age")
+        cipher.rename(old)
+        cipher.symlink_to(old)
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_INCOMPLETE", r.stderr)
+
+    def test_hardlinked_existing_archive_is_rejected(self):
+        self.assertEqual(self.run_script().returncode, 0)
+        cipher = self.out / "20261124T145907Z.tar.age"
+        os.link(cipher, self.out / "alias.age")
+        r = self.run_script()
+        self.assertEqual(r.returncode, 7)
+        self.assertIn("EXISTING_PAIR_UNTRUSTED", r.stderr)
+
+    def test_vault_symlink_refused_without_chmod_target(self):
+        target = self.tmp / "victim"
+        target.mkdir(mode=0o755)
+        self.out.symlink_to(target, target_is_directory=True)
+        before = target.stat().st_mode & 0o777
+        r = self.run_script()
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("VAULT_DIR_IS_SYMLINK", r.stderr)
+        self.assertEqual(target.stat().st_mode & 0o777, before)
+
+    def test_existing_untrusted_vault_mode_is_not_mutated(self):
+        self.out.mkdir(mode=0o755)
+        r = self.run_script()
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("VAULT_DIR_OWNER_OR_MODE_UNSAFE", r.stderr)
+        self.assertEqual(self.out.stat().st_mode & 0o777, 0o755)
+
     def test_tampered_snapshot_is_refused(self):
         (self.daily / "20261124T145907Z" / "platform.dump").write_bytes(b"tampered")
         r = self.run_script()
