@@ -107,6 +107,14 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(a.Blocked, 'MANIFEST_FILE_UNSAFE'):
             a.verify_existing_snapshot(out, self.sha, 'b' * 40)
 
+    def test_reject_unexpected_private_snapshot_entry(self):
+        storage, artwork = a.fixed_sources(self.stage, self.sha)
+        out = self.backups / 'extra'
+        a.write_snapshot(storage, artwork, out, self.sha, 'b' * 40)
+        (out / 'unexpected').write_bytes(b'never publish extra payloads')
+        with self.assertRaisesRegex(a.Blocked, 'SNAPSHOT_UNEXPECTED_ENTRY'):
+            a.verify_existing_snapshot(out, self.sha, 'b' * 40)
+
     def test_reject_bad_archive_content_and_traversal(self):
         store, art = a.fixed_sources(self.stage, self.sha)
         out = self.backups / 'new'
