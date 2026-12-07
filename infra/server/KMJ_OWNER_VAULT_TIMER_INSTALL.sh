@@ -98,7 +98,17 @@ WantedBy=timers.target
 UNIT
 chmod 644 "$SVC" "$TMR"
 
-mkdir -p /var/backups/kmj-owner-vault; chmod 700 /var/backups/kmj-owner-vault
+# Do not let a privileged installer chmod through an unexpected symlink or
+# silently "repair" another owner's existing backup directory.
+vault=/var/backups/kmj-owner-vault
+[[ ! -L "$vault" ]] || { rollback; die VAULT_DIR_SYMLINK 4; }
+if [[ ! -e "$vault" ]]; then
+  mkdir -m 0700 -- "$vault" ||
+    { rollback; die VAULT_DIR_CREATE_FAILED 4; }
+fi
+[[ -d "$vault" && ! -L "$vault" &&
+   "$(stat -c '%u:%a' -- "$vault")" == 0:700 ]] ||
+  { rollback; die VAULT_DIR_UNTRUSTED 4; }
 
 if ! systemd-analyze verify "$SVC" "$TMR" >/dev/null 2>&1; then rollback; die UNIT_VERIFY_FAILED 5; fi
 systemctl daemon-reload || { rollback; die DAEMON_RELOAD_FAILED 5; }
