@@ -40,14 +40,19 @@ for f in "$DST" "$SVC" "$TMR"; do
 done
 
 rollback() {
+  local failed=0
   for f in "$DST" "$SVC" "$TMR"; do
     if [[ -e "$backup_dir/$(basename "$f").prev" ]]; then
-      cp -p -- "$backup_dir/$(basename "$f").prev" "$f" || true
+      cp -p -- "$backup_dir/$(basename "$f").prev" "$f" || failed=1
     else
-      rm -f -- "$f"
+      rm -f -- "$f" || failed=1
     fi
   done
-  systemctl daemon-reload || true
+  systemctl daemon-reload || failed=1
+  if (( failed )); then
+    echo "OWNER_VAULT_TIMER=ROLLBACK_UNVERIFIED" >&2
+    return 1
+  fi
   echo "OWNER_VAULT_TIMER=ROLLED_BACK" >&2
 }
 
