@@ -84,7 +84,16 @@ export default function Login({ status, canResetPassword }: Props) {
                             </div>
 
                             <div className="flex items-center space-x-3">
-                                <Checkbox id="remember" name="remember" />
+                                {/*
+                                  Preserve the 16px painted checkbox and its
+                                  label alignment while giving the actual
+                                  Radix button a >=24px pointer target.
+                                */}
+                                <Checkbox
+                                    id="remember"
+                                    name="remember"
+                                    className="relative -mx-1 size-6 border-0 bg-transparent shadow-none before:pointer-events-none before:absolute before:inset-1 before:rounded-[4px] before:border before:border-input before:shadow-xs before:content-[''] data-[state=checked]:bg-transparent data-[state=checked]:before:border-primary data-[state=checked]:before:bg-primary [&_[data-slot=checkbox-indicator]]:relative [&_[data-slot=checkbox-indicator]]:z-10"
+                                />
                                 <Label htmlFor="remember">Remember me</Label>
                             </div>
 
