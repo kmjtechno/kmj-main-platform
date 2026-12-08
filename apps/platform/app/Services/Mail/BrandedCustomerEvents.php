@@ -5,6 +5,7 @@ namespace App\Services\Mail;
 use App\Events\DomainOutboxPublished;
 use App\Models\DomainOutboxMessage;
 use App\Models\User;
+use App\Services\Commerce\ProductionOrderEvidence;
 use App\Notifications\BrandedCustomerNotification;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Verified;
@@ -101,6 +102,10 @@ final class BrandedCustomerEvents
                 && (($payload['amount_minor'] ?? null) !== $order->getAttribute('amount_minor')
                     || ($payload['currency'] ?? null) !== $order->getAttribute('currency')
                     || ($payload['confirmation_reference'] ?? null) !== $order->getAttribute('confirmation_reference'))) {
+                return;
+            }
+
+            if ($kind === 'order_confirmed' && ! app(ProductionOrderEvidence::class)->permits((string) $order->getKey())) {
                 return;
             }
 
