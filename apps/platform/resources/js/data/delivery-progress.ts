@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'integrated-quote-consent-payment-20261208',
+        title: 'Commerce: enforce exact customer consent before payment confirmation',
+        state: 'active',
+        detail: 'SOURCE ONLY: combined quote acceptance and manual payment confirmation share the immutable ledger. Quoted orders require the requester acceptance matching exact approved totals; historical confirmed retries and unquoted manual orders remain compatible. Owner quote workspace shows acceptance status.',
+        evidence:
+            'Integrated regression uses actual customer acceptance route and actual domain acceptance for sandbox checkout instead of synthetic ledger insertion. Combined CI, independent review and real provider evidence remain required.',
+    },
+    {
         id: 'order-scoped-full-refund-revocation-20261208',
         title: 'Licensing: revoke only the fully refunded order entitlement',
         state: 'active',
