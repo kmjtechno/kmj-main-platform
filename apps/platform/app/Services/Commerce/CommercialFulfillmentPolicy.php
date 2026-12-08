@@ -6,6 +6,7 @@ namespace App\Services\Commerce;
 
 use App\Services\Licensing\ProductLicenseProfileRegistry;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
 
 /** Resolve existing entitlement authority; never create a replacement policy. */
@@ -15,6 +16,21 @@ final class CommercialFulfillmentPolicy
         private readonly ProductLicenseProfileRegistry $profiles,
         private readonly PublicProductCatalog $catalog,
     ) {}
+
+    /**
+     * Published monthly/annual orders must not use the legacy permanent grant.
+     * The dedicated term-aware fulfillment and renewal contract is separate.
+     */
+    public function requiresTermAwareFulfillment(string $orderId, string $organizationId): bool
+    {
+        $request = CommercialLedgerEntry::query()
+            ->where('order_id', $orderId)
+            ->where('organization_id', $organizationId)
+            ->where('event_type', 'commerce.order.requested')
+            ->first()?->getAttribute('payload');
+
+        return is_array($request) && array_key_exists('plan_selection', $request);
+    }
 
     public function forProduct(string $productId): ?EntitlementPolicy
     {
