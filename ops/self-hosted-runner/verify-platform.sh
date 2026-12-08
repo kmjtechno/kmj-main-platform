@@ -70,7 +70,12 @@ verify_php() {
   return 1
 }
 verify_frontend() {
-  ./node_modules/.bin/vp fmt --check
+  if ! ./node_modules/.bin/vp fmt --check; then
+    # Diagnostic only: print exact formatter patch, preserving a failed check.
+    ./node_modules/.bin/vp fmt resources/js/pages/purchase-order-quote.tsx || true
+    git diff -- resources/js/pages/purchase-order-quote.tsx
+    return 1
+  fi
   ./node_modules/.bin/vp lint
   npm run types:check
 }
