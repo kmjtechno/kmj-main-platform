@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'webhook-verifier-revision-20261208',
+        title: 'Payments: current secret must have its own signed webhook evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: record the exact verifier revision when an authenticated webhook arrives. Historical events remain visible but cannot prove readiness after rotation. Duplicate historical events do not refresh the revision. Legacy environment proof uses a keyed digest; no secret is exposed.',
+        evidence:
+            'Reversible schema migration, receiver and readiness checks, secret rotation regression. Fresh exact CI and staging migration verification required; no settlement or license issuance.',
+    },
+    {
         id: 'sandbox-capture-reader-20261208',
         title: 'Payments: read-only sandbox capture evidence',
         state: 'active',
