@@ -23,8 +23,8 @@ final class OmniDeskRelaySettings
     public function publicSnapshot(): array
     {
         $row = $this->read();
-        $url = $row?->relay_url;
-        $enabled = $row !== null && (bool) $row->relay_enabled
+        $url = $row['relay_url'] ?? null;
+        $enabled = $row !== null && $row['relay_enabled']
             && is_string($url) && self::isApprovedRelayUrl($url);
 
         // A missing migration or unconfigured owner setting must NEVER
@@ -33,7 +33,7 @@ final class OmniDeskRelaySettings
             'version' => 1,
             'relay_enabled' => $enabled,
             'relay_url' => $enabled ? $url : null,
-            'relay_lite_mode' => $enabled && (bool) $row->relay_lite_mode,
+            'relay_lite_mode' => $enabled && $row['relay_lite_mode'],
         ];
     }
 
@@ -45,9 +45,9 @@ final class OmniDeskRelaySettings
 
         return [
             'storage_ready' => $ready,
-            'relay_enabled' => $ready && (bool) ($row?->relay_enabled ?? false),
-            'relay_url' => is_string($row?->relay_url) ? $row->relay_url : '',
-            'relay_lite_mode' => $ready && (bool) ($row?->relay_lite_mode ?? false),
+            'relay_enabled' => $ready && ($row['relay_enabled'] ?? false),
+            'relay_url' => $row['relay_url'] ?? '',
+            'relay_lite_mode' => $ready && ($row['relay_lite_mode'] ?? false),
             // Publishing metadata is not an end-to-end relay health check.
             'endpoint_verified' => false,
         ];
@@ -112,7 +112,7 @@ final class OmniDeskRelaySettings
             || ($parts['scheme'] ?? null) !== 'wss'
             || ! is_string($parts['host'] ?? null)
             || ($parts['path'] ?? null) !== '/relay'
-            || isset($parts['user'], $parts['pass']) || isset($parts['user'])
+            || isset($parts['user']) || isset($parts['pass'])
             || isset($parts['port']) || isset($parts['query']) || isset($parts['fragment'])) {
             return false;
         }
@@ -134,12 +134,26 @@ final class OmniDeskRelaySettings
         return true;
     }
 
-    private function read(): ?object
+    /** @return null|array{relay_enabled: bool, relay_url: ?string, relay_lite_mode: bool} */
+    private function read(): ?array
     {
         if (! Schema::hasTable(self::TABLE)) {
             return null;
         }
 
-        return DB::table(self::TABLE)->where('id', 1)->first();
+        $row = DB::table(self::TABLE)->where('id', 1)->first();
+        if ($row === null) {
+            return null;
+        }
+
+        // DB query rows are stdClass with dynamic columns. Project the
+        // exact contract into a typed, fail-closed value before using it.
+        $values = (array) $row;
+
+        return [
+            'relay_enabled' => (bool) ($values['relay_enabled'] ?? false),
+            'relay_url' => is_string($values['relay_url'] ?? null) ? $values['relay_url'] : null,
+            'relay_lite_mode' => (bool) ($values['relay_lite_mode'] ?? false),
+        ];
     }
 }
