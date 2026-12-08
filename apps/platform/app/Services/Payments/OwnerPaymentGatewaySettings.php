@@ -289,6 +289,12 @@ final class OwnerPaymentGatewaySettings
      */
     public function webhookSecret(string $provider): ?string
     {
+        return $this->webhookVerificationSnapshot($provider)['secret'] ?? null;
+    }
+
+    /** @return array{secret: string, revision: string}|null */
+    public function webhookVerificationSnapshot(string $provider): ?array
+    {
         $this->ensureProvider($provider);
 
         if (Schema::hasTable('payment_gateway_settings')) {
@@ -308,7 +314,10 @@ final class OwnerPaymentGatewaySettings
                     continue;
                 }
                 if ($plain !== '' && strlen($plain) <= 1024 && ! preg_match('/[\\x00-\\x1F\\x7F]/', $plain)) {
-                    return $plain;
+                    return [
+                        'secret' => $plain,
+                        'revision' => hash('sha256', $provider.':vault:'.$encrypted),
+                    ];
                 }
             }
 
@@ -322,7 +331,13 @@ final class OwnerPaymentGatewaySettings
         if ($provider === 'razorpay') {
             $configured = config('payment-providers.providers.razorpay.webhook_secret');
 
-            return is_string($configured) && trim($configured) !== '' ? $configured : null;
+            $key = config('app.key');
+            if (is_string($configured) && trim($configured) !== '' && is_string($key) && $key !== '') {
+                return [
+                    'secret' => $configured,
+                    'revision' => hash_hmac('sha256', $provider.':legacy:'.$configured, $key),
+                ];
+            }
         }
 
         return null;
