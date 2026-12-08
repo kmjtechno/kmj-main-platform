@@ -160,6 +160,21 @@ function ConfirmOwnerAction({
     );
 }
 
+function OrderPlanSummary({ order }: { order: RecentOrder }) {
+    const plan = order.plan_selection;
+    if (!plan) return null;
+
+    return (
+        <div className="mt-2 space-y-1">
+            <p className="font-semibold">{plan.plan_name}</p>
+            <p>
+                {plan.units} {plan.unit} · {plan.period}
+            </p>
+            <p>{rupees(plan.subtotal_minor)} + GST (list subtotal)</p>
+        </div>
+    );
+}
+
 function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
     const form = useForm({
         currency: 'INR',
@@ -548,33 +563,7 @@ export default function Operator({
                                         </div>
                                         <div className="text-muted-foreground">
                                             Product {order.product_id}
-                                            {order.plan_selection && (
-                                                <div className="mt-2 space-y-1">
-                                                    <p className="font-semibold">
-                                                        {
-                                                            order.plan_selection.plan_name
-                                                        }
-                                                    </p>
-                                                    <p>
-                                                        {
-                                                            order.plan_selection.units
-                                                        }{' '}
-                                                        {
-                                                            order.plan_selection.unit
-                                                        }{' '}
-                                                        ·{' '}
-                                                        {
-                                                            order.plan_selection.period
-                                                        }
-                                                    </p>
-                                                    <p>
-                                                        {rupees(
-                                                            order.plan_selection.subtotal_minor,
-                                                        )}{' '}
-                                                        + GST (list subtotal)
-                                                    </p>
-                                                </div>
-                                            )}
+                                            <OrderPlanSummary order={order} />
                                         </div>
                                         <div className="font-semibold tracking-wide uppercase">
                                             {order.status}
