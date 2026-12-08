@@ -247,11 +247,11 @@ final class ModelFabricGateway
 
             $last = (string) ($result['error_code'] ?? 'unknown');
             $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
-            // A response that might have been partly consumed cannot safely
-            // be replayed on another model, even when the output is plain text.
-            // Preserve the caller's unchanged messages for an explicit
-            // checkpoint/resume instead of silently duplicating the attempt.
-            if ($structuredSchema !== null || in_array($last, ['incomplete_response', 'response_too_large', 'empty_response'], true)) {
+            // Public non-streaming chat has not exposed the rejected reply, so
+            // the existing bounded verified-free fallback can carry the full
+            // original messages to another eligible model. Private-source and
+            // structured work must not silently replay an ambiguous response.
+            if ($structuredSchema !== null || $privateSource || $last === 'response_too_large') {
                 break;
             }
         }
