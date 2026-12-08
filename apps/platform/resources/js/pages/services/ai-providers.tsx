@@ -167,10 +167,15 @@ function ProviderCard({
                     : 'catalog models'}{' '}
                 {provider.health !== 'ok' ? ' cached' : ' discovered'}
                 {provider.models.length === 0
-                    ? ' · Auto-routing waits for verified-free approval'
-                    : ' · Automatic free-model routing: eligible models are considered across tasks'}
+                    ? ' · Inference blocked until verified-free admission'
+                    : ' · Free-only policy active'}
             </p>
 
+            {provider.enabled && provider.health === 'ok' && provider.models.length > 0 && (
+                <p className="text-muted-foreground text-xs">
+                    Auto-routing considers all eligible free models across tasks, not only the five saved fallback shortcuts.
+                </p>
+            )}
             <p className="text-muted-foreground text-xs">
                 {quotaText(provider)}
             </p>
