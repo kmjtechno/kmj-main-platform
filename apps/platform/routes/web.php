@@ -913,6 +913,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->firstOrFail();
         $organizationId = (string) $commercialOrder->getAttribute('organization_id');
         $productId = (string) $commercialOrder->getAttribute('product_id');
+        abort_if(
+            (int) DB::table('commerce_order_refund_records')
+                ->where('order_id', $commercialOrder->getKey())
+                ->where('organization_id', $organizationId)
+                ->sum('amount_minor') >= (int) $commercialOrder->getAttribute('amount_minor'),
+            409,
+            'A fully refunded order cannot issue access.',
+        );
+
         $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
 
         $existing = Entitlement::query()
