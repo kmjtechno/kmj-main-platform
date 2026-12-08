@@ -16,7 +16,7 @@ final class RouteScorer
 
     /**
      * @param  list<array<string, mixed>>  $routes
-     * @param  callable(string, string): array{low: bool, fails: int, priority?: int}  $signals  per provider and model
+     * @param  callable(string, string): array{low: bool, fails: int, priority?: int, samples?: int, success_pct?: int, p95_latency_ms?: int}  $signals  per provider and model
      * @return list<array<string, mixed>>
      */
     public function order(array $routes, string $profile, callable $signals): array
@@ -43,6 +43,24 @@ final class RouteScorer
                 $score -= 8;
             }
             $score -= min(6, $signal['fails'] * 2);
+            // Transport reliability comes only from this organization's actual
+            // bounded request receipts, never from model names or paid probes.
+            // Small samples never change the deterministic baseline. Success
+            // here is a completed transport, NOT independently solved code.
+            $samples = $signal['samples'] ?? 0;
+            $successPct = $signal['success_pct'] ?? null;
+            $p95 = $signal['p95_latency_ms'] ?? null;
+            if (is_int($samples) && $samples >= 12 && is_int($successPct) && $successPct >= 0 && $successPct <= 100) {
+                $score += match (true) {
+                    $successPct >= 95 => 2,
+                    $successPct < 50 => -5,
+                    $successPct < 75 => -3,
+                    default => 0,
+                };
+                if (is_int($p95) && $p95 >= 0) {
+                    $score += $p95 <= 2500 ? 1 : ($p95 >= 15000 ? -2 : 0);
+                }
+            }
             // Owner priority (lower = preferred) is a small nudge: it breaks ties and never overrides task fit.
             $score += max(-3, min(3, intdiv(100 - ($signal['priority'] ?? 100), 10)));
             $scored[] = ['score' => $score, 'index' => $index, 'route' => $route];
