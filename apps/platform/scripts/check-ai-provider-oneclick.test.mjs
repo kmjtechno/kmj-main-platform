@@ -77,13 +77,21 @@ void test('unverified model or failed OAuth never produces fake success', () => 
     assert.match(controller, /verification is pending/);
     assert.match(controller, /Inference remains blocked/);
     const policy = read('app/Services/AiProviders/FreePolicy.php');
-    const autoSelector = read('app/Services/AiProviders/ModelFabricAutoSelector.php');
+    const autoSelector = read(
+        'app/Services/AiProviders/ModelFabricAutoSelector.php',
+    );
     assert.match(policy, /str_ends_with\(\$model, ':free'\)/);
     assert.match(autoSelector, /manager->admittedFreeModels\(\$provider\)/);
-    assert.match(autoSelector, /if \(! \$provider->enabled \|\| \$provider->health !== 'ok'\)/);
+    assert.match(
+        autoSelector,
+        /if \(! \$provider->enabled \|\| \$provider->health !== 'ok'\)/,
+    );
     assert.match(controller, /selector->reconcile\(\$tested\)/);
     assert.match(controller, /manager->admittedFreeModels\(\$tested\)/);
-    assert.doesNotMatch(controller, /manager->update\(\$tested, \['default_model' => \$free\[0\]\]\)/);
+    assert.doesNotMatch(
+        controller,
+        /manager->update\(\$tested, \['default_model' => \$free\[0\]\]\)/,
+    );
     assert.match(controller, /No inference enabled/);
 });
 
