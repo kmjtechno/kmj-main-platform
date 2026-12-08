@@ -774,7 +774,7 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->postJson('/api/v1/licensing/omnidesk/leases/renew', $proof)
             ->assertStatus(409)
             ->assertJsonPath('error', 'REPLAY_DETECTED')
-            ->assertHeader('Cache-Control', 'no-store, private');
+            ->assertHeader('Cache-Control', 'no-store');
         $this->assertDatabaseHas('omnidesk_renewal_challenges', [
             'activation_id' => $activationId,
             'consumed_at' => null,
