@@ -165,6 +165,42 @@ final class ManualSalesFlowTest extends TestCase
         ]);
     }
 
+    public function test_sandbox_confirmed_order_cannot_grant_production_access_or_inflate_revenue(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $owner = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Sandbox Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('sandbox-revenue-product', 'Sandbox Revenue Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'sandbox-revenue-test');
+        DB::table('commerce_provider_orders')->insert([
+            'commercial_order_id' => $order->getKey(),
+            'provider' => 'razorpay',
+            'provider_order_id' => 'order_SANDBOXREVENUE',
+            'amount_minor' => 499900,
+            'currency' => 'INR',
+            'environment' => 'sandbox',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orders->confirm($order->getKey(), $customer->id, 'INR', 499900, 'razorpay:pay_SANDBOXREVENUE');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_orders', 0)
+                ->where('metrics.confirmed_inr_revenue_minor', 0)
+                ->where('recentOrders.0.fulfillment_state', 'blocked_payment_evidence'));
+
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseHas('commerce_orders', [
+            'id' => $order->getKey(),
+            'status' => 'confirmed',
+        ]);
+    }
+
     public function test_purchase_center_lists_cloudos_but_not_calibration_preview(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);
