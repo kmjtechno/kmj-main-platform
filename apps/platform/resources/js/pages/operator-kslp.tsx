@@ -1,4 +1,7 @@
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
+import OwnerProductRevenueReadiness, {
+    type ProductRevenueSnapshot,
+} from '@/components/owner-product-revenue-readiness';
 import KslpResellerReviewManagement, {
     type ResellerReviewDirectory,
 } from '@/components/kslp-reseller-review-management';
@@ -76,6 +79,7 @@ type Props = {
     matchingCount: number;
     customerOptions: { id: string; name: string; email: string }[];
     productEntitlements: ProductEntitlement[];
+    productRevenueReadiness?: ProductRevenueSnapshot;
     issuerWorkspaces: IssuerWorkspace[];
     resellerReviewDirectory?: ResellerReviewDirectory;
     developerIssuanceEnabled: boolean;
@@ -196,6 +200,7 @@ export default function OperatorKslp({
     matchingCount,
     customerOptions,
     productEntitlements,
+    productRevenueReadiness,
     issuerWorkspaces,
     resellerReviewDirectory,
     developerIssuanceEnabled,
@@ -470,6 +475,11 @@ export default function OperatorKslp({
                         This guide does not enable an unreleased product.
                     </p>
                 </section>
+                <div hidden={activeWorkspace !== 'overview'}>
+                    <OwnerProductRevenueReadiness
+                        snapshot={productRevenueReadiness}
+                    />
+                </div>
                 <section
                     hidden={activeWorkspace !== 'overview'}
                     aria-label="Choose a licensing workflow"
