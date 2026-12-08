@@ -31,7 +31,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: purchase intent records the published pricebook version and SHA-256 of the exact source bytes alongside the immutable server-computed plan terms. Existing prices and historical order ledgers are unchanged.',
         evidence:
-            'Regression covers version and digest capture, and exact legacy retry without invented provenance. New version changes cannot silently rewrite an existing request. Fresh CI and owner review required.',
+            'Regression covers version and digest capture, legacy retry without invented provenance, and exact replay after purchase control is disabled. Authorized history retains product name; new requests stay blocked. No version change can silently rewrite an existing request. Fresh CI and owner review required.',
     },
     {
         id: 'owner-approved-immutable-order-quote-20261208',
