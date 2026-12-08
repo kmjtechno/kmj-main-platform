@@ -74,7 +74,9 @@ export default function OperatorOrderQuote({ order, plan, quote }: Props) {
                             <dd className="break-all">{order.id}</dd>
                         </div>
                         <div>
-                            <dt className="text-muted-foreground">Organization</dt>
+                            <dt className="text-muted-foreground">
+                                Organization
+                            </dt>
                             <dd className="break-all">{order.organization_id}</dd>
                         </div>
                         <div>
@@ -142,7 +144,9 @@ export default function OperatorOrderQuote({ order, plan, quote }: Props) {
                             </label>
                             <p role="status" className="font-bold">
                                 Total:{' '}
-                                {total === null ? 'Enter amounts' : rupees(total)}
+                                {total === null
+                                    ? 'Enter amounts'
+                                    : rupees(total)}
                             </p>
                             <p className="text-muted-foreground text-sm">
                                 Verify applicable tax before approving. The
