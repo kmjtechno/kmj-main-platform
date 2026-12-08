@@ -30,6 +30,7 @@ type RecentOrder = {
     fulfillment_state: FulfillmentState;
     entitlement_id: string | null;
     refunded_minor: number;
+    can_revoke_refunded_order?: boolean;
     can_manage_license: boolean;
 };
 
@@ -266,7 +267,7 @@ function RefundRevokeAccess({ order }: { order: RecentOrder }) {
             onClick={() => {
                 if (
                     !window.confirm(
-                        'Revoke the access this order gave? This ends the active entitlement for this organization and product. A refund record alone does not do this.',
+                        'Revoke this fully refunded order’s entitlement? Other orders and trials remain unchanged. A refund record alone does not do this.',
                     )
                 ) {
                     return;
@@ -593,9 +594,11 @@ export default function Operator({
                                                         order={order}
                                                     />
                                                 )}
-                                            {order.refunded_minor > 0 &&
-                                                order.fulfillment_state ===
-                                                    'entitled' && (
+                                            {order.amount_minor !== null &&
+                                                order.amount_minor > 0 &&
+                                                order.refunded_minor ===
+                                                    order.amount_minor &&
+                                                order.can_revoke_refunded_order && (
                                                     <RefundRevokeAccess
                                                         order={order}
                                                     />

@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'order-scoped-full-refund-revocation-20261208',
+        title: 'Licensing: revoke only the fully refunded order entitlement',
+        state: 'active',
+        detail: 'SOURCE ONLY: explicit revocation requires a full recorded refund in the order currency and exact order-linked entitlement. Other orders and trials remain unchanged; unlinked legacy access requires review. Revocation and audit share a transaction. Fully refunded orders cannot issue new access through the owner fulfillment route.',
+        evidence:
+            'Regression covers partial refunds, other paid orders, trial preservation, legacy ambiguity and idempotency. UI offers exact linked full-refund action only. CI and owner review pending; no refund money movement or signed offline lease revocation.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',

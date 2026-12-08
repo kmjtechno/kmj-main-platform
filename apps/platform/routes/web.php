@@ -801,6 +801,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'created_at' => $order->getAttribute('created_at')?->toISOString(),
                     'fulfillment_state' => $fulfillmentState,
                     'entitlement_id' => $activeEntitlement?->getKey(),
+                    'can_revoke_refunded_order' => Entitlement::query()
+                        ->where('idempotency_key', 'commercial-order:'.$order->getKey())
+                        ->where('organization_id', $organizationId)
+                        ->where('product_id', $productId)
+                        ->where('status', 'active')
+                        ->exists(),
                     'refunded_minor' => (int) DB::table('commerce_order_refund_records')
                         ->where('order_id', $order->getKey())
                         ->sum('amount_minor'),
@@ -901,50 +907,64 @@ Route::middleware(['auth', 'verified'])->group(function () {
         abort_unless($user instanceof User, 401);
         $access->require($user);
 
-        $commercialOrder = CommercialOrder::query()
-            ->whereKey($order)
-            ->where('status', 'confirmed')
-            ->firstOrFail();
-        $organizationId = (string) $commercialOrder->getAttribute('organization_id');
-        $productId = (string) $commercialOrder->getAttribute('product_id');
-        $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
-
-        $existing = Entitlement::query()
-            ->where('idempotency_key', $idempotencyKey)
-            ->first();
-
-        if ($existing instanceof Entitlement) {
-            abort_unless(
-                $existing->getAttribute('organization_id') === $organizationId
-                && $existing->getAttribute('product_id') === $productId,
+        // Share the order lock with refund recording and revocation.
+        return DB::transaction(function () use ($order, $issuer) {
+            $commercialOrder = CommercialOrder::query()
+                ->whereKey($order)
+                ->where('status', 'confirmed')
+                ->lockForUpdate()
+                ->firstOrFail();
+            $organizationId = (string) $commercialOrder->getAttribute('organization_id');
+            $productId = (string) $commercialOrder->getAttribute('product_id');
+            abort_if(
+                (int) DB::table('commerce_order_refund_records')
+                    ->where('order_id', $commercialOrder->getKey())
+                    ->where('organization_id', $organizationId)
+                    ->where('currency', $commercialOrder->getAttribute('currency'))
+                    ->sum('amount_minor') >= (int) $commercialOrder->getAttribute('amount_minor'),
                 409,
+                'A fully refunded order cannot issue access.',
             );
 
-            return redirect()->route('operator.index');
-        }
+            $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
 
-        abort_if(
-            Entitlement::query()
-                ->where('organization_id', $organizationId)
+            $existing = Entitlement::query()
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing instanceof Entitlement) {
+                abort_unless(
+                    $existing->getAttribute('organization_id') === $organizationId
+                    && $existing->getAttribute('product_id') === $productId,
+                    409,
+                );
+
+                return redirect()->route('operator.index');
+            }
+
+            abort_if(
+                Entitlement::query()
+                    ->where('organization_id', $organizationId)
+                    ->where('product_id', $productId)
+                    ->where('status', 'active')
+                    // A trial must never block the paid activation.
+                    ->whereNull('ends_at')
+                    ->exists(),
+                409,
+                'An active entitlement already exists for this organization and product.',
+            );
+
+            $policy = EntitlementPolicy::query()
                 ->where('product_id', $productId)
                 ->where('status', 'active')
-                // A trial must never block the paid activation.
-                ->whereNull('ends_at')
-                ->exists(),
-            409,
-            'An active entitlement already exists for this organization and product.',
-        );
+                ->oldest('created_at')
+                ->oldest('id')
+                ->firstOrFail();
 
-        $policy = EntitlementPolicy::query()
-            ->where('product_id', $productId)
-            ->where('status', 'active')
-            ->oldest('created_at')
-            ->oldest('id')
-            ->firstOrFail();
+            $issuer->issue($organizationId, $policy, $idempotencyKey);
 
-        $issuer->issue($organizationId, $policy, $idempotencyKey);
-
-        return redirect()->route('operator.index');
+            return redirect()->route('operator.index');
+        });
     })->name('operator.orders.fulfill')->middleware('password.confirm');
 
     Route::post('operator/orders/{order}/refund-record', OrderRefundRecordController::class)

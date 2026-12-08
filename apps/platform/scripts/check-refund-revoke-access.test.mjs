@@ -11,7 +11,9 @@ void test('revoking access after a refund is explicit, owner-only and never part
     const revoker = read('app/Services/Commerce/RefundEntitlementRevoker.php');
     assert.match(revoker, /ENTITLEMENT_REVOKE_AFTER_REFUND/);
     assert.match(revoker, /REFUND_REVOKE_REFUND_RECORD_REQUIRED/);
-    assert.match(revoker, /REFUND_REVOKE_OTHER_PAID_ORDER_EXISTS/);
+    assert.match(revoker, /REFUND_REVOKE_FULL_REFUND_REQUIRED/);
+    assert.match(revoker, /REFUND_REVOKE_ORDER_ENTITLEMENT_REQUIRED/);
+    assert.match(revoker, /commercial-order:/);
     assert.match(revoker, /order\.refund\.entitlement_revoke/);
     const routes = read('routes/web.php');
     assert.match(
