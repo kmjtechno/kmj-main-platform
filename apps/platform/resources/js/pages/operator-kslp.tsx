@@ -397,41 +397,69 @@ export default function OperatorKslp({
                     </p>
                     <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <li className="rounded-xl border p-4">
-                            <p className="font-semibold">1. Product &amp; plan</p>
-                            <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                Review approved pricing and purchase eligibility.
+                            <p className="font-semibold">
+                                1. Product &amp; plan
                             </p>
-                            <a href="/operator/products" className="mt-3 inline-flex min-h-11 items-center font-semibold text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500">
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Review approved pricing and purchase
+                                eligibility.
+                            </p>
+                            <a
+                                href="/operator/products"
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
                                 Open product catalog
                             </a>
                         </li>
                         <li className="rounded-xl border p-4">
-                            <p className="font-semibold">2. Payment &amp; order</p>
+                            <p className="font-semibold">
+                                2. Payment &amp; order
+                            </p>
                             <p className="text-muted-foreground mt-2 text-xs leading-5">
                                 Verify gateway and commercial order evidence.
                             </p>
-                            <a href="/operator/payments" className="mt-3 inline-flex min-h-11 items-center font-semibold text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500">
+                            <a
+                                href="/operator/payments"
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
                                 Payment setup
                             </a>
-                            <a href="/operator#commercial-orders" className="block text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500">
+                            <a
+                                href="/operator#commercial-orders"
+                                className="block text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
                                 Review orders
                             </a>
                         </li>
                         <li className="rounded-xl border p-4">
-                            <p className="font-semibold">3. Customer entitlement</p>
-                            <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                Find the customer and inspect granted product access.
+                            <p className="font-semibold">
+                                3. Customer entitlement
                             </p>
-                            <a href="#license-entitlements" onClick={() => setActiveWorkspace('licenses')} className="mt-3 inline-flex min-h-11 items-center font-semibold text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500">
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Find the customer and inspect granted product
+                                access.
+                            </p>
+                            <a
+                                href="#license-entitlements"
+                                onClick={() => setActiveWorkspace('licenses')}
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
                                 Review entitlements
                             </a>
                         </li>
                         <li className="rounded-xl border p-4">
-                            <p className="font-semibold">4. License &amp; activation</p>
-                            <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                Manage supported licenses and signed device leases.
+                            <p className="font-semibold">
+                                4. License &amp; activation
                             </p>
-                            <a href="#license-search" onClick={() => setActiveWorkspace('licenses')} className="mt-3 inline-flex min-h-11 items-center font-semibold text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500">
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Manage supported licenses and signed device
+                                leases.
+                            </p>
+                            <a
+                                href="#license-search"
+                                onClick={() => setActiveWorkspace('licenses')}
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
                                 Find a license
                             </a>
                         </li>
