@@ -418,6 +418,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Issue #945: historical report and timestamp regressions plus an unknown-main browser scenario; exact-head CI, independent review and real installed release acceptance pending.',
     },
     {
+        id: 'p0-backup-launcher-failure-verdict-20261202',
+        title: 'P0: propagate failed backup checks',
+        state: 'active',
+        detail: 'SOURCE ONLY: the pinned backup-check launcher preserves both gate results and the counts-only summary but exits nonzero when either child fails, preventing a failed check from masquerading as success.',
+        evidence:
+            'Offline launcher regression coverage; exact-head CI, independent review and authorized operator acceptance remain required. No independent restore or live release is claimed.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
