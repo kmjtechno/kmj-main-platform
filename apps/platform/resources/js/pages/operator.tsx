@@ -18,7 +18,8 @@ type FulfillmentState =
     | 'awaiting_confirmation'
     | 'ready'
     | 'entitled'
-    | 'blocked_no_policy';
+    | 'blocked_no_policy'
+    | 'blocked_payment_evidence';
 
 type RecentOrder = {
     id: string;
@@ -78,6 +79,7 @@ const fulfillmentLabels: Record<FulfillmentState, string> = {
     ready: 'Ready for fulfillment',
     entitled: 'Entitlement active',
     blocked_no_policy: 'Blocked · no active policy',
+    blocked_payment_evidence: 'Blocked · sandbox or unverified payment',
 };
 
 function canIssueSandboxLicense(order: RecentOrder): boolean {
