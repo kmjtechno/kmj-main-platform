@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'published-pricebook-provenance-20261208',
+        title: 'Commerce: preserve exact published pricebook provenance',
+        state: 'active',
+        detail: 'SOURCE ONLY: purchase intent records the published pricebook version and SHA-256 of the exact source bytes alongside the immutable server-computed plan terms. Existing prices and historical order ledgers are unchanged.',
+        evidence:
+            'Regression covers version and digest capture, legacy retry without invented provenance, and exact replay after purchase control is disabled. Authorized history retains product name; new requests stay blocked. No version change can silently rewrite an existing request. Fresh CI and owner review required.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',

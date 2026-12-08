@@ -14,7 +14,11 @@ final class PublishedPlanSelection
     /** @return array<string, int|string> */
     public function resolve(string $slug, string $name, string $period, int $units): array
     {
-        $plans = $this->prices->forProduct($slug)['plans'] ?? [];
+        $offer = $this->prices->forProduct($slug);
+        if ($offer === null) {
+            throw ValidationException::withMessages(['plan_name' => 'No verified published offer is available.']);
+        }
+        $plans = $offer['plans'];
         $matches = array_values(array_filter($plans, fn (array $plan): bool => ($plan['name'] ?? null) === $name));
         if (count($matches) !== 1 || ! in_array($period, ['monthly', 'annual'], true)) {
             throw ValidationException::withMessages(['plan_name' => 'Choose a published plan and billing period.']);
@@ -35,6 +39,8 @@ final class PublishedPlanSelection
         }
 
         return [
+            'pricebook_version' => $offer['pricebook_version'],
+            'pricebook_sha256' => $offer['pricebook_sha256'],
             'plan_name' => $name,
             'period' => $period,
             'units' => $units,

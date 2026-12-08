@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
@@ -60,18 +61,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         $organizationNames = $organizationItems
             ->mapWithKeys(fn (array $organization): array => [$organization['id'] => $organization['name']])
             ->all();
-        $productNames = $products
-            ->mapWithKeys(fn (Product $product): array => [
-                (string) $product->getKey() => (string) $product->getAttribute('name'),
-            ])
-            ->all();
-
-        $recentOrders = CommercialOrder::query()
+        $authorizedOrders = CommercialOrder::query()
             ->where('requester_user_id', $user->id)
             ->whereIn('organization_id', $authorizedOrganizationIds)
             ->latest('created_at')
             ->limit(20)
-            ->get(['id', 'organization_id', 'product_id', 'status', 'currency', 'amount_minor', 'created_at'])
+            ->get(['id', 'organization_id', 'product_id', 'status', 'currency', 'amount_minor', 'created_at']);
+        // Order history remains readable after the owner disables new purchases.
+        $productNames = Product::query()->whereIn('id', $authorizedOrders->pluck('product_id')->all())
+            ->pluck('name', 'id')->all();
+
+        $recentOrders = $authorizedOrders
             ->map(function (CommercialOrder $order) use ($organizationNames, $productNames): array {
                 $organizationId = (string) $order->getAttribute('organization_id');
                 $productId = (string) $order->getAttribute('product_id');
@@ -137,6 +137,36 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         );
 
         DB::transaction(function () use ($validated, $user, $orders): void {
+            $existing = CommercialOrder::query()
+                ->where('idempotency_key', $validated['idempotency_key'])
+                ->lockForUpdate()
+                ->first();
+            if ($existing !== null) {
+                $sameScope = $existing->getAttribute('organization_id') === $validated['organization_id']
+                    && $existing->getAttribute('product_id') === $validated['product_id']
+                    && $existing->getAttribute('requester_user_id') === $user->id;
+                $payload = $sameScope ? CommercialLedgerEntry::query()
+                    ->where('order_id', $existing->getKey())
+                    ->where('organization_id', $validated['organization_id'])
+                    ->where('event_type', 'commerce.order.requested')
+                    ->first()?->getAttribute('payload') : null;
+                $selection = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
+                $sameSelection = isset($validated['plan_name'])
+                    ? is_array($selection)
+                        && ($selection['plan_name'] ?? null) === $validated['plan_name']
+                        && ($selection['period'] ?? null) === $validated['billing_period']
+                        && ($selection['units'] ?? null) === (int) $validated['units']
+                    : $selection === null;
+
+                if (! $sameScope || ! is_array($payload) || ! $sameSelection) {
+                    throw ValidationException::withMessages(['idempotency_key' => 'This request key was already used for different order details.']);
+                }
+
+                // Return the original request, not a new quote or a purchase
+                // authorization. Current prices and lifecycle are irrelevant to replay.
+                return;
+            }
+
             $product = Product::query()
                 ->whereKey($validated['product_id'])
                 ->where('status', 'active')
@@ -203,7 +233,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
 
             return redirect()
                 ->route('operator.index')
-                ->with('success', 'Commercial product and entitlement policy are active for purchase requests.');
+                ->with('success', 'Product and entitlement policy saved. New purchases still require the product purchase control and eligibility.');
         })->name('products.store');
 
         Route::post('orders/{order}/quote', function (

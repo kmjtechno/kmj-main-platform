@@ -54,7 +54,15 @@ final class CommercialOrderService
                     ->where('event_type', 'commerce.order.requested')
                     ->first()?->getAttribute('payload');
                 $existingPlan = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
-                if ($existingPlan !== $planSelection) {
+                // Historical requests have no pricebook provenance. Permit
+                // an exact legacy replay without rewriting its ledger entry.
+                $comparison = $planSelection;
+                if (is_array($existingPlan) && is_array($comparison)
+                    && ! array_key_exists('pricebook_version', $existingPlan)
+                    && ! array_key_exists('pricebook_sha256', $existingPlan)) {
+                    unset($comparison['pricebook_version'], $comparison['pricebook_sha256']);
+                }
+                if ($existingPlan !== $comparison) {
                     throw new DomainException('Idempotency key was already used for a different plan selection.');
                 }
             }
