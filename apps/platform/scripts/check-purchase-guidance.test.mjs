@@ -42,14 +42,21 @@ void test('purchase plan selection is optional and never posts a client price', 
         new URL('../resources/js/pages/purchase.tsx', import.meta.url),
         'utf8',
     );
-    assert.match(page, /Request a manual quote/);
+    const fields = readFileSync(
+        new URL(
+            '../resources/js/components/pricing/purchase-plan-fields.tsx',
+            import.meta.url,
+        ),
+        'utf8',
+    );
+    assert.match(fields, /Request a manual quote/);
     assert.match(page, /plan_name: ''/);
     assert.match(page, /billing_period: ''/);
     assert.match(page, /units: ''/);
     assert.match(page, /minimum_units/);
     assert.match(page, /quote_from_minor === undefined/);
     assert.match(page, /if \(!canRequest\) return/);
-    assert.match(page, /No payment is taken now/);
+    assert.match(fields, /No payment is taken now/);
     assert.doesNotMatch(page, /form\.setData\(['"]amount_minor/);
 });
 
@@ -64,6 +71,6 @@ void test('owner order readback uses the immutable request ledger', () => {
     );
     assert.match(route, /commerce\.order\.requested/);
     assert.match(route, /'plan_selection' => is_array\(\$planSelection\)/);
-    assert.match(operator, /order\.plan_selection\.subtotal_minor/);
+    assert.match(operator, /plan\.subtotal_minor/);
     assert.match(operator, /GST \(list subtotal\)/);
 });
