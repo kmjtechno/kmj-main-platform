@@ -129,7 +129,7 @@ final class ModelFabricGatewayTest extends TestCase
         $this->assertTrue($observations[0]['near_limit']);
     }
 
-    public function test_incomplete_upstream_content_does_not_silently_replay_on_another_provider(): void
+    public function test_nonstreaming_public_incomplete_reply_safely_switches_with_unmodified_context(): void
     {
         $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
         $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
@@ -138,16 +138,19 @@ final class ModelFabricGatewayTest extends TestCase
                 'choices' => [['message' => ['content' => 'partial'], 'finish_reason' => 'length']],
             ], 200),
             'generativelanguage.googleapis.com/*' => Http::response([
-                'choices' => [['message' => ['content' => 'unwanted replay'], 'finish_reason' => 'stop']],
+                'choices' => [['message' => ['content' => 'complete verified-free reply'], 'finish_reason' => 'stop']],
             ], 200),
         ]);
 
-        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'Only once']]);
-        $this->assertFalse($result['ok']);
-        $this->assertSame('incomplete_response', $result['error_code']);
-        $this->assertSame(1, $result['attempts']);
-        Http::assertSentCount(1);
-        Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), 'generativelanguage.googleapis.com'));
+        $messages = [['role' => 'user', 'content' => 'Do not lose my requirements']];
+        $result = app(ModelFabricGateway::class)->complete($this->org, $messages);
+        $this->assertTrue($result['ok']);
+        $this->assertSame('complete verified-free reply', $result['content']);
+        $this->assertSame(2, $result['attempts']);
+        $this->assertSame('B Gemini', $result['provider']);
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'generativelanguage.googleapis.com')
+            && $request['messages'] === $messages);
     }
 
     public function test_quota_observations_are_from_fresh_headers_only_and_never_imply_credits(): void
