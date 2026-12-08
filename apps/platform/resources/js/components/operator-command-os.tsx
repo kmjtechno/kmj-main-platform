@@ -392,6 +392,7 @@ export default function OperatorCommandOs({
     const confirmed = recentOrders.filter(
         (o) =>
             o.status === 'confirmed' &&
+            o.fulfillment_state !== 'blocked_payment_evidence' &&
             o.currency === 'INR' &&
             typeof o.amount_minor === 'number',
     );
@@ -568,7 +569,7 @@ export default function OperatorCommandOs({
                                 metrics.confirmed_orders
                                     ? '₹ ' + revenue.toLocaleString('en-IN')
                                     : '—',
-                                'All confirmed INR orders',
+                                'All confirmed INR orders · manual evidence only',
                                 'cyan',
                             ],
                             [
@@ -706,7 +707,7 @@ export default function OperatorCommandOs({
                         <section id="owner-revenue" className="owner-panel">
                             <PanelTitle title="Revenue & Growth" />
                             <p className="owner-panel-subtitle">
-                                Last 20 orders, confirmed INR only
+                                Last 20 orders, confirmed INR only · excluding gateway tests
                             </p>
                             <div className="owner-chart">
                                 <svg
