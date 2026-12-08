@@ -38,10 +38,10 @@ final class RefundEntitlementRevokerTest extends TestCase
             'capability' => 'revoke.lab.access',
             'status' => 'active',
         ]);
-        $entitlement = app(EntitlementIssuer::class)->issue($organization->getKey(), $policy, 'revoke-lab-entitlement');
         $orders = app(CommercialOrderService::class);
         $order = $orders->request($organization->getKey(), $product->getKey(), $requester->id, 'request:revoke-lab:1');
         $orders->confirm($order->getKey(), $owner->id, 'INR', 100000, 'manual-receipt-revoke-1');
+        $entitlement = app(EntitlementIssuer::class)->issue($organization->getKey(), $policy, 'commercial-order:'.$order->getKey());
 
         return [$owner, (string) $order->getKey(), $entitlement, (string) $organization->getKey(), (string) $product->getKey(), (string) $requester->id];
     }
@@ -98,19 +98,49 @@ final class RefundEntitlementRevokerTest extends TestCase
         self::assertSame('active', $entitlement->fresh()->status);
     }
 
-    public function test_revocation_is_refused_while_another_paid_order_for_the_same_product_exists(): void
+    public function test_full_refund_revokes_only_order_linked_entitlement_and_preserves_other_access(): void
     {
         [$owner, $orderId, $entitlement, $organizationId, $productId, $requesterId] = $this->fixture();
         $orders = app(CommercialOrderService::class);
         $second = $orders->request($organizationId, $productId, (int) $requesterId, 'request:revoke-lab:2');
         $orders->confirm($second->getKey(), $owner->id, 'INR', 50000, 'manual-receipt-revoke-2');
+        $policy = EntitlementPolicy::query()->findOrFail($entitlement->policy_id);
+        $issuer = app(EntitlementIssuer::class);
+        $other = $issuer->issue($organizationId, $policy, 'commercial-order:'.$second->getKey());
+        $trial = $issuer->issue($organizationId, $policy, 'independent-trial', now()->addDay());
         app(OrderRefundRecorder::class)->record($owner->id, $orderId, 100000, 'first order refunded', 'revoke-key-0004');
+
+        self::assertSame(1, app(RefundEntitlementRevoker::class)->revoke($owner->id, $orderId)['revoked']);
+        self::assertSame('revoked', $entitlement->fresh()->status);
+        self::assertSame('active', $other->fresh()->status);
+        self::assertSame('active', $trial->fresh()->status);
+    }
+
+    public function test_partial_refund_cannot_revoke_access(): void
+    {
+        [$owner, $orderId, $entitlement] = $this->fixture();
+        app(OrderRefundRecorder::class)->record($owner->id, $orderId, 50000, 'partial refund', 'revoke-key-0005');
 
         try {
             app(RefundEntitlementRevoker::class)->revoke($owner->id, $orderId);
-            self::fail('Another paid order must block revocation');
+            self::fail('Partial refunds must not remove the entire grant');
         } catch (DomainException $e) {
-            self::assertSame('REFUND_REVOKE_OTHER_PAID_ORDER_EXISTS', $e->getMessage());
+            self::assertSame('REFUND_REVOKE_FULL_REFUND_REQUIRED', $e->getMessage());
+        }
+        self::assertSame('active', $entitlement->fresh()->status);
+    }
+
+    public function test_unlinked_legacy_grant_requires_separate_review(): void
+    {
+        [$owner, $orderId, $entitlement] = $this->fixture();
+        $entitlement->forceFill(['idempotency_key' => 'legacy-unlinked-grant'])->save();
+        app(OrderRefundRecorder::class)->record($owner->id, $orderId, 100000, 'full refund', 'revoke-key-0006');
+
+        try {
+            app(RefundEntitlementRevoker::class)->revoke($owner->id, $orderId);
+            self::fail('Unlinked grant must not be inferred from organization and product');
+        } catch (DomainException $e) {
+            self::assertSame('REFUND_REVOKE_ORDER_ENTITLEMENT_REQUIRED', $e->getMessage());
         }
         self::assertSame('active', $entitlement->fresh()->status);
     }
