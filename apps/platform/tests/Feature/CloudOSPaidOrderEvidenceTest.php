@@ -11,6 +11,7 @@ use App\Services\Commerce\PublishedPlanSelection;
 use DateTimeImmutable;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
@@ -62,7 +63,7 @@ final class CloudOSPaidOrderEvidenceTest extends TestCase
         $order = $this->confirmedOrder();
         $this->expectException(DomainException::class);
         $this->expectExceptionMessage('CLOUDOS_PAID_ORDER_EVIDENCE_REQUIRED');
-        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), (string) \Illuminate\Support\Str::uuid(), new DateTimeImmutable('+1 day'));
+        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), (string) Str::uuid(), new DateTimeImmutable('+1 day'));
     }
 
     public function test_confirmation_ledger_mismatch_is_rejected(): void
