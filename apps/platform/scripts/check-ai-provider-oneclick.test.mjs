@@ -67,7 +67,8 @@ void test('one-action guided key connection verifies only read-only models', () 
     );
     assert.match(controller, /manager->test\(\$created\)/);
     assert.match(manager, /GET \{base\}\/models|GET \/models/);
-    assert.match(controller, /verifiedFreeModels/);
+    assert.match(controller, /selector->reconcile\(\$tested\)/);
+    assert.match(manager, /public function admittedFreeModels/);
     assert.match(controller, /free model\(s\)/);
 });
 
@@ -75,11 +76,14 @@ void test('unverified model or failed OAuth never produces fake success', () => 
     assert.match(controller, /Authorization was declined or canceled/);
     assert.match(controller, /verification is pending/);
     assert.match(controller, /Inference remains blocked/);
-    assert.match(controller, /str_ends_with\(\$model, ':free'\)/);
-    assert.match(
-        controller,
-        /manager->update\(\$tested, \['default_model' => \$free\[0\]\]\)/,
-    );
+    const policy = read('app/Services/AiProviders/FreePolicy.php');
+    const autoSelector = read('app/Services/AiProviders/ModelFabricAutoSelector.php');
+    assert.match(policy, /str_ends_with\(\$model, ':free'\)/);
+    assert.match(autoSelector, /manager->admittedFreeModels\(\$provider\)/);
+    assert.match(autoSelector, /if \(! \$provider->enabled \|\| \$provider->health !== 'ok'\)/);
+    assert.match(controller, /selector->reconcile\(\$tested\)/);
+    assert.match(controller, /manager->admittedFreeModels\(\$tested\)/);
+    assert.doesNotMatch(controller, /manager->update\(\$tested, \['default_model' => \$free\[0\]\]\)/);
     assert.match(controller, /No inference enabled/);
 });
 
