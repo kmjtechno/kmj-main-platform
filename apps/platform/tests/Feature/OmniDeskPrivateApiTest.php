@@ -707,7 +707,7 @@ final class OmniDeskPrivateApiTest extends TestCase
             '/api/v1/licensing/omnidesk/activations',
             $body,
             ['Idempotency-Key' => $idempotency],
-        )->assertStatus(503)->assertJsonPath('error', 'SERVER_UNAVAILABLE');
+        )->assertStatus(503)->assertJsonPath('error', 'ISSUANCE_NOT_CONFIGURED');
 
         $this->assertDatabaseCount('kslp_activations', 0);
         $this->assertDatabaseCount('omnidesk_activation_bindings', 0);
