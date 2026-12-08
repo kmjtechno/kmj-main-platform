@@ -39,7 +39,7 @@ export type Provider = {
         daily_reset_at: string | null;
         cooling_until: string | null;
         cooldown_scope: 'model' | 'provider' | null;
-        pressure_status?: 'unknown' | 'headroom_observed' | 'near_limit' | 'exhausted';
+        pressure_status?: string;
         near_limit?: boolean;
         request_headroom?: number | null;
         pressure_reasons?: string[];
@@ -206,13 +206,13 @@ function ProviderCard({
                                     ? ' · provider headers, not billing credits'
                                     : ' · local cooldown only; quota unknown'}
                                 {observation.pressure_status === 'near_limit' &&
-                                    ' · Near quota: prefer other approved free model'}
+                                    ' · Near quota: switching to eligible route'}
                                 {observation.pressure_status === 'exhausted' &&
-                                    ' · Observed quota exhausted: no unsafe retry'}
+                                    ' · Quota exhausted: retry blocked'}
                                 {observation.pressure_status === 'unknown' &&
                                     ' · Headroom unknown'}
                                 {observation.request_headroom != null &&
-                                    ` · bounded known request headroom ${observation.request_headroom}`}
+                                    ` · ${observation.request_headroom} known requests left`}
                             </p>
                         ))}
                     </div>
