@@ -787,7 +787,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->exists();
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
-                    !app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) => 'blocked_payment_evidence',
+                    app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) === false => 'blocked_payment_evidence',
                     $activeEntitlement instanceof Entitlement => 'entitled',
                     $hasActivePolicy => 'ready',
                     default => 'blocked_no_policy',
