@@ -11,6 +11,7 @@ use App\Services\CodeBridge\DashboardPresence;
 use App\Services\CodeBridge\HostedPilotUsageSnapshot;
 use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
+use App\Services\Commerce\CommercialFulfillmentPolicy;
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\ProductSignups;
 use App\Services\Commerce\PublicProductCatalog;
@@ -771,21 +772,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->map(function (CommercialOrder $order) use ($capabilities, $user): array {
                 $organizationId = (string) $order->getAttribute('organization_id');
                 $productId = (string) $order->getAttribute('product_id');
-                $activeEntitlement = Entitlement::query()
+                $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
+                $activeEntitlement = $policy === null ? null : Entitlement::query()
                     ->where('organization_id', $organizationId)
                     ->where('product_id', $productId)
+                    ->where('capability', $policy->getAttribute('capability'))
                     ->where('status', 'active')
                     // Time-limited trial access is not paid fulfilment.
                     ->whereNull('ends_at')
                     ->oldest('created_at')
                     ->oldest('id')
                     ->first();
-                $hasActivePolicy = EntitlementPolicy::query()
-                    ->where('product_id', $productId)
-                    ->where('status', 'active')
-                    ->exists();
+                $hasActivePolicy = $policy !== null;
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
+                    app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $order->getKey(), $organizationId) => 'blocked_term_contract',
                     $activeEntitlement instanceof Entitlement => 'entitled',
                     $hasActivePolicy => 'ready',
                     default => 'blocked_no_policy',
@@ -908,6 +909,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         $organizationId = (string) $commercialOrder->getAttribute('organization_id');
         $productId = (string) $commercialOrder->getAttribute('product_id');
         $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
+        abort_if(app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
+        $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
+        abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
 
         $existing = Entitlement::query()
             ->where('idempotency_key', $idempotencyKey)
@@ -916,7 +920,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         if ($existing instanceof Entitlement) {
             abort_unless(
                 $existing->getAttribute('organization_id') === $organizationId
-                && $existing->getAttribute('product_id') === $productId,
+                && $existing->getAttribute('product_id') === $productId
+                && $existing->getAttribute('capability') === $policy->getAttribute('capability'),
                 409,
             );
 
@@ -934,13 +939,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             409,
             'An active entitlement already exists for this organization and product.',
         );
-
-        $policy = EntitlementPolicy::query()
-            ->where('product_id', $productId)
-            ->where('status', 'active')
-            ->oldest('created_at')
-            ->oldest('id')
-            ->firstOrFail();
 
         $issuer->issue($organizationId, $policy, $idempotencyKey);
 
@@ -972,8 +970,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         $productId = (string) $commercialOrder->getAttribute('product_id');
 
         abort_unless($capabilities->allows($user->id, $organizationId, 'license.manage'), 403);
+        $fulfillment = app(CommercialFulfillmentPolicy::class);
+        abort_if($fulfillment->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
+        $policy = $fulfillment->forProduct($productId);
+        abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
 
         $entitlement = Entitlement::query()
+            ->where('idempotency_key', 'commercial-order:'.$commercialOrder->getKey())
+            ->where('capability', $policy->getAttribute('capability'))
             ->where('organization_id', $organizationId)
             ->where('product_id', $productId)
             ->where('status', 'active')
