@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-smartmesh-quota-context-20261208',
+        title: 'ModelFabric: safe quota forecasting and context-preserving free-model failover',
+        state: 'active',
+        detail: 'SOURCE ONLY: the existing verified-free ModelFabric gateway receives an advisory per-model/account quota pressure radar, preemptive preference for already admitted alternate routes, explicit reviewed context-window size checks and a no-replay fence for ambiguous incomplete output. Operator provider cards show provider-observed pressure without claiming account credits. Existing zero-price, consent and bounded reservation gates are unchanged.',
+        evidence:
+            'PR #1409 adds isolated quota/context services, unit and Laravel integration regressions for unknown quota, owner daily cap, genuine daily header reset, 80% rotation, no context truncation, rejected oversize and incomplete response no-replay. Exact-head CI and independent review remain pending, then protected staging and Elite-only signed production verification; no new provider or worker is connected and no private source sent.',
+    },
+    {
         id: 'elite-release-prepare-status-stable-read-20261207',
         title: 'ELITE release prepare: stable owner-visible broker status readback',
         state: 'active',

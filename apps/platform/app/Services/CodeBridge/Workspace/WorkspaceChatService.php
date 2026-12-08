@@ -213,6 +213,10 @@ final class WorkspaceChatService
     {
         try {
             $result = $this->gateway->completeSelected($provider, $model, $this->history($conversation->id, $messageId));
+        } catch (WorkspaceContextOverflow) {
+            // Keep the full source conversation intact. An automatic model
+            // switch is not allowed to silently erase older requirements.
+            $result = ['ok' => false, 'content' => null, 'error_code' => 'CONTEXT_CHECKPOINT_REQUIRED'];
         } catch (Throwable) {
             $result = ['ok' => false, 'content' => null, 'error_code' => 'internal_error'];
         }
@@ -245,14 +249,19 @@ final class WorkspaceChatService
     {
         $rows = DB::table('codebridge_workspace_messages')
             ->where('conversation_id', $conversationId)->where('status', 'complete')->where('id', '!=', $excludeMessageId)
-            ->orderByDesc('id')->limit(self::HISTORY_MESSAGES)->get(['role', 'content']);
+            ->orderByDesc('id')->limit(self::HISTORY_MESSAGES + 1)->get(['role', 'content']);
+        // Observe the first omitted turn rather than silently omitting it.
+        // A future verified state pack can replace this fail-closed policy.
+        if ($rows->count() > self::HISTORY_MESSAGES) {
+            throw new WorkspaceContextOverflow;
+        }
         $messages = [];
         $chars = 0;
         foreach ($rows as $record) { // newest first, so the size cap drops the oldest
             $row = (array) $record;
             $chars += mb_strlen((string) $row['content']);
             if ($chars > self::HISTORY_CHARS) {
-                break;
+                throw new WorkspaceContextOverflow;
             }
             array_unshift($messages, ['role' => (string) $row['role'], 'content' => (string) $row['content']]);
         }
