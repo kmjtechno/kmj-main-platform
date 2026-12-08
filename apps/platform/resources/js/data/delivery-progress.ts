@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'razorpay-accepted-quote-binding-20261208',
+        title: 'Payments: bind existing Razorpay sandbox order to accepted quote',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing durable Razorpay order reservation checks the immutable INR quote, exact total and requester acceptance before remote creation and again before linking. Legacy unquoted internal sandbox path remains unchanged.',
+        evidence:
+            'Mock provider regression rejects unaccepted or changed amounts before network I/O. Customer acceptance PR, exact CI, owner review and real sandbox verification remain required.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',
