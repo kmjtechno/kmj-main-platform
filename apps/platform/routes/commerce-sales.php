@@ -206,6 +206,32 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ->with('success', 'Commercial product and entitlement policy are active for purchase requests.');
         })->name('products.store');
 
+        Route::post('orders/{order}/quote', function (
+            Request $request,
+            string $order,
+            PlatformOwnerAccess $access,
+            CommercialOrderService $orders,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $validated = $request->validate([
+                'subtotal_minor' => ['required', 'integer', 'min:1', 'max:1000000000000'],
+                'tax_minor' => ['required', 'integer', 'min:0', 'max:1000000000000'],
+            ]);
+
+            try {
+                $orders->approveQuote($order, $user->id, (int) $validated['subtotal_minor'], (int) $validated['tax_minor']);
+            } catch (DomainException $exception) {
+                throw ValidationException::withMessages(['subtotal_minor' => $exception->getMessage()]);
+            }
+
+            return redirect()
+                ->route('operator.index')
+                ->with('success', 'Quote approved. No payment has been confirmed.');
+        })->name('orders.quote');
+
         Route::post('orders/{order}/confirm', function (
             Request $request,
             string $order,
@@ -222,13 +248,17 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 'confirmation_reference' => ['required', 'string', 'max:160'],
             ]);
 
-            $orders->confirm(
-                $order,
-                $user->id,
-                $validated['currency'],
-                $validated['amount_minor'],
-                $validated['confirmation_reference'],
-            );
+            try {
+                $orders->confirm(
+                    $order,
+                    $user->id,
+                    $validated['currency'],
+                    $validated['amount_minor'],
+                    $validated['confirmation_reference'],
+                );
+            } catch (DomainException $exception) {
+                throw ValidationException::withMessages(['amount_minor' => $exception->getMessage()]);
+            }
 
             return redirect()
                 ->route('operator.index')
