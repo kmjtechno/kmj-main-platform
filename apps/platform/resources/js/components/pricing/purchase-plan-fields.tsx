@@ -71,13 +71,16 @@ export default function PurchasePlanFields({
                             step={1}
                             required
                             value={units}
-                            onChange={(event) => onUnitsChange(event.target.value)}
+                            onChange={(event) =>
+                                onUnitsChange(event.target.value)
+                            }
                         />
                     </label>
                 </>
             )}
             <p className="text-muted-foreground text-xs">
-                KMJ confirms the final amount with GST. No payment is taken now.
+                KMJ confirms the final amount with GST. No payment is taken
+                now.
             </p>
         </fieldset>
     );
