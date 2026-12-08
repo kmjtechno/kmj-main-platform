@@ -31,7 +31,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: resolve the existing product license profile and matching active policy. Canonical products require active available catalog state and enabled licensing; unsupported canonical paths remain blocked. Legacy owner-managed manual products retain their existing policy selection.',
         evidence:
-            'Owner fulfillment and readiness use the same resolver. Regression covers older incorrect generic policy and disabled licensing. Fresh CI and owner review required; no native activation or new signing authority.',
+            'Owner fulfillment and readiness use the same resolver. Published billing-period orders are explicitly blocked from legacy permanent grants pending term-aware support. License handoff requires exact order-linked entitlement. Regressions cover wrong policy, disabled licensing and monthly order. Fresh CI and owner review required; no native activation or new signing authority.',
     },
     {
         id: 'owner-approved-immutable-order-quote-20261208',
