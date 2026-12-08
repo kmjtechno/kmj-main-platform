@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'sandbox-capture-reader-20261208',
+        title: 'Payments: read-only sandbox capture evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: strict sandbox readback matches provider payment and order references, amount, INR currency and captured state. Existing Razorpay checkout/reconciler remains authoritative; this reader grants no payment confirmation, settlement or access.',
+        evidence:
+            'Mock provider regression authored. Cashfree refund/dispute checks, integration with existing binding and live evidence remain required. Exact CI and owner review pending.',
+    },
+    {
         id: 'razorpay-accepted-quote-binding-20261208',
         title: 'Payments: bind existing Razorpay sandbox order to accepted quote',
         state: 'active',
