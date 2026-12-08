@@ -66,6 +66,14 @@ final class CloudOSPaidOrderEvidenceTest extends TestCase
         app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), (string) Str::uuid(), new DateTimeImmutable('+1 day'));
     }
 
+    public function test_term_cannot_start_before_payment_confirmation(): void
+    {
+        $order = $this->confirmedOrder();
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_TERM_START_INVALID');
+        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), new DateTimeImmutable('-1 day'));
+    }
+
     public function test_confirmation_ledger_mismatch_is_rejected(): void
     {
         $order = $this->confirmedOrder();
