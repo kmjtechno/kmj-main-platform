@@ -34,6 +34,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Owner authorization, subtotal mismatch, replay, tax mutation, payment amount and currency mismatch regression authored. Exact-head CI, owner quote UI and live provider reconciliation remain required. No real charge or entitlement is created by quote approval.',
     },
     {
+        id: 'sandbox-capture-reader-20261208',
+        title: 'Payments: read-only sandbox capture evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: strict sandbox readback matches provider payment and order references, amount, INR currency and captured state. Existing Razorpay checkout/reconciler remains authoritative; this reader grants no payment confirmation, settlement or access.',
+        evidence:
+            'Mock provider regression authored. Cashfree refund/dispute checks, integration with existing binding and live evidence remain required. Exact CI and owner review pending.',
+    },
+    {
         id: 'payment-probe-credential-binding-20261208',
         title: 'Payments: sandbox connection proof follows current credentials',
         state: 'active',
