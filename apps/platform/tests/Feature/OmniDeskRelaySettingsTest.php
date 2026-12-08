@@ -23,7 +23,7 @@ final class OmniDeskRelaySettingsTest extends TestCase
                 'relay_url' => null,
                 'relay_lite_mode' => false,
             ])
-            ->assertHeader('Cache-Control', 'no-store');
+            ->assertHeader('Cache-Control', 'no-store, private');
     }
 
     public function test_owner_published_kmj_wss_relay_is_visible_to_windows_clients(): void
