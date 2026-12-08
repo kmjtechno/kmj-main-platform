@@ -13,10 +13,9 @@ use KMJ\MainPlatform\Entitlements\Models\Entitlement;
 use KMJ\MainPlatform\Entitlements\Services\EntitlementRevoker;
 
 /**
- * Explicit owner action: after a refund was recorded for an order, revoke the access that order
- * gave (the active entitlements of the same organization and product). Never automatic, never
- * implied by a refund record, and refused while the organization still has another paid, unrefunded
- * order for the same product. A refund does not move money here; revocation is its own audited step.
+ * Explicit owner action: after a full refund is recorded, revoke only the entitlement
+ * issued for that exact order. Never infer ownership from organization/product alone.
+ * Unlinked legacy grants require separate review. A refund does not move money here.
  */
 final class RefundEntitlementRevoker
 {
@@ -33,61 +32,55 @@ final class RefundEntitlementRevoker
             throw new DomainException('REFUND_REVOKE_NOT_AUTHORIZED');
         }
 
-        $order = DB::table('commerce_orders')->where('id', $orderId)->first();
-        if ($order === null) {
-            throw new DomainException('REFUND_REVOKE_ORDER_NOT_FOUND');
-        }
-        if (! DB::table('commerce_order_refund_records')->where('order_id', $orderId)->exists()) {
-            throw new DomainException('REFUND_REVOKE_REFUND_RECORD_REQUIRED');
-        }
+        return DB::transaction(function () use ($actorUserId, $orderId): array {
+            $order = DB::table('commerce_orders')->where('id', $orderId)->lockForUpdate()->first();
+            if ($order === null) {
+                throw new DomainException('REFUND_REVOKE_ORDER_NOT_FOUND');
+            }
+            $refunded = (int) DB::table('commerce_order_refund_records')
+                ->where('order_id', $orderId)
+                ->where('organization_id', $order->organization_id)
+                ->where('currency', $order->currency)
+                ->sum('amount_minor');
+            if ($refunded < 1) {
+                throw new DomainException('REFUND_REVOKE_REFUND_RECORD_REQUIRED');
+            }
+            if ($order->status !== 'confirmed' || (int) $order->amount_minor < 1
+                || $refunded !== (int) $order->amount_minor) {
+                throw new DomainException('REFUND_REVOKE_FULL_REFUND_REQUIRED');
+            }
 
-        $otherPaid = DB::table('commerce_orders as o')
-            ->where('o.organization_id', $order->organization_id)
-            ->where('o.product_id', $order->product_id)
-            ->where('o.status', 'confirmed')
-            ->where('o.id', '!=', $orderId)
-            ->whereNotExists(static function ($query): void {
-                $query->select(DB::raw(1))->from('commerce_order_refund_records as r')
-                    ->whereColumn('r.order_id', 'o.id');
-            })
-            ->exists();
-        if ($otherPaid) {
-            throw new DomainException('REFUND_REVOKE_OTHER_PAID_ORDER_EXISTS');
-        }
-
-        $active = Entitlement::query()
-            ->where('organization_id', $order->organization_id)
-            ->where('product_id', $order->product_id)
-            ->where('status', 'active')
-            ->pluck('id');
-        if ($active->isEmpty()) {
-            $already = Entitlement::query()
+            $entitlement = Entitlement::query()
+                ->where('idempotency_key', 'commercial-order:'.$orderId)
                 ->where('organization_id', $order->organization_id)
                 ->where('product_id', $order->product_id)
-                ->where('status', 'revoked')
-                ->count();
-            if ($already > 0) {
-                return ['order_id' => $orderId, 'revoked' => 0, 'already_revoked' => $already];
+                ->lockForUpdate()
+                ->first();
+            if ($entitlement === null) {
+                throw new DomainException('REFUND_REVOKE_ORDER_ENTITLEMENT_REQUIRED');
             }
-            throw new DomainException('REFUND_REVOKE_NO_ACTIVE_ENTITLEMENT');
-        }
+            if ($entitlement->status === 'revoked') {
+                return ['order_id' => $orderId, 'revoked' => 0, 'already_revoked' => 1];
+            }
+            if ($entitlement->status !== 'active') {
+                throw new DomainException('REFUND_REVOKE_NO_ACTIVE_ENTITLEMENT');
+            }
 
-        foreach ($active as $entitlementId) {
-            $this->revoker->revoke((string) $entitlementId);
-        }
+            $this->revoker->revoke((string) $entitlement->getKey());
 
-        OperatorActionAudit::query()->create([
-            'actor_user_id' => $actorUserId,
-            'action' => 'order.refund.entitlement_revoke',
-            'outcome' => 'revoked',
-            'metadata' => [
-                'order_id' => $orderId,
-                'organization_id' => (string) $order->organization_id,
-                'product_id' => (string) $order->product_id,
-                'entitlements_revoked' => $active->count(),
-            ],
-        ]);
+            OperatorActionAudit::query()->create([
+                'actor_user_id' => $actorUserId,
+                'action' => 'order.refund.entitlement_revoke',
+                'outcome' => 'revoked',
+                'metadata' => [
+                    'order_id' => $orderId,
+                    'organization_id' => (string) $order->organization_id,
+                    'product_id' => (string) $order->product_id,
+                    'entitlements_revoked' => 1,
+                ],
+            ]);
 
-        return ['order_id' => $orderId, 'revoked' => $active->count(), 'already_revoked' => 0];
+            return ['order_id' => $orderId, 'revoked' => 1, 'already_revoked' => 0];
+        });
     }
 }
