@@ -2,6 +2,9 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import '../../css/owner-payments-premium.css';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
+import OwnerProductRevenueReadiness, {
+    type ProductRevenueSnapshot,
+} from '@/components/owner-product-revenue-readiness';
 import PaymentGatewayOnboarding from '@/components/payment-gateway-onboarding';
 import PaymentNextStep from '@/components/payment-next-step';
 import WebhookSetupGuide from '@/components/webhook-setup-guide';
@@ -49,9 +52,11 @@ type PaymentReadiness = {
 export default function OperatorPayments({
     paymentReadiness,
     gatewaySettings,
+    productRevenueReadiness,
 }: {
     paymentReadiness: PaymentReadiness;
     gatewaySettings: OwnerGatewaySetting[];
+    productRevenueReadiness?: ProductRevenueSnapshot;
 }) {
     const [selectedProvider, setSelectedProvider] =
         useState<OwnerGatewaySetting['provider']>('razorpay');
@@ -203,6 +208,9 @@ export default function OperatorPayments({
                     </nav>
                 </section>
 
+                <OwnerProductRevenueReadiness
+                    snapshot={productRevenueReadiness}
+                />
                 <PaymentNextStep
                     gatewaySettings={gatewaySettings}
                     readiness={visibleGateways}
