@@ -551,15 +551,26 @@ export default function Operator({
                                             {order.plan_selection && (
                                                 <div className="mt-2 space-y-1">
                                                     <p className="font-semibold">
-                                                        {order.plan_selection.plan_name}
+                                                        {
+                                                            order.plan_selection.plan_name
+                                                        }
                                                     </p>
                                                     <p>
-                                                        {order.plan_selection.units}{' '}
-                                                        {order.plan_selection.unit} ·{' '}
-                                                        {order.plan_selection.period}
+                                                        {
+                                                            order.plan_selection.units
+                                                        }{' '}
+                                                        {
+                                                            order.plan_selection.unit
+                                                        }{' '}
+                                                        ·{' '}
+                                                        {
+                                                            order.plan_selection.period
+                                                        }
                                                     </p>
                                                     <p>
-                                                        {rupees(order.plan_selection.subtotal_minor)}{' '}
+                                                        {rupees(
+                                                            order.plan_selection.subtotal_minor,
+                                                        )}{' '}
                                                         + GST (list subtotal)
                                                     </p>
                                                 </div>
