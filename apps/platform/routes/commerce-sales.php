@@ -227,7 +227,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $quote = $evidence->get('commerce.order.quote_approved')?->getAttribute('payload');
             $plan = is_array($requested) ? ($requested['plan_selection'] ?? null) : null;
 
-            return Inertia::render('operator-order-quote', [
+            $response = Inertia::render('operator-order-quote', [
                 'order' => [
                     'id' => $commercialOrder->getKey(),
                     'status' => $commercialOrder->getAttribute('status'),
@@ -236,7 +236,10 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ],
                 'plan' => is_array($plan) ? $plan : null,
                 'quote' => is_array($quote) ? $quote : null,
-            ])->toResponse($request)->header('Cache-Control', 'private, no-store');
+            ])->toResponse($request);
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
         })->name('orders.quote.show');
 
         Route::post('orders/{order}/quote', function (
