@@ -169,8 +169,6 @@ function ProviderCard({
                 {provider.models.length === 0
                     ? ' · Inference blocked until verified-free admission'
                     : ' · Free-only policy active'}
-                {provider.enabled && provider.health === 'ok' && provider.models.length > 0 &&
-                    ' · Auto-routing uses every eligible free model'}
             </p>
 
             <p className="text-muted-foreground text-xs">
