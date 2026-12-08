@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-order-quote-workspace-20261208',
+        title: 'Commerce: guided owner quote workflow',
+        state: 'active',
+        detail: 'SOURCE ONLY: protected order-specific quote page reads the request and approved quote, locks published plan subtotal, lets the owner supply tax and approve final INR total. New published-plan payment confirmation requires an approved quote; legacy manual requests retain their prior workflow.',
+        evidence:
+            'Order payment controls link to quote workspace; regression rejects unquoted plan payment. Fresh CI, owner review, browser verification and real gateway reconciliation required.',
+    },
+    {
         id: 'customer-owner-plan-workflow-20261208',
         title: 'Commerce: guided customer plan and owner order readback',
         state: 'active',
