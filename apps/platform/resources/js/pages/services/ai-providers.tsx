@@ -169,13 +169,10 @@ function ProviderCard({
                 {provider.models.length === 0
                     ? ' · Inference blocked until verified-free admission'
                     : ' · Free-only policy active'}
+                {provider.enabled && provider.health === 'ok' && provider.models.length > 0 &&
+                    ' · Auto-routing uses every eligible free model'}
             </p>
 
-            {provider.enabled && provider.health === 'ok' && provider.models.length > 0 && (
-                <p className="text-muted-foreground text-xs">
-                    Auto-routing considers all eligible free models across tasks, not only the five saved fallback shortcuts.
-                </p>
-            )}
             <p className="text-muted-foreground text-xs">
                 {quotaText(provider)}
             </p>
