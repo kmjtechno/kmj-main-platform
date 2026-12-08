@@ -39,6 +39,10 @@ export type Provider = {
         daily_reset_at: string | null;
         cooling_until: string | null;
         cooldown_scope: 'model' | 'provider' | null;
+        pressure_status?: 'unknown' | 'headroom_observed' | 'near_limit' | 'exhausted';
+        near_limit?: boolean;
+        request_headroom?: number | null;
+        pressure_reasons?: string[];
     }[];
     used_today?: number;
     daily_request_cap?: number | null;
@@ -173,7 +177,7 @@ function ProviderCard({
             {(provider.quota_observations ?? []).length > 0 && (
                 <details className="rounded-lg border p-2 text-xs">
                     <summary className="cursor-pointer font-semibold">
-                        Quota headers and local retry cooldowns
+                        Quota Radar · live headers and cooldowns
                     </summary>
                     <div className="mt-2 space-y-2">
                         {provider.quota_observations?.map((observation) => (
@@ -201,6 +205,14 @@ function ProviderCard({
                                 {observation.observed_at
                                     ? ' · provider headers, not billing credits'
                                     : ' · local cooldown only; quota unknown'}
+                                {observation.pressure_status === 'near_limit' &&
+                                    ' · Near quota: prefer other approved free model'}
+                                {observation.pressure_status === 'exhausted' &&
+                                    ' · Observed quota exhausted: no unsafe retry'}
+                                {observation.pressure_status === 'unknown' &&
+                                    ' · Headroom unknown'}
+                                {observation.request_headroom != null &&
+                                    ` · bounded known request headroom ${observation.request_headroom}`}
                             </p>
                         ))}
                     </div>
