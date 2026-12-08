@@ -439,6 +439,13 @@ export default function Operator({
                             missingCanonicalSlugs={missingCanonicalSlugs}
                         />
 
+                        <Link
+                            href="/super-admin/omnidesk"
+                            className="border-border hover:bg-accent inline-flex min-h-10 w-fit items-center rounded-lg border px-3 text-sm font-semibold"
+                        >
+                            OmniDesk settings
+                        </Link>
+
                         <details className="kmj-os-advanced rounded-2xl border p-4 sm:p-6">
                             <summary className="cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">
                                 Advanced owner insights and audit-safe legacy

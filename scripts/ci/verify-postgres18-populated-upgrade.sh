@@ -51,22 +51,23 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent historical batches. The last ten
-# migrations are a fixed, reviewed 27 Nov-6 Dec application transition slice.
+# Laravel --step records independent historical batches. The last eleven
+# migrations are a fixed, reviewed 27 Nov-7 Dec application transition slice.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
 latest="$(query "SELECT string_agg(migration, ',' ORDER BY batch DESC, id DESC)
-  FROM (SELECT migration, batch, id FROM migrations ORDER BY batch DESC, id DESC LIMIT 10) recent")"
-expected="2026_12_06_203000_add_kmj_mail_attachment_manifest,2026_12_06_201500_add_native_dispatch_fence_to_ai_model_device_consents,2026_12_06_200000_create_kmj_mail_draft_attachments,2026_12_06_193000_create_ai_model_device_token_bindings,2026_12_06_190000_add_external_mail_recipient_extras,2026_11_29_180000_create_ai_model_device_consents,2026_11_28_000100_create_website_settings_table,2026_11_27_150000_create_product_signups_table,2026_11_27_120000_create_oauth_identities_table,2026_11_27_000100_create_ai_shared_quota_reservations_table"
+  FROM (SELECT migration, batch, id FROM migrations ORDER BY batch DESC, id DESC LIMIT 11) recent")"
+expected="2026_12_07_060000_create_omnidesk_settings_table,2026_12_06_203000_add_kmj_mail_attachment_manifest,2026_12_06_201500_add_native_dispatch_fence_to_ai_model_device_consents,2026_12_06_200000_create_kmj_mail_draft_attachments,2026_12_06_193000_create_ai_model_device_token_bindings,2026_12_06_190000_add_external_mail_recipient_extras,2026_11_29_180000_create_ai_model_device_consents,2026_11_28_000100_create_website_settings_table,2026_11_27_150000_create_product_signups_table,2026_11_27_120000_create_oauth_identities_table,2026_11_27_000100_create_ai_shared_quota_reservations_table"
 [[ "$latest" == "$expected" ]] || {
   echo 'PG18_UPGRADE_BLOCKED=HISTORICAL_CUTOFF_DRIFT'; exit 2;
 }
-php artisan migrate:rollback --step=10 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=11 --force --no-interaction --no-ansi >/dev/null
 new_tables="to_regclass('public.ai_model_device_consents'),
  to_regclass('public.website_settings'),
  to_regclass('public.product_signups'),
  to_regclass('public.oauth_identities'),
  to_regclass('public.ai_shared_quota_reservations')"
-[[ "$(query "SELECT (to_regclass('public.ai_model_device_token_bindings') IS NULL AND
+[[ "$(query "SELECT (to_regclass('public.omnidesk_settings') IS NULL AND
+ to_regclass('public.ai_model_device_token_bindings') IS NULL AND
  to_regclass('public.ai_model_device_consents') IS NULL AND
  to_regclass('public.website_settings') IS NULL AND
  to_regclass('public.product_signups') IS NULL AND
@@ -130,10 +131,11 @@ FROM kslp_licensed_products WHERE product_code LIKE 'VENDOR.PREUPGRADE.%'")" == 
 }
 echo 'PG18_OLD_SCHEMA_POPULATED_TWO_TENANTS=PASS'
 
-# Apply ONLY the ten previously withheld migrations. No rows, emails,
+# Apply ONLY the eleven previously withheld migrations. No rows, emails,
 # customer tokens, API keys, or network traffic leave the temporary container.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
-[[ "$(query "SELECT (to_regclass('public.ai_model_device_token_bindings') IS NOT NULL AND
+[[ "$(query "SELECT (to_regclass('public.omnidesk_settings') IS NOT NULL AND
+ to_regclass('public.ai_model_device_token_bindings') IS NOT NULL AND
  to_regclass('public.ai_model_device_consents') IS NOT NULL AND
  to_regclass('public.website_settings') IS NOT NULL AND
  to_regclass('public.product_signups') IS NOT NULL AND
@@ -148,6 +150,11 @@ php artisan migrate --force --no-interaction --no-ansi >/dev/null
   echo 'PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=PASS'
+
+[[ "$(query "SELECT count(*) FROM omnidesk_settings")" == 0 ]] || {
+  echo 'PG18_UPGRADE_OMNIDESK_RELAY_SETTINGS_NOT_EMPTY=FAIL'; exit 1;
+}
+echo 'PG18_UPGRADE_OMNIDESK_RELAY_SETTINGS_EMPTY=PASS'
 [[ "$(query "SELECT count(*) FROM ai_model_device_token_bindings")" == 0 ]] || {
   echo 'PG18_UPGRADE_DEVICE_BINDINGS_NOT_EMPTY=FAIL'; exit 1;
 }
@@ -171,11 +178,12 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
 # Revert the newly applied batch; historical rows must remain intact.
-php artisan migrate:rollback --step=10 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=11 --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "$fingerprint")" == "$before" ]] || {
   echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=FAIL'; exit 1;
 }
-[[ "$(query "SELECT (to_regclass('public.ai_model_device_token_bindings') IS NULL AND
+[[ "$(query "SELECT (to_regclass('public.omnidesk_settings') IS NULL AND
+ to_regclass('public.ai_model_device_token_bindings') IS NULL AND
  to_regclass('public.ai_model_device_consents') IS NULL AND
  to_regclass('public.website_settings') IS NULL AND
  to_regclass('public.product_signups') IS NULL AND
