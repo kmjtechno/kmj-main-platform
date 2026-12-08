@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use KMJ\MainPlatform\Catalog\Models\Product;
-use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
@@ -114,18 +113,7 @@ final class RazorpayCheckoutReconciliationTest extends TestCase
         }
         Http::assertNothingSent();
 
-        // Synthetic acceptance fixture; the customer acceptance endpoint is a separate PR.
-        $approved = CommercialLedgerEntry::query()
-            ->where('order_id', $order->getKey())
-            ->where('event_type', 'commerce.order.quote_approved')->firstOrFail();
-        CommercialLedgerEntry::query()->create([
-            'order_id' => $order->getKey(),
-            'organization_id' => $order->organization_id,
-            'actor_user_id' => $order->requester_user_id,
-            'event_type' => 'commerce.order.quote_accepted',
-            'payload' => $approved->getAttribute('payload'),
-            'occurred_at' => now(),
-        ]);
+        $orders->acceptQuote($order->getKey(), (int) $order->requester_user_id, self::AMOUNT);
 
         try {
             $service->open($order->getKey(), self::AMOUNT + 100);
