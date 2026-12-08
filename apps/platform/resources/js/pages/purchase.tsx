@@ -114,6 +114,8 @@ export default function Purchase({
     );
     const minimumUnits = selectedPlan?.minimum_units ?? 1;
     const quantity = Number(form.data.units);
+    const monthlyAvailable = selectedPlan?.monthly_minor !== undefined;
+    const annualAvailable = selectedPlan?.annual_minor !== undefined;
     const validSelection =
         form.data.plan_name === '' ||
         (selectedPlan !== undefined &&
@@ -121,9 +123,8 @@ export default function Purchase({
             quantity >= minimumUnits &&
             quantity <= 10000 &&
             (form.data.billing_period === 'monthly'
-                ? selectedPlan.monthly_minor !== undefined
-                : form.data.billing_period === 'annual' &&
-                  selectedPlan.annual_minor !== undefined));
+                ? monthlyAvailable
+                : form.data.billing_period === 'annual' && annualAvailable));
 
     const canRequest =
         organizations.some((org) => org.id === form.data.organization_id) &&
@@ -289,21 +290,19 @@ export default function Purchase({
                                                             item.name ===
                                                             event.target.value,
                                                     );
+                                                const period = plan
+                                                    ? plan.monthly_minor === undefined
+                                                        ? 'annual'
+                                                        : 'monthly'
+                                                    : '';
+                                                const units = plan
+                                                    ? String(plan.minimum_units ?? 1)
+                                                    : '';
                                                 form.setData((data) => ({
                                                     ...data,
                                                     plan_name: plan?.name ?? '',
-                                                    billing_period: plan
-                                                        ? plan.monthly_minor !==
-                                                          undefined
-                                                            ? 'monthly'
-                                                            : 'annual'
-                                                        : '',
-                                                    units: plan
-                                                        ? String(
-                                                              plan.minimum_units ??
-                                                                  1,
-                                                          )
-                                                        : '',
+                                                    billing_period: period,
+                                                    units,
                                                 }));
                                             }}
                                         >
@@ -326,7 +325,9 @@ export default function Purchase({
                                                 <span>Billing period</span>
                                                 <select
                                                     className="bg-background min-h-11 w-full rounded-xl border px-3"
-                                                    value={form.data.billing_period}
+                                                    value={
+                                                        form.data.billing_period
+                                                    }
                                                     onChange={(event) =>
                                                         form.setData(
                                                             'billing_period',
@@ -334,14 +335,12 @@ export default function Purchase({
                                                         )
                                                     }
                                                 >
-                                                    {selectedPlan.monthly_minor !==
-                                                        undefined && (
+                                                    {monthlyAvailable && (
                                                         <option value="monthly">
                                                             Monthly
                                                         </option>
                                                     )}
-                                                    {selectedPlan.annual_minor !==
-                                                        undefined && (
+                                                    {annualAvailable && (
                                                         <option value="annual">
                                                             Annual
                                                         </option>
