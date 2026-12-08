@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'customer-owner-plan-workflow-20261208',
+        title: 'Commerce: guided customer plan and owner order readback',
+        state: 'active',
+        detail: 'SOURCE ONLY: customer may select a published plan, supported billing period and quantity or request a manual quote. Owner commercial orders display the immutable requested plan and pre-GST list subtotal from the request ledger. Neither view confirms a tax invoice, payment or entitlement.',
+        evidence:
+            'PR #1417 adds customer form, protected owner order projection and source regression on merged server-side plan validation. Fresh exact-head CI, owner review and real browser verification remain required.',
+    },
+    {
         id: 'server-published-plan-selection-20261208',
         title: 'Commerce: immutable server-priced purchase plan selection',
         state: 'active',
