@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'owner-approved-immutable-order-quote-20261208',
+        title: 'Commerce: immutable owner-approved quote and exact payment total',
+        state: 'active',
+        detail: 'SOURCE ONLY: protected owner endpoint records an immutable INR subtotal and explicitly supplied tax amount for an existing requested order. Published plan subtotal must match stored request facts. Once approved, confirmation must match quote currency and total. Legacy unquoted orders remain compatible.',
+        evidence:
+            'Owner authorization, subtotal mismatch, replay, tax mutation, payment amount and currency mismatch regression authored. Exact-head CI, owner quote UI and live provider reconciliation remain required. No real charge or entitlement is created by quote approval.',
+    },
+    {
         id: 'payment-probe-credential-binding-20261208',
         title: 'Payments: sandbox connection proof follows current credentials',
         state: 'active',
