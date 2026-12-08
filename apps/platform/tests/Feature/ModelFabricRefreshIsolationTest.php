@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
+use App\Services\AiProviders\ProviderManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -69,7 +70,7 @@ final class ModelFabricRefreshIsolationTest extends TestCase
         $this->assertSame('ok', $provider->health);
         $this->assertSame('vendor/first:free', $provider->default_model);
         $this->assertSame(['vendor/second:free'], $provider->fallback_models);
-        $this->assertSame(['vendor/first:free', 'vendor/second:free'], app(\App\Services\AiProviders\ProviderManager::class)->admittedFreeModels($provider));
+        $this->assertSame(['vendor/first:free', 'vendor/second:free'], app(ProviderManager::class)->admittedFreeModels($provider));
         Http::assertSentCount(1);
         Http::assertSent(fn ($request): bool => $request->method() === 'GET'
             && str_contains((string) $request->url(), '/models')
