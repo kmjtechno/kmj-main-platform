@@ -8,6 +8,7 @@ use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 
 /**
@@ -64,6 +65,7 @@ final class RazorpayCheckoutOrders
             }
 
             $this->assertReviewedTerms($order, $expectedAmountMinor, $licensedProductId);
+            $this->assertAcceptedQuote($order, $expectedAmountMinor);
 
             $existing = DB::table('commerce_provider_orders')
                 ->where('commercial_order_id', $commercialOrderId)->where('provider', 'razorpay')->first();
@@ -141,6 +143,7 @@ final class RazorpayCheckoutOrders
             }
 
             $this->assertReviewedTerms($order, $expectedAmountMinor, $licensedProductId);
+            $this->assertAcceptedQuote($order, $expectedAmountMinor);
 
             $intent = DB::table('commerce_provider_order_intents')
                 ->where('commercial_order_id', $commercialOrderId)->where('provider', 'razorpay')->first();
@@ -208,6 +211,32 @@ final class RazorpayCheckoutOrders
             || $terms->currency !== 'INR'
             || (int) $terms->amount_minor !== $amountMinor) {
             throw new DomainException('RAZORPAY_REVIEWED_TERMS_MISMATCH');
+        }
+    }
+
+    /** Called under the existing commercial order lock. */
+    private function assertAcceptedQuote(CommercialOrder $order, int $amountMinor): void
+    {
+        $evidence = CommercialLedgerEntry::query()
+            ->where('order_id', $order->getKey())
+            ->where('organization_id', $order->getAttribute('organization_id'))
+            ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted'])
+            ->get(['event_type', 'payload', 'actor_user_id'])
+            ->keyBy('event_type');
+        $request = $evidence->get('commerce.order.requested')?->getAttribute('payload');
+        $quote = $evidence->get('commerce.order.quote_approved')?->getAttribute('payload');
+        $accepted = $evidence->get('commerce.order.quote_accepted');
+        $hasPlan = is_array($request) && is_array($request['plan_selection'] ?? null);
+        if (! $hasPlan && $quote === null) {
+            // Keep existing unquoted internal sandbox and reviewed KSLP paths.
+            return;
+        }
+
+        if (! is_array($quote) || ($quote['currency'] ?? null) !== 'INR'
+            || ($quote['total_minor'] ?? null) !== $amountMinor
+            || $accepted?->getAttribute('payload') !== $quote
+            || $accepted?->getAttribute('actor_user_id') !== $order->getAttribute('requester_user_id')) {
+            throw new DomainException('RAZORPAY_ACCEPTED_QUOTE_REQUIRED');
         }
     }
 
