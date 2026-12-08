@@ -1,4 +1,5 @@
 import { minorDigits, toMinorUnits } from '@/lib/money-minor';
+import { rupees } from '@/lib/price-labels';
 import { type FormEvent, useState } from 'react';
 import {
     Dialog,
@@ -31,6 +32,13 @@ type RecentOrder = {
     entitlement_id: string | null;
     refunded_minor: number;
     can_manage_license: boolean;
+    plan_selection?: {
+        plan_name: string;
+        period: string;
+        units: number;
+        unit: string;
+        subtotal_minor: number;
+    } | null;
 };
 
 type CatalogProduct = {
@@ -540,6 +548,22 @@ export default function Operator({
                                         </div>
                                         <div className="text-muted-foreground">
                                             Product {order.product_id}
+                                            {order.plan_selection && (
+                                                <div className="mt-2 space-y-1">
+                                                    <p className="font-semibold">
+                                                        {order.plan_selection.plan_name}
+                                                    </p>
+                                                    <p>
+                                                        {order.plan_selection.units}{' '}
+                                                        {order.plan_selection.unit} ·{' '}
+                                                        {order.plan_selection.period}
+                                                    </p>
+                                                    <p>
+                                                        {rupees(order.plan_selection.subtotal_minor)}{' '}
+                                                        + GST (list subtotal)
+                                                    </p>
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="font-semibold tracking-wide uppercase">
                                             {order.status}
