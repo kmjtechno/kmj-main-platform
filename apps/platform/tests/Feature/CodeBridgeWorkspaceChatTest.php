@@ -60,6 +60,62 @@ final class CodeBridgeWorkspaceChatTest extends TestCase
         $this->providerA = $this->provider($this->tenantA)->id;
     }
 
+    public function test_old_requirements_are_not_silently_dropped_after_twenty_turns(): void
+    {
+        Http::fake();
+        $id = $this->start($this->alice, 'desk-a', 'proj-a');
+        for ($index = 0; $index < 21; $index++) {
+            DB::table('codebridge_workspace_messages')->insert([
+                'id' => (string) Str::ulid(),
+                'conversation_id' => $id,
+                'role' => 'user',
+                'content' => 'Original immutable requirement '.$index,
+                'status' => 'complete',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $this->send($this->alice, $id, 'Continue with all requirements')->assertRedirect();
+
+        $assistant = DB::table('codebridge_workspace_messages')->where('role', 'assistant')->first();
+        self::assertSame('failed', $assistant->status);
+        self::assertSame('CONTEXT_CHECKPOINT_REQUIRED', $assistant->error_code);
+        self::assertSame(22, DB::table('codebridge_workspace_messages')->where('role', 'user')->count());
+        $this->assertDatabaseHas('codebridge_workspace_messages', [
+            'conversation_id' => $id,
+            'role' => 'user',
+            'content' => 'Original immutable requirement 0',
+            'status' => 'complete',
+        ]);
+        Http::assertNothingSent();
+    }
+
+    public function test_large_previous_context_is_not_transmitted_as_a_truncated_prompt(): void
+    {
+        Http::fake();
+        $id = $this->start($this->alice, 'desk-a', 'proj-a');
+        DB::table('codebridge_workspace_messages')->insert([
+            'id' => (string) Str::ulid(),
+            'conversation_id' => $id,
+            'role' => 'user',
+            'content' => str_repeat('A', 24001),
+            'status' => 'complete',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->send($this->alice, $id, 'Please continue')->assertRedirect();
+
+        $this->assertDatabaseHas('codebridge_workspace_messages', [
+            'conversation_id' => $id,
+            'role' => 'assistant',
+            'status' => 'failed',
+            'error_code' => 'CONTEXT_CHECKPOINT_REQUIRED',
+        ]);
+        Http::assertNothingSent();
+    }
+
     public function test_guest_cannot_use_chat_routes(): void
     {
         $this->post('/services/kmj-codebridge/workspace/conversations', [])->assertRedirect('/login');
