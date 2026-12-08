@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\OrderRefundRecorder;
+use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,7 @@ use KMJ\MainPlatform\Catalog\Services\ProductCatalog;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Entitlements\Models\Entitlement;
+use KMJ\MainPlatform\Entitlements\Services\EntitlementPolicyRegistry;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
 use Tests\TestCase;
 
@@ -330,6 +333,72 @@ final class ManualSalesFlowTest extends TestCase
         self::assertNotNull($eligible);
         self::assertSame(CloudOSProductCatalog::CAPABILITY, $eligible->getAttribute('capability'));
         self::assertSame($cloudOS->getKey(), $eligible->getAttribute('product_id'));
+    }
+
+    public function test_canonical_fulfillment_requires_native_capability_and_owner_licensing_control(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Native Policy Buyer', $customer->id);
+        $cloudOS = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $wrong = app(EntitlementPolicyRegistry::class)->ensure(
+            (string) $cloudOS->getKey(),
+            'cloudos.generic.wrong',
+            'product.access',
+        );
+        $wrong->forceFill(['created_at' => now()->subDay()])->save();
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $cloudOS->getKey(), $customer->id, 'native-policy-order');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'NATIVE-POLICY-UTR');
+
+        $cloudOS->forceFill(['licensing_enabled' => false])->save();
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
+
+        $cloudOS->forceFill(['licensing_enabled' => true])->save();
+        $this->post('/operator/orders/'.$order->getKey().'/fulfill')->assertRedirect('/operator');
+        $this->assertDatabaseHas('entitlements', [
+            'idempotency_key' => 'commercial-order:'.$order->getKey(),
+            'capability' => CloudOSProductCatalog::CAPABILITY,
+        ]);
+        $this->assertDatabaseMissing('entitlements', ['policy_id' => $wrong->getKey()]);
+    }
+
+    public function test_published_monthly_order_cannot_receive_permanent_entitlement(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Monthly Plan Buyer', $customer->id);
+        $cloudOS = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $selection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Professional', 'monthly', 1);
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $cloudOS->getKey(), $customer->id, 'monthly-term-order', $selection);
+        $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, 'MONTHLY-TERM-UTR');
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('recentOrders.0.fulfillment_state', 'blocked_term_contract'));
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
+    public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Refunded Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('refunded-before-fulfillment', 'Refunded Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'refund-before-fulfillment');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'REFUNDED-BEFORE-ISSUE');
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 10000, 'Full refund', 'refund-before-issue');
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
     }
 
     public function test_regular_user_cannot_confirm_payment(): void
