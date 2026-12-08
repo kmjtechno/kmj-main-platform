@@ -10,6 +10,30 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'order-scoped-full-refund-revocation-20261208',
+        title: 'Licensing: revoke only the fully refunded order entitlement',
+        state: 'active',
+        detail: 'SOURCE ONLY: explicit revocation requires a full recorded refund in the order currency and exact order-linked entitlement. Other orders and trials remain unchanged; unlinked legacy access requires review. Revocation and audit share a transaction. Fully refunded orders cannot issue new access through the owner fulfillment route.',
+        evidence:
+            'Regression covers partial refunds, other paid orders, trial preservation, legacy ambiguity and idempotency. UI offers exact linked full-refund action only. CI and owner review pending; no refund money movement or signed offline lease revocation.',
+    },
+    {
+        id: 'canonical-product-entitlement-policy-binding-20261208',
+        title: 'Licensing: resolve canonical native capability before fulfillment',
+        state: 'active',
+        detail: 'SOURCE ONLY: resolve the existing product license profile and matching active policy. Canonical products require active available catalog state and enabled licensing; unsupported canonical paths remain blocked. Legacy owner-managed manual products retain their existing policy selection.',
+        evidence:
+            'Owner fulfillment and readiness use the same resolver. Published billing-period orders are explicitly blocked from legacy permanent grants pending term-aware support. License handoff requires exact order-linked entitlement. Regressions cover wrong policy, disabled licensing and monthly order. Fresh CI and owner review required; no native activation or new signing authority.',
+    },
+    {
+        id: 'sandbox-production-revenue-isolation-20261208',
+        title: 'Commerce: isolate gateway sandbox evidence from production fulfillment',
+        state: 'active',
+        detail: 'SOURCE ONLY: current manual production fulfillment and recorded revenue exclude provider-linked orders and Razorpay/Cashfree references. Sandbox confirmation history stays intact. Gateway settlement must gain explicit live authority before being counted or used for access.',
+        evidence:
+            'Owner dashboard labels blocked evidence, excludes it from revenue chart and KPI, and rejects access handoff. Customer confirmation/receipt mail and product outbox ingress also refuse sandbox evidence. Regression authored; fresh CI and owner review required. No existing entitlements are revoked.',
+    },
+    {
         id: 'webhook-verifier-revision-20261208',
         title: 'Payments: current secret must have its own signed webhook evidence',
         state: 'active',
