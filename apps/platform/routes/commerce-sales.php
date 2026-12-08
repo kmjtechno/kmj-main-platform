@@ -249,8 +249,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $evidence = CommercialLedgerEntry::query()
                 ->where('order_id', $commercialOrder->getKey())
                 ->where('organization_id', $commercialOrder->getAttribute('organization_id'))
-                ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved'])
-                ->get(['event_type', 'payload'])
+                ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted'])
+                ->get(['event_type', 'payload', 'actor_user_id'])
                 ->keyBy('event_type');
             $requested = $evidence->get('commerce.order.requested')?->getAttribute('payload');
             $quote = $evidence->get('commerce.order.quote_approved')?->getAttribute('payload');
@@ -265,6 +265,9 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ],
                 'plan' => is_array($plan) ? $plan : null,
                 'quote' => is_array($quote) ? $quote : null,
+                'accepted' => is_array($quote)
+                    && $evidence->get('commerce.order.quote_accepted')?->getAttribute('payload') === $quote
+                    && $evidence->get('commerce.order.quote_accepted')?->getAttribute('actor_user_id') === $commercialOrder->getAttribute('requester_user_id'),
             ])->toResponse($request);
             $response->headers->set('Cache-Control', 'private, no-store');
 
