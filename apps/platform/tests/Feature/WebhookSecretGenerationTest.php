@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\OperatorActionAudit;
 use App\Models\User;
+use App\Services\Payments\PaymentGatewayReadiness;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -127,7 +128,7 @@ final class WebhookSecretGenerationTest extends TestCase
         $owner = $this->platformOwner();
         $first = $this->generate($owner)->json('webhook_secret');
         $this->assertSame(200, $this->sendSigned($first));
-        $ready = static fn () => collect(app(\App\Services\Payments\PaymentGatewayReadiness::class)->snapshot()['providers'])->firstWhere('id', 'razorpay');
+        $ready = static fn () => collect(app(PaymentGatewayReadiness::class)->snapshot()['providers'])->firstWhere('id', 'razorpay');
         $this->assertTrue($ready()['webhook_verification_configured']);
 
         $second = $this->generate($owner)->json('webhook_secret');
