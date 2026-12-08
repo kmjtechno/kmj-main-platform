@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-purchase-control-enforcement-20261208',
+        title: 'Commerce: enforce owner purchase controls on customer requests',
+        state: 'active',
+        detail: 'SOURCE ONLY: Purchase Center and new order requests require an active, available product with purchase control enabled and an active entitlement policy. A transaction locks the product during order creation. Existing orders and prices are preserved. No live payment is enabled.',
+        evidence:
+            'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
+    },
+    {
         id: 'payment-probe-credential-binding-20261208',
         title: 'Payments: sandbox connection proof follows current credentials',
         state: 'active',

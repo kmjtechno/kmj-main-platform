@@ -27,6 +27,7 @@ final class ManualSalesFlowTest extends TestCase
         $user = User::factory()->create(['email_verified_at' => now()]);
         $organization = app(OrganizationCreator::class)->create('Buyer Org', $user->id);
         $product = app(CommercialProductPublisher::class)->publish('buyer-product', 'Buyer Product');
+        $product->forceFill(['lifecycle' => 'available', 'purchase_enabled' => true])->save();
         $payload = [
             'organization_id' => $organization->getKey(),
             'product_id' => $product->getKey(),
@@ -56,6 +57,7 @@ final class ManualSalesFlowTest extends TestCase
         $user = User::factory()->create(['email_verified_at' => now()]);
         $organization = app(OrganizationCreator::class)->create('Policy Buyer', $user->id);
         $product = app(ProductCatalog::class)->ensureCommercialProduct('policyless-product', 'Policyless Product');
+        $product->forceFill(['lifecycle' => 'available', 'purchase_enabled' => true])->save();
 
         $this->actingAs($user)
             ->post('/purchase/orders', [
@@ -177,6 +179,43 @@ final class ManualSalesFlowTest extends TestCase
                 ->has('products', 1)
                 ->where('products.0.slug', CloudOSProductCatalog::SLUG)
                 ->where('products.0.name', CloudOSProductCatalog::NAME));
+    }
+
+    public function test_owner_purchase_control_blocks_new_requests_and_hides_product_without_rewriting_orders(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Purchase Control Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('controlled-product', 'Controlled Product');
+        $product->forceFill(['lifecycle' => 'available', 'purchase_enabled' => true])->save();
+
+        $payload = [
+            'organization_id' => $organization->getKey(),
+            'product_id' => $product->getKey(),
+            'idempotency_key' => 'before-owner-disable',
+        ];
+
+        $this->actingAs($customer)->post('/purchase/orders', $payload)
+            ->assertRedirect('/purchase');
+
+        $product->forceFill(['purchase_enabled' => false])->save();
+        $this->actingAs($customer)->get('/purchase')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('products', 0));
+        $this->actingAs($customer)->post('/purchase/orders', [
+            ...$payload,
+            'idempotency_key' => 'after-owner-disable',
+        ])->assertNotFound();
+
+        $product->forceFill(['purchase_enabled' => true, 'lifecycle' => 'retired'])->save();
+        $this->actingAs($customer)->post('/purchase/orders', [
+            ...$payload,
+            'idempotency_key' => 'after-retirement',
+        ])->assertNotFound();
+
+        $this->assertDatabaseCount('commerce_orders', 1);
+        $this->assertDatabaseHas('commerce_orders', [
+            'idempotency_key' => 'before-owner-disable',
+            'status' => 'requested',
+        ]);
     }
 
     public function test_canonical_lifecycle_blocks_calibration_purchase_and_allows_cloudos_request(): void
