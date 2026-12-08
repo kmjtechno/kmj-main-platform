@@ -31,7 +31,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: current manual production fulfillment and recorded revenue exclude provider-linked orders and Razorpay/Cashfree references. Sandbox confirmation history stays intact. Gateway settlement must gain explicit live authority before being counted or used for access.',
         evidence:
-            'Owner dashboard labels blocked evidence, excludes it from revenue chart and KPI, and rejects access handoff. Regression authored; fresh CI and owner review required. No existing entitlements are revoked.',
+            'Owner dashboard labels blocked evidence, excludes it from revenue chart and KPI, and rejects access handoff. Customer confirmation/receipt mail and product outbox ingress also refuse sandbox evidence. Regression authored; fresh CI and owner review required. No existing entitlements are revoked.',
     },
     {
         id: 'owner-approved-immutable-order-quote-20261208',
