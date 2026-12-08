@@ -692,6 +692,97 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->assertDatabaseCount('kslp_activations', 1);
     }
 
+    public function test_owner_authorized_device_transfer_revokes_first_lease_before_new_signature(): void
+    {
+        [$fixture, $firstSecret, $firstBody, $firstIdempotency] = $this->protectedIssuerFixture();
+        unset($firstSecret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        $first = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $firstBody,
+            ['Idempotency-Key' => $firstIdempotency],
+        )->assertOk()->json();
+        $firstId = $first['activation_id'];
+
+        // A second device must not silently consume a second seat.
+        $secondPair = sodium_crypto_sign_seed_keypair(
+            hash('sha256', 'omnidesk-protected-transfer-device-test-only', true),
+        );
+        $secondPublic = sodium_crypto_sign_publickey($secondPair);
+        $secondBody = $firstBody;
+        $secondBody['device_public_key'] = $this->test_url_base64($secondPublic);
+        $secondBody['device_public_key_fingerprint'] = 'sha256:'.hash('sha256', $secondPublic);
+        $secondBody['installation_id'] = 'install-protected-transfer-second-device';
+        $secondBody['client_nonce'] = 'nonce-protected-transfer-second-0123456789';
+        $secondIdempotency = 'omnidesk-transfer-'.Str::random(32);
+        $message = app(OmniDeskActivationProof::class)->canonicalMessage(
+            $secondBody,
+            $secondIdempotency,
+        );
+        $secondBody['device_signature'] = $this->test_url_base64(
+            sodium_crypto_sign_detached($message, sodium_crypto_sign_secretkey($secondPair)),
+        );
+
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $secondBody,
+            ['Idempotency-Key' => $secondIdempotency],
+        )->assertStatus(409)->assertJsonPath('error', 'ACTIVATION_CONFLICT');
+        $this->assertDatabaseCount('kslp_activations', 1);
+        $this->assertDatabaseCount('omnidesk_activation_bindings', 1);
+
+        // Only a managing tenant may release the old seat.
+        $this->bindPrincipal($fixture['organization_id'], false);
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations/'.$firstId.'/deactivate',
+            ['reason' => 'customer-approved device replacement'],
+        )->assertStatus(403);
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $firstId,
+            'deactivated_at' => null,
+        ]);
+
+        $this->bindPrincipal($fixture['organization_id'], true);
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations/'.$firstId.'/deactivate',
+            ['reason' => 'customer-approved device replacement'],
+        )->assertOk()->assertJsonPath('state', 'REVOKED');
+
+        $second = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $secondBody,
+            ['Idempotency-Key' => $secondIdempotency],
+        )->assertOk()->json();
+        self::assertNotSame($firstId, $second['activation_id']);
+        $claims = $this->decodeProtectedToken($second['signed_entitlement']);
+        self::assertSame($fixture['license_id'], $claims['license_id']);
+        self::assertSame($second['activation_id'], $claims['activation_id']);
+        self::assertSame($secondBody['device_public_key_fingerprint'], $claims['device_public_key_fingerprint']);
+        self::assertSame(1, $claims['sequence']);
+
+        $this->assertDatabaseHas('kslp_activations', [
+            'id' => $firstId,
+            'license_id' => $fixture['license_id'],
+        ]);
+        $this->assertDatabaseHas('omnidesk_activation_bindings', [
+            'activation_id' => $second['activation_id'],
+            'current_sequence' => 1,
+            'device_public_key_fingerprint' => $secondBody['device_public_key_fingerprint'],
+        ]);
+        self::assertSame(1, DB::table('kslp_activations')
+            ->where('license_id', $fixture['license_id'])
+            ->whereNull('deactivated_at')
+            ->count());
+        $this->getJson(
+            '/api/v1/licensing/omnidesk/activations/'.$firstId.'/status',
+        )->assertOk()->assertJsonPath('state', 'REVOKED');
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations/'.$firstId.'/renewal-challenge',
+            [],
+        )->assertStatus(404)->assertJsonPath('error', 'ACTIVATION_REVOKED');
+    }
+
     public function test_unscoped_generic_signing_key_cannot_issue_omnidesk_lease(): void
     {
         [$fixture, $secret, $body, $idempotency] = $this->protectedIssuerFixture();
