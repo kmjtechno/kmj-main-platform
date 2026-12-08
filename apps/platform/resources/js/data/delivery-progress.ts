@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-paid-term-contract-20261208',
+        title: 'Licensing: bounded CloudOS paid billing term calculation',
+        state: 'active',
+        detail: 'SOURCE ONLY: calculate a proposed calendar monthly or annual CloudOS term from exact plan and quote facts, clamped month-end in IST. Reject unsupported quantities and periods. No entitlement or license mutation.',
+        evidence:
+            'Unit regressions cover month-end, leap year, quote mismatch and unsupported terms. Effective start, paid authorization and native signing integration remain gated; CI and owner review required.',
+    },
+    {
         id: 'published-pricebook-provenance-20261208',
         title: 'Commerce: preserve exact published pricebook provenance',
         state: 'active',
