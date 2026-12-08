@@ -54,15 +54,18 @@ final class CloudOSPaidOrderEvidence
         $approved = $events->get('commerce.order.quote_approved');
         $accepted = $events->get('commerce.order.quote_accepted');
         $confirmed = $events->get('commerce.order.confirmed');
+        if ($request === null || $approved === null || $accepted === null || $confirmed === null) {
+            throw new DomainException('CLOUDOS_PAID_LEDGER_REQUIRED');
+        }
         $requester = $order->getAttribute('requester_user_id');
-        $intent = $request?->getAttribute('payload');
+        $intent = $request->getAttribute('payload');
         $selection = is_array($intent) ? ($intent['plan_selection'] ?? null) : null;
-        $quote = $approved?->getAttribute('payload');
-        $payment = $confirmed?->getAttribute('payload');
+        $quote = $approved->getAttribute('payload');
+        $payment = $confirmed->getAttribute('payload');
         $amount = $order->getAttribute('amount_minor');
         if (! is_array($selection) || ! is_array($quote) || ! is_array($payment)
-            || $request?->getAttribute('actor_user_id') !== $requester
-            || $accepted?->getAttribute('actor_user_id') !== $requester
+            || $request->getAttribute('actor_user_id') !== $requester
+            || $accepted->getAttribute('actor_user_id') !== $requester
             || $accepted->getAttribute('payload') !== $quote
             || ($intent['product_id'] ?? null) !== $productId
             || $order->getAttribute('currency') !== 'INR'
