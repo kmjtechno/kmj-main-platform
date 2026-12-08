@@ -253,7 +253,7 @@ final class WorkspaceChatService
         // Observe the first omitted turn rather than silently omitting it.
         // A future verified state pack can replace this fail-closed policy.
         if ($rows->count() > self::HISTORY_MESSAGES) {
-            throw new WorkspaceContextOverflow();
+            throw new WorkspaceContextOverflow;
         }
         $messages = [];
         $chars = 0;
@@ -261,7 +261,7 @@ final class WorkspaceChatService
             $row = (array) $record;
             $chars += mb_strlen((string) $row['content']);
             if ($chars > self::HISTORY_CHARS) {
-                throw new WorkspaceContextOverflow();
+                throw new WorkspaceContextOverflow;
             }
             array_unshift($messages, ['role' => (string) $row['role'], 'content' => (string) $row['content']]);
         }
