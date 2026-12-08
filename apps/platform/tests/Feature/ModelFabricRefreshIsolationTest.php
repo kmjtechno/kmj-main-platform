@@ -40,6 +40,42 @@ final class ModelFabricRefreshIsolationTest extends TestCase
         $this->assertSame(['test-model'], $healthy->models_cache);
     }
 
+    public function test_scheduled_read_only_refresh_auto_selects_every_verifiably_free_openrouter_variant(): void
+    {
+        $org = (string) Str::uuid();
+        DB::table('organizations')->insert(['id' => $org, 'name' => 'Org', 'created_at' => now(), 'updated_at' => now()]);
+        $this->app->instance(EndpointGuard::class, new EndpointGuard(fn (): array => ['93.184.216.34']));
+        $provider = AiProvider::query()->create([
+            'organization_id' => $org,
+            'name' => 'OpenRouter Free',
+            'preset' => 'openrouter',
+            'kind' => 'openai-compatible',
+            'base_url' => 'https://openrouter.ai/api/v1',
+            'api_key' => 'test-only-authorized-key',
+            'key_last4' => '-key',
+            'enabled' => true,
+            'free_only' => true,
+            'health' => 'unknown',
+        ]);
+        Http::fake(['openrouter.ai/*' => Http::response(['data' => [
+            ['id' => 'vendor/first:free'],
+            ['id' => 'vendor/second:free'],
+            ['id' => 'vendor/paid'],
+        ]])]);
+
+        $this->artisan('modelfabric:refresh')->assertSuccessful();
+
+        $provider->refresh();
+        $this->assertSame('ok', $provider->health);
+        $this->assertSame('vendor/first:free', $provider->default_model);
+        $this->assertSame(['vendor/second:free'], $provider->fallback_models);
+        $this->assertSame(['vendor/first:free', 'vendor/second:free'], app(\App\Services\AiProviders\ProviderManager::class)->admittedFreeModels($provider));
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => $request->method() === 'GET'
+            && str_contains((string) $request->url(), '/models')
+            && $request->body() === '');
+    }
+
     private function provider(string $org, string $name, string $id): AiProvider
     {
         return AiProvider::query()->create([
