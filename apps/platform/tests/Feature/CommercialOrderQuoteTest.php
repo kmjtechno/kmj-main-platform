@@ -54,6 +54,14 @@ final class CommercialOrderQuoteTest extends TestCase
             ->post($url.'/quote', [...$quote, 'subtotal_minor' => 1])
             ->assertSessionHasErrors('subtotal_minor');
 
+        $this->get($url.'/quote')->assertOk();
+        $this->post($url.'/confirm', [
+            'currency' => 'INR',
+            'amount_minor' => 117764,
+            'confirmation_reference' => 'UNQUOTED-PAYMENT',
+        ])->assertSessionHasErrors('amount_minor');
+        self::assertSame('requested', $order->refresh()->getAttribute('status'));
+
         $this->post($url.'/quote', $quote)->assertRedirect('/operator');
         $this->post($url.'/quote', $quote)->assertRedirect('/operator');
         $this->post($url.'/quote', [...$quote, 'tax_minor' => 0])
