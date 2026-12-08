@@ -167,6 +167,19 @@ final class CommercialOrderService
                 throw new DomainException('Payment evidence does not match the approved quote.');
             }
 
+            if ($quote !== null) {
+                $acceptance = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('organization_id', $order->organization_id)
+                    ->where('event_type', 'commerce.order.quote_accepted')
+                    ->first();
+                if ($acceptance === null
+                    || $acceptance->getAttribute('payload') !== $quote
+                    || $acceptance->getAttribute('actor_user_id') !== $order->requester_user_id) {
+                    throw new DomainException('The requester must accept the exact approved quote before payment confirmation.');
+                }
+            }
+
             if (CommercialOrder::query()
                 ->where('confirmation_reference', $confirmationReference)
                 ->whereKeyNot($order->getKey())
