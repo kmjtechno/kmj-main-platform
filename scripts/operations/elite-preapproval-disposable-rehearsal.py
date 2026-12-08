@@ -6,6 +6,8 @@ changes. The existing reviewed rehearsal is run inside a transient unprivileged
 unit, with its own network namespace, private /tmp, disposable PostgreSQL and
 read-only copies of both code trees. Never issue the existing broker receipt or
 claim authenticated QA; the result is a separate pre-approval witness.
+The prestage mode uses an exact root-sealed, non-active staging candidate and
+keeps the old staging pointer pinned; it never consumes or grants approval.
 """
 from __future__ import annotations
 
@@ -33,6 +35,10 @@ WORK_PREFIX = "kmj-preapproval-rehearsal."
 RUNNER_NAME = "rehearse-app-http-db-rollback-20261029.py"
 RUNNER_BLOB = "7293e23835c2fdab27be02283bd4d729dff56fb5"
 BACKUPS = Path("/var/backups/kmj-platform")
+STAGE_RUNNER = Path("/usr/local/libexec/kmj-codebridge/kmj-main-platform-staging-deploy.sh")
+STAGE_RUNNER_BLOB = "2fa8ef2631f48b4fd902e644cd2f7948615ffc55"
+STAGE_SEALS = Path("/etc/kmj-codebridge")
+REMOTE = "https://github.com/kmjtechno/kmj-main-platform.git"
 ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8",
        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
        "GIT_TERMINAL_PROMPT": "0"}
@@ -92,6 +98,90 @@ def scope(sha, expected):
                                      "storageVerified", "zeroAdditionalCostVerified")),
          "STAGING_APPROVAL")
     return live / "apps/platform", stage_app
+
+
+def trusted_directory(path):
+    for parent in (path, *path.parents):
+        s = parent.lstat()
+        need(stat.S_ISDIR(s.st_mode) and s.st_uid == 0 and not s.st_mode & 0o022,
+             "PRESTAGE_DIRECTORY")
+
+
+def protected_bytes(path, maximum):
+    trusted_directory(path.parent)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        s = os.fstat(stream.fileno())
+        need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and s.st_nlink == 1
+             and not s.st_mode & 0o022 and 0 < s.st_size <= maximum,
+             "PRESTAGE_PROTECTED_FILE")
+        raw = stream.read(maximum + 1)
+        after = os.fstat(stream.fileno())
+        now = path.lstat()
+        stamp = lambda x: (x.st_dev, x.st_ino, x.st_size, x.st_mtime_ns, x.st_ctime_ns)
+        need(len(raw) == s.st_size and stamp(s) == stamp(after) == stamp(now),
+             "PRESTAGE_PROTECTED_DRIFT")
+        return raw
+
+
+def git_output(args):
+    return subprocess.run(
+        ["/usr/bin/git", "-c", "core.hooksPath=/dev/null",
+         "-c", "core.fsmonitor=false", *args],
+        cwd="/", env={**ENV, "HOME": "/root", "GIT_OPTIONAL_LOCKS": "0"},
+        capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+
+
+def prestage_seal(sha, release):
+    trusted_directory(release)
+    trusted_directory(release / ".git")
+    app = release / "apps/platform"
+    trusted_directory(app)
+    args = ["-c", "safe.directory=" + str(release), "-C", str(release)]
+    need(git_output([*args, "rev-parse", "HEAD"]) == sha, "PRESTAGE_HEAD")
+    need(not git_output([*args, "status", "--porcelain", "--untracked-files=no"]),
+         "PRESTAGE_DIRTY")
+    refs = git_output(["ls-remote", "--exit-code", REMOTE,
+                       "refs/heads/main", "refs/heads/staging-approved"]).splitlines()
+    need(len(refs) == 2 and set(refs) == {
+        sha + "\trefs/heads/main", sha + "\trefs/heads/staging-approved"},
+        "PRESTAGE_REMOTE_REF")
+    runner = protected_bytes(STAGE_RUNNER, 100000)
+    need(hashlib.sha1(b"blob " + str(len(runner)).encode() + b"\0" + runner).hexdigest()
+         == STAGE_RUNNER_BLOB, "PRESTAGE_RUNNER_PIN")
+    code = re.search(r"<<'DIGEST_PY'\n(.*?)\nDIGEST_PY\n", runner.decode("utf-8"), re.S)
+    need(code is not None, "PRESTAGE_RUNNER_FORMAT")
+    seal = protected_bytes(STAGE_SEALS / ("main-platform-staging-seal-" + sha + ".sha256"), 65)
+    need(re.fullmatch(rb"[a-f0-9]{64}\n?", seal) is not None, "PRESTAGE_SEAL_FORMAT")
+    expected = seal.decode("ascii").strip()
+    out = subprocess.run(
+        ["/usr/bin/python3", "-I", "-B", "-c", code.group(1), str(app)],
+        cwd="/", env=ENV, capture_output=True, text=True, check=True, timeout=300)
+    need(out.stdout.strip() == "OK " + expected, "PRESTAGE_SEAL_MISMATCH")
+    return expected
+
+
+def prestage_scope(sha, expected, expected_stage):
+    """Isolated preflight only: the owner-sealed candidate need not be active.
+    No staging/production approval is read, written or inferred here.
+    """
+    need(SHA.fullmatch(sha) and REL.fullmatch(expected)
+         and SHA.fullmatch(expected_stage) and sha != expected_stage
+         and expected != "platform-" + sha[:12], "RELEASE_IDENTITY")
+    live = ROOT / "releases" / expected
+    stage_release = STAGE / "releases" / sha
+    old_stage = STAGE / "releases" / expected_stage / "apps/platform"
+    site = STAGE / "htdocs/staging.kmjtechno.com"
+    prod = ROOT / "current"
+    need(prod.is_symlink() and prod.resolve(strict=True) == live, "LIVE_DRIFT")
+    need(site.is_symlink() and site.resolve(strict=True) == old_stage, "STAGING_DRIFT")
+    apps = (live / "apps/platform", stage_release / "apps/platform")
+    for app in apps:
+        need(app.is_dir() and app.resolve(strict=True) == app, "TREE_SCOPE")
+    seal = prestage_seal(sha, stage_release)
+    need(prod.resolve(strict=True) == live and site.resolve(strict=True) == old_stage,
+         "POINTER_CHANGED")
+    return (*apps, seal)
 
 
 def pinned_runner(path):
@@ -220,10 +310,15 @@ def sandbox(work, sha, host_netns):
     print("PREAPPROVAL_ISOLATED_DB_AND_CODE_ROLLBACK=PASS", flush=True)
 
 
-def root_run(sha, expected):
+def root_run(sha, expected, expected_stage=None):
     need(os.geteuid() == 0 and socket.gethostname().split(".")[0] == "KMJ-elite",
          "ROOT_ELITE_ONLY")
-    apps = scope(sha, expected)
+    def observed_scope():
+        return (scope(sha, expected) if expected_stage is None else
+                prestage_scope(sha, expected, expected_stage))
+
+    identity = observed_scope()
+    apps = identity[:2]
     bundle = BACKUPS / ("pre-deploy-" + sha[:12] + ".tar.gz")
     witness = protected_json(bundle.with_suffix("").with_suffix(".json"))
     need(witness.get("approvedSha") == sha and witness.get("currentRelease") == expected,
@@ -244,7 +339,7 @@ def root_run(sha, expected):
             p.chmod(0o750 if p.is_dir() else 0o640)
         os.chown(work, 0, gid)
         work.chmod(0o750)
-        need(scope(sha, expected) == apps, "POINTER_CHANGED")
+        need(observed_scope() == identity, "POINTER_OR_SEAL_CHANGED")
         tar = subprocess.Popen(["/usr/bin/tar", "-xOzf", str(bundle), "database.dump"],
                                cwd="/", env=ENV, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
@@ -257,7 +352,9 @@ def root_run(sha, expected):
                 tar.terminate()
             tar_code = tar.wait(timeout=30)
         need(result.returncode == 0 and tar_code == 0, "ISOLATED_REHEARSAL_FAILED")
-    need(scope(sha, expected) == apps and file_digest(bundle) == h, "FINAL_IDENTITY_DRIFT")
+    need(observed_scope() == identity and file_digest(bundle) == h, "FINAL_IDENTITY_DRIFT")
+    if expected_stage is not None:
+        print("PRESTAGE_ROLLBACK_SCOPE=SEALED_CANDIDATE_ONLY")
     print("PREAPPROVAL_REHEARSAL=PASS")
     print("PRODUCTION_APPROVAL=NOT_GRANTED PRODUCTION_POINTER=UNCHANGED")
 
@@ -266,19 +363,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", action="store_true")
+    mode.add_argument("--run-prestage", action="store_true")
     mode.add_argument("--sandbox", action="store_true")
     parser.add_argument("--candidate-sha", required=True)
     parser.add_argument("--expected-release", default="")
+    parser.add_argument("--expected-stage", default="")
     parser.add_argument("--work", type=Path)
     parser.add_argument("--host-netns", type=int)
     a = parser.parse_args()
     os.umask(0o077)
     try:
-        if a.run:
+        if a.run or a.run_prestage:
             need(a.work is None and a.host_netns is None, "ROOT_WORK_OVERRIDE_FORBIDDEN")
-            root_run(a.candidate_sha, a.expected_release)
+            need(bool(a.expected_stage) == a.run_prestage, "PRESTAGE_ARGUMENTS")
+            root_run(a.candidate_sha, a.expected_release, a.expected_stage or None)
         else:
-            need(a.work is not None and not a.expected_release, "SANDBOX_ARGUMENTS")
+            need(a.work is not None and not a.expected_release and not a.expected_stage,
+                 "SANDBOX_ARGUMENTS")
             sandbox(a.work, a.candidate_sha, a.host_netns)
         return 0
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
