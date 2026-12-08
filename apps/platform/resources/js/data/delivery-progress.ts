@@ -34,6 +34,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Owner authorization, subtotal mismatch, replay, tax mutation, payment amount and currency mismatch regression authored. Exact-head CI, owner quote UI and live provider reconciliation remain required. No real charge or entitlement is created by quote approval.',
     },
     {
+        id: 'webhook-verifier-revision-20261208',
+        title: 'Payments: current secret must have its own signed webhook evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: record the exact verifier revision when an authenticated webhook arrives. Historical events remain visible but cannot prove readiness after rotation. Duplicate historical events do not refresh the revision. Legacy environment proof uses a keyed digest; no secret is exposed.',
+        evidence:
+            'Reversible schema migration, receiver and readiness checks, secret rotation regression. Fresh exact CI and staging migration verification required; no settlement or license issuance.',
+    },
+    {
         id: 'payment-probe-credential-binding-20261208',
         title: 'Payments: sandbox connection proof follows current credentials',
         state: 'active',
