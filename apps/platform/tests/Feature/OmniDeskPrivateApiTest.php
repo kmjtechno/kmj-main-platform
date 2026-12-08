@@ -759,6 +759,48 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->assertDatabaseCount('kslp_license_events', 0);
     }
 
+    public function test_revoked_protected_signing_key_cannot_issue_or_bind_a_lease(): void
+    {
+        [$fixture, $deviceSecret, $body, $idempotency] = $this->protectedIssuerFixture();
+        unset($deviceSecret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        DB::table('kslp_signing_keys')
+            ->where('kid', 'omnidesk-protected-test-01')
+            ->update(['status' => 'revoked', 'revoked_at' => now()]);
+
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertStatus(503)->assertJsonPath('error', 'ISSUANCE_NOT_CONFIGURED');
+
+        $this->assertDatabaseCount('kslp_activations', 0);
+        $this->assertDatabaseCount('omnidesk_activation_bindings', 0);
+        $this->assertDatabaseCount('kslp_license_events', 0);
+    }
+
+    public function test_retiring_key_may_verify_but_must_not_sign_new_omnidesk_lease(): void
+    {
+        [$fixture, $deviceSecret, $body, $idempotency] = $this->protectedIssuerFixture();
+        unset($deviceSecret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        DB::table('kslp_signing_keys')
+            ->where('kid', 'omnidesk-protected-test-01')
+            ->update(['status' => 'retiring']);
+
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertStatus(503)->assertJsonPath('error', 'ISSUANCE_NOT_CONFIGURED');
+
+        $this->assertDatabaseCount('kslp_activations', 0);
+        $this->assertDatabaseCount('omnidesk_activation_bindings', 0);
+        $this->assertDatabaseCount('kslp_license_events', 0);
+    }
+
     public function test_expired_omnidesk_signing_key_cannot_issue_lease(): void
     {
         [$fixture, $secret, $body, $idempotency] = $this->protectedIssuerFixture();

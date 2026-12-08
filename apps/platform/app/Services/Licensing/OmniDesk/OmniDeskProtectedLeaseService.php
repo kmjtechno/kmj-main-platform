@@ -293,6 +293,9 @@ final class OmniDeskProtectedLeaseService
             ->where('not_before', '<=', now())
             ->whereNotNull('not_after')
             ->where('not_after', '>', now())
+            // Hold this exact issuer key against concurrent revocation while
+            // the signed lease and cursor commit in the same transaction.
+            ->lockForUpdate()
             ->first(['not_after']);
         if ($activeKey === null) {
             throw new DomainException('OMNIDESK_SIGNER_UNAVAILABLE');
