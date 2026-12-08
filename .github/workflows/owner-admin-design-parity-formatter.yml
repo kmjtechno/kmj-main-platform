@@ -40,6 +40,8 @@ jobs:
             resources/css/owner-module-shell.css \
             resources/js/layouts/owner-module-shell.tsx \
             resources/js/pages/operator-modelfabric.tsx \
+            resources/js/pages/operator-omnidesk-relay.tsx \
+            resources/js/data/delivery-progress.ts \
             scripts/check-modelfabric.test.mjs \
             resources/js/pages/services/ai-providers.tsx \
             resources/js/components/ai-provider-connect-hub.tsx \
@@ -65,6 +67,8 @@ jobs:
             resources/css/owner-module-shell.css \
             resources/js/layouts/owner-module-shell.tsx \
             resources/js/pages/operator-modelfabric.tsx \
+            resources/js/pages/operator-omnidesk-relay.tsx \
+            resources/js/data/delivery-progress.ts \
             scripts/check-modelfabric.test.mjs \
             resources/js/pages/services/ai-providers.tsx \
             resources/js/components/ai-provider-connect-hub.tsx \
