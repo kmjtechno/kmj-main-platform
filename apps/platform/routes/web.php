@@ -786,6 +786,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 $hasActivePolicy = $policy !== null;
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
+                    app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $order->getKey(), $organizationId) => 'blocked_term_contract',
                     $activeEntitlement instanceof Entitlement => 'entitled',
                     $hasActivePolicy => 'ready',
                     default => 'blocked_no_policy',
@@ -908,6 +909,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         $organizationId = (string) $commercialOrder->getAttribute('organization_id');
         $productId = (string) $commercialOrder->getAttribute('product_id');
         $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
+        abort_if(app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
         $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
         abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
 
