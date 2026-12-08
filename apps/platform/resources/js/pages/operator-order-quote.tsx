@@ -16,6 +16,7 @@ type Props = {
         units: number;
         subtotal_minor: number;
     } | null;
+    accepted: boolean;
     quote: {
         subtotal_minor: number;
         tax_minor: number;
@@ -23,7 +24,12 @@ type Props = {
     } | null;
 };
 
-export default function OperatorOrderQuote({ order, plan, quote }: Props) {
+export default function OperatorOrderQuote({
+    order,
+    plan,
+    quote,
+    accepted,
+}: Props) {
     const form = useForm({
         subtotal_minor: plan ? (plan.subtotal_minor / 100).toFixed(2) : '',
         tax_minor: '',
@@ -101,6 +107,11 @@ export default function OperatorOrderQuote({ order, plan, quote }: Props) {
                     {quote ? (
                         <div className="space-y-2 rounded-xl border p-4">
                             <h2 className="font-bold">Approved quote</h2>
+                            <p role="status" className="text-sm">
+                                {accepted
+                                    ? 'Customer accepted the exact quote. Verify payment evidence next.'
+                                    : 'Awaiting customer acceptance. Payment confirmation is blocked.'}
+                            </p>
                             <p>Subtotal: {rupees(quote.subtotal_minor)}</p>
                             <p>GST: {rupees(quote.tax_minor)}</p>
                             <p className="font-bold">
