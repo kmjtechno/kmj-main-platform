@@ -143,7 +143,7 @@ export default function PaymentNextStep({
                     {name} · Guided setup
                 </p>
                 <p className="text-xs font-semibold text-slate-300">
-                    {doneCount} of {steps.length} steps done
+                    {doneCount} of {steps.length} configuration steps done
                 </p>
             </div>
             <div
@@ -179,7 +179,29 @@ export default function PaymentNextStep({
                         <ArrowRight className="size-4" />
                     </a>
                 </div>
-            ) : null}
+            ) : (
+                <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+                    <p className="text-xs font-bold tracking-widest text-amber-300 uppercase">
+                        Configuration complete · payment verification pending
+                    </p>
+                    <h2 className="mt-2 text-lg font-black text-white">
+                        Next: verify an end-to-end sandbox payment
+                    </h2>
+                    <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
+                        A test order and signed webhook are separate evidence.
+                        Match the provider payment to the same commercial order,
+                        amount and currency; verify capture, refund and license
+                        acceptance before requesting live activation.
+                    </p>
+                    <a
+                        href="#payment-live-requirements"
+                        className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-500/40 px-4 py-2 text-sm font-bold text-amber-100 focus-visible:outline-2 focus-visible:outline-amber-400"
+                    >
+                        Review remaining verification
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                    </a>
+                </div>
+            )}
 
             {gateway?.sandbox_order_probe_at ? (
                 <p className="mt-3 text-xs text-slate-400">
@@ -284,7 +306,11 @@ export default function PaymentNextStep({
                 </p>
             </div>
 
-            <details className="mt-5 rounded-xl border border-white/10 bg-black/15 p-4">
+            <details
+                id="payment-live-requirements"
+                open={!next}
+                className="mt-5 scroll-mt-6 rounded-xl border border-white/10 bg-black/15 p-4"
+            >
                 <summary className="cursor-pointer text-sm font-bold text-white">
                     What is still needed before real money can be accepted
                 </summary>
