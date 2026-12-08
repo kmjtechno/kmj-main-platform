@@ -41,6 +41,8 @@ void test('route is password-confirmed and handled by the invokable controller',
     );
     assert.match(
         web,
-        /'refunded_minor' => \(int\) DB::table\('commerce_order_refund_records'\)/,
+        /\$refundedMinor = \(int\) DB::table\('commerce_order_refund_records'\)\s*->where\('order_id', \$order->getKey\(\)\)\s*->where\('organization_id', \$organizationId\)\s*->where\('currency', \$order->getAttribute\('currency'\)\)\s*->sum\('amount_minor'\)/,
+    );
+    assert.match(web, /'refunded_minor' => \$refundedMinor/,
     );
 });
