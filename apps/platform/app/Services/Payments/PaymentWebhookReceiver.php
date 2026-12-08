@@ -42,16 +42,16 @@ final class PaymentWebhookReceiver
             return self::INVALID_SIGNATURE;
         }
 
-        if (! Schema::hasTable('payment_webhook_events')) {
+        if (! Schema::hasTable('payment_webhook_events') || ! Schema::hasColumn('payment_webhook_events', 'verifier_revision')) {
             return self::UNAVAILABLE;
         }
 
-        $secret = $this->settings->webhookSecret($provider);
-        if ($secret === null) {
+        $verification = $this->settings->webhookVerificationSnapshot($provider);
+        if ($verification === null) {
             return self::UNAVAILABLE;
         }
 
-        if (! $this->router->verify($provider, $rawBody, $headers, $secret)) {
+        if (! $this->router->verify($provider, $rawBody, $headers, $verification['secret'])) {
             return self::INVALID_SIGNATURE;
         }
 
@@ -76,6 +76,7 @@ final class PaymentWebhookReceiver
             'provider_order_id' => $orderId,
             'provider_payment_id' => $paymentId,
             'payload_sha256' => $hash,
+            'verifier_revision' => $verification['revision'],
             'received_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
