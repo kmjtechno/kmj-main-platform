@@ -77,7 +77,9 @@ export default function OperatorOrderQuote({ order, plan, quote }: Props) {
                             <dt className="text-muted-foreground">
                                 Organization
                             </dt>
-                            <dd className="break-all">{order.organization_id}</dd>
+                            <dd className="break-all">
+                                {order.organization_id}
+                            </dd>
                         </div>
                         <div>
                             <dt className="text-muted-foreground">Product</dt>
@@ -154,7 +156,10 @@ export default function OperatorOrderQuote({ order, plan, quote }: Props) {
                             </p>
                             {(form.errors.subtotal_minor ||
                                 form.errors.tax_minor) && (
-                                <p role="alert" className="text-sm text-red-500">
+                                <p
+                                    role="alert"
+                                    className="text-sm text-red-500"
+                                >
                                     {form.errors.subtotal_minor ||
                                         form.errors.tax_minor}
                                 </p>
