@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AiProvider;
 use App\Models\User;
+use App\Services\AiProviders\ModelFabricAutoSelector;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\OpenRouterConnect;
 use App\Services\AiProviders\ProviderManager;
@@ -26,6 +27,7 @@ final class AiProviderController extends Controller
         private readonly ResolvesAiProviderScope $scope,
         private readonly ProviderManager $manager,
         private readonly OpenRouterConnect $openRouter,
+        private readonly ModelFabricAutoSelector $selector,
         private readonly PlatformOwnerAccess $access,
     ) {}
 
@@ -124,6 +126,7 @@ final class AiProviderController extends Controller
         }
 
         $tested = $this->manager->test($provider);
+        $this->selector->reconcile($tested);
         $count = count($this->manager->admittedFreeModels($tested));
 
         return back()->with('status', $tested->health === 'ok'
@@ -316,6 +319,7 @@ final class AiProviderController extends Controller
         }
 
         $applied = $rules->apply($tested);
+        $this->selector->reconcile($tested);
         $admitted = $this->manager->admittedFreeModels($tested);
 
         return back()->with('status', 'Connection verified; '.count($tested->models_cache ?? []).' models discovered; '
