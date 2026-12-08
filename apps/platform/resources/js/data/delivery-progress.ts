@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-product-revenue-readiness-20261208',
+        title: 'Commerce: shared owner product revenue readiness',
+        state: 'active',
+        detail: 'SOURCE ONLY: payment and licensing workspaces use the same bounded catalog snapshot with published list prices, lifecycle, purchase and licensing controls, and active entitlement policy counts. These read-only facts do not authorize checkout or prove native activation.',
+        evidence:
+            'Revenue mission product-readiness candidate adds shared service, owner workspace and catalog regression. Exact-head CI, review and actual staging QA remain required. No commercial prices or live gateway settings changed.',
+    },
+    {
         id: 'owner-purchase-control-enforcement-20261208',
         title: 'Commerce: enforce owner purchase controls on customer requests',
         state: 'active',
