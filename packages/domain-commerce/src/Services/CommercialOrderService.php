@@ -13,11 +13,13 @@ final class CommercialOrderService
 {
     public function __construct(private readonly DomainEventRecorder $events) {}
 
+    /** @param array<string, int|string>|null $planSelection */
     public function request(
         string $organizationId,
         string $productId,
         int $requesterUserId,
         string $idempotencyKey,
+        ?array $planSelection = null,
     ): CommercialOrder {
         $organizationId = trim($organizationId);
         $productId = trim($productId);
@@ -27,7 +29,7 @@ final class CommercialOrderService
             throw new InvalidArgumentException('Organization, product, requester and idempotency key are required.');
         }
 
-        return DB::transaction(function () use ($organizationId, $productId, $requesterUserId, $idempotencyKey): CommercialOrder {
+        return DB::transaction(function () use ($organizationId, $productId, $requesterUserId, $idempotencyKey, $planSelection): CommercialOrder {
             $order = CommercialOrder::query()->firstOrCreate(
                 ['idempotency_key' => $idempotencyKey],
                 [
@@ -44,7 +46,17 @@ final class CommercialOrderService
                 $this->record($order, $requesterUserId, 'commerce.order.requested', [
                     'product_id' => $productId,
                     'status' => 'requested',
+                    ...($planSelection === null ? [] : ['plan_selection' => $planSelection]),
                 ]);
+            } else {
+                $payload = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('event_type', 'commerce.order.requested')
+                    ->first()?->getAttribute('payload');
+                $existingPlan = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
+                if ($existingPlan !== $planSelection) {
+                    throw new DomainException('Idempotency key was already used for a different plan selection.');
+                }
             }
 
             return $order;

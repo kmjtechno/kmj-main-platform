@@ -2,12 +2,14 @@
 
 use App\Models\User;
 use App\Services\Commerce\CommercialProductPublisher;
+use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Commerce\PublishedPriceList;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Catalog\Models\Product;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
@@ -124,6 +126,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             'organization_id' => ['required', 'uuid'],
             'product_id' => ['required', 'uuid'],
             'idempotency_key' => ['required', 'string', 'max:160'],
+            'plan_name' => ['nullable', 'required_with:billing_period,units', 'string', 'max:96'],
+            'billing_period' => ['nullable', 'required_with:plan_name,units', 'in:monthly,annual'],
+            'units' => ['nullable', 'required_with:plan_name,billing_period', 'integer', 'min:1', 'max:10000'],
         ]);
 
         abort_unless(
@@ -132,7 +137,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         );
 
         DB::transaction(function () use ($validated, $user, $orders): void {
-            Product::query()
+            $product = Product::query()
                 ->whereKey($validated['product_id'])
                 ->where('status', 'active')
                 ->where('lifecycle', 'available')
@@ -148,12 +153,26 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 404,
             );
 
-            $orders->request(
-                $validated['organization_id'],
-                $validated['product_id'],
-                $user->id,
-                $validated['idempotency_key'],
-            );
+            $selection = isset($validated['plan_name'])
+                ? app(PublishedPlanSelection::class)->resolve(
+                    (string) $product->getAttribute('slug'),
+                    $validated['plan_name'],
+                    $validated['billing_period'],
+                    (int) $validated['units'],
+                )
+                : null;
+
+            try {
+                $orders->request(
+                    $validated['organization_id'],
+                    $validated['product_id'],
+                    $user->id,
+                    $validated['idempotency_key'],
+                    $selection,
+                );
+            } catch (DomainException) {
+                throw ValidationException::withMessages(['idempotency_key' => 'This request key was already used for different order details.']);
+            }
         });
 
         return redirect()
