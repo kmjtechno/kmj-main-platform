@@ -50,7 +50,7 @@ final class RouteScorer
             $samples = $signal['samples'] ?? 0;
             $successPct = $signal['success_pct'] ?? null;
             $p95 = $signal['p95_latency_ms'] ?? null;
-            if (is_int($samples) && $samples >= 12 && is_int($successPct) && $successPct >= 0 && $successPct <= 100) {
+            if ($samples >= 12 && is_int($successPct) && $successPct >= 0 && $successPct <= 100) {
                 $score += match (true) {
                     $successPct >= 95 => 2,
                     $successPct < 50 => -5,
