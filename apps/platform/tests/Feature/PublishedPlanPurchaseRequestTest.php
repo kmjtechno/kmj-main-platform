@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\PublishedPlanSelection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
@@ -85,5 +86,31 @@ final class PublishedPlanPurchaseRequestTest extends TestCase
         $ledger = CommercialLedgerEntry::query()->where('order_id', $order->getKey())->sole()->getAttribute('payload');
         self::assertArrayNotHasKey('pricebook_version', $ledger['plan_selection']);
         self::assertArrayNotHasKey('pricebook_sha256', $ledger['plan_selection']);
+    }
+
+    public function test_exact_retry_and_history_survive_owner_disabling_purchase(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Replay Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()['kmj-cloudos'];
+        $payload = [
+            'organization_id' => $organization->getKey(),
+            'product_id' => $product->getKey(),
+            'idempotency_key' => 'replay-disabled-product',
+            'plan_name' => 'Professional',
+            'billing_period' => 'monthly',
+            'units' => 1,
+        ];
+        $this->actingAs($customer)->post('/purchase/orders', $payload)->assertRedirect('/purchase');
+        $product->forceFill(['purchase_enabled' => false])->save();
+        $this->post('/purchase/orders', $payload)->assertRedirect('/purchase');
+        $this->post('/purchase/orders', [...$payload, 'units' => 2])->assertSessionHasErrors('idempotency_key');
+        $this->post('/purchase/orders', [...$payload, 'idempotency_key' => 'new-disabled-product'])->assertNotFound();
+        $this->get('/purchase')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->has('products', 0)
+            ->where('recentOrders.0.product_name', $product->getAttribute('name')));
+        $this->assertDatabaseCount('commerce_orders', 1);
+        $this->assertDatabaseCount('commerce_ledger', 1);
+        $this->assertDatabaseCount('entitlements', 0);
     }
 }
