@@ -232,6 +232,19 @@ final class OwnerPaymentGatewaySettings
      */
     public function sandboxCredentials(string $provider): array
     {
+        $snapshot = $this->sandboxCredentialSnapshot($provider);
+
+        return ['client_id' => $snapshot['client_id'], 'client_secret' => $snapshot['client_secret']];
+    }
+
+    /**
+     * Internal only. The revision binds a probe to the exact encrypted key pair
+     * read before its provider request, without storing a plaintext fingerprint.
+     *
+     * @return array{client_id: string, client_secret: string, revision: string}
+     */
+    public function sandboxCredentialSnapshot(string $provider): array
+    {
         $this->ensureProvider($provider);
 
         if (! Schema::hasTable('payment_gateway_settings')) {
@@ -259,7 +272,15 @@ final class OwnerPaymentGatewaySettings
             throw new InvalidArgumentException('SANDBOX_CREDENTIALS_NOT_READY');
         }
 
-        return ['client_id' => $id, 'client_secret' => $secret];
+        return [
+            'client_id' => $id,
+            'client_secret' => $secret,
+            'revision' => hash('sha256', json_encode([
+                $provider,
+                $record->encrypted_client_id,
+                $record->encrypted_client_secret,
+            ], JSON_THROW_ON_ERROR)),
+        ];
     }
 
     /**

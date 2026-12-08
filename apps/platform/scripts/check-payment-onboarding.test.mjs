@@ -76,7 +76,7 @@ void test('owner sandbox connection is explicit, rate limited and never charges 
     assert.match(page, /Test Connection/);
     assert.match(page, /!keysSaved/);
     assert.match(page, /test_phone/);
-    assert.match(probe, /sandboxCredentials\(/);
+    assert.match(probe, /sandboxCredentialSnapshot\(/);
     assert.match(probe, /RazorpaySandboxOrderClient/);
     assert.match(probe, /CashfreeSandboxOrderClient/);
     assert.match(probe, /'INR'/);

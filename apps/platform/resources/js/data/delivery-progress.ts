@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'payment-probe-credential-binding-20261208',
+        title: 'Payments: sandbox connection proof follows current credentials',
+        state: 'active',
+        detail: 'SOURCE ONLY: sandbox order probe evidence is bound to the exact encrypted API key pair used for the provider request. Replaced or revoked keys and legacy unbound proof no longer satisfy current connection readiness. No payment capture, settlement, license or live charging is enabled.',
+        evidence:
+            'PR #1412 adds credential revision binding and regression coverage for metadata-only saves, rotation and revocation. Exact-head CI and independent review remain required, followed by protected staging and an actual new sandbox probe.',
+    },
+    {
         id: 'modelfabric-safe-auto-free-admission-20261208',
         title: 'ModelFabric: automatic free-model discovery, route selection and revocation protection',
         state: 'active',
