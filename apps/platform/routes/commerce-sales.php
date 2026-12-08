@@ -267,7 +267,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 'quote' => is_array($quote) ? $quote : null,
                 'accepted' => is_array($quote)
                     && $evidence->get('commerce.order.quote_accepted')?->getAttribute('payload') === $quote
-                    && $evidence->get('commerce.order.quote_accepted')?->getAttribute('actor_user_id') === $commercialOrder->getAttribute('requester_user_id'),
+                    && $evidence->get('commerce.order.quote_accepted')->getAttribute('actor_user_id') === $commercialOrder->getAttribute('requester_user_id'),
             ])->toResponse($request);
             $response->headers->set('Cache-Control', 'private, no-store');
 
