@@ -273,28 +273,6 @@ final class AiProviderController extends Controller
             .($free === [] ? ' No inference admitted until a free model is verified.' : ' First verified-free model selected.'));
     }
 
-    /**
-     * Count only discovered IDs that the existing provider zero-spend policy
-     * allows. GET /models is not proof of pricing or available credits.
-     *
-     * @return list<string>
-     */
-    private function verifiedFreeModels(AiProvider $provider): array
-    {
-        $tier = $this->manager->presets()[$provider->preset]['free_tier'] ?? 'none';
-        $models = array_values(array_filter((array) ($provider->models_cache ?? []), 'is_string'));
-        if ($tier === 'model-suffix') {
-            return array_values(array_filter($models, static fn (string $model): bool => str_ends_with($model, ':free')));
-        }
-        if ($tier === 'allowlist') {
-            $allowed = (array) config('ai_providers.free_models.'.$provider->preset, []);
-
-            return array_values(array_filter($models, static fn (string $model): bool => in_array($model, $allowed, true)));
-        }
-
-        return [];
-    }
-
     private function freeName(string $organizationId, string $base): string
     {
         for ($i = 1; $i <= 20; $i++) {
