@@ -167,8 +167,8 @@ function ProviderCard({
                     : 'catalog models'}{' '}
                 {provider.health !== 'ok' ? ' cached' : ' discovered'}
                 {provider.models.length === 0
-                    ? ' · Inference blocked until verified-free admission'
-                    : ' · Free-only policy active'}
+                    ? ' · Auto-routing waits for verified-free approval'
+                    : ' · Automatic free-model routing: eligible models are considered across tasks'}
             </p>
 
             <p className="text-muted-foreground text-xs">
