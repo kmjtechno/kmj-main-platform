@@ -343,6 +343,12 @@ export default function Purchase({
                                                     .message
                                             }
                                         </p>
+                                        <Link
+                                            href={`/purchase/orders/${order.id}/quote`}
+                                            className="mt-2 inline-block text-xs font-semibold underline"
+                                        >
+                                            Review final quote
+                                        </Link>
                                         <div className="text-muted-foreground mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[11px]">
                                             <span>
                                                 Order {order.id.slice(0, 8)}…

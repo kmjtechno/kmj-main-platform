@@ -34,6 +34,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Owner authorization, subtotal mismatch, replay, tax mutation, payment amount and currency mismatch regression authored. Exact-head CI, owner quote UI and live provider reconciliation remain required. No real charge or entitlement is created by quote approval.',
     },
     {
+        id: 'customer-order-quote-acceptance-20261208',
+        title: 'Commerce: customer accepts exact approved quote',
+        state: 'active',
+        detail: 'SOURCE ONLY: authenticated requester can review the immutable approved INR quote and explicitly accept its exact total. Organization authorization, order state and replay are checked; no charge or activation occurs.',
+        evidence:
+            'Dedicated customer quote page, order-history link, tenant-scoped endpoints and ledger acceptance regression. Fresh CI, owner review and provider settlement integration remain required.',
+    },
+    {
         id: 'payment-probe-credential-binding-20261208',
         title: 'Payments: sandbox connection proof follows current credentials',
         state: 'active',

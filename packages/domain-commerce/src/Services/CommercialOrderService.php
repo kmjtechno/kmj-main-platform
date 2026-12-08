@@ -180,6 +180,38 @@ final class CommercialOrderService
         });
     }
 
+    public function acceptQuote(string $orderId, int $requesterUserId, int $expectedTotalMinor): CommercialOrder
+    {
+        if ($orderId === '' || $requesterUserId < 1 || $expectedTotalMinor < 1) {
+            throw new InvalidArgumentException('A valid order, requester and expected total are required.');
+        }
+
+        return DB::transaction(function () use ($orderId, $requesterUserId, $expectedTotalMinor): CommercialOrder {
+            $order = CommercialOrder::query()->lockForUpdate()->findOrFail($orderId);
+            if ($order->requester_user_id !== $requesterUserId || $order->status !== 'requested') {
+                throw new DomainException('Only the requester may accept a quote for a requested order.');
+            }
+
+            $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            if ($quote === null || ($quote['currency'] ?? null) !== 'INR' || ($quote['total_minor'] ?? null) !== $expectedTotalMinor) {
+                throw new DomainException('The approved quote is unavailable or does not match the accepted total.');
+            }
+
+            $accepted = $this->ledgerPayload($order, 'commerce.order.quote_accepted');
+            if ($accepted !== null) {
+                if ($accepted !== $quote) {
+                    throw new DomainException('Existing acceptance does not match the approved quote.');
+                }
+
+                return $order;
+            }
+
+            $this->record($order, $requesterUserId, 'commerce.order.quote_accepted', $quote);
+
+            return $order;
+        });
+    }
+
     public function cancel(string $orderId, int $actorUserId, ?string $reason = null): CommercialOrder
     {
         $reason = $reason === null ? null : trim($reason);
