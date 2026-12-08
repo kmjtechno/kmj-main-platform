@@ -62,7 +62,10 @@ export default function PurchaseOrderQuote({
                                         Accept final quote
                                     </button>
                                     {form.errors.total_minor && (
-                                        <p role="alert" className="text-red-500">
+                                        <p
+                                            role="alert"
+                                            className="text-red-500"
+                                        >
                                             {form.errors.total_minor}
                                         </p>
                                     )}
