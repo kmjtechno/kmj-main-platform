@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-safe-auto-free-admission-20261208',
+        title: 'ModelFabric: automatic free-model discovery, route selection and revocation protection',
+        state: 'active',
+        detail: 'SOURCE ONLY: scheduled authenticated read-only model discovery reapplies current owner-attested narrow free-model family rules and chooses a default/shortlist only among currently admitted zero-price routes. The gateway continues to consider all eligible models, not just five UI fallbacks. Explicit owner revocation, stale/expired evidence, disabled providers, credentials and paid/unknown-price tiers cannot be silently auto-enabled. No OAuth consent, new provider credentials, account billing attestation or private-source permission is invented.',
+        evidence:
+            'PR candidate adds ModelFabricAutoSelector with selected/default preservation, revoked :free precedence at both planning and dispatch, read-only refresh and one-click connection hooks, provider UX and PostgreSQL tests. Exact-head CI, independent review, owner provider authorization, protected staging and Elite-only signed production release still required. No provider inference or production activation is claimed.',
+    },
+    {
         id: 'modelfabric-smartmesh-quota-context-20261208',
         title: 'ModelFabric: safe quota forecasting and context-preserving free-model failover',
         state: 'active',

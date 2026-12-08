@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\AiModelRequest;
 use App\Models\AiProvider;
+use App\Services\AiProviders\ModelFabricAutoSelector;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\ProviderManager;
 use Illuminate\Console\Command;
@@ -21,11 +22,13 @@ final class ModelFabricRefreshCommand extends Command
 
     protected $description = 'Refresh provider model discovery (read-only) and prune old request metadata';
 
-    public function handle(ProviderManager $manager, ModelFabricRuleApplier $rules): int
+    public function handle(ProviderManager $manager, ModelFabricRuleApplier $rules, ModelFabricAutoSelector $selector): int
     {
         $checked = 0;
         $credentialFailures = 0;
         $applied = ['rules' => 0, 'approved' => 0];
+        $autoReady = 0;
+        $autoSelected = 0;
         foreach (AiProvider::query()->where('enabled', true)->lazyById(100) as $provider) {
             try {
                 $manager->test($provider);
@@ -48,11 +51,16 @@ final class ModelFabricRefreshCommand extends Command
                 $summary = $rules->apply($provider);
                 $applied['rules'] += $summary['rules'];
                 $applied['approved'] += $summary['approved'];
+                $chosen = $selector->reconcile($provider);
+                $autoReady += $chosen['admitted'];
+                $autoSelected += (int) $chosen['selected'];
             }
         }
         $pruned = AiModelRequest::query()->where('created_at', '<', now()->subDays(90))->delete();
 
-        $this->info("MODELFABRIC_REFRESH providers={$checked} rules={$applied['rules']} auto_approved={$applied['approved']} credential_failures={$credentialFailures} pruned={$pruned}");
+        // auto_approved counts ONLY evidence rows from current explicit owner rules;
+        // auto_ready includes provider-native verified-free suffix/catalog routes.
+        $this->info("MODELFABRIC_REFRESH providers={$checked} rules={$applied['rules']} auto_approved={$applied['approved']} auto_ready={$autoReady} auto_selected={$autoSelected} credential_failures={$credentialFailures} pruned={$pruned}");
 
         return self::SUCCESS;
     }
