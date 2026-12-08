@@ -93,17 +93,47 @@ export default function Purchase({
         organization_id: organizations[0]?.id ?? '',
         product_id: products[0]?.id ?? '',
         idempotency_key: requestKey,
+        plan_name: '',
+        billing_period: '',
+        units: '',
     });
 
     const selectedProduct = products.find(
         (product) => product.id === form.data.product_id,
     );
 
+    const selectablePlans =
+        selectedProduct?.pricing?.plans.filter(
+            (plan) =>
+                plan.quote_from_minor === undefined &&
+                (plan.monthly_minor !== undefined ||
+                    plan.annual_minor !== undefined),
+        ) ?? [];
+    const selectedPlan = selectablePlans.find(
+        (plan) => plan.name === form.data.plan_name,
+    );
+    const minimumUnits = selectedPlan?.minimum_units ?? 1;
+    const quantity = Number(form.data.units);
+    const validSelection =
+        form.data.plan_name === '' ||
+        (selectedPlan !== undefined &&
+            Number.isInteger(quantity) &&
+            quantity >= minimumUnits &&
+            quantity <= 10000 &&
+            (form.data.billing_period === 'monthly'
+                ? selectedPlan.monthly_minor !== undefined
+                : form.data.billing_period === 'annual' &&
+                  selectedPlan.annual_minor !== undefined));
+
     const canRequest =
-        organizations.length > 0 && products.length > 0 && !form.processing;
+        organizations.some((org) => org.id === form.data.organization_id) &&
+        selectedProduct !== undefined &&
+        validSelection &&
+        !form.processing;
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (!canRequest) return;
         form.post('/purchase/orders', {
             preserveScroll: true,
             onSuccess: () => {
@@ -202,10 +232,13 @@ export default function Purchase({
                                 <select
                                     value={form.data.product_id}
                                     onChange={(event) =>
-                                        form.setData(
-                                            'product_id',
-                                            event.target.value,
-                                        )
+                                        form.setData((data) => ({
+                                            ...data,
+                                            product_id: event.target.value,
+                                            plan_name: '',
+                                            billing_period: '',
+                                            units: '',
+                                        }))
                                     }
                                     className="bg-background h-11 w-full rounded-xl border px-3 text-sm"
                                     disabled={products.length === 0}
@@ -238,6 +271,112 @@ export default function Purchase({
                                     </span>
                                 )}
                             </label>
+
+                            {selectablePlans.length > 0 && (
+                                <fieldset className="space-y-3 rounded-xl border p-4">
+                                    <legend className="px-1 text-sm font-bold">
+                                        Choose a plan
+                                    </legend>
+                                    <label className="block space-y-2 text-sm">
+                                        <span>Plan</span>
+                                        <select
+                                            className="bg-background min-h-11 w-full rounded-xl border px-3"
+                                            value={form.data.plan_name}
+                                            onChange={(event) => {
+                                                const plan =
+                                                    selectablePlans.find(
+                                                        (item) =>
+                                                            item.name ===
+                                                            event.target.value,
+                                                    );
+                                                form.setData((data) => ({
+                                                    ...data,
+                                                    plan_name: plan?.name ?? '',
+                                                    billing_period: plan
+                                                        ? plan.monthly_minor !==
+                                                          undefined
+                                                            ? 'monthly'
+                                                            : 'annual'
+                                                        : '',
+                                                    units: plan
+                                                        ? String(
+                                                              plan.minimum_units ??
+                                                                  1,
+                                                          )
+                                                        : '',
+                                                }));
+                                            }}
+                                        >
+                                            <option value="">
+                                                Request a manual quote
+                                            </option>
+                                            {selectablePlans.map((plan) => (
+                                                <option
+                                                    key={plan.name}
+                                                    value={plan.name}
+                                                >
+                                                    {plan.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    {selectedPlan && (
+                                        <>
+                                            <label className="block space-y-2 text-sm">
+                                                <span>Billing period</span>
+                                                <select
+                                                    className="bg-background min-h-11 w-full rounded-xl border px-3"
+                                                    value={form.data.billing_period}
+                                                    onChange={(event) =>
+                                                        form.setData(
+                                                            'billing_period',
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                >
+                                                    {selectedPlan.monthly_minor !==
+                                                        undefined && (
+                                                        <option value="monthly">
+                                                            Monthly
+                                                        </option>
+                                                    )}
+                                                    {selectedPlan.annual_minor !==
+                                                        undefined && (
+                                                        <option value="annual">
+                                                            Annual
+                                                        </option>
+                                                    )}
+                                                </select>
+                                            </label>
+                                            <label className="block space-y-2 text-sm">
+                                                <span>
+                                                    Quantity (
+                                                    {selectedPlan.unit})
+                                                </span>
+                                                <input
+                                                    className="bg-background min-h-11 w-full rounded-xl border px-3"
+                                                    type="number"
+                                                    min={minimumUnits}
+                                                    max={10000}
+                                                    step={1}
+                                                    required
+                                                    value={form.data.units}
+                                                    onChange={(event) =>
+                                                        form.setData(
+                                                            'units',
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                />
+                                            </label>
+                                        </>
+                                    )}
+                                    <p className="text-muted-foreground text-xs">
+                                        KMJ confirms the final amount with GST.
+                                        No payment is taken now.
+                                    </p>
+                                </fieldset>
+                            )}
 
                             {selectedProduct && (
                                 <div
@@ -282,11 +421,17 @@ export default function Purchase({
 
                             {(form.errors.organization_id ||
                                 form.errors.product_id ||
-                                form.errors.idempotency_key) && (
+                                form.errors.idempotency_key ||
+                                form.errors.plan_name ||
+                                form.errors.billing_period ||
+                                form.errors.units) && (
                                 <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-500">
                                     {form.errors.organization_id ||
                                         form.errors.product_id ||
-                                        form.errors.idempotency_key}
+                                        form.errors.idempotency_key ||
+                                        form.errors.plan_name ||
+                                        form.errors.billing_period ||
+                                        form.errors.units}
                                 </div>
                             )}
 
