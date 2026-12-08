@@ -24,6 +24,10 @@ final class ProductionOrderEvidence
             ->whereNotExists(function (Builder $query): void {
                 $query->selectRaw('1')->from('commerce_provider_orders')
                     ->whereColumn('commerce_provider_orders.commercial_order_id', 'commerce_orders.id');
+            })
+            ->whereNotExists(function (Builder $query): void {
+                $query->selectRaw('1')->from('commerce_provider_order_intents')
+                    ->whereColumn('commerce_provider_order_intents.commercial_order_id', 'commerce_orders.id');
             });
     }
 
