@@ -707,7 +707,8 @@ export default function OperatorCommandOs({
                         <section id="owner-revenue" className="owner-panel">
                             <PanelTitle title="Revenue & Growth" />
                             <p className="owner-panel-subtitle">
-                                Last 20 orders, confirmed INR only · excluding gateway tests
+                                Last 20 orders, confirmed INR only
+                                (excluding gateway tests)
                             </p>
                             <div className="owner-chart">
                                 <svg
