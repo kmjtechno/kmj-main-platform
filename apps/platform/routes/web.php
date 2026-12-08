@@ -970,8 +970,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         $productId = (string) $commercialOrder->getAttribute('product_id');
 
         abort_unless($capabilities->allows($user->id, $organizationId, 'license.manage'), 403);
+        $fulfillment = app(CommercialFulfillmentPolicy::class);
+        abort_if($fulfillment->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
+        $policy = $fulfillment->forProduct($productId);
+        abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
 
         $entitlement = Entitlement::query()
+            ->where('idempotency_key', 'commercial-order:'.$commercialOrder->getKey())
+            ->where('capability', $policy->getAttribute('capability'))
             ->where('organization_id', $organizationId)
             ->where('product_id', $productId)
             ->where('status', 'active')
