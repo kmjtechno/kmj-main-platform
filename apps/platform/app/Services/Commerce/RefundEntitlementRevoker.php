@@ -59,10 +59,10 @@ final class RefundEntitlementRevoker
             if ($entitlement === null) {
                 throw new DomainException('REFUND_REVOKE_ORDER_ENTITLEMENT_REQUIRED');
             }
-            if ($entitlement->status === 'revoked') {
+            if ($entitlement->getAttribute('status') === 'revoked') {
                 return ['order_id' => $orderId, 'revoked' => 0, 'already_revoked' => 1];
             }
-            if ($entitlement->status !== 'active') {
+            if ($entitlement->getAttribute('status') !== 'active') {
                 throw new DomainException('REFUND_REVOKE_NO_ACTIVE_ENTITLEMENT');
             }
 
