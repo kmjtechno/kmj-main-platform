@@ -735,6 +735,61 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->assertDatabaseCount('kslp_license_events', 0);
     }
 
+    public function test_expired_protected_renewal_challenge_is_conflict_without_cursor_mutation(): void
+    {
+        [$fixture, $deviceSecret, $body, $idempotency] = $this->protectedIssuerFixture();
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        $activation = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertOk()->json();
+        $activationId = $activation['activation_id'];
+        $claims = $this->decodeProtectedToken($activation['signed_entitlement']);
+        $challenge = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations/'.$activationId.'/renewal-challenge',
+            [],
+        )->assertOk()->json();
+
+        $proof = [
+            'activation_id' => $activationId,
+            'current_jti' => $claims['jti'],
+            'current_sequence' => 1,
+            'server_challenge' => $challenge['server_challenge'],
+            'client_nonce' => 'nonce-expired-renewal-test-0123456789',
+            'client_version' => '0.0.1',
+            'proof_scheme' => 'KMJ-OMNIDESK-RENEW-v1',
+            'device_signature' => 'unsigned',
+        ];
+        $message = app(OmniDeskDeviceRenewalProof::class)->canonicalMessage($proof);
+        $proof['device_signature'] = $this->test_url_base64(
+            sodium_crypto_sign_detached($message, $deviceSecret),
+        );
+
+        DB::table('omnidesk_renewal_challenges')
+            ->where('activation_id', $activationId)
+            ->update(['expires_at' => now()->subSecond()]);
+
+        $this->postJson('/api/v1/licensing/omnidesk/leases/renew', $proof)
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'REPLAY_DETECTED')
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->assertDatabaseHas('omnidesk_renewal_challenges', [
+            'activation_id' => $activationId,
+            'consumed_at' => null,
+        ]);
+        $this->assertDatabaseHas('omnidesk_activation_bindings', [
+            'activation_id' => $activationId,
+            'current_sequence' => 1,
+            'current_jti' => $claims['jti'],
+        ]);
+        $this->assertDatabaseMissing('kslp_license_events', [
+            'license_id' => $fixture['license_id'],
+            'action' => 'omnidesk_signed_renewal',
+        ]);
+    }
+
     public function test_unpublished_signing_key_rolls_back_activation_and_binding(): void
     {
         [$f, $secret, $body, $idempotency] = $this->protectedIssuerFixture(false);
