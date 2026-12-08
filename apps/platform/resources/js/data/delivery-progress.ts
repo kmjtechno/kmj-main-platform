@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'customer-order-quote-acceptance-20261208',
+        title: 'Commerce: customer accepts exact approved quote',
+        state: 'active',
+        detail: 'SOURCE ONLY: authenticated requester can review the immutable approved INR quote and explicitly accept its exact total. Organization authorization, order state and replay are checked; no charge or activation occurs.',
+        evidence:
+            'Dedicated customer quote page, order-history link, tenant-scoped endpoints and ledger acceptance regression. Fresh CI, owner review and provider settlement integration remain required.',
+    },
+    {
         id: 'owner-order-quote-workspace-20261208',
         title: 'Commerce: guided owner quote workflow',
         state: 'active',
