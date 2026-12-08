@@ -20,7 +20,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 PINS = {
-    "elite-preapproval-disposable-rehearsal.py": "1078ec0a3461c7c9909e427e4d5ceb6ded2a5853",
+    "elite-preapproval-disposable-rehearsal.py": "f6961cbcef90b5d79a219f6a8b85bf7d3742668d",
     "rehearse-app-http-db-rollback-20261029.py": "7293e23835c2fdab27be02283bd4d729dff56fb5",
     "release_admission_receipts.py": "413ea041ee8ae2200cffd86d54acbb72afada94b",
     "check-staging-readback.py": "d981481eb6f18ddb2376608a8238cbbd01d4e49f",
