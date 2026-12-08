@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\OrderRefundRecorder;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -294,6 +295,22 @@ final class ManualSalesFlowTest extends TestCase
         self::assertNotNull($eligible);
         self::assertSame(CloudOSProductCatalog::CAPABILITY, $eligible->getAttribute('capability'));
         self::assertSame($cloudOS->getKey(), $eligible->getAttribute('product_id'));
+    }
+
+    public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Refunded Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('refunded-before-fulfillment', 'Refunded Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'refund-before-fulfillment');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'REFUNDED-BEFORE-ISSUE');
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 10000, 'Full refund', 'refund-before-issue');
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
     }
 
     public function test_regular_user_cannot_confirm_payment(): void
