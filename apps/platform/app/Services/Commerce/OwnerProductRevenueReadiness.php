@@ -27,7 +27,7 @@ final class OwnerProductRevenueReadiness
             ->pluck('aggregate', 'product_id');
 
         return [
-            'products' => $visible->map(fn (Product $product): array => [
+            'products' => array_values($visible->map(fn (Product $product): array => [
                 'slug' => (string) $product->getAttribute('slug'),
                 'name' => (string) $product->getAttribute('name'),
                 'catalog_status' => (string) $product->getAttribute('status'),
@@ -36,7 +36,7 @@ final class OwnerProductRevenueReadiness
                 'licensing_enabled' => (bool) $product->getAttribute('licensing_enabled'),
                 'active_policy_count' => (int) $policyCounts->get($product->getKey(), 0),
                 'pricing' => $this->prices->forProduct((string) $product->getAttribute('slug')),
-            ])->values()->all(),
+            ])->all()),
             'truncated' => $products->count() > $limit,
         ];
     }
