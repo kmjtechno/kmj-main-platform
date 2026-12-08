@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Entitlements\Models\Entitlement;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
@@ -780,6 +781,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->oldest('created_at')
                     ->oldest('id')
                     ->first();
+                $requestEvidence = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('organization_id', $organizationId)
+                    ->where('event_type', 'commerce.order.requested')
+                    ->first()?->getAttribute('payload');
+                $planSelection = is_array($requestEvidence) ? ($requestEvidence['plan_selection'] ?? null) : null;
                 $hasActivePolicy = EntitlementPolicy::query()
                     ->where('product_id', $productId)
                     ->where('status', 'active')
@@ -800,6 +807,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'amount_minor' => $order->getAttribute('amount_minor'),
                     'created_at' => $order->getAttribute('created_at')?->toISOString(),
                     'fulfillment_state' => $fulfillmentState,
+                    'plan_selection' => is_array($planSelection) ? $planSelection : null,
                     'entitlement_id' => $activeEntitlement?->getKey(),
                     'refunded_minor' => (int) DB::table('commerce_order_refund_records')
                         ->where('order_id', $order->getKey())
