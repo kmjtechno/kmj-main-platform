@@ -1,6 +1,6 @@
+import { priceLines, type ProductPrices } from '@/lib/price-labels';
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
-import { priceLines, type ProductPrices } from '@/lib/price-labels';
 
 export type ProductRevenueSnapshot = {
     products: {
@@ -47,10 +47,7 @@ export default function OwnerProductRevenueReadiness({
                             onChange={(event) => setSlug(event.target.value)}
                         >
                             {products.map((product) => (
-                                <option
-                                    key={product.slug}
-                                    value={product.slug}
-                                >
+                                <option key={product.slug} value={product.slug}>
                                     {product.name}
                                 </option>
                             ))}
@@ -81,9 +78,7 @@ export default function OwnerProductRevenueReadiness({
                                 <dt className="text-muted-foreground text-xs">
                                     {label}
                                 </dt>
-                                <dd className="mt-1 font-semibold">
-                                    {value}
-                                </dd>
+                                <dd className="mt-1 font-semibold">{value}</dd>
                             </div>
                         ))}
                     </dl>
@@ -97,9 +92,7 @@ export default function OwnerProductRevenueReadiness({
                                     key={plan.name}
                                     className="rounded-lg border p-3 text-sm"
                                 >
-                                    <p className="font-semibold">
-                                        {plan.name}
-                                    </p>
+                                    <p className="font-semibold">{plan.name}</p>
                                     {priceLines(plan).map((line) => (
                                         <p
                                             key={line}
