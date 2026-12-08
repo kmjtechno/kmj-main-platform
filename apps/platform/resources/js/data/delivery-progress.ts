@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'owner-order-quote-workspace-20261208',
+        title: 'Commerce: guided owner quote workflow',
+        state: 'active',
+        detail: 'SOURCE ONLY: protected order-specific quote page reads the request and approved quote, locks published plan subtotal, lets the owner supply tax and approve final INR total. New published-plan payment confirmation requires an approved quote; legacy manual requests retain their prior workflow.',
+        evidence:
+            'Order payment controls link to quote workspace; regression rejects unquoted plan payment. Fresh CI, owner review, browser verification and real gateway reconciliation required.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',
