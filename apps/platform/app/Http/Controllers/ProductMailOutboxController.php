@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DomainOutboxMessage;
 use App\Models\User;
+use App\Services\Commerce\ProductionOrderEvidence;
 use App\Services\Events\LaravelEventOutboxPublisher;
 use App\Services\Events\OutboxDispatcher;
 use App\Services\Mail\RegistrationMailReadiness;
@@ -146,6 +147,7 @@ final class ProductMailOutboxController
             abort_unless(($payload['product_id'] ?? null) === $data['product_id'], 404);
         }
         if ($expectedStatus === 'confirmed') {
+            abort_unless(app(ProductionOrderEvidence::class)->permits((string) $order->getKey()), 404);
             abort_unless(($payload['amount_minor'] ?? null) === $order->getAttribute('amount_minor')
                 && ($payload['currency'] ?? null) === $order->getAttribute('currency')
                 && ($payload['confirmation_reference'] ?? null) === $order->getAttribute('confirmation_reference'), 404);
