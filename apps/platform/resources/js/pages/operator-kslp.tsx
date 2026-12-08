@@ -386,6 +386,92 @@ export default function OperatorKslp({
                 </section>
                 <section
                     hidden={activeWorkspace !== 'overview'}
+                    aria-label="Guided product licensing"
+                    className="bg-card rounded-2xl border p-5"
+                >
+                    <h2 className="text-lg font-bold">Start with a product</h2>
+                    <p className="text-muted-foreground mt-2 text-sm leading-6">
+                        Use the existing product catalog and commercial orders.
+                        A published price alone does not authorize checkout or
+                        device activation.
+                    </p>
+                    <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <li className="rounded-xl border p-4">
+                            <p className="font-semibold">
+                                1. Product &amp; plan
+                            </p>
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Review approved pricing and purchase
+                                eligibility.
+                            </p>
+                            <a
+                                href="/operator/products"
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
+                                Open product catalog
+                            </a>
+                        </li>
+                        <li className="rounded-xl border p-4">
+                            <p className="font-semibold">
+                                2. Payment &amp; order
+                            </p>
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Verify gateway and commercial order evidence.
+                            </p>
+                            <a
+                                href="/operator/payments"
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
+                                Payment setup
+                            </a>
+                            <a
+                                href="/operator#commercial-orders"
+                                className="block text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
+                                Review orders
+                            </a>
+                        </li>
+                        <li className="rounded-xl border p-4">
+                            <p className="font-semibold">
+                                3. Customer entitlement
+                            </p>
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Find the customer and inspect granted product
+                                access.
+                            </p>
+                            <a
+                                href="#license-entitlements"
+                                onClick={() => setActiveWorkspace('licenses')}
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
+                                Review entitlements
+                            </a>
+                        </li>
+                        <li className="rounded-xl border p-4">
+                            <p className="font-semibold">
+                                4. License &amp; activation
+                            </p>
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Manage supported licenses and signed device
+                                leases.
+                            </p>
+                            <a
+                                href="#license-search"
+                                onClick={() => setActiveWorkspace('licenses')}
+                                className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-red-500"
+                            >
+                                Find a license
+                            </a>
+                        </li>
+                    </ol>
+                    <p className="text-muted-foreground mt-4 text-xs leading-5">
+                        OmniDesk, CodeBridge, Calibration and other product
+                        protocols must pass their own interoperability gates.
+                        This guide does not enable an unreleased product.
+                    </p>
+                </section>
+                <section
+                    hidden={activeWorkspace !== 'overview'}
                     aria-label="Choose a licensing workflow"
                     className="grid gap-3 lg:grid-cols-3"
                 >

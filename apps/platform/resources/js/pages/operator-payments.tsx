@@ -25,6 +25,7 @@ type Gateway = {
     sandbox_credentials_present: boolean;
     webhook_secret_stored: boolean;
     webhook_verification_configured: boolean;
+    sandbox_order_probe_at?: string | null;
     webhook_receiver_url: string;
     webhook_events_received: number;
     webhook_last_received_at: string | null;
@@ -141,6 +142,65 @@ export default function OperatorPayments({
                             </p>
                         </div>
                     ))}
+                </section>
+
+                <section
+                    aria-label="Choose gateway and commerce workflow"
+                    className="bg-card rounded-2xl border p-5"
+                >
+                    <h2 className="text-lg font-bold">Payment workspace</h2>
+                    <p className="text-muted-foreground mt-2 text-sm">
+                        Select a provider first. Configuration and live payment
+                        verification are separate stages.
+                    </p>
+                    <div
+                        className="mt-4 flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="Select gateway to configure"
+                    >
+                        {visibleGateways.map((gateway) => (
+                            <button
+                                key={gateway.id}
+                                type="button"
+                                aria-pressed={selectedProvider === gateway.id}
+                                onClick={() =>
+                                    setSelectedProvider(
+                                        gateway.id as OwnerGatewaySetting['provider'],
+                                    )
+                                }
+                                className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-red-500 ${
+                                    selectedProvider === gateway.id
+                                        ? 'text-foreground border-red-500/60 bg-red-500/10'
+                                        : 'text-muted-foreground hover:bg-accent'
+                                }`}
+                            >
+                                {gateway.label}
+                            </button>
+                        ))}
+                    </div>
+                    <nav
+                        aria-label="Connected commerce workspaces"
+                        className="mt-4 flex flex-wrap gap-3 text-sm"
+                    >
+                        <Link
+                            href="/operator/products"
+                            className="hover:bg-accent rounded-lg border px-3 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-red-500"
+                        >
+                            Products &amp; pricing
+                        </Link>
+                        <Link
+                            href="/operator#commercial-orders"
+                            className="hover:bg-accent rounded-lg border px-3 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-red-500"
+                        >
+                            Orders &amp; fulfillment
+                        </Link>
+                        <Link
+                            href="/operator/kslp"
+                            className="hover:bg-accent rounded-lg border px-3 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-red-500"
+                        >
+                            Licensing Hub
+                        </Link>
+                    </nav>
                 </section>
 
                 <PaymentNextStep
