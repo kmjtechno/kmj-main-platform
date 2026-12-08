@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'canonical-product-entitlement-policy-binding-20261208',
+        title: 'Licensing: resolve canonical native capability before fulfillment',
+        state: 'active',
+        detail: 'SOURCE ONLY: resolve the existing product license profile and matching active policy. Canonical products require active available catalog state and enabled licensing; unsupported canonical paths remain blocked. Legacy owner-managed manual products retain their existing policy selection.',
+        evidence:
+            'Owner fulfillment and readiness use the same resolver. Regression covers older incorrect generic policy and disabled licensing. Fresh CI and owner review required; no native activation or new signing authority.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',
