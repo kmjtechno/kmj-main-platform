@@ -375,6 +375,7 @@ final class ManualSalesFlowTest extends TestCase
         $orders = app(CommercialOrderService::class);
         $order = $orders->request($organization->getKey(), $cloudOS->getKey(), $customer->id, 'monthly-term-order', $selection);
         $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+        $orders->acceptQuote($order->getKey(), $customer->id, 58882);
         $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, 'MONTHLY-TERM-UTR');
 
         $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
