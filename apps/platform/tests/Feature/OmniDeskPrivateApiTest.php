@@ -692,6 +692,49 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->assertDatabaseCount('kslp_activations', 1);
     }
 
+    public function test_unscoped_generic_signing_key_cannot_issue_omnidesk_lease(): void
+    {
+        [$fixture, $secret, $body, $idempotency] = $this->protectedIssuerFixture();
+        unset($secret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        // A generic or CloudOS issuer must never become an OmniDesk issuer.
+        DB::table('kslp_signing_keys')
+            ->where('kid', 'omnidesk-protected-test-01')
+            ->update(['product_id' => null]);
+
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertStatus(503)->assertJsonPath('error', 'SERVER_UNAVAILABLE');
+
+        $this->assertDatabaseCount('kslp_activations', 0);
+        $this->assertDatabaseCount('omnidesk_activation_bindings', 0);
+        $this->assertDatabaseCount('kslp_license_events', 0);
+    }
+
+    public function test_expired_omnidesk_signing_key_cannot_issue_lease(): void
+    {
+        [$fixture, $secret, $body, $idempotency] = $this->protectedIssuerFixture();
+        unset($secret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        DB::table('kslp_signing_keys')
+            ->where('kid', 'omnidesk-protected-test-01')
+            ->update(['not_after' => now()->subMinute()]);
+
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertStatus(503)->assertJsonPath('error', 'ISSUANCE_NOT_CONFIGURED');
+
+        $this->assertDatabaseCount('kslp_activations', 0);
+        $this->assertDatabaseCount('omnidesk_activation_bindings', 0);
+        $this->assertDatabaseCount('kslp_license_events', 0);
+    }
+
     public function test_unpublished_signing_key_rolls_back_activation_and_binding(): void
     {
         [$f, $secret, $body, $idempotency] = $this->protectedIssuerFixture(false);
@@ -847,6 +890,9 @@ final class OmniDeskPrivateApiTest extends TestCase
                 $kid,
                 'license',
                 $this->test_url_base64($signerPublic),
+                'active',
+                OmniDeskLicenseContract::PRODUCT_ID,
+                now()->addDays(30),
             );
         }
         $this->app->instance(OmniDeskSigner::class, new class($signerSecret, $kid) implements OmniDeskSigner
@@ -910,7 +956,7 @@ final class OmniDeskPrivateApiTest extends TestCase
         };
         $payload = $encoded($parts[0]);
         $signature = $encoded($parts[1]);
-        $public = app(KslpKeyRegistry::class)->publicKey('omnidesk-protected-test-01', 'license');
+        $public = app(KslpKeyRegistry::class)->publicKey('omnidesk-protected-test-01', 'license', OmniDeskLicenseContract::PRODUCT_ID);
         self::assertTrue(sodium_crypto_sign_verify_detached($signature, $payload, $public));
 
         return json_decode($payload, true, 512, JSON_THROW_ON_ERROR);

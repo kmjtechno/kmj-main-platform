@@ -287,17 +287,17 @@ final class OmniDeskProtectedLeaseService
         $activeKey = DB::table('kslp_signing_keys')
             ->where('kid', $kid)
             ->where('purpose', 'license')
+            ->where('product_id', OmniDeskLicenseContract::PRODUCT_ID)
             ->where('status', 'active')
             ->whereNull('revoked_at')
             ->where('not_before', '<=', now())
-            ->where(static function ($query): void {
-                $query->whereNull('not_after')->orWhere('not_after', '>', now());
-            })
+            ->whereNotNull('not_after')
+            ->where('not_after', '>', now())
             ->exists();
         if (! $activeKey) {
             throw new DomainException('OMNIDESK_SIGNER_UNAVAILABLE');
         }
-        $publicKey = $this->keys->publicKey($kid, 'license');
+        $publicKey = $this->keys->publicKey($kid, 'license', OmniDeskLicenseContract::PRODUCT_ID);
         if ($publicKey === '') {
             throw new DomainException('OMNIDESK_SIGNER_UNAVAILABLE');
         }
