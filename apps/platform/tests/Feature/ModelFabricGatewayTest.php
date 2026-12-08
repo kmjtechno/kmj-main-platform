@@ -33,6 +33,83 @@ final class ModelFabricGatewayTest extends TestCase
         $this->app->instance(EndpointGuard::class, new EndpointGuard(fn (): array => ['93.184.216.34']));
     }
 
+    public function test_context_window_preflight_preserves_messages_and_selects_fitting_route(): void
+    {
+        $short = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
+        $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
+        AiModelEvidence::query()->where('ai_provider_id', $short->id)->update(['context_limit' => 800]);
+        AiModelEvidence::query()->where('ai_provider_id', '!=', $short->id)->update(['context_limit' => 8192]);
+        Http::fake([
+            'api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'wrong']]]], 200),
+            'generativelanguage.googleapis.com/*' => Http::response(['choices' => [['message' => ['content' => 'kept']]]], 200),
+        ]);
+
+        $messages = [['role' => 'user', 'content' => 'Must keep every requirement']];
+        $result = app(ModelFabricGateway::class)->complete($this->org, $messages);
+        $this->assertTrue($result['ok']);
+        $this->assertSame('kept', $result['content']);
+        Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), 'api.groq.com'));
+        Http::assertSent(fn ($request): bool => str_contains((string) $request->body(), 'Must keep every requirement'));
+    }
+
+    public function test_all_evidenced_context_windows_too_small_fail_without_reservation_or_network(): void
+    {
+        $short = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'small-model');
+        AiModelEvidence::query()->where('ai_provider_id', $short->id)->update(['context_limit' => 1024]);
+        Http::fake();
+
+        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'Do not truncate the task']]);
+        $this->assertFalse($result['ok']);
+        $this->assertSame('CONTEXT_TOO_LARGE', $result['error_code']);
+        Http::assertNothingSent();
+        $this->assertSame(0, AiModelRequest::query()->count());
+    }
+
+    public function test_quota_radar_preemptively_shifts_at_twenty_percent_reported_window(): void
+    {
+        $groq = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
+        $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
+        Cache::put('modelfabric:rate:'.hash('sha256', $groq->id.'|same-model'), [
+            'requests' => 4,
+            'max_requests' => 20,
+            'tokens' => 8000,
+            'observed_at' => now()->toIso8601String(),
+        ], 120);
+        Http::fake([
+            'api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'low']]]], 200),
+            'generativelanguage.googleapis.com/*' => Http::response(['choices' => [['message' => ['content' => 'ready']]]], 200),
+        ]);
+
+        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'hi']]);
+        $this->assertTrue($result['ok']);
+        $this->assertSame('ready', $result['content']);
+        $observations = app(ModelFabricGateway::class)->quotaObservations($groq, ['same-model']);
+        $this->assertSame('near_limit', $observations[0]['pressure_status']);
+        $this->assertSame(null, $observations[0]['request_headroom']);
+        $this->assertTrue($observations[0]['near_limit']);
+    }
+
+    public function test_incomplete_upstream_content_does_not_silently_replay_on_another_provider(): void
+    {
+        $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
+        $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
+        Http::fake([
+            'api.groq.com/*' => Http::response([
+                'choices' => [['message' => ['content' => 'partial'], 'finish_reason' => 'length']],
+            ], 200),
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'choices' => [['message' => ['content' => 'unwanted replay'], 'finish_reason' => 'stop']],
+            ], 200),
+        ]);
+
+        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'Only once']]);
+        $this->assertFalse($result['ok']);
+        $this->assertSame('incomplete_response', $result['error_code']);
+        $this->assertSame(1, $result['attempts']);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), 'generativelanguage.googleapis.com'));
+    }
+
     public function test_quota_observations_are_from_fresh_headers_only_and_never_imply_credits(): void
     {
         $provider = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'model-a');
