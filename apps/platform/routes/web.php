@@ -13,6 +13,7 @@ use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\ProductSignups;
+use App\Services\Commerce\ProductionOrderEvidence;
 use App\Services\Commerce\PublicProductCatalog;
 use App\Services\Commerce\PublishedPriceList;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
@@ -786,6 +787,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->exists();
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
+                    ! app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) => 'blocked_payment_evidence',
                     $activeEntitlement instanceof Entitlement => 'entitled',
                     $hasActivePolicy => 'ready',
                     default => 'blocked_no_policy',
@@ -872,11 +874,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 'organizations' => Organization::query()->count(),
                 'entitlements' => Entitlement::query()->count(),
                 'orders' => CommercialOrder::query()->count(),
-                'confirmed_orders' => CommercialOrder::query()->where('status', 'confirmed')->count(),
+                'confirmed_orders' => app(ProductionOrderEvidence::class)->confirmedManualOrders()->count(),
                 // Compute the KPI over ALL confirmed INR orders, not the
                 // 20-row recentOrders sample used for the visual chart.
-                'confirmed_inr_revenue_minor' => (int) CommercialOrder::query()
-                    ->where('status', 'confirmed')
+                'confirmed_inr_revenue_minor' => (int) app(ProductionOrderEvidence::class)->confirmedManualOrders()
                     ->where('currency', 'INR')
                     ->sum('amount_minor'),
             ],
@@ -905,6 +906,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereKey($order)
             ->where('status', 'confirmed')
             ->firstOrFail();
+        abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
         $organizationId = (string) $commercialOrder->getAttribute('organization_id');
         $productId = (string) $commercialOrder->getAttribute('product_id');
         $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
@@ -968,6 +970,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereKey($order)
             ->where('status', 'confirmed')
             ->firstOrFail();
+        abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
         $organizationId = (string) $commercialOrder->getAttribute('organization_id');
         $productId = (string) $commercialOrder->getAttribute('product_id');
 
