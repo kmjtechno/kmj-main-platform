@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'razorpay-accepted-quote-binding-20261208',
+        title: 'Payments: bind existing Razorpay sandbox order to accepted quote',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing durable Razorpay order reservation checks the immutable INR quote, exact total and requester acceptance before remote creation and again before linking. Legacy unquoted internal sandbox path remains unchanged.',
+        evidence:
+            'Mock provider regression rejects unaccepted or changed amounts before network I/O. Customer acceptance PR, exact CI, owner review and real sandbox verification remain required.',
+    },
+    {
         id: 'cloudos-paid-term-contract-20261208',
         title: 'Licensing: bounded CloudOS paid billing term calculation',
         state: 'active',
