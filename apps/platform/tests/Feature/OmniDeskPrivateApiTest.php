@@ -714,6 +714,51 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->assertDatabaseCount('kslp_license_events', 0);
     }
 
+    public function test_protected_lease_expiration_is_bounded_by_published_key_validity(): void
+    {
+        [$fixture, $deviceSecret, $body, $idempotency] = $this->protectedIssuerFixture();
+        unset($deviceSecret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        $keyExpiresAt = now()->addMinutes(30);
+        DB::table('kslp_signing_keys')
+            ->where('kid', 'omnidesk-protected-test-01')
+            ->update(['not_after' => $keyExpiresAt]);
+
+        $activation = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertOk()->json();
+
+        $claims = $this->decodeProtectedToken($activation['signed_entitlement']);
+        self::assertLessThanOrEqual($keyExpiresAt->getTimestamp(), $claims['exp']);
+        self::assertLessThanOrEqual($keyExpiresAt->getTimestamp(), $claims['lease_expires_at']);
+        self::assertSame($claims['lease_expires_at'], $activation['lease_expires_at']);
+        self::assertGreaterThan(time(), $activation['lease_expires_at']);
+    }
+
+    public function test_near_expired_signing_key_does_not_commit_an_unverifiable_lease(): void
+    {
+        [$fixture, $deviceSecret, $body, $idempotency] = $this->protectedIssuerFixture();
+        unset($deviceSecret);
+        $this->bindPrincipal($fixture['organization_id'], true);
+
+        DB::table('kslp_signing_keys')
+            ->where('kid', 'omnidesk-protected-test-01')
+            ->update(['not_after' => now()->addSeconds(90)]);
+
+        $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => $idempotency],
+        )->assertStatus(503)->assertJsonPath('error', 'ISSUANCE_NOT_CONFIGURED');
+
+        $this->assertDatabaseCount('kslp_activations', 0);
+        $this->assertDatabaseCount('omnidesk_activation_bindings', 0);
+        $this->assertDatabaseCount('kslp_license_events', 0);
+    }
+
     public function test_expired_omnidesk_signing_key_cannot_issue_lease(): void
     {
         [$fixture, $secret, $body, $idempotency] = $this->protectedIssuerFixture();

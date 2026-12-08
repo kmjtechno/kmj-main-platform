@@ -293,8 +293,8 @@ final class OmniDeskProtectedLeaseService
             ->where('not_before', '<=', now())
             ->whereNotNull('not_after')
             ->where('not_after', '>', now())
-            ->exists();
-        if (! $activeKey) {
+            ->first(['not_after']);
+        if ($activeKey === null) {
             throw new DomainException('OMNIDESK_SIGNER_UNAVAILABLE');
         }
         $publicKey = $this->keys->publicKey($kid, 'license', OmniDeskLicenseContract::PRODUCT_ID);
@@ -308,7 +308,14 @@ final class OmniDeskProtectedLeaseService
         $entitlementFields = (array) $entitlement;
 
         $now = time();
+        // Key discovery deliberately removes expired keys. Never sign a lease
+        // that promises an active period beyond its verification-key window.
+        $keyExpiresAt = Carbon::parse((string) $activeKey->not_after, 'UTC')->getTimestamp();
+        if ($keyExpiresAt - $now < 120) {
+            throw new DomainException('OMNIDESK_SIGNER_UNAVAILABLE');
+        }
         $expiry = min(
+            $keyExpiresAt,
             $now + 86_400,
             Carbon::parse($licenseFields['expires_at'])->getTimestamp(),
             $entitlementFields['ends_at'] === null
