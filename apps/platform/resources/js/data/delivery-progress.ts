@@ -26,6 +26,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'sandbox-production-revenue-isolation-20261208',
+        title: 'Commerce: isolate gateway sandbox evidence from production fulfillment',
+        state: 'active',
+        detail: 'SOURCE ONLY: current manual production fulfillment and recorded revenue exclude provider-linked orders and Razorpay/Cashfree references. Sandbox confirmation history stays intact. Gateway settlement must gain explicit live authority before being counted or used for access.',
+        evidence:
+            'Owner dashboard labels blocked evidence, excludes it from revenue chart and KPI, and rejects access handoff. Regression authored; fresh CI and owner review required. No existing entitlements are revoked.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',
