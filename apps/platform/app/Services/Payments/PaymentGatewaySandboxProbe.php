@@ -32,7 +32,7 @@ final class PaymentGatewaySandboxProbe
         // These requests create ONLY a sandbox provider order for INR 1.
         // No payment session is returned to the browser and no customer is charged.
         try {
-            $credentials = $this->settings->sandboxCredentials($provider);
+            $credentials = $this->settings->sandboxCredentialSnapshot($provider);
             $id = 'kmjcb_probe_'.strtolower(Str::random(12));
             if ($provider === 'razorpay') {
                 $this->razorpay->create(
@@ -68,6 +68,7 @@ final class PaymentGatewaySandboxProbe
             'outcome' => 'sandbox_order_created_only',
             'metadata' => [
                 'provider' => $provider,
+                'credential_revision' => $credentials['revision'],
                 'charged' => false,
                 'entitlement_issued' => false,
                 'live_charging_enabled' => false,
