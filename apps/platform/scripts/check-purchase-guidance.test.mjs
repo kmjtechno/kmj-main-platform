@@ -36,3 +36,41 @@ void test('guests are told an account is needed before requesting access', () =>
     assert.match(page, /No\s+payment\s+is\s+taken\s+at\s+this\s+step/);
     assert.match(page, /!signedIn/);
 });
+
+void test('purchase plan selection is optional and never posts a client price', () => {
+    const page = readFileSync(
+        new URL('../resources/js/pages/purchase.tsx', import.meta.url),
+        'utf8',
+    );
+    const fields = readFileSync(
+        new URL(
+            '../resources/js/components/pricing/purchase-plan-fields.tsx',
+            import.meta.url,
+        ),
+        'utf8',
+    );
+    assert.match(fields, /Request a manual quote/);
+    assert.match(page, /plan_name: ''/);
+    assert.match(page, /billing_period: ''/);
+    assert.match(page, /units: ''/);
+    assert.match(page, /minimum_units/);
+    assert.match(page, /quote_from_minor === undefined/);
+    assert.match(page, /if \(!canRequest\) return/);
+    assert.match(fields, /No payment is taken\s+now/);
+    assert.doesNotMatch(page, /form\.setData\(['"]amount_minor/);
+});
+
+void test('owner order readback uses the immutable request ledger', () => {
+    const route = readFileSync(
+        new URL('../routes/web.php', import.meta.url),
+        'utf8',
+    );
+    const operator = readFileSync(
+        new URL('../resources/js/pages/operator.tsx', import.meta.url),
+        'utf8',
+    );
+    assert.match(route, /commerce\.order\.requested/);
+    assert.match(route, /'plan_selection' => is_array\(\$planSelection\)/);
+    assert.match(operator, /plan\.subtotal_minor/);
+    assert.match(operator, /GST \(list subtotal\)/);
+});

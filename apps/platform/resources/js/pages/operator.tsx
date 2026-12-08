@@ -1,4 +1,5 @@
 import { minorDigits, toMinorUnits } from '@/lib/money-minor';
+import { rupees } from '@/lib/price-labels';
 import { type FormEvent, useState } from 'react';
 import {
     Dialog,
@@ -31,6 +32,13 @@ type RecentOrder = {
     entitlement_id: string | null;
     refunded_minor: number;
     can_manage_license: boolean;
+    plan_selection?: {
+        plan_name: string;
+        period: string;
+        units: number;
+        unit: string;
+        subtotal_minor: number;
+    } | null;
 };
 
 type CatalogProduct = {
@@ -149,6 +157,21 @@ function ConfirmOwnerAction({
                 </div>
             </DialogContent>
         </Dialog>
+    );
+}
+
+function OrderPlanSummary({ order }: { order: RecentOrder }) {
+    const plan = order.plan_selection;
+    if (!plan) return null;
+
+    return (
+        <div className="mt-2 space-y-1">
+            <p className="font-semibold">{plan.plan_name}</p>
+            <p>
+                {plan.units} {plan.unit} · {plan.period}
+            </p>
+            <p>{rupees(plan.subtotal_minor)} + GST (list subtotal)</p>
+        </div>
     );
 }
 
@@ -540,6 +563,7 @@ export default function Operator({
                                         </div>
                                         <div className="text-muted-foreground">
                                             Product {order.product_id}
+                                            <OrderPlanSummary order={order} />
                                         </div>
                                         <div className="font-semibold tracking-wide uppercase">
                                             {order.status}
