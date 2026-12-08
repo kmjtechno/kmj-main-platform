@@ -52,3 +52,18 @@ void test('purchase plan selection is optional and never posts a client price', 
     assert.match(page, /No payment is taken now/);
     assert.doesNotMatch(page, /form\.setData\(['"]amount_minor/);
 });
+
+void test('owner order readback uses the immutable request ledger', () => {
+    const route = readFileSync(
+        new URL('../routes/web.php', import.meta.url),
+        'utf8',
+    );
+    const operator = readFileSync(
+        new URL('../resources/js/pages/operator.tsx', import.meta.url),
+        'utf8',
+    );
+    assert.match(route, /commerce\.order\.requested/);
+    assert.match(route, /'plan_selection' => is_array\(\$planSelection\)/);
+    assert.match(operator, /order\.plan_selection\.subtotal_minor/);
+    assert.match(operator, /GST \(list subtotal\)/);
+});
