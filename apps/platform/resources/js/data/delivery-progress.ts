@@ -10,14 +10,6 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
-        id: 'owner-product-revenue-readiness-20261208',
-        title: 'Commerce: shared owner product revenue readiness',
-        state: 'active',
-        detail: 'SOURCE ONLY: payment and licensing workspaces use the same bounded catalog snapshot with published list prices, lifecycle, purchase and licensing controls, and active entitlement policy counts. These read-only facts do not authorize checkout or prove native activation.',
-        evidence:
-            'Revenue mission product-readiness candidate adds shared service, owner workspace and catalog regression. Exact-head CI, review and actual staging QA remain required. No commercial prices or live gateway settings changed.',
-    },
-    {
         id: 'owner-purchase-control-enforcement-20261208',
         title: 'Commerce: enforce owner purchase controls on customer requests',
         state: 'active',
@@ -2748,6 +2740,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: existing owner hub adds bounded eligible verified member/product selection, recorded review-grant directory, reason-bound grant and revoke actions using the single KSLP authority. Owner identity, passkey and password confirmation remain mandatory. Creation is default-disabled by a separate rollout gate; authorized emergency revocation remains available. No wallet, credits, checkout, paid licenses, role expansion or customer-key access.',
         evidence:
             'KslpOwnerResellerReviewDirectory, protected operator routes, existing owner Licensing Hub component and HTTP regressions covering non-owner denial, step-up, default-off, scoped grant, revoke with creation disabled and no financial side effects. Exact-head CI and independent owner source review required; no deployment or live activation.',
+    },
+    {
+        id: 'owner-product-revenue-readiness-20261208',
+        title: 'Commerce: shared owner product revenue readiness',
+        state: 'active',
+        detail: 'SOURCE ONLY: payment and licensing workspaces use the same bounded catalog snapshot with published list prices, lifecycle, purchase and licensing controls, and active entitlement policy counts. These read-only facts do not authorize checkout or prove native activation.',
+        evidence:
+            'Revenue mission product-readiness candidate adds shared service, owner workspace and catalog regression. Exact-head CI, review and actual staging QA remain required. No commercial prices or live gateway settings changed.',
     },
 ];
 
