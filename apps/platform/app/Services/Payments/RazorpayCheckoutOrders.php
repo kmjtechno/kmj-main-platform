@@ -235,7 +235,7 @@ final class RazorpayCheckoutOrders
         if (! is_array($quote) || ($quote['currency'] ?? null) !== 'INR'
             || ($quote['total_minor'] ?? null) !== $amountMinor
             || $accepted?->getAttribute('payload') !== $quote
-            || $accepted?->getAttribute('actor_user_id') !== $order->getAttribute('requester_user_id')) {
+            || $accepted->getAttribute('actor_user_id') !== $order->getAttribute('requester_user_id')) {
             throw new DomainException('RAZORPAY_ACCEPTED_QUOTE_REQUIRED');
         }
     }
