@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use InvalidArgumentException;
 
 final class PaymentGatewayReadiness
 {
@@ -59,7 +60,7 @@ final class PaymentGatewayReadiness
                 'webhook_last_received_at' => $this->iso($lastReceived),
                 // Last time the owner-only INR 1 sandbox order was accepted by the provider. This proves
                 // the test keys work; it is not a payment, a webhook match or a license.
-                'sandbox_order_probe_at' => $this->lastSandboxProbe($provider),
+                'sandbox_order_probe_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings) : null,
                 'recent_events' => $recentEvents,
                 'international_approval_recorded' => ($settings['international_approved'] ?? false) === true,
                 'live_transaction_verified' => false,
@@ -117,9 +118,15 @@ final class PaymentGatewayReadiness
         return array_values($rows);
     }
 
-    private function lastSandboxProbe(string $provider): ?string
+    private function lastSandboxProbe(string $provider, OwnerPaymentGatewaySettings $settings): ?string
     {
         if (! Schema::hasTable('operator_action_audits')) {
+            return null;
+        }
+
+        try {
+            $revision = $settings->sandboxCredentialSnapshot($provider)['revision'];
+        } catch (InvalidArgumentException) {
             return null;
         }
 
@@ -132,7 +139,10 @@ final class PaymentGatewayReadiness
 
         foreach ($rows as $row) {
             $metadata = is_string($row->metadata) ? json_decode($row->metadata, true) : null;
-            if (is_array($metadata) && ($metadata['provider'] ?? null) === $provider) {
+            if (is_array($metadata)
+                && ($metadata['provider'] ?? null) === $provider
+                && is_string($metadata['credential_revision'] ?? null)
+                && hash_equals($revision, $metadata['credential_revision'])) {
                 return $this->iso($row->created_at);
             }
         }
