@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
@@ -205,6 +206,41 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ->route('operator.index')
                 ->with('success', 'Commercial product and entitlement policy are active for purchase requests.');
         })->name('products.store');
+
+        Route::get('orders/{order}/quote', function (
+            Request $request,
+            string $order,
+            PlatformOwnerAccess $access,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $commercialOrder = CommercialOrder::query()->findOrFail($order);
+            $evidence = CommercialLedgerEntry::query()
+                ->where('order_id', $commercialOrder->getKey())
+                ->where('organization_id', $commercialOrder->getAttribute('organization_id'))
+                ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved'])
+                ->get(['event_type', 'payload'])
+                ->keyBy('event_type');
+            $requested = $evidence->get('commerce.order.requested')?->getAttribute('payload');
+            $quote = $evidence->get('commerce.order.quote_approved')?->getAttribute('payload');
+            $plan = is_array($requested) ? ($requested['plan_selection'] ?? null) : null;
+
+            $response = Inertia::render('operator-order-quote', [
+                'order' => [
+                    'id' => $commercialOrder->getKey(),
+                    'status' => $commercialOrder->getAttribute('status'),
+                    'product_id' => $commercialOrder->getAttribute('product_id'),
+                    'organization_id' => $commercialOrder->getAttribute('organization_id'),
+                ],
+                'plan' => is_array($plan) ? $plan : null,
+                'quote' => is_array($quote) ? $quote : null,
+            ])->toResponse($request);
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
+        })->name('orders.quote.show');
 
         Route::post('orders/{order}/quote', function (
             Request $request,

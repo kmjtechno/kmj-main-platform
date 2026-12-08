@@ -174,6 +174,12 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
 
     return (
         <form onSubmit={submit} className="grid min-w-64 gap-2">
+            <Link
+                href={`/operator/orders/${order.id}/quote`}
+                className="rounded-lg border px-3 py-2 text-center text-xs"
+            >
+                Review or approve final quote
+            </Link>
             <div className="grid grid-cols-[72px_1fr] gap-2">
                 <input
                     value={form.data.currency}
