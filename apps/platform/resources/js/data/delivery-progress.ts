@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'server-published-plan-selection-20261208',
+        title: 'Commerce: immutable server-priced purchase plan selection',
+        state: 'active',
+        detail: 'SOURCE ONLY: optional purchase plan, billing period and quantity are validated against the owner-approved pricebook and stored in the request ledger with the INR subtotal before GST. Changing the selection on an existing request key fails closed. This is not a payment quote, tax invoice, capture or license grant.',
+        evidence:
+            'New service, authenticated purchase route, immutable ledger replay check and regression for client-supplied price tampering and invalid plan or period. Exact-head CI, customer UI and protected staging QA remain required.',
+    },
+    {
         id: 'owner-purchase-control-enforcement-20261208',
         title: 'Commerce: enforce owner purchase controls on customer requests',
         state: 'active',
