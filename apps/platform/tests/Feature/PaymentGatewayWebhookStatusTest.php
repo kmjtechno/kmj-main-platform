@@ -72,12 +72,20 @@ final class PaymentGatewayWebhookStatusTest extends TestCase
     public function test_delivery_is_proven_only_with_a_secret_and_a_received_signed_event(): void
     {
         $this->storeSecret();
-        $this->event('evt_a');
+        $this->event('evt_legacy');
+        $this->assertFalse($this->razorpay()['webhook_verification_configured']);
+
+        $body = json_encode(['event' => 'payment.captured', 'payload' => ['payment' => ['entity' => ['id' => 'pay_STATUS1', 'order_id' => 'order_STATUS1']]]], JSON_THROW_ON_ERROR);
+        $this->call('POST', '/webhooks/payments/razorpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_RAZORPAY_SIGNATURE' => hash_hmac('sha256', $body, 'whsec_status_test'),
+            'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_a',
+        ], $body)->assertOk();
         $this->event('conflict:abc', 'conflict');
 
         $razorpay = $this->razorpay();
 
-        $this->assertSame(1, $razorpay['webhook_events_received']);
+        $this->assertSame(2, $razorpay['webhook_events_received']);
         $this->assertNotNull($razorpay['webhook_last_received_at']);
         $this->assertTrue($razorpay['webhook_verification_configured']);
         $this->assertStringNotContainsString('whsec_status_test', json_encode($razorpay, JSON_THROW_ON_ERROR));
