@@ -42,7 +42,7 @@ final class ModelFabricAutoSelector
 
         $validFallbacks = array_values(array_unique(array_filter(
             $previousFallbacks,
-            static fn (string $model): bool => in_array($model, $free, true) && $model !== $provider->default_model,
+            static fn (mixed $model): bool => is_string($model) && in_array($model, $free, true) && $model !== $provider->default_model,
         )));
         $validFallbacks = array_slice($validFallbacks, 0, 5);
         if ($validFallbacks !== $previousFallbacks) {
