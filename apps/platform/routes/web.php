@@ -938,9 +938,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             'An active entitlement already exists for this organization and product.',
         );
 
-
-
-
         $issuer->issue($organizationId, $policy, $idempotencyKey);
 
         return redirect()->route('operator.index');
