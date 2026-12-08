@@ -37,6 +37,35 @@ final class TaskRoutingTest extends TestCase
         $this->assertSame('qwen3-coder-480b', $scorer->order($routes, 'coding', $calm)[0]['model']);
     }
 
+    public function test_measured_reliability_improves_selection_without_a_second_model_call(): void
+    {
+        $scorer = new RouteScorer(new ModelCatalog);
+        $routes = [
+            ['provider_id' => 'a', 'model' => 'same-model'],
+            ['provider_id' => 'b', 'model' => 'same-model'],
+        ];
+        $signals = static fn (string $provider): array => $provider === 'a'
+            ? ['low' => false, 'fails' => 0, 'samples' => 24, 'success_pct' => 40, 'p95_latency_ms' => 19000]
+            : ['low' => false, 'fails' => 0, 'samples' => 24, 'success_pct' => 100, 'p95_latency_ms' => 1100];
+
+        $this->assertSame('b', $scorer->order($routes, 'coding', $signals)[0]['provider_id']);
+        $this->assertCount(2, $scorer->order($routes, 'coding', $signals));
+    }
+
+    public function test_uncertain_small_sample_does_not_override_existing_route_order(): void
+    {
+        $scorer = new RouteScorer(new ModelCatalog);
+        $routes = [
+            ['provider_id' => 'a', 'model' => 'same-model'],
+            ['provider_id' => 'b', 'model' => 'same-model'],
+        ];
+        $signals = static fn (string $provider): array => $provider === 'a'
+            ? ['low' => false, 'fails' => 0, 'samples' => 11, 'success_pct' => 0, 'p95_latency_ms' => 90000]
+            : ['low' => false, 'fails' => 0];
+
+        $this->assertSame('a', $scorer->order($routes, 'coding', $signals)[0]['provider_id']);
+    }
+
     public function test_scorer_prefers_healthy_model_on_same_provider(): void
     {
         $scorer = new RouteScorer(new ModelCatalog);
