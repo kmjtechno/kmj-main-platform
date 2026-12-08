@@ -74,6 +74,14 @@ final class CloudOSPaidOrderEvidenceTest extends TestCase
         app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), new DateTimeImmutable('-1 day'));
     }
 
+    public function test_cashfree_sandbox_reference_is_not_eligible(): void
+    {
+        $order = $this->confirmedOrder('cashfree:pay_SANDBOX');
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_ORDER_EVIDENCE_REQUIRED');
+        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), new DateTimeImmutable('+1 day'));
+    }
+
     public function test_confirmation_ledger_mismatch_is_rejected(): void
     {
         $order = $this->confirmedOrder();
