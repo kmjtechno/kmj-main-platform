@@ -6,9 +6,11 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\PublishedPlanSelection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
+use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
 use Tests\TestCase;
 
@@ -38,6 +40,8 @@ final class PublishedPlanPurchaseRequestTest extends TestCase
         self::assertNull($order->getAttribute('amount_minor'));
         $ledger = CommercialLedgerEntry::query()->sole()->getAttribute('payload');
         self::assertSame('Professional', $ledger['plan_selection']['plan_name']);
+        self::assertSame('2026-11-27.1', $ledger['plan_selection']['pricebook_version']);
+        self::assertSame(hash_file('sha256', resource_path('pricing/published-prices.json')), $ledger['plan_selection']['pricebook_sha256']);
         self::assertSame(99800, $ledger['plan_selection']['subtotal_minor']);
         self::assertSame('plus_gst', $ledger['plan_selection']['tax']);
 
@@ -58,5 +62,28 @@ final class PublishedPlanPurchaseRequestTest extends TestCase
         $this->assertDatabaseCount('commerce_orders', 1);
         $this->assertDatabaseCount('commerce_ledger', 1);
         $this->assertDatabaseCount('entitlements', 0);
+    }
+
+    public function test_historical_plan_replay_does_not_invent_pricebook_provenance(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Legacy Plan Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()['kmj-cloudos'];
+        $selection = app(PublishedPlanSelection::class)->resolve('kmj-cloudos', 'Professional', 'monthly', 1);
+        unset($selection['pricebook_version'], $selection['pricebook_sha256']);
+        $order = app(CommercialOrderService::class)->request($organization->getKey(), $product->getKey(), $customer->id, 'legacy-pricebook-order', $selection);
+        $this->actingAs($customer)->post('/purchase/orders', [
+            'organization_id' => $organization->getKey(),
+            'product_id' => $product->getKey(),
+            'idempotency_key' => 'legacy-pricebook-order',
+            'plan_name' => 'Professional',
+            'billing_period' => 'monthly',
+            'units' => 1,
+        ])->assertRedirect('/purchase');
+
+        $this->assertDatabaseCount('commerce_orders', 1);
+        $ledger = CommercialLedgerEntry::query()->where('order_id', $order->getKey())->sole()->getAttribute('payload');
+        self::assertArrayNotHasKey('pricebook_version', $ledger['plan_selection']);
+        self::assertArrayNotHasKey('pricebook_sha256', $ledger['plan_selection']);
     }
 }
