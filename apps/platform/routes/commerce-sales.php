@@ -5,6 +5,7 @@ use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\PublishedPriceList;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -48,6 +49,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
         $products = Product::query()
             ->where('status', 'active')
+            ->where('lifecycle', 'available')
+            ->where('purchase_enabled', true)
             ->whereIn('id', $fulfillableProductIds)
             ->orderBy('name')
             ->get(['id', 'slug', 'name', 'status']);
@@ -128,25 +131,30 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             403,
         );
 
-        Product::query()
-            ->whereKey($validated['product_id'])
-            ->where('status', 'active')
-            ->firstOrFail();
-
-        abort_unless(
-            EntitlementPolicy::query()
-                ->where('product_id', $validated['product_id'])
+        DB::transaction(function () use ($validated, $user, $orders): void {
+            Product::query()
+                ->whereKey($validated['product_id'])
                 ->where('status', 'active')
-                ->exists(),
-            404,
-        );
+                ->where('lifecycle', 'available')
+                ->where('purchase_enabled', true)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $orders->request(
-            $validated['organization_id'],
-            $validated['product_id'],
-            $user->id,
-            $validated['idempotency_key'],
-        );
+            abort_unless(
+                EntitlementPolicy::query()
+                    ->where('product_id', $validated['product_id'])
+                    ->where('status', 'active')
+                    ->exists(),
+                404,
+            );
+
+            $orders->request(
+                $validated['organization_id'],
+                $validated['product_id'],
+                $user->id,
+                $validated['idempotency_key'],
+            );
+        });
 
         return redirect()
             ->route('purchase.index')
