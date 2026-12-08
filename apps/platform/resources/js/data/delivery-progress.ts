@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'omnidesk-protected-lease-m9-20261208',
+        title: 'OmniDesk M9: guarded, product-scoped signed activation and renewal',
+        state: 'active',
+        detail: 'SOURCE ONLY, DEFAULT DENY: Draft PR #1425 ports the transactional OmniDesk activation and one-time lease renewal service onto current Main Platform. The client-facing API still returns ISSUANCE_NOT_CONFIGURED until both verified tenant authorization and a separately owner-provisioned protected Ed25519 signer are present. Signing key must be KMJ_OMNIDESK scoped, active and time-bounded. Existing read-only activation, entitlement, challenge and deactivation APIs retain their controls.',
+        evidence:
+            'PR #1425 includes 34 private API regression tests, tenant/device proof, idempotency, replay, revoked key, generic/unscoped issuer and expired signing key negatives. Exact-head CI, independent DB lock/seat policy security review, protected signer ownership and published key, real PHP-to-Rust vector, two physical Windows peers, staging and Elite-only signed release remain required. No production issuance, payment, LIVE activation or release is claimed.',
+    },
+    {
         id: 'server-published-plan-selection-20261208',
         title: 'Commerce: immutable server-priced purchase plan selection',
         state: 'active',
