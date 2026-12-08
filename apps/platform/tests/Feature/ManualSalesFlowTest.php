@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -325,6 +326,26 @@ final class ManualSalesFlowTest extends TestCase
             'capability' => CloudOSProductCatalog::CAPABILITY,
         ]);
         $this->assertDatabaseMissing('entitlements', ['policy_id' => $wrong->getKey()]);
+    }
+
+    public function test_published_monthly_order_cannot_receive_permanent_entitlement(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Monthly Plan Buyer', $customer->id);
+        $cloudOS = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $selection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Professional', 'monthly', 1);
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $cloudOS->getKey(), $customer->id, 'monthly-term-order', $selection);
+        $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, 'MONTHLY-TERM-UTR');
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('recentOrders.0.fulfillment_state', 'blocked_term_contract'));
+        $this->assertDatabaseCount('entitlements', 0);
     }
 
     public function test_regular_user_cannot_confirm_payment(): void
