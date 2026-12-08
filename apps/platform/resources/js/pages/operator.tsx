@@ -71,7 +71,7 @@ const fulfillmentLabels: Record<FulfillmentState, string> = {
     ready: 'Ready for fulfillment',
     entitled: 'Entitlement active',
     blocked_no_policy: 'Blocked · no active policy',
-    blocked_term_contract: 'Blocked · billing term requires fulfillment support',
+    blocked_term_contract: 'Blocked · billing term not supported',
 };
 
 function canIssueSandboxLicense(order: RecentOrder): boolean {
