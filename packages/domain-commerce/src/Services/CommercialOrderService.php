@@ -150,6 +150,11 @@ final class CommercialOrderService
             }
 
             $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            $request = $this->ledgerPayload($order, 'commerce.order.requested');
+            if (is_array($request['plan_selection'] ?? null) && $quote === null) {
+                throw new DomainException('Approve the final order quote before confirming a published plan payment.');
+            }
+
             if ($quote !== null && (($quote['currency'] ?? null) !== $currency || ($quote['total_minor'] ?? null) !== $amountMinor)) {
                 throw new DomainException('Payment evidence does not match the approved quote.');
             }
