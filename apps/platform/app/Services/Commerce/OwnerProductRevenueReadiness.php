@@ -28,14 +28,14 @@ final class OwnerProductRevenueReadiness
 
         return [
             'products' => $visible->map(fn (Product $product): array => [
-                'slug' => (string) $product->slug,
-                'name' => (string) $product->name,
-                'catalog_status' => (string) $product->status,
-                'lifecycle' => (string) $product->lifecycle,
-                'purchase_enabled' => (bool) $product->purchase_enabled,
-                'licensing_enabled' => (bool) $product->licensing_enabled,
+                'slug' => (string) $product->getAttribute('slug'),
+                'name' => (string) $product->getAttribute('name'),
+                'catalog_status' => (string) $product->getAttribute('status'),
+                'lifecycle' => (string) $product->getAttribute('lifecycle'),
+                'purchase_enabled' => (bool) $product->getAttribute('purchase_enabled'),
+                'licensing_enabled' => (bool) $product->getAttribute('licensing_enabled'),
                 'active_policy_count' => (int) $policyCounts->get($product->getKey(), 0),
-                'pricing' => $this->prices->forProduct((string) $product->slug),
+                'pricing' => $this->prices->forProduct((string) $product->getAttribute('slug')),
             ])->values()->all(),
             'truncated' => $products->count() > $limit,
         ];
