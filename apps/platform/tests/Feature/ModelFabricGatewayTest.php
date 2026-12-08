@@ -33,6 +33,46 @@ final class ModelFabricGatewayTest extends TestCase
         $this->app->instance(EndpointGuard::class, new EndpointGuard(fn (): array => ['93.184.216.34']));
     }
 
+    public function test_bounded_real_metadata_prefers_reliable_free_route_without_any_new_probe(): void
+    {
+        $unreliable = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
+        $reliable = $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
+        for ($i = 0; $i < 14; $i++) {
+            AiModelRequest::query()->create([
+                'organization_id' => $this->org,
+                'ai_provider_id' => $unreliable->id,
+                'model_id' => 'same-model',
+                'outcome' => $i < 2 ? 'ok' : 'failed',
+                'error_code' => $i < 2 ? null : 'provider_unavailable',
+                'latency_ms' => 18000,
+            ]);
+            AiModelRequest::query()->create([
+                'organization_id' => $this->org,
+                'ai_provider_id' => $reliable->id,
+                'model_id' => 'same-model',
+                'outcome' => 'ok',
+                'latency_ms' => 1200,
+            ]);
+        }
+        Http::fake([
+            'api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'less reliable']]]], 200),
+            'generativelanguage.googleapis.com/*' => Http::response(['choices' => [['message' => ['content' => 'chosen']]]], 200),
+        ]);
+
+        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'Fix code safely']], 'code');
+        // The fixtures below only attest chat, not private coding; do not
+        // pretend transport health unlocks another permission or capability.
+        $this->assertFalse($result['ok']);
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', $result['error_code']);
+        Http::assertNothingSent();
+
+        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'Review this public text']]);
+        $this->assertTrue($result['ok']);
+        $this->assertSame('chosen', $result['content']);
+        $this->assertSame('B Gemini', $result['provider']);
+        Http::assertSentCount(1);
+    }
+
     public function test_context_window_preflight_preserves_messages_and_selects_fitting_route(): void
     {
         $short = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
