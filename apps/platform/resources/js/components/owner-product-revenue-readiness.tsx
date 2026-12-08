@@ -33,9 +33,9 @@ export default function OwnerProductRevenueReadiness({
         >
             <h2 className="text-lg font-bold">Product revenue readiness</h2>
             <p className="text-muted-foreground mt-2 text-sm leading-6">
-                Review current catalog controls and approved list prices in
-                one place. These facts do not prove checkout, settlement or
-                signed client activation.
+                Review current catalog controls and approved list prices in one
+                place. These facts do not prove checkout, settlement or signed
+                client activation.
             </p>
             {selected ? (
                 <>
@@ -97,7 +97,9 @@ export default function OwnerProductRevenueReadiness({
                                     key={plan.name}
                                     className="rounded-lg border p-3 text-sm"
                                 >
-                                    <p className="font-semibold">{plan.name}</p>
+                                    <p className="font-semibold">
+                                        {plan.name}
+                                    </p>
                                     {priceLines(plan).map((line) => (
                                         <p
                                             key={line}
