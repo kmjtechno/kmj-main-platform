@@ -56,7 +56,7 @@ void test('purchase plan selection is optional and never posts a client price', 
     assert.match(page, /minimum_units/);
     assert.match(page, /quote_from_minor === undefined/);
     assert.match(page, /if \(!canRequest\) return/);
-    assert.match(fields, /No payment is taken now/);
+    assert.match(fields, /No payment is taken\s+now/);
     assert.doesNotMatch(page, /form\.setData\(['"]amount_minor/);
 });
 
