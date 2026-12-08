@@ -51,18 +51,33 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent batches. Our one new 08 Dec
-# OmniDesk configuration migration must be independently exercised and then
-# removed BEFORE restoring the exact, reviewed 27 Nov-6 Dec historic slice.
+# Laravel --step records independent batches. Both 08 Dec migrations must
+# be independently exercised and removed before restoring the exact historic slice.
 # Never quietly advance the historical cutoff or weaken its exact list.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
 new_migration='2026_12_08_090100_create_omnidesk_relay_settings_table'
+webhook_migration='2026_12_08_130000_add_verifier_revision_to_payment_webhook_events'
 new_latest="$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")"
 new_count="$(query "SELECT count(*) FROM migrations
   WHERE migration > '2026_12_06_203000_add_kmj_mail_attachment_manifest'")"
-[[ "$new_latest" == "$new_migration" && "$new_count" == 1 ]] || {
+[[ "$new_latest" == "$webhook_migration" && "$new_count" == 2 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration='$new_migration'")" == 1 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=UNREVIEWED_NEW_MIGRATION'; exit 2;
 }
+# Preserve a synthetic historical webhook receipt through rollback/reapply.
+[[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision' AND is_nullable='YES'")" == 1 ]] || {
+  echo 'PG18_WEBHOOK_REVISION_SCHEMA=FAIL'; exit 1;
+}
+query "INSERT INTO payment_webhook_events (provider,event_id,event_type,payload_sha256,processing_status,received_at,created_at,updated_at)
+ VALUES ('razorpay','evt_pg18_revision_fixture','payment.captured',repeat('a',64),'received',NOW(),NOW(),NOW())" >/dev/null
+webhook_fixture="SELECT count(*) FROM payment_webhook_events WHERE provider='razorpay' AND event_id='evt_pg18_revision_fixture' AND payload_sha256=repeat('a',64) AND processing_status='received'"
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+[[ "$(query "$webhook_fixture")" == 1 &&
+   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision'")" == 0 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration='$webhook_migration'")" == 0 ]] || {
+  echo 'PG18_WEBHOOK_REVISION_ROLLBACK=FAIL'; exit 1;
+}
+echo 'PG18_WEBHOOK_REVISION_ROLLBACK_PRESERVED_RECEIPT=PASS'
 [[ "$(query "SELECT count(*) FROM omnidesk_relay_settings")" == 0 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=OMNIDESK_RELAY_NONEMPTY'; exit 2;
 }
@@ -157,6 +172,11 @@ php artisan migrate --force --no-interaction --no-ansi >/dev/null
   echo 'PG18_UPGRADE_OMNIDESK_RELAY_NONEMPTY=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_OMNIDESK_RELAY_EMPTY=PASS'
+[[ "$(query "$webhook_fixture")" == 1 &&
+   "$(query "SELECT count(*) FROM payment_webhook_events WHERE event_id='evt_pg18_revision_fixture' AND verifier_revision IS NULL")" == 1 ]] || {
+  echo 'PG18_WEBHOOK_REVISION_LEGACY_PROOF=FAIL'; exit 1;
+}
+echo 'PG18_WEBHOOK_REVISION_LEGACY_RECEIPT_UNVERIFIED=PASS'
 [[ "$(query "SELECT (to_regclass('public.ai_model_device_token_bindings') IS NOT NULL AND
  to_regclass('public.ai_model_device_consents') IS NOT NULL AND
  to_regclass('public.website_settings') IS NOT NULL AND
@@ -194,14 +214,19 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 }
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
-# Revert all eleven newly applied migrations, not merely the historic ten.
+# Revert all twelve newly applied migrations, not merely the historic ten.
 # Verify rollback removes the new control-plane table as well.
-php artisan migrate:rollback --step=11 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=12 --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "SELECT (to_regclass('public.omnidesk_relay_settings') IS NULL AND
  NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$new_migration'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_OMNIDESK_ROLLBACK=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_OMNIDESK_ROLLBACK=PASS'
+[[ "$(query "$webhook_fixture")" == 1 &&
+   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision'")" == 0 ]] || {
+  echo 'PG18_WEBHOOK_REVISION_FINAL_ROLLBACK=FAIL'; exit 1;
+}
+echo 'PG18_WEBHOOK_REVISION_FINAL_ROLLBACK_PRESERVED_RECEIPT=PASS'
 [[ "$(query "$fingerprint")" == "$before" ]] || {
   echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=FAIL'; exit 1;
 }
