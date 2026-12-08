@@ -12,8 +12,8 @@ use App\Services\CodeBridge\HostedPilotUsageSnapshot;
 use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Commerce\KmjProductCatalog;
-use App\Services\Commerce\ProductSignups;
 use App\Services\Commerce\ProductionOrderEvidence;
+use App\Services\Commerce\ProductSignups;
 use App\Services\Commerce\PublicProductCatalog;
 use App\Services\Commerce\PublishedPriceList;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
@@ -787,7 +787,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->exists();
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
-                    ! app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) => 'blocked_payment_evidence',
+                    !app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) => 'blocked_payment_evidence',
                     $activeEntitlement instanceof Entitlement => 'entitled',
                     $hasActivePolicy => 'ready',
                     default => 'blocked_no_policy',
