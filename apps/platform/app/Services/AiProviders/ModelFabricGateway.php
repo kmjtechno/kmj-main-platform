@@ -150,10 +150,16 @@ final class ModelFabricGateway
         }
 
         $limits = $this->providerLimits($organizationId);
+        // Existing metadata ledger, scoped to this tenant and a bounded recent
+        // window; no new provider inference or untrusted quality claims.
+        $reliability = app(ModelFabricReliability::class)->recent($organizationId, $plan['routes']);
         $plan['routes'] = $this->scorer->order($plan['routes'], $profile, fn (string $id, string $model): array => [
             'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearDailyCap($limits[$id] ?? null),
             'fails' => (int) Cache::get($this->failKey($id), 0),
             'priority' => (int) ($limits[$id]['priority'] ?? 100),
+            'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
+            'success_pct' => $reliability[$id.'|'.$model]['success_pct'] ?? null,
+            'p95_latency_ms' => $reliability[$id.'|'.$model]['p95_latency_ms'] ?? null,
         ]);
 
         // Count every local attempt against the most conservative current credit cap for a connection.
