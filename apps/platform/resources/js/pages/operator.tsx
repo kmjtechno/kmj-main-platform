@@ -19,7 +19,9 @@ type FulfillmentState =
     | 'ready'
     | 'entitled'
     | 'blocked_no_policy'
-    | 'blocked_payment_evidence';
+    | 'blocked_payment_evidence'
+    | 'blocked_term_contract'
+    | 'blocked_refunded';
 
 type RecentOrder = {
     id: string;
@@ -32,6 +34,7 @@ type RecentOrder = {
     fulfillment_state: FulfillmentState;
     entitlement_id: string | null;
     refunded_minor: number;
+    can_revoke_refunded_order?: boolean;
     can_manage_license: boolean;
     plan_selection?: {
         plan_name: string;
@@ -80,6 +83,8 @@ const fulfillmentLabels: Record<FulfillmentState, string> = {
     entitled: 'Entitlement active',
     blocked_no_policy: 'Blocked · no active policy',
     blocked_payment_evidence: 'Blocked · sandbox or unverified payment',
+    blocked_term_contract: 'Blocked · billing term not supported',
+    blocked_refunded: 'Blocked · fully refunded',
 };
 
 function canIssueSandboxLicense(order: RecentOrder): boolean {
@@ -297,7 +302,7 @@ function RefundRevokeAccess({ order }: { order: RecentOrder }) {
             onClick={() => {
                 if (
                     !window.confirm(
-                        'Revoke the access this order gave? This ends the active entitlement for this organization and product. A refund record alone does not do this.',
+                        'Revoke this fully refunded order’s entitlement? Other orders and trials remain unchanged. A refund record alone does not do this.',
                     )
                 ) {
                     return;
@@ -625,9 +630,11 @@ export default function Operator({
                                                         order={order}
                                                     />
                                                 )}
-                                            {order.refunded_minor > 0 &&
-                                                order.fulfillment_state ===
-                                                    'entitled' && (
+                                            {order.amount_minor !== null &&
+                                                order.amount_minor > 0 &&
+                                                order.refunded_minor ===
+                                                    order.amount_minor &&
+                                                order.can_revoke_refunded_order && (
                                                     <RefundRevokeAccess
                                                         order={order}
                                                     />
