@@ -81,11 +81,17 @@ final class CommercialOrderQuoteTest extends TestCase
             ->assertSessionHasErrors('amount_minor');
         self::assertSame('requested', $order->refresh()->getAttribute('status'));
 
-        $this->post($url.'/confirm', $payment)->assertRedirect('/operator');
+        $this->post($url.'/confirm', $payment)->assertSessionHasErrors('amount_minor');
+        self::assertSame('requested', $order->refresh()->getAttribute('status'));
+        $this->actingAs($customer)->post('/purchase/orders/'.$order->getKey().'/quote/accept', [
+            'total_minor' => 117764,
+        ])->assertRedirect('/purchase/orders/'.$order->getKey().'/quote');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post($url.'/confirm', $payment)->assertRedirect('/operator');
         $this->post($url.'/confirm', $payment)->assertRedirect('/operator');
         self::assertSame('confirmed', $order->refresh()->getAttribute('status'));
         self::assertSame(117764, $order->getAttribute('amount_minor'));
-        $this->assertDatabaseCount('commerce_ledger', 3);
+        $this->assertDatabaseCount('commerce_ledger', 4);
         $this->assertDatabaseCount('entitlements', 0);
     }
 }
