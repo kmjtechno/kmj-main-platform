@@ -96,10 +96,8 @@ final class AiProviderController extends Controller
             return back()->with('status', 'Provider saved, but connection not verified: '.$tested->health.'. No inference enabled.');
         }
 
-        $free = $this->verifiedFreeModels($tested);
-        if ($free !== []) {
-            $this->manager->update($tested, ['default_model' => $free[0]]);
-        }
+        $this->selector->reconcile($tested);
+        $free = $this->manager->admittedFreeModels($tested);
 
         return back()->with('status', 'Provider connection verified. '.count($free).' approved free model(s) found.'
             .($free === [] ? ' Inference remains blocked until free-model admission is configured.' : ' Default free model selected.'));
@@ -268,10 +266,8 @@ final class AiProviderController extends Controller
             return $index->with('status', 'OpenRouter account authorized and key stored securely. Free-model verification is pending: '.$tested->health.'. No inference enabled.');
         }
 
-        $free = $this->verifiedFreeModels($tested);
-        if ($free !== []) {
-            $this->manager->update($tested, ['default_model' => $free[0]]);
-        }
+        $this->selector->reconcile($tested);
+        $free = $this->manager->admittedFreeModels($tested);
 
         return $index->with('status', 'OpenRouter account connected. '.count($free).' ":free" model(s) discovered.'
             .($free === [] ? ' No inference admitted until a free model is verified.' : ' First verified-free model selected.'));
