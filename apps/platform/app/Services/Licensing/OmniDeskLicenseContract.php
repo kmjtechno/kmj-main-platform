@@ -35,6 +35,8 @@ final class OmniDeskLicenseContract
         'revocation',
         'commercial_audit',
         'signing_key_custody',
+        // Owner-controlled public endpoint metadata only; never relay traffic.
+        'relay_endpoint_discovery_configuration',
     ];
 
     /**

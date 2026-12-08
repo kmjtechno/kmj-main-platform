@@ -18,6 +18,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR #1409 adds isolated quota/context services, unit and Laravel integration regressions for unknown quota, owner daily cap, genuine daily header reset, 80% rotation, no context truncation, rejected oversize and incomplete response no-replay. Exact-head CI and independent review remain pending, then protected staging and Elite-only signed production verification; no new provider or worker is connected and no private source sent.',
     },
     {
+        id: 'omnidesk-relay-discovery-admin-20261208',
+        title: 'OmniDesk managed relay discovery: owner configuration',
+        state: 'active',
+        detail: 'SOURCE ONLY, DEFAULT OFF: draft PR #1407 adds versioned, anonymous GET /api/v1/omnidesk/settings compatible with the Windows client, persistent owner-gated relay URL/enable/lite settings and Super Admin navigation. Main Platform only publishes reviewed, KMJ-owned WSS endpoints and never handles session signaling, remote inputs, media or peer traffic.',
+        evidence:
+            'Draft PR #1407 pending exact-head CI, independent owner/security review, PostgreSQL migration rehearsal, protected staging and production promotion. No relay endpoint was enabled, public HTTP verified, physical two-PC WAN session accepted or signed OmniDesk installer released. Existing OmniDesk licensing stays separate and fail-closed.',
+    },
+    {
         id: 'elite-release-prepare-status-stable-read-20261207',
         title: 'ELITE release prepare: stable owner-visible broker status readback',
         state: 'active',

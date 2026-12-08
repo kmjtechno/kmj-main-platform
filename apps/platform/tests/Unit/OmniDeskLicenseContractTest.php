@@ -22,7 +22,7 @@ final class OmniDeskLicenseContractTest extends TestCase
         self::assertSame('Ed25519', OmniDeskLicenseContract::SIGNING_ALGORITHM);
     }
 
-    public function test_main_platform_scope_is_billing_and_licensing_only(): void
+    public function test_main_platform_scope_excludes_runtime_but_allows_public_relay_discovery(): void
     {
         self::assertSame([
             'billing',
@@ -36,6 +36,7 @@ final class OmniDeskLicenseContractTest extends TestCase
             'revocation',
             'commercial_audit',
             'signing_key_custody',
+            'relay_endpoint_discovery_configuration',
         ], OmniDeskLicenseContract::MAIN_PLATFORM_SCOPE);
 
         foreach ([
