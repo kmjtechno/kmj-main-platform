@@ -79,8 +79,7 @@ export default function PurchasePlanFields({
                 </>
             )}
             <p className="text-muted-foreground text-xs">
-                KMJ confirms the final amount with GST. No payment is taken
-                now.
+                KMJ confirms the final amount with GST. No payment is taken now.
             </p>
         </fieldset>
     );
