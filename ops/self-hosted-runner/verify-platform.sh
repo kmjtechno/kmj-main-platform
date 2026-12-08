@@ -70,13 +70,7 @@ verify_php() {
   return 1
 }
 verify_frontend() {
-  if ! ./node_modules/.bin/vp fmt --check; then
-    # Diagnostic only: show formatter's exact patch in the disposable CI checkout.
-    # The original check still fails. No commit, push, or later build is allowed.
-    ./node_modules/.bin/vp fmt resources/js/components/pricing/purchase-plan-fields.tsx || true
-    git diff -- resources/js/components/pricing/purchase-plan-fields.tsx
-    return 1
-  fi
+  ./node_modules/.bin/vp fmt --check
   ./node_modules/.bin/vp lint
   npm run types:check
 }
