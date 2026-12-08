@@ -1,4 +1,5 @@
 import ProductPricing from '@/components/pricing/product-pricing';
+import PurchasePlanFields from '@/components/pricing/purchase-plan-fields';
 import { featureLabel } from '@/lib/customer-labels';
 import type { ProductPrices } from '@/lib/price-labels';
 import { formatIstDate } from '@/lib/format-ist-date-time';
@@ -93,17 +94,62 @@ export default function Purchase({
         organization_id: organizations[0]?.id ?? '',
         product_id: products[0]?.id ?? '',
         idempotency_key: requestKey,
+        plan_name: '',
+        billing_period: '',
+        units: '',
     });
 
     const selectedProduct = products.find(
         (product) => product.id === form.data.product_id,
     );
 
+    const selectablePlans =
+        selectedProduct?.pricing?.plans.filter(
+            (plan) =>
+                plan.quote_from_minor === undefined &&
+                (plan.monthly_minor !== undefined ||
+                    plan.annual_minor !== undefined),
+        ) ?? [];
+    const selectedPlan = selectablePlans.find(
+        (plan) => plan.name === form.data.plan_name,
+    );
+    const minimumUnits = selectedPlan?.minimum_units ?? 1;
+    const quantity = Number(form.data.units);
+    const monthlyAvailable = selectedPlan?.monthly_minor !== undefined;
+    const annualAvailable = selectedPlan?.annual_minor !== undefined;
+    const validSelection =
+        form.data.plan_name === '' ||
+        (selectedPlan !== undefined &&
+            Number.isInteger(quantity) &&
+            quantity >= minimumUnits &&
+            quantity <= 10000 &&
+            (form.data.billing_period === 'monthly'
+                ? monthlyAvailable
+                : form.data.billing_period === 'annual' && annualAvailable));
+
+    const selectPlan = (name: string) => {
+        const plan = selectablePlans.find((item) => item.name === name);
+        let period = '';
+        if (plan) {
+            period = plan.monthly_minor === undefined ? 'annual' : 'monthly';
+        }
+        form.setData((data) => ({
+            ...data,
+            plan_name: plan?.name ?? '',
+            billing_period: period,
+            units: plan ? String(plan.minimum_units ?? 1) : '',
+        }));
+    };
+
     const canRequest =
-        organizations.length > 0 && products.length > 0 && !form.processing;
+        organizations.some((org) => org.id === form.data.organization_id) &&
+        selectedProduct !== undefined &&
+        validSelection &&
+        !form.processing;
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (!canRequest) return;
         form.post('/purchase/orders', {
             preserveScroll: true,
             onSuccess: () => {
@@ -202,10 +248,13 @@ export default function Purchase({
                                 <select
                                     value={form.data.product_id}
                                     onChange={(event) =>
-                                        form.setData(
-                                            'product_id',
-                                            event.target.value,
-                                        )
+                                        form.setData((data) => ({
+                                            ...data,
+                                            product_id: event.target.value,
+                                            plan_name: '',
+                                            billing_period: '',
+                                            units: '',
+                                        }))
                                     }
                                     className="bg-background h-11 w-full rounded-xl border px-3 text-sm"
                                     disabled={products.length === 0}
@@ -238,6 +287,20 @@ export default function Purchase({
                                     </span>
                                 )}
                             </label>
+
+                            <PurchasePlanFields
+                                plans={selectablePlans}
+                                planName={form.data.plan_name}
+                                period={form.data.billing_period}
+                                units={form.data.units}
+                                onPlanChange={selectPlan}
+                                onPeriodChange={(value) =>
+                                    form.setData('billing_period', value)
+                                }
+                                onUnitsChange={(value) =>
+                                    form.setData('units', value)
+                                }
+                            />
 
                             {selectedProduct && (
                                 <div
@@ -282,11 +345,17 @@ export default function Purchase({
 
                             {(form.errors.organization_id ||
                                 form.errors.product_id ||
-                                form.errors.idempotency_key) && (
+                                form.errors.idempotency_key ||
+                                form.errors.plan_name ||
+                                form.errors.billing_period ||
+                                form.errors.units) && (
                                 <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-500">
                                     {form.errors.organization_id ||
                                         form.errors.product_id ||
-                                        form.errors.idempotency_key}
+                                        form.errors.idempotency_key ||
+                                        form.errors.plan_name ||
+                                        form.errors.billing_period ||
+                                        form.errors.units}
                                 </div>
                             )}
 
