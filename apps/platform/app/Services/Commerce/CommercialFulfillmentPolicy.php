@@ -39,27 +39,42 @@ final class CommercialFulfillmentPolicy
             return null;
         }
 
-        $slug = (string) $product->getAttribute('slug');
-        $profile = $this->profiles->forSlug($slug);
         $policies = EntitlementPolicy::query()
             ->where('product_id', $productId)
-            ->where('status', 'active');
+            ->where('status', 'active')
+            ->oldest('created_at')->oldest('id')->get();
 
-        if ($profile !== null || in_array($slug, $this->catalog->slugs(), true)) {
-            // A canonical product must never silently fall back to a generic
-            // policy when its native authority or owner licensing control is absent.
-            if ($profile === null
-                || ! $profile->allowsStatus('active')
-                || $product->getAttribute('status') !== 'active'
-                || $product->getAttribute('lifecycle') !== 'available'
-                || ! $product->getAttribute('licensing_enabled')) {
-                return null;
-            }
+        $eligible = $this->eligibleCapabilities($product, $policies->pluck('capability')->all());
 
-            $policies->where('capability', $profile->capability);
+        return $policies->first(fn (EntitlementPolicy $policy): bool => in_array($policy->getAttribute('capability'), $eligible, true));
+    }
+
+    /**
+     * Apply the same policy boundary to purchase listings, owner diagnostics
+     * and fulfillment. Callers supply only active policies for this product.
+     *
+     * @param  list<string>  $capabilities
+     * @return list<string>
+     */
+    public function eligibleCapabilities(Product $product, array $capabilities): array
+    {
+        $slug = (string) $product->getAttribute('slug');
+        $profile = $this->profiles->forSlug($slug);
+
+        if ($profile === null && ! in_array($slug, $this->catalog->slugs(), true)) {
+            // Preserve existing owner-managed manual products outside the canonical registry.
+            return array_values(array_unique($capabilities));
         }
 
-        // Preserve existing owner-managed manual products outside the canonical registry.
-        return $policies->oldest('created_at')->oldest('id')->first();
+        // No canonical product may silently fall back to a generic policy.
+        if ($profile === null
+            || ! $profile->allowsStatus('active')
+            || $product->getAttribute('status') !== 'active'
+            || $product->getAttribute('lifecycle') !== 'available'
+            || ! $product->getAttribute('licensing_enabled')) {
+            return [];
+        }
+
+        return in_array($profile->capability, $capabilities, true) ? [$profile->capability] : [];
     }
 }

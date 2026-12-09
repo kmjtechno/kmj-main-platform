@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'canonical-purchase-fulfillment-policy-20261209',
+        title: 'Commerce: consistent canonical purchase and fulfillment policy',
+        state: 'active',
+        detail: 'SOURCE ONLY: new purchase requests and the Purchase Center use the same canonical product capability and owner licensing controls as fulfillment. Existing exact order replay and owner-managed noncanonical products remain supported. Read-only owner readiness distinguishes active policy counts from eligible capabilities.',
+        evidence:
+            'Consolidated PR #1440 adds wrong-policy, disabled-licensing, exact replay and owner readiness regression coverage. No price change, checkout enablement, payment or signed issuance. Combined CI and owner review remain required.',
+    },
+    {
         id: 'cloudos-canonical-plan-signer-binding-20261209',
         title: 'KSLP: bind CloudOS signed lease features to canonical product plans',
         state: 'active',

@@ -11,6 +11,7 @@ export type ProductRevenueSnapshot = {
         purchase_enabled: boolean;
         licensing_enabled: boolean;
         active_policy_count: number;
+        eligible_capabilities: string[];
         pricing: ProductPrices | null;
     }[];
     truncated: boolean;
@@ -82,6 +83,26 @@ export default function OwnerProductRevenueReadiness({
                             </div>
                         ))}
                     </dl>
+                    <div className="mt-4 rounded-xl border p-3 text-sm">
+                        <h3 className="font-bold">Eligible fulfillment policies</h3>
+                        {selected.eligible_capabilities.length > 0 ? (
+                            <ul className="mt-2 list-inside list-disc break-all">
+                                {selected.eligible_capabilities.map((capability) => (
+                                    <li key={capability}>{capability}</li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="text-muted-foreground mt-2">
+                                No eligible policy. Review the product lifecycle,
+                                licensing control and native capability before
+                                accepting new orders.
+                            </p>
+                        )}
+                        <p className="text-muted-foreground mt-2 text-xs">
+                            Policy eligibility does not authorize payment,
+                            term fulfillment or native signing.
+                        </p>
+                    </div>
                     <h3 className="mt-4 text-sm font-bold">
                         Published list prices
                     </h3>

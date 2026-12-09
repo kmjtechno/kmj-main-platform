@@ -250,6 +250,46 @@ final class ManualSalesFlowTest extends TestCase
                 ->where('products.0.name', CloudOSProductCatalog::NAME));
     }
 
+    public function test_canonical_purchase_requires_matching_native_policy_and_preserves_existing_replay(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Canonical Purchase Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        app(EntitlementPolicyRegistry::class)->ensure(
+            (string) $product->getKey(),
+            'cloudos.unrelated.purchase',
+            'product.access',
+        );
+        $native = DB::table('entitlement_policies')->where('product_id', $product->getKey())
+            ->where('capability', CloudOSProductCatalog::CAPABILITY);
+        $native->update(['status' => 'inactive']);
+        $payload = [
+            'organization_id' => $organization->getKey(),
+            'product_id' => $product->getKey(),
+            'idempotency_key' => 'canonical-purchase-policy',
+        ];
+
+        $this->actingAs($customer)->get('/purchase')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('products', 0));
+        $this->post('/purchase/orders', $payload)->assertNotFound();
+
+        $native->update(['status' => 'active']);
+        $this->get('/purchase')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('products', 1)
+                ->where('products.0.features', [CloudOSProductCatalog::CAPABILITY]));
+        $this->post('/purchase/orders', $payload)->assertRedirect('/purchase');
+
+        $product->forceFill(['licensing_enabled' => false])->save();
+        $this->get('/purchase')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('products', 0));
+        $this->post('/purchase/orders', [...$payload, 'idempotency_key' => 'canonical-purchase-policy-2'])
+            ->assertNotFound();
+        $this->post('/purchase/orders', $payload)->assertRedirect('/purchase');
+        $this->assertDatabaseCount('commerce_orders', 1);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_owner_purchase_control_blocks_new_requests_and_hides_product_without_rewriting_orders(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);
