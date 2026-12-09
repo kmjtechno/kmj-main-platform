@@ -12,6 +12,7 @@ return new class extends Migration
             $table->uuid('order_id')->primary();
             $table->uuid('organization_id');
             $table->uuid('product_id');
+            $table->uuid('entitlement_id')->nullable()->unique();
             $table->unsignedBigInteger('prepared_by_user_id');
             $table->string('plan', 32);
             $table->string('period', 16);
@@ -25,13 +26,23 @@ return new class extends Migration
             $table->foreign('order_id')->references('id')->on('commerce_orders')->restrictOnDelete();
             $table->foreign('organization_id')->references('id')->on('organizations')->restrictOnDelete();
             $table->foreign('product_id')->references('id')->on('products')->restrictOnDelete();
+            $table->foreign('entitlement_id')->references('id')->on('entitlements')->restrictOnDelete();
             $table->foreign('prepared_by_user_id')->references('id')->on('users')->restrictOnDelete();
             $table->index(['organization_id', 'product_id']);
+        });
+        Schema::table('kslp_licenses', function (Blueprint $table): void {
+            $table->uuid('commercial_order_id')->nullable()->unique();
+            $table->foreign('commercial_order_id')->references('order_id')->on('cloudos_paid_order_terms')->restrictOnDelete();
         });
     }
 
     public function down(): void
     {
+        Schema::table('kslp_licenses', function (Blueprint $table): void {
+            $table->dropForeign(['commercial_order_id']);
+            $table->dropUnique(['commercial_order_id']);
+            $table->dropColumn('commercial_order_id');
+        });
         Schema::dropIfExists('cloudos_paid_order_terms');
     }
 };
