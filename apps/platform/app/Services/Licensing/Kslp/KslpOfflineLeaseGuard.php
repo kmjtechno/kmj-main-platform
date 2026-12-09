@@ -21,6 +21,8 @@ final class KslpOfflineLeaseGuard
 {
     public const MAX_OFFLINE_SECONDS = 86400;
 
+    public const PAID_OFFLINE_MAX_SECONDS = 300;
+
     private const MAX_TOKEN_BYTES = 16384;
 
     private const CLOCK_SKEW_SECONDS = 5;
@@ -124,6 +126,41 @@ final class KslpOfflineLeaseGuard
         // extend a valid signed lease beyond that ceiling if supplied.
         $graceUntil = $claims['grace_until'] ?? null;
         if ($graceUntil !== null && (! is_int($graceUntil) || $claims['exp'] > $graceUntil)) {
+            throw new DomainException('KSLP_EXPIRED');
+        }
+
+        return $claims;
+    }
+
+    /**
+     * Exact paid CloudOS verification, separate from historical trial leases.
+     * The caller supplies trusted authenticated device/tenant state, not
+     * values taken from the token being verified.
+     *
+     * @param  callable(string): (?string)  $publicKeyForKid
+     * @return array<array-key, mixed>
+     */
+    public function verifyPaid(
+        string $token,
+        callable $publicKeyForKid,
+        string $serverIdentity,
+        string $organizationId,
+        string $activationId,
+        string $licenseId,
+        int $now,
+        int $lastTrustedUnixTime,
+        int $minimumSequence,
+        bool $knownRevoked = false,
+    ): array {
+        $claims = $this->verify($token, $publicKeyForKid, $serverIdentity, $activationId, $licenseId, $now, $lastTrustedUnixTime, $minimumSequence, $knownRevoked);
+        if ($organizationId === '' || $claims['customer_id'] !== $organizationId) {
+            throw new DomainException('KSLP_ACTIVATION_CONFLICT');
+        }
+        if (! in_array($claims['plan'] ?? null, ['professional', 'business'], true)
+            || ($claims['grace_until'] ?? null) !== null) {
+            throw new DomainException('KSLP_MALFORMED');
+        }
+        if ($claims['exp'] - $claims['iat'] > self::PAID_OFFLINE_MAX_SECONDS || $now >= $claims['exp']) {
             throw new DomainException('KSLP_EXPIRED');
         }
 
