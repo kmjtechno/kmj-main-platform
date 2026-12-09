@@ -2,13 +2,20 @@
 
 namespace App\Services\Licensing\Kslp;
 
+use App\Services\Commerce\CloudOSPaidOrderTermPreparation;
+use App\Services\Commerce\CloudOSProductCatalog;
+use App\Services\Commerce\CommercialFulfillmentPolicy;
 use App\Services\Licensing\AutonomousIdeLicenseContract;
 use App\Services\Licensing\OmniDeskLicenseContract;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
+use KMJ\MainPlatform\Entitlements\Models\Entitlement;
+use KMJ\MainPlatform\Entitlements\Services\EntitlementIssuer;
 
 final class KslpLicenseControlPlane
 {
@@ -60,6 +67,105 @@ final class KslpLicenseControlPlane
             $exp = $plan === 'trial' ? $now->copy()->addDays(30) : $now->copy()->addYear();
             DB::table('kslp_licenses')->insert(['id' => $id, 'customer_id' => $customer, 'product' => 'KMJ_CLOUDOS', 'plan' => $plan, 'status' => 'active', 'trial_subject_hash' => $trial, 'sequence' => 1, 'starts_at' => $now, 'expires_at' => $exp, 'grace_until' => $exp->copy()->addDays(7), 'created_at' => $now, 'updated_at' => $now]);
             $this->event($id, $actor, 'issued', $reason, ['plan' => $plan]);
+
+            return $this->license($id);
+        }, 3);
+    }
+
+    /**
+     * Internal initial paid-order issuance. No HTTP route exposes this operation.
+     * Native activation and lease signing for these records remain blocked until
+     * the refund/renewal and signed activation contract is completed.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function issuePreparedPaidOrder(int $actorUserId, string $orderId, string $reason): array
+    {
+        return DB::transaction(function () use ($actorUserId, $orderId, $reason): array {
+            $order = CommercialOrder::query()->whereKey($orderId)->lockForUpdate()->first();
+            if ($order === null || ! DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->exists()) {
+                throw new DomainException('CLOUDOS_PAID_TERM_PREPARATION_REQUIRED');
+            }
+
+            $term = app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason);
+            $organizationId = (string) $term->organization_id;
+            $productId = (string) $term->product_id;
+            $start = CarbonImmutable::parse($term->starts_at, 'UTC')->utc();
+            $end = CarbonImmutable::parse($term->expires_at, 'UTC')->utc();
+            $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
+            if ($policy === null || $policy->capability !== CloudOSProductCatalog::CAPABILITY) {
+                throw new DomainException('CLOUDOS_PAID_PRODUCT_POLICY_REQUIRED');
+            }
+
+            $key = 'commercial-order:'.$orderId;
+            $existing = DB::table('kslp_licenses')->where('commercial_order_id', $orderId)->lockForUpdate()->first();
+            if ($existing !== null || $term->entitlement_id !== null) {
+                $entitlement = Entitlement::query()->whereKey($term->entitlement_id)->first();
+                if ($existing === null || $entitlement === null
+                    || $existing->customer_id !== $organizationId
+                    || $existing->product !== 'KMJ_CLOUDOS'
+                    || $existing->issuer_organization_id !== null
+                    || $existing->plan !== $term->plan
+                    || $existing->status !== 'active'
+                    || $existing->revoked_at !== null
+                    || $existing->grace_until !== null
+                    || CarbonImmutable::parse($existing->starts_at, 'UTC')->getTimestamp() !== $start->getTimestamp()
+                    || CarbonImmutable::parse($existing->expires_at, 'UTC')->getTimestamp() !== $end->getTimestamp()
+                    || $entitlement->organization_id !== $organizationId
+                    || $entitlement->product_id !== $productId
+                    || $entitlement->policy_id !== $policy->getKey()
+                    || $entitlement->capability !== CloudOSProductCatalog::CAPABILITY
+                    || $entitlement->idempotency_key !== $key
+                    || $entitlement->status !== 'active'
+                    || $entitlement->starts_at?->getTimestamp() !== $start->getTimestamp()
+                    || $entitlement->ends_at?->getTimestamp() !== $end->getTimestamp()) {
+                    throw new DomainException('CLOUDOS_PAID_GRANT_LINK_CONFLICT');
+                }
+
+                return (array) $existing;
+            }
+
+            // First-term issuance never converts existing trials, licenses or
+            // unrelated access. Those require an explicit upgrade/renewal flow.
+            if (Entitlement::query()->where('idempotency_key', $key)->exists()
+                || Entitlement::query()->where('organization_id', $organizationId)
+                    ->where('product_id', $productId)->where('status', 'active')
+                    ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+                    ->exists()
+                || DB::table('kslp_licenses')->where('product', 'KMJ_CLOUDOS')
+                    ->whereNull('issuer_organization_id')
+                    ->whereIn('customer_id', [$organizationId, (string) $order->requester_user_id])
+                    ->where('status', 'active')->whereNull('revoked_at')
+                    ->where('expires_at', '>', now())->exists()) {
+                throw new DomainException('CLOUDOS_PAID_EXISTING_ACCESS_REVIEW_REQUIRED');
+            }
+
+            $entitlement = app(EntitlementIssuer::class)->issueForTerm($organizationId, $policy, $key, $start, $end);
+            $id = (string) Str::uuid();
+            $now = now();
+            DB::table('kslp_licenses')->insert([
+                'id' => $id,
+                'customer_id' => $organizationId,
+                'product' => 'KMJ_CLOUDOS',
+                'plan' => $term->plan,
+                'status' => 'active',
+                'commercial_order_id' => $orderId,
+                'sequence' => 1,
+                'starts_at' => $start->format('Y-m-d H:i:s'),
+                'expires_at' => $end->format('Y-m-d H:i:s'),
+                'grace_until' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->update([
+                'entitlement_id' => $entitlement->getKey(),
+            ]);
+            $this->event($id, (string) $actorUserId, 'paid_order_issued', trim($reason), [
+                'order_id' => $orderId,
+                'entitlement_id' => $entitlement->getKey(),
+                'plan' => $term->plan,
+                'period' => $term->period,
+            ]);
 
             return $this->license($id);
         }, 3);
@@ -188,7 +294,7 @@ final class KslpLicenseControlPlane
 
         $license = DB::table('kslp_licenses')
             ->where('id', $licenseId)
-            ->first(['revoked_at', 'status', 'starts_at', 'expires_at', 'issuer_organization_id', 'product']);
+            ->first(['revoked_at', 'status', 'starts_at', 'expires_at', 'issuer_organization_id', 'product', 'commercial_order_id']);
         if ($license === null) {
             throw new DomainException('KSLP_LICENSE_NOT_FOUND');
         }
@@ -335,6 +441,12 @@ final class KslpLicenseControlPlane
      */
     private function assertDelegatedProductActive(object $license, bool $lockIssuer): void
     {
+        // Order-linked native leases must not be issued through the
+        // historical calendar-only path before their lifecycle is complete.
+        if (($license->commercial_order_id ?? null) !== null) {
+            throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_NOT_ENABLED');
+        }
+
         $issuerOrganizationId = $license->issuer_organization_id ?? null;
         if ($issuerOrganizationId === null) {
             return;
@@ -385,9 +497,14 @@ final class KslpLicenseControlPlane
 
         return DB::transaction(function () use ($id, $actor, $action, $reason, $fn) {
             $q = DB::table('kslp_licenses')->where('id', $id);
-            if (! $q->lockForUpdate()->exists()) {
+            $license = $q->lockForUpdate()->first();
+            if ($license === null) {
                 throw new DomainException('KSLP_LICENSE_NOT_FOUND');
-            }$fn($q);
+            }
+            if (($license->commercial_order_id ?? null) !== null && $action !== 'revoked') {
+                throw new DomainException('KSLP_PAID_ORDER_LIFECYCLE_NOT_ENABLED');
+            }
+            $fn($q);
             $this->event($id, $actor, $action, $reason);
 
             return $this->license($id);
