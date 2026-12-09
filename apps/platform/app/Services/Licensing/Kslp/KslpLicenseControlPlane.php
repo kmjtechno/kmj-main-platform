@@ -2,6 +2,7 @@
 
 namespace App\Services\Licensing\Kslp;
 
+use App\Services\Commerce\CloudOSPaidOrderAccess;
 use App\Services\Commerce\CloudOSPaidOrderTermPreparation;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialFulfillmentPolicy;
@@ -122,6 +123,8 @@ final class KslpLicenseControlPlane
                     throw new DomainException('CLOUDOS_PAID_GRANT_LINK_CONFLICT');
                 }
 
+                app(CloudOSPaidOrderAccess::class)->assertEligible($orderId, $organizationId, (string) $existing->id);
+
                 return (array) $existing;
             }
 
@@ -166,6 +169,8 @@ final class KslpLicenseControlPlane
                 'plan' => $term['plan'],
                 'period' => $term['period'],
             ]);
+
+            app(CloudOSPaidOrderAccess::class)->assertEligible($orderId, $organizationId, $id);
 
             return $this->license($id);
         }, 3);
