@@ -518,6 +518,22 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('entitlements', 0);
     }
 
+    public function test_order_retry_requires_original_request_ledger_evidence(): void
+    {
+        $customer = User::factory()->create();
+        $organization = app(OrganizationCreator::class)->create('Retry Evidence Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('retry-evidence-product', 'Retry Evidence Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'request-retry-evidence');
+        $this->assertSame($order->getKey(), $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'request-retry-evidence')->getKey());
+        DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->where('event_type', 'commerce.order.requested')->delete();
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('Existing order request evidence requires review.');
+        $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'request-retry-evidence');
+    }
+
     public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);
