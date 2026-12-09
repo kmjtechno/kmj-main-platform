@@ -90,11 +90,14 @@ final class KslpLicenseControlPlane
                 throw new DomainException('CLOUDOS_PAID_TERM_PREPARATION_REQUIRED');
             }
 
-            $term = (array) app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason, $prepared->previous_order_id);
+            $term = (array) app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason, $prepared->previous_order_id, $prepared->transition);
             $organizationId = (string) $term['organization_id'];
             $productId = (string) $term['product_id'];
             $start = CarbonImmutable::parse($term['starts_at'], 'UTC')->utc();
             $end = CarbonImmutable::parse($term['expires_at'], 'UTC')->utc();
+            if ($start->gt(now())) {
+                throw new DomainException('CLOUDOS_PAID_TERM_NOT_STARTED');
+            }
             $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
             if ($policy === null || $policy->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY) {
                 throw new DomainException('CLOUDOS_PAID_PRODUCT_POLICY_REQUIRED');
@@ -167,6 +170,7 @@ final class KslpLicenseControlPlane
             ]);
             $this->event($id, (string) $actorUserId, 'paid_order_issued', trim($reason), [
                 'previous_order_id' => $term['previous_order_id'],
+                'transition' => $term['transition'],
                 'order_id' => $orderId,
                 'entitlement_id' => $entitlement->getKey(),
                 'plan' => $term['plan'],
