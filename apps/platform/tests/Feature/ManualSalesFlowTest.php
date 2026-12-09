@@ -775,7 +775,26 @@ final class ManualSalesFlowTest extends TestCase
         } catch (\DomainException $exception) {
             self::assertSame('CLOUDOS_PAID_RENEWAL_PREDECESSOR_REQUIRED', $exception->getMessage());
         }
+        DB::table('cloudos_paid_order_terms')->where('order_id', $firstOrder)
+            ->update(['confirmation_sha256' => str_repeat('0', 64)]);
+        try {
+            $prepare->prepare($operator->id, $nextOrder, 'Tampered predecessor', $firstOrder);
+            self::fail('Renewal cannot use altered predecessor payment evidence.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 1);
+        DB::table('cloudos_paid_order_terms')->where('order_id', $firstOrder)
+            ->update(['confirmation_sha256' => hash('sha256', 'initial-renewal-test-UTR')]);
         $prepared = $prepare->prepare($operator->id, $nextOrder, 'Prepare successor', $firstOrder);
+        $competingOrder = $paidOrder('competing-renewal-test');
+        try {
+            $prepare->prepare($operator->id, $competingOrder, 'Competing successor', $firstOrder);
+            self::fail('A predecessor cannot reserve two renewal orders.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_RENEWAL_ALREADY_PREPARED', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 2);
         self::assertSame($firstOrder, $prepared->previous_order_id);
         $next = $control->issuePreparedPaidOrder($operator->id, $nextOrder, 'Issue successor');
         $again = $control->issuePreparedPaidOrder($operator->id, $nextOrder, 'Replay successor');
