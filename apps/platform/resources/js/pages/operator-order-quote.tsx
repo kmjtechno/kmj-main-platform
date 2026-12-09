@@ -53,9 +53,7 @@ export default function OperatorOrderQuote({
         : toMinorUnits(taxText, 'INR');
     const total = subtotal !== null && tax !== null ? subtotal + tax : null;
     const term =
-        paidTermPreview?.status === 'illustration_only'
-            ? paidTermPreview
-            : null;
+        paidTermPreview?.status === 'illustration_only' ? paidTermPreview : null;
     const startDate = formatIstStamp(term?.starts_at);
     const expiryDate = formatIstStamp(term?.expires_at);
     const canApprove =
