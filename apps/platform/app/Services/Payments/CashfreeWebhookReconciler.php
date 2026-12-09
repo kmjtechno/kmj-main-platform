@@ -29,6 +29,7 @@ final class CashfreeWebhookReconciler
         private readonly SandboxPaymentCaptureReader $reader,
         private readonly CommercialOrderService $orders,
         private readonly AcceptedSandboxQuote $quotes,
+        private readonly CashfreeSandboxBindingEvidence $bindings,
     ) {}
 
     /** @return array{reconciled:int, unmatched:int, rejected:int, retry_later:int} */
@@ -114,6 +115,9 @@ final class CashfreeWebhookReconciler
 
         try {
             $credentials = $this->settings->sandboxCredentialSnapshot('cashfree');
+            if (! $this->bindings->matches((string) $link->commercial_order_id, $orderRef, (int) $link->amount_minor, $credentials['revision'])) {
+                return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'BINDING_CREDENTIAL_REVIEW_REQUIRED'];
+            }
             $this->reader->verify('cashfree', $orderRef, $paymentRef, (int) $link->amount_minor, 'INR', $credentials['client_id'], $credentials['client_secret']);
         } catch (DomainException|InvalidArgumentException|ConnectionException) {
             // Unknown, refunded or unavailable provider evidence is never a
@@ -156,6 +160,9 @@ final class CashfreeWebhookReconciler
             }
             if (! hash_equals($credentials['revision'], $revision)) {
                 return $this->retry($event, 'awaiting_provider', 'CREDENTIALS_CHANGED');
+            }
+            if (! $this->bindings->matches((string) $link->commercial_order_id, $orderRef, (int) $link->amount_minor, $revision)) {
+                return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'BINDING_CREDENTIAL_REVIEW_REQUIRED'];
             }
 
             $inbox = DB::table('payment_webhook_events')->where('id', $event['id'])->lockForUpdate()->first();
