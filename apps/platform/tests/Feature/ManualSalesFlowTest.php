@@ -14,6 +14,7 @@ use App\Services\Licensing\CloudOSLicenseEligibility;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use KMJ\MainPlatform\Catalog\Models\Product;
@@ -629,7 +630,7 @@ final class ManualSalesFlowTest extends TestCase
             self::assertSame('KSLP_PAID_ORDER_ACTIVATION_NOT_ENABLED', $exception->getMessage());
         }
         try {
-            $control->renew($license['id'], now()->addYear(), (string) $operator->id, 'Unlinked renewal');
+            $control->renew($license['id'], Carbon::instance(now()->addYear()), (string) $operator->id, 'Unlinked renewal');
             self::fail('A generic renewal must not extend an order-linked term.');
         } catch (\DomainException $exception) {
             self::assertSame('KSLP_PAID_ORDER_LIFECYCLE_NOT_ENABLED', $exception->getMessage());
