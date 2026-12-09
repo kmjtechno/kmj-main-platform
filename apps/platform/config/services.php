@@ -69,7 +69,9 @@ return [
         'enabled' => (bool) env('KMJ_NATIVE_EXTERNAL_MAIL_ENABLED', false),
         // Separate, explicit opt-in: previously enabled sendmail submissions
         // MUST NOT silently change transport during a production release.
-        // Only an owner-reviewed loopback Postfix SMTP pilot may activate.
+        // Owner-reviewed modes: loopback_smtp (legacy only) or native_smtps
+        // (requires independently signed native public release plus actual
+        // external inbox proof). No automatic switch or fallback.
         'transport' => env('KMJ_NATIVE_EXTERNAL_MAIL_TRANSPORT', 'disabled'),
     ],
 
