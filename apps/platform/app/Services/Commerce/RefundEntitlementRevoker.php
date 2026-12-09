@@ -22,6 +22,7 @@ final class RefundEntitlementRevoker
     public function __construct(
         private readonly PlatformStaffAuthority $authority,
         private readonly EntitlementRevoker $revoker,
+        private readonly OrderRefundLedger $refunds,
     ) {}
 
     /** @return array{order_id: string, revoked: int, already_revoked: int} */
@@ -37,16 +38,17 @@ final class RefundEntitlementRevoker
             if ($order === null) {
                 throw new DomainException('REFUND_REVOKE_ORDER_NOT_FOUND');
             }
-            $refunded = (int) DB::table('commerce_order_refund_records')
-                ->where('order_id', $orderId)
-                ->where('organization_id', $order->organization_id)
-                ->where('currency', $order->currency)
-                ->sum('amount_minor');
+            if ($order->status !== 'confirmed' || (int) $order->amount_minor < 1) {
+                throw new DomainException('REFUND_REVOKE_FULL_REFUND_REQUIRED');
+            }
+            $refunded = $this->refunds->verifiedTotal($orderId, (string) $order->organization_id, (string) $order->currency, (int) $order->amount_minor);
+            if ($refunded === null) {
+                throw new DomainException('REFUND_REVOKE_LEDGER_REVIEW_REQUIRED');
+            }
             if ($refunded < 1) {
                 throw new DomainException('REFUND_REVOKE_REFUND_RECORD_REQUIRED');
             }
-            if ($order->status !== 'confirmed' || (int) $order->amount_minor < 1
-                || $refunded !== (int) $order->amount_minor) {
+            if ($refunded !== (int) $order->amount_minor) {
                 throw new DomainException('REFUND_REVOKE_FULL_REFUND_REQUIRED');
             }
 

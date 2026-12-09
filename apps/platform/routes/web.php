@@ -13,6 +13,7 @@ use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Commerce\CommercialFulfillmentPolicy;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\OrderRefundLedger;
 use App\Services\Commerce\ProductionOrderEvidence;
 use App\Services\Commerce\ProductSignups;
 use App\Services\Commerce\PublicProductCatalog;
@@ -793,14 +794,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     ->first()?->getAttribute('payload');
                 $planSelection = is_array($requestEvidence) ? ($requestEvidence['plan_selection'] ?? null) : null;
                 $hasActivePolicy = $policy !== null;
-                $refundedMinor = (int) DB::table('commerce_order_refund_records')
-                    ->where('order_id', $order->getKey())
-                    ->where('organization_id', $organizationId)
-                    ->where('currency', $order->getAttribute('currency'))
-                    ->sum('amount_minor');
+                $refundedMinor = app(OrderRefundLedger::class)->verifiedTotal(
+                    (string) $order->getKey(),
+                    $organizationId,
+                    (string) $order->getAttribute('currency'),
+                    (int) $order->getAttribute('amount_minor'),
+                );
+                $refundReviewRequired = $order->getAttribute('status') === 'confirmed' && $refundedMinor === null;
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
                     app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) === false => 'blocked_payment_evidence',
+                    $refundReviewRequired => 'blocked_refund_review',
                     $refundedMinor >= (int) $order->getAttribute('amount_minor') => 'blocked_refunded',
                     app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $order->getKey(), $organizationId) => 'blocked_term_contract',
                     $activeEntitlement instanceof Entitlement => 'entitled',
@@ -825,7 +829,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                         ->where('product_id', $productId)
                         ->where('status', 'active')
                         ->exists(),
-                    'refunded_minor' => $refundedMinor,
+                    'refunded_minor' => $refundedMinor ?? 0,
+                    'refund_ledger_review_required' => $refundReviewRequired,
                     'can_manage_license' => $activeEntitlement instanceof Entitlement
                         && $capabilities->allows($user->id, $organizationId, 'license.manage'),
                 ];
@@ -930,15 +935,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
             abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
             $organizationId = (string) $commercialOrder->getAttribute('organization_id');
             $productId = (string) $commercialOrder->getAttribute('product_id');
-            abort_if(
-                (int) DB::table('commerce_order_refund_records')
-                    ->where('order_id', $commercialOrder->getKey())
-                    ->where('organization_id', $organizationId)
-                    ->where('currency', $commercialOrder->getAttribute('currency'))
-                    ->sum('amount_minor') >= (int) $commercialOrder->getAttribute('amount_minor'),
-                409,
-                'A fully refunded order cannot issue access.',
+            $refunded = app(OrderRefundLedger::class)->verifiedTotal(
+                (string) $commercialOrder->getKey(),
+                $organizationId,
+                (string) $commercialOrder->getAttribute('currency'),
+                (int) $commercialOrder->getAttribute('amount_minor'),
             );
+            abort_if($refunded === null, 409, 'Refund ledger requires review.');
+            abort_if($refunded >= (int) $commercialOrder->getAttribute('amount_minor'), 409, 'A fully refunded order cannot issue access.');
 
             $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
             abort_if(app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
@@ -996,69 +1000,72 @@ Route::middleware(['auth', 'verified'])->group(function () {
         abort_unless($user instanceof User, 401);
         $access->require($user);
 
-        $commercialOrder = CommercialOrder::query()
-            ->whereKey($order)
-            ->where('status', 'confirmed')
-            ->firstOrFail();
-        abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
-        $organizationId = (string) $commercialOrder->getAttribute('organization_id');
-        $productId = (string) $commercialOrder->getAttribute('product_id');
+        // Keep issuance and refund operations under the same order lock.
+        return DB::transaction(function () use ($order, $user, $capabilities, $licenses, $audit) {
+            $commercialOrder = CommercialOrder::query()
+                ->whereKey($order)
+                ->where('status', 'confirmed')
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
+            $organizationId = (string) $commercialOrder->getAttribute('organization_id');
+            $productId = (string) $commercialOrder->getAttribute('product_id');
 
-        abort_unless($capabilities->allows($user->id, $organizationId, 'license.manage'), 403);
-        $fulfillment = app(CommercialFulfillmentPolicy::class);
-        abort_if($fulfillment->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
-        $policy = $fulfillment->forProduct($productId);
-        abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
-        abort_if(
-            (int) DB::table('commerce_order_refund_records')
-                ->where('order_id', $commercialOrder->getKey())
+            abort_unless($capabilities->allows($user->id, $organizationId, 'license.manage'), 403);
+            $fulfillment = app(CommercialFulfillmentPolicy::class);
+            abort_if($fulfillment->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
+            $policy = $fulfillment->forProduct($productId);
+            abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
+            $refunded = app(OrderRefundLedger::class)->verifiedTotal(
+                (string) $commercialOrder->getKey(),
+                $organizationId,
+                (string) $commercialOrder->getAttribute('currency'),
+                (int) $commercialOrder->getAttribute('amount_minor'),
+            );
+            abort_if($refunded === null, 409, 'Refund ledger requires review.');
+            abort_if($refunded >= (int) $commercialOrder->getAttribute('amount_minor'), 409, 'A fully refunded order cannot issue access.');
+
+            $entitlement = Entitlement::query()
+                ->where('idempotency_key', 'commercial-order:'.$commercialOrder->getKey())
+                ->where('capability', $policy->getAttribute('capability'))
                 ->where('organization_id', $organizationId)
-                ->where('currency', $commercialOrder->getAttribute('currency'))
-                ->sum('amount_minor') >= (int) $commercialOrder->getAttribute('amount_minor'),
-            409,
-            'A fully refunded order cannot issue access.',
-        );
+                ->where('product_id', $productId)
+                ->where('status', 'active')
+                ->whereNull('ends_at')
+                ->oldest('created_at')
+                ->oldest('id')
+                ->firstOrFail();
 
-        $entitlement = Entitlement::query()
-            ->where('idempotency_key', 'commercial-order:'.$commercialOrder->getKey())
-            ->where('capability', $policy->getAttribute('capability'))
-            ->where('organization_id', $organizationId)
-            ->where('product_id', $productId)
-            ->where('status', 'active')
-            ->whereNull('ends_at')
-            ->oldest('created_at')
-            ->oldest('id')
-            ->firstOrFail();
+            $license = $licenses->issue(
+                $organizationId,
+                $productId,
+                $entitlement->getKey(),
+                new ImmutableDateTime('+30 minutes'),
+            );
+            $validation = $licenses->validate($license);
+            $claims = $validation['claims'];
+            $jti = is_array($claims) ? ($claims['jti'] ?? null) : null;
 
-        $license = $licenses->issue(
-            $organizationId,
-            $productId,
-            $entitlement->getKey(),
-            new ImmutableDateTime('+30 minutes'),
-        );
-        $validation = $licenses->validate($license);
-        $claims = $validation['claims'];
-        $jti = is_array($claims) ? ($claims['jti'] ?? null) : null;
+            $audit->record(
+                'sandbox_license.issued',
+                $user->id,
+                $organizationId,
+                is_string($jti) ? $jti : null,
+                'success',
+                [
+                    'entitlement_id' => $entitlement->getKey(),
+                    'commercial_order_id' => $commercialOrder->getKey(),
+                    'source' => 'operator_handoff',
+                ],
+            );
 
-        $audit->record(
-            'sandbox_license.issued',
-            $user->id,
-            $organizationId,
-            is_string($jti) ? $jti : null,
-            'success',
-            [
-                'entitlement_id' => $entitlement->getKey(),
-                'commercial_order_id' => $commercialOrder->getKey(),
-                'source' => 'operator_handoff',
-            ],
-        );
-
-        return redirect()
-            ->route('sandbox-licenses.index')
-            ->with('sandbox_license', [
-                'token' => $license,
-                'validation' => $validation,
-            ]);
+            return redirect()
+                ->route('sandbox-licenses.index')
+                ->with('sandbox_license', [
+                    'token' => $license,
+                    'validation' => $validation,
+                ]);
+        });
     })->name('operator.orders.sandbox-license')->middleware('password.confirm');
 
     Route::get('sandbox-licenses', function (

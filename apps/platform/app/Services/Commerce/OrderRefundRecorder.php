@@ -18,7 +18,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class OrderRefundRecorder
 {
-    public function __construct(private readonly PlatformStaffAuthority $authority) {}
+    public function __construct(
+        private readonly PlatformStaffAuthority $authority,
+        private readonly OrderRefundLedger $refunds,
+    ) {}
 
     /**
      * @return array{id:int,order_id:string,amount_minor:int,refunded_total_minor:int,reused:bool}
@@ -63,21 +66,8 @@ final class OrderRefundRecorder
             }
 
             $existing = DB::table('commerce_order_refund_records')->where('request_key', $requestKey)->first();
-            // Never count historical records belonging to another tenant or
-            // currency, or append to an inconsistent/over-refunded ledger.
-            $ledger = DB::table('commerce_order_refund_records')->where('order_id', $orderId);
-            if ((clone $ledger)->where(function ($query) use ($order): void {
-                $query->where('organization_id', '!=', $order->organization_id)
-                    ->orWhereNull('organization_id')
-                    ->orWhere('currency', '!=', $order->currency)
-                    ->orWhereNull('currency')
-                    ->orWhere('amount_minor', '<=', 0)
-                    ->orWhereNull('amount_minor');
-            })->exists()) {
-                throw new DomainException('REFUND_RECORD_LEDGER_REVIEW_REQUIRED');
-            }
-            $already = (int) $ledger->sum('amount_minor');
-            if ($already < 0 || $already > (int) $order->amount_minor) {
+            $already = $this->refunds->verifiedTotal($orderId, (string) $order->organization_id, (string) $order->currency, (int) $order->amount_minor);
+            if ($already === null) {
                 throw new DomainException('REFUND_RECORD_LEDGER_REVIEW_REQUIRED');
             }
             if ($existing !== null) {

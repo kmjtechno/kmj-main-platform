@@ -21,6 +21,7 @@ type FulfillmentState =
     | 'blocked_no_policy'
     | 'blocked_payment_evidence'
     | 'blocked_term_contract'
+    | 'blocked_refund_review'
     | 'blocked_refunded';
 
 type RecentOrder = {
@@ -34,6 +35,7 @@ type RecentOrder = {
     fulfillment_state: FulfillmentState;
     entitlement_id: string | null;
     refunded_minor: number;
+    refund_ledger_review_required?: boolean;
     can_revoke_refunded_order?: boolean;
     can_manage_license: boolean;
     plan_selection?: {
@@ -87,6 +89,7 @@ const fulfillmentLabels: Record<FulfillmentState, string> = {
     blocked_no_policy: 'Blocked · no active policy',
     blocked_payment_evidence: 'Blocked · sandbox or unverified payment',
     blocked_term_contract: 'Blocked · billing term not supported',
+    blocked_refund_review: 'Blocked · refund ledger review required',
     blocked_refunded: 'Blocked · fully refunded',
 };
 
@@ -626,6 +629,7 @@ export default function Operator({
                                                 </span>
                                             )}
                                             {order.status === 'confirmed' &&
+                                                !order.refund_ledger_review_required &&
                                                 order.amount_minor !== null &&
                                                 order.refunded_minor <
                                                     order.amount_minor && (
@@ -633,7 +637,8 @@ export default function Operator({
                                                         order={order}
                                                     />
                                                 )}
-                                            {order.amount_minor !== null &&
+                                            {!order.refund_ledger_review_required &&
+                                                order.amount_minor !== null &&
                                                 order.amount_minor > 0 &&
                                                 order.refunded_minor ===
                                                     order.amount_minor &&

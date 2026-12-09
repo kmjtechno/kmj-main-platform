@@ -13,9 +13,9 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'manual-revenue-refund-reconciliation-20261209',
         title: 'Commerce: consistent recorded manual gross, refunds and net evidence',
         state: 'active',
-        detail: 'SOURCE ONLY: aggregate manual confirmed INR orders at order grain, exclude gateway sandbox and other currencies, distinguish recorded refunds and net before fees from settlement. Inconsistent historical refund rows suppress net and prevent new refund recording or replay. No live charging, payout or entitlement issuance.',
+        detail: 'SOURCE ONLY: aggregate manual confirmed INR orders at order grain, exclude gateway sandbox and other currencies, distinguish recorded refunds and net before fees from settlement. Inconsistent historical refund rows suppress net and prevent refund recording, replay, access revocation and fulfillment; the dashboard exposes a dedicated review-required state. No live charging, payout or entitlement issuance.',
         evidence:
-            'Consolidated revenue operations branch includes Laravel regressions for multiple refunds, sandbox/currency exclusion and corrupted ledger fail-closed behavior. Exact-head CI, owner review and real accounting reconciliation remain required.',
+            'Consolidated revenue operations branch includes Laravel regressions for multiple refunds, sandbox/currency exclusion and corrupted ledger fail-closed behavior across recording, fulfillment, sandbox handoff and revocation. Exact-head CI, owner review and real accounting reconciliation remain required.',
     },
     {
         id: 'omnidesk-protected-lease-m9-20261208',

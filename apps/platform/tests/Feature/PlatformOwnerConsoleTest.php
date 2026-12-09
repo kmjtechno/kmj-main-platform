@@ -318,6 +318,25 @@ final class PlatformOwnerConsoleTest extends TestCase
                 ->where('metrics.confirmed_inr_refund_review_orders', 1));
     }
 
+    public function test_corrupt_refund_ledger_blocks_fulfillment_and_sandbox_handoff(): void
+    {
+        $owner = $this->createPasskeyOwner();
+        [$order] = $this->createReadyOrder($owner);
+        app(OrderRefundRecorder::class)->record($owner->id, (string) $order->getKey(), 100, 'partial', 'fulfill-review-001');
+        DB::table('commerce_order_refund_records')->where('request_key', 'fulfill-review-001')
+            ->update(['currency' => 'USD']);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('recentOrders.0.fulfillment_state', 'blocked_refund_review')
+                ->where('recentOrders.0.refund_ledger_review_required', true));
+        $url = '/operator/orders/'.$order->getKey();
+        $this->post($url.'/fulfill')->assertStatus(409);
+        $this->post($url.'/sandbox-license')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_passkey_owner_can_idempotently_fulfill_ready_order(): void
     {
         $user = $this->createPasskeyOwner();
