@@ -2,6 +2,7 @@
 
 namespace App\Services\Licensing\Kslp;
 
+use App\Models\User;
 use App\Services\Commerce\CloudOSPaidOrderAccess;
 use App\Services\Commerce\CloudOSPaidOrderTermPreparation;
 use App\Services\Commerce\CloudOSProductCatalog;
@@ -232,6 +233,87 @@ final class KslpLicenseControlPlane
             $this->event($id, $actor, 'delegated_issued', $reason, ['issuer_organization_id' => $issuerOrganizationId, 'product' => $product]);
 
             return $this->license($id);
+        }, 3);
+    }
+
+    /**
+     * Internal authenticated paid-order device binding. No public route or
+     * lease signer is enabled here. Every retry requires fresh possession
+     * proof, and the order lock remains held until the binding commits.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function activatePreparedPaidOrder(
+        User $actor,
+        string $orderId,
+        string $organizationId,
+        string $licenseId,
+        string $serverIdentity,
+        string $machineHash,
+        string $idempotencyKey,
+        string $challengeId,
+        string $nonce,
+        string $proof,
+    ): array {
+        if (! Str::isUuid($orderId) || ! Str::isUuid($organizationId)
+            || ! Str::isUuid($licenseId) || ! Str::isUuid($challengeId)
+            || preg_match('/\\A[a-f0-9]{64}\\z/D', $machineHash) !== 1
+            || preg_match('/\\A[A-Za-z0-9._:-]{8,128}\\z/D', $idempotencyKey) !== 1) {
+            throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_DENIED');
+        }
+
+        return DB::transaction(function () use ($actor, $orderId, $organizationId, $licenseId, $serverIdentity, $machineHash, $idempotencyKey, $challengeId, $nonce, $proof): array {
+            $order = CommercialOrder::query()->whereKey($orderId)->where('organization_id', $organizationId)
+                ->lockForUpdate()->first();
+            if ($order === null) {
+                throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_DENIED');
+            }
+            $member = DB::table('organization_memberships')->where('organization_id', $organizationId)
+                ->where('user_id', $actor->getKey())->lockForUpdate()->first();
+            $currentActor = User::query()->find($actor->getKey());
+            if (! $currentActor instanceof User || ! $currentActor->hasVerifiedEmail()
+                || $member === null || ! in_array($member->role, ['owner', 'admin'], true)) {
+                throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_DENIED');
+            }
+
+            app(CloudOSPaidOrderAccess::class)->assertEligible($orderId, $organizationId, $licenseId);
+            $existing = DB::table('kslp_activations')->where('idempotency_key', $idempotencyKey)->first();
+            if ($existing !== null) {
+                KslpActivationReplayGuard::requireMatch((array) $existing, $licenseId, $serverIdentity, $machineHash);
+            }
+            $active = DB::table('kslp_activations')->where('license_id', $licenseId)
+                ->whereNull('deactivated_at')->limit(2)->get();
+            if ($active->count() > 1) {
+                throw new DomainException('KSLP_ACTIVATION_CONFLICT');
+            }
+            $binding = $active->first();
+            if ($binding !== null) {
+                KslpActivationReplayGuard::requireMatch((array) $binding, $licenseId, $serverIdentity, $machineHash);
+            }
+
+            app(KslpActivationProof::class)->consume($challengeId, $licenseId, $serverIdentity, $nonce, $proof);
+            if ($existing !== null || $binding !== null) {
+                return (array) ($existing ?? $binding);
+            }
+
+            $id = (string) Str::uuid();
+            $now = now();
+            DB::table('kslp_activations')->insert([
+                'id' => $id,
+                'license_id' => $licenseId,
+                'server_identity' => $serverIdentity,
+                'machine_identity_hash' => $machineHash,
+                'idempotency_key' => $idempotencyKey,
+                'activated_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->event($licenseId, 'customer:'.$currentActor->getKey(), 'paid_order_device_bound', null, [
+                'order_id' => $orderId,
+                'activation_id' => $id,
+            ]);
+
+            return (array) DB::table('kslp_activations')->where('id', $id)->firstOrFail();
         }, 3);
     }
 
