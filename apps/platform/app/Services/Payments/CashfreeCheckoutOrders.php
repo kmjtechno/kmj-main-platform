@@ -26,6 +26,7 @@ final class CashfreeCheckoutOrders
         private readonly AcceptedSandboxQuote $quotes,
         private readonly PlatformOwnerAccess $owners,
         private readonly OrganizationCapabilityContext $capabilities,
+        private readonly CashfreeSandboxBindingEvidence $bindings,
     ) {}
 
     /** @return array{provider_order_id:string,amount_minor:int,currency:string} */
@@ -57,6 +58,15 @@ final class CashfreeCheckoutOrders
                     || $existing->currency !== 'INR' || (int) $existing->amount_minor !== $amount
                     || $intent === null || $intent->creation_status !== 'linked'
                     || $intent->currency !== 'INR' || (int) $intent->amount_minor !== $amount) {
+                    throw new DomainException('CASHFREE_SANDBOX_LINK_REVIEW_REQUIRED');
+                }
+
+                try {
+                    $revision = $this->settings->sandboxCredentialSnapshot('cashfree')['revision'];
+                } catch (InvalidArgumentException) {
+                    throw new DomainException('CASHFREE_SANDBOX_CREDENTIALS_NOT_READY');
+                }
+                if (! $this->bindings->matches($orderId, $providerOrderId, $amount, $revision)) {
                     throw new DomainException('CASHFREE_SANDBOX_LINK_REVIEW_REQUIRED');
                 }
 
@@ -142,6 +152,7 @@ final class CashfreeCheckoutOrders
             ]);
             DB::table('commerce_provider_order_intents')->where('id', $intent->id)
                 ->update(['creation_status' => 'linked', 'updated_at' => now()]);
+            $this->bindings->record((int) $actor->getKey(), $orderId, $providerOrderId, $amount, $revision);
 
             return $this->shape($providerOrderId, $amount);
         }, 3);
