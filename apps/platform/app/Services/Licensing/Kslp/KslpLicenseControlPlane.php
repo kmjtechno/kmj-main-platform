@@ -87,38 +87,38 @@ final class KslpLicenseControlPlane
                 throw new DomainException('CLOUDOS_PAID_TERM_PREPARATION_REQUIRED');
             }
 
-            $term = app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason);
-            $organizationId = (string) $term->organization_id;
-            $productId = (string) $term->product_id;
-            $start = CarbonImmutable::parse($term->starts_at, 'UTC')->utc();
-            $end = CarbonImmutable::parse($term->expires_at, 'UTC')->utc();
+            $term = (array) app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason);
+            $organizationId = (string) $term['organization_id'];
+            $productId = (string) $term['product_id'];
+            $start = CarbonImmutable::parse($term['starts_at'], 'UTC')->utc();
+            $end = CarbonImmutable::parse($term['expires_at'], 'UTC')->utc();
             $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
-            if ($policy === null || $policy->capability !== CloudOSProductCatalog::CAPABILITY) {
+            if ($policy === null || $policy->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY) {
                 throw new DomainException('CLOUDOS_PAID_PRODUCT_POLICY_REQUIRED');
             }
 
             $key = 'commercial-order:'.$orderId;
             $existing = DB::table('kslp_licenses')->where('commercial_order_id', $orderId)->lockForUpdate()->first();
-            if ($existing !== null || $term->entitlement_id !== null) {
-                $entitlement = Entitlement::query()->whereKey($term->entitlement_id)->first();
+            if ($existing !== null || $term['entitlement_id'] !== null) {
+                $entitlement = Entitlement::query()->whereKey($term['entitlement_id'])->first();
                 if ($existing === null || $entitlement === null
                     || $existing->customer_id !== $organizationId
                     || $existing->product !== 'KMJ_CLOUDOS'
                     || $existing->issuer_organization_id !== null
-                    || $existing->plan !== $term->plan
+                    || $existing->plan !== $term['plan']
                     || $existing->status !== 'active'
                     || $existing->revoked_at !== null
                     || $existing->grace_until !== null
                     || CarbonImmutable::parse($existing->starts_at, 'UTC')->getTimestamp() !== $start->getTimestamp()
                     || CarbonImmutable::parse($existing->expires_at, 'UTC')->getTimestamp() !== $end->getTimestamp()
-                    || $entitlement->organization_id !== $organizationId
-                    || $entitlement->product_id !== $productId
-                    || $entitlement->policy_id !== $policy->getKey()
-                    || $entitlement->capability !== CloudOSProductCatalog::CAPABILITY
-                    || $entitlement->idempotency_key !== $key
-                    || $entitlement->status !== 'active'
-                    || $entitlement->starts_at?->getTimestamp() !== $start->getTimestamp()
-                    || $entitlement->ends_at?->getTimestamp() !== $end->getTimestamp()) {
+                    || $entitlement->getAttribute('organization_id') !== $organizationId
+                    || $entitlement->getAttribute('product_id') !== $productId
+                    || $entitlement->getAttribute('policy_id') !== $policy->getKey()
+                    || $entitlement->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY
+                    || $entitlement->getAttribute('idempotency_key') !== $key
+                    || $entitlement->getAttribute('status') !== 'active'
+                    || $entitlement->getAttribute('starts_at')?->getTimestamp() !== $start->getTimestamp()
+                    || $entitlement->getAttribute('ends_at')?->getTimestamp() !== $end->getTimestamp()) {
                     throw new DomainException('CLOUDOS_PAID_GRANT_LINK_CONFLICT');
                 }
 
@@ -134,7 +134,7 @@ final class KslpLicenseControlPlane
                     ->exists()
                 || DB::table('kslp_licenses')->where('product', 'KMJ_CLOUDOS')
                     ->whereNull('issuer_organization_id')
-                    ->whereIn('customer_id', [$organizationId, (string) $order->requester_user_id])
+                    ->whereIn('customer_id', [$organizationId, (string) $order->getAttribute('requester_user_id')])
                     ->where('status', 'active')->whereNull('revoked_at')
                     ->where('expires_at', '>', now())->exists()) {
                 throw new DomainException('CLOUDOS_PAID_EXISTING_ACCESS_REVIEW_REQUIRED');
@@ -147,7 +147,7 @@ final class KslpLicenseControlPlane
                 'id' => $id,
                 'customer_id' => $organizationId,
                 'product' => 'KMJ_CLOUDOS',
-                'plan' => $term->plan,
+                'plan' => $term['plan'],
                 'status' => 'active',
                 'commercial_order_id' => $orderId,
                 'sequence' => 1,
@@ -163,8 +163,8 @@ final class KslpLicenseControlPlane
             $this->event($id, (string) $actorUserId, 'paid_order_issued', trim($reason), [
                 'order_id' => $orderId,
                 'entitlement_id' => $entitlement->getKey(),
-                'plan' => $term->plan,
-                'period' => $term->period,
+                'plan' => $term['plan'],
+                'period' => $term['period'],
             ]);
 
             return $this->license($id);
