@@ -6,6 +6,7 @@ use App\Models\LicenseAuditEvent;
 use App\Models\User;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\OrderRefundRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -288,7 +289,7 @@ final class PlatformOwnerConsoleTest extends TestCase
     {
         $owner = $this->createPasskeyOwner();
         [$order, $organization, $product] = $this->createReadyOrder($owner);
-        $recorder = app(\App\Services\Commerce\OrderRefundRecorder::class);
+        $recorder = app(OrderRefundRecorder::class);
         $recorder->record($owner->id, (string) $order->getKey(), 1000, 'partial', 'revenue-refund-1');
         $recorder->record($owner->id, (string) $order->getKey(), 900, 'partial', 'revenue-refund-2');
 
