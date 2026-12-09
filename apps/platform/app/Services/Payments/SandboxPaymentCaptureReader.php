@@ -59,13 +59,15 @@ final class SandboxPaymentCaptureReader
                 throw new DomainException('SANDBOX_CAPTURE_INVALID_INPUT');
             }
 
-            $response = Http::acceptJson()->timeout(10)->connectTimeout(5)
+            $client = Http::acceptJson()->timeout(10)->connectTimeout(5)
                 ->withoutRedirecting()
                 ->withHeaders([
                     'x-api-version' => '2025-01-01',
                     'x-client-id' => $clientId,
                     'x-client-secret' => $clientSecret,
-                ])->get('https://sandbox.cashfree.com/pg/orders/'.$orderId.'/payments/'.$paymentId);
+                ]);
+            $url = 'https://sandbox.cashfree.com/pg/orders/'.$orderId;
+            $response = $client->get($url.'/payments/'.$paymentId);
             $body = $response->json();
             $matched = $response->successful() && is_array($body)
                 && ($body['entity'] ?? null) === 'payment'
@@ -77,6 +79,25 @@ final class SandboxPaymentCaptureReader
                 && ($body['order_currency'] ?? null) === $currency
                 && $this->minor($body['payment_amount'] ?? null) === $amountMinor
                 && $this->minor($body['order_amount'] ?? null) === $amountMinor;
+            if ($matched) {
+                // Cashfree's payment success alone does not prove that the
+                // merchant order is paid or that no refunds have been made.
+                $orderResponse = $client->get($url);
+                $order = $orderResponse->json();
+                $matched = $orderResponse->successful() && is_array($order)
+                    && ($order['entity'] ?? null) === 'order'
+                    && ($order['order_id'] ?? null) === $orderId
+                    && ($order['order_status'] ?? null) === 'PAID'
+                    && ($order['order_currency'] ?? null) === $currency
+                    && $this->minor($order['order_amount'] ?? null) === $amountMinor;
+            }
+            if ($matched) {
+                $refundResponse = $client->get($url.'/refunds');
+                // Require the explicit empty JSON array, not an empty object,
+                // null, malformed payload or an unknown refund status.
+                $matched = $refundResponse->successful()
+                    && json_decode($refundResponse->body()) === [];
+            }
         } else {
             throw new DomainException('SANDBOX_CAPTURE_INVALID_INPUT');
         }
