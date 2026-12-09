@@ -161,9 +161,9 @@ export default function OperatorMailSmtp({
                     <Mail className="size-7 text-red-400" />
                     <h1 className="mt-3 text-2xl font-bold">SMTP settings</h1>
                     <p className="mt-2 text-sm text-slate-300">
-                        Outbound transport: Postfix, Brevo or KMJ Native.
-                        These settings do not activate public Mail Engine
-                        listeners or change inbound routing.
+                        Outbound transport: Postfix, Brevo or KMJ Native. These
+                        settings do not activate public Mail Engine listeners or
+                        change inbound routing.
                     </p>
                 </header>
                 {(status || error) && (
@@ -216,9 +216,7 @@ export default function OperatorMailSmtp({
                             <p className="text-muted-foreground text-xs">
                                 SMTP host
                             </p>
-                            <strong>
-                                {hostByProfile[profile]}
-                            </strong>
+                            <strong>{hostByProfile[profile]}</strong>
                         </div>
                         <div className="rounded-xl border p-3">
                             <p className="text-muted-foreground text-xs">
@@ -234,9 +232,7 @@ export default function OperatorMailSmtp({
                             <p className="text-muted-foreground text-xs">
                                 Authentication
                             </p>
-                            <strong>
-                                {authenticationByProfile[profile]}
-                            </strong>
+                            <strong>{authenticationByProfile[profile]}</strong>
                         </div>
                         <div className="rounded-xl border p-3">
                             <p className="text-muted-foreground text-xs">
