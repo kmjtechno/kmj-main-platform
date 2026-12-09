@@ -493,6 +493,31 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('entitlements', 0);
     }
 
+    public function test_mismatched_request_product_or_actor_blocks_legacy_fulfillment(): void
+    {
+        $operator = $this->createPasskeyOwner();
+        $other = User::factory()->create();
+        $organization = app(OrganizationCreator::class)->create('Evidence Buyer', $operator->id);
+        $product = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $operator->id, 'mismatched-term-evidence');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'MISMATCHED-EVIDENCE-UTR');
+        $ledger = DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->where('event_type', 'commerce.order.requested');
+        $original = (clone $ledger)->first();
+        self::assertNotNull($original);
+        (clone $ledger)->update(['payload' => json_encode(['product_id' => 'other-product', 'status' => 'requested'], JSON_THROW_ON_ERROR)]);
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
+
+        (clone $ledger)->update(['payload' => $original->payload, 'actor_user_id' => $other->id]);
+        $this->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);
