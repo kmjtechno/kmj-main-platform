@@ -4,6 +4,16 @@ import { rupees } from '@/lib/price-labels';
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+type PaidTermPreview =
+    | {
+          status: 'illustration_only';
+          plan: string;
+          period: string;
+          starts_at: string;
+          expires_at: string;
+      }
+    | { status: 'review_required' };
+
 type Props = {
     order: {
         id: string;
@@ -18,16 +28,7 @@ type Props = {
         subtotal_minor: number;
     } | null;
     accepted: boolean;
-    paidTermPreview:
-        | {
-              status: 'illustration_only';
-              plan: string;
-              period: string;
-              starts_at: string;
-              expires_at: string;
-          }
-        | { status: 'review_required' }
-        | null;
+    paidTermPreview: PaidTermPreview | null;
     quote: {
         subtotal_minor: number;
         tax_minor: number;
@@ -227,16 +228,14 @@ export default function OperatorOrderQuote({
                                     </div>
                                 </dl>
                                 <p className="text-muted-foreground text-sm">
-                                    Read-only calculation from the accepted
-                                    order. This does not approve a service
-                                    start, grant access or issue a license.
+                                    Read-only estimate. No service start,
+                                    access or license is authorized.
                                 </p>
                             </>
                         ) : (
                             <p role="status" className="text-sm">
-                                Paid term unavailable. Review the product,
-                                accepted quote, payment and refund evidence.
-                                No access can be granted from this preview.
+                                Review the order and refund evidence.
+                                Paid term unavailable; access remains blocked.
                             </p>
                         )}
                     </section>
