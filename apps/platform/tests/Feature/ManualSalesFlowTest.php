@@ -689,7 +689,19 @@ final class ManualSalesFlowTest extends TestCase
         [$challengeId, $nonce, $signature] = $makeProof();
         $token = $control->leasePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $binding['id'], $challengeId, $nonce, $signature, $nativeSigner);
         $now = now()->getTimestamp();
-        $claims = app(KslpOfflineLeaseGuard::class)->verify($token, fn (string $key): ?string => $key === $kid ? $public : null, $server, $binding['id'], $license['id'], $now, $now, 1);
+        $claims = app(KslpOfflineLeaseGuard::class)->verifyPaid($token, fn (string $key): ?string => $key === $kid ? $public : null, $server, $organization->getKey(), $binding['id'], $license['id'], $now, $now, 1);
+        try {
+            app(KslpOfflineLeaseGuard::class)->verifyPaid($token, fn (string $key): ?string => $key === $kid ? $public : null, $server, 'foreign-organization', $binding['id'], $license['id'], $now, $now, 1);
+            self::fail('An authentic paid lease cannot be reused by another organization.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_ACTIVATION_CONFLICT', $exception->getMessage());
+        }
+        try {
+            app(KslpOfflineLeaseGuard::class)->verifyPaid($token, fn (string $key): ?string => $key === $kid ? $public : null, $server, $organization->getKey(), $binding['id'], $license['id'], $now + 300, $now, 1);
+            self::fail('A paid lease is invalid at its exact expiry.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_EXPIRED', $exception->getMessage());
+        }
         self::assertSame($organization->getKey(), $claims['customer_id']);
         self::assertSame(300, $claims['exp'] - $claims['iat']);
         self::assertNull($claims['grace_until']);
