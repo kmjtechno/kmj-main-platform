@@ -10,6 +10,22 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'omnidesk-protected-lease-m9-20261208',
+        title: 'OmniDesk M9: guarded, product-scoped signed activation and renewal',
+        state: 'active',
+        detail: 'SOURCE ONLY, DEFAULT DENY: the consolidated revenue candidate ports the transactional OmniDesk activation and one-time lease renewal service from PR #1425. The client-facing API still returns ISSUANCE_NOT_CONFIGURED until verified tenant authorization and a separately owner-provisioned protected Ed25519 signer are present. The signing key must be OmniDesk scoped, active and time-bounded.',
+        evidence:
+            'Seven exact source and test blobs from reviewed #1425, with unchanged base files independently matched against current main, are integrated alongside the refund replay correction in #1437. Combined exact-head CI and fresh review, independent DB lock and seat policy review, protected signer provisioning, PHP-to-Rust vector, two physical Windows peers, staging and Elite-only release remain required. No production issuance or new release is claimed.',
+    },
+    {
+        id: 'refund-record-replay-integrity-20261209',
+        title: 'Commerce: bind refund replay to the original recorded evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: refund recording rejects altered reason, provider reference or actor on request-key reuse, and duplicate non-null external refund references for the same order under its existing transaction lock. Exact retries remain idempotent. No provider refund, settlement or entitlement change.',
+        evidence:
+            'PR #1437 adds two feature regressions. Previous source head passed nine checks including Laravel and PostgreSQL; the delivery-progress gate required this milestone. Fresh exact-head CI and owner review are required. Cross-order reference identity and atomic paid fulfillment remain unverified.',
+    },
+    {
         id: 'kmj-native-mail-platform-handoff-20261209',
         title: 'KMJ Mail: default-off native SMTP with owner and receipt-gated handoff',
         state: 'active',

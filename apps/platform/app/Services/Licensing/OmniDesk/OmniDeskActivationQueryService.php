@@ -33,21 +33,45 @@ final class OmniDeskActivationQueryService
         }
         if ($license['revoked_at'] !== null || (string) $license['status'] === 'revoked') {
             $reasonCodes[] = 'LICENSE_REVOKED';
+        } elseif ((string) $license['status'] !== 'active') {
+            // The shared CloudOS-oriented KSLP state helper considers dates
+            // but does not independently reject a paused OmniDesk license.
+            $reasonCodes[] = 'LICENSE_INACTIVE';
+        }
+        if ($license['starts_at'] === null || now()->lt($license['starts_at'])) {
+            $reasonCodes[] = 'LICENSE_NOT_YET_ACTIVE';
+        }
+        if ((int) $binding['current_sequence'] < 1
+            || ! is_string($binding['current_jti'])
+            || trim($binding['current_jti']) === '') {
+            // bind() creates a row at sequence 0 BEFORE an actual signed lease
+            // exists. Never present this unsent activation as licensed/ACTIVE.
+            $reasonCodes[] = 'LEASE_NOT_ISSUED';
         }
 
-        $entitlementRow = DB::table('entitlements')
+        // Revocation/plan changes after activation must not turn a stale
+        // binding into an apparently ACTIVE OmniDesk license.
+        $productId = Product::query()
+            ->where('slug', OmniDeskLicenseContract::PRODUCT_SLUG)
+            ->value('id');
+        $entitlementRow = $productId === null ? null : DB::table('entitlements')
             ->where('id', $binding['entitlement_id'])
             ->where('organization_id', $principal->organizationId)
-            ->first();
+            ->where('product_id', $productId)
+            ->where('capability', OmniDeskLicenseContract::CAPABILITY)
+            ->first(['status', 'starts_at', 'ends_at']);
 
         if ($entitlementRow === null) {
             $reasonCodes[] = 'ENTITLEMENT_INACTIVE';
         } else {
-            /** @var array{status:string,ends_at:mixed} $entitlement */
+            /** @var array{status:string,starts_at:mixed,ends_at:mixed} $entitlement */
             $entitlement = (array) $entitlementRow;
+            $now = now();
             if ((string) $entitlement['status'] !== 'active') {
                 $reasonCodes[] = 'ENTITLEMENT_REVOKED';
-            } elseif ($entitlement['ends_at'] !== null && now()->gte($entitlement['ends_at'])) {
+            } elseif ($entitlement['starts_at'] === null || $now->lt($entitlement['starts_at'])) {
+                $reasonCodes[] = 'ENTITLEMENT_NOT_YET_ACTIVE';
+            } elseif ($entitlement['ends_at'] !== null && $now->gte($entitlement['ends_at'])) {
                 $reasonCodes[] = 'ENTITLEMENT_EXPIRED';
             }
         }
@@ -188,7 +212,8 @@ final class OmniDeskActivationQueryService
      *     activation_id:string,
      *     entitlement_id:string,
      *     organization_id:string,
-     *     current_sequence:int|string
+     *     current_sequence:int|string,
+     *     current_jti:?string
      *   },
      *   1:array{
      *     id:string,
@@ -198,7 +223,8 @@ final class OmniDeskActivationQueryService
      *   2:array{
      *     id:string,
      *     status:string,
-     *     revoked_at:mixed
+     *     revoked_at:mixed,
+     *     starts_at:mixed
      *   }
      * }
      */
@@ -207,11 +233,12 @@ final class OmniDeskActivationQueryService
         OmniDeskApiPrincipal $principal,
         bool $lock = false,
     ): array {
+        if ($lock) {
+            return $this->lockedRecordsForPrincipal($activationId, $principal);
+        }
+
         $bindingQuery = DB::table('omnidesk_activation_bindings')
             ->where('activation_id', $activationId);
-        if ($lock) {
-            $bindingQuery->lockForUpdate();
-        }
         $bindingRow = $bindingQuery->first();
 
         if ($bindingRow === null) {
@@ -221,7 +248,8 @@ final class OmniDeskActivationQueryService
          *   activation_id:string,
          *   entitlement_id:string,
          *   organization_id:string,
-         *   current_sequence:int|string
+         *   current_sequence:int|string,
+         *   current_jti:?string
          * } $binding
          */
         $binding = (array) $bindingRow;
@@ -231,9 +259,6 @@ final class OmniDeskActivationQueryService
 
         $activationQuery = DB::table('kslp_activations')
             ->where('id', $activationId);
-        if ($lock) {
-            $activationQuery->lockForUpdate();
-        }
         $activationRow = $activationQuery->first();
         if ($activationRow === null) {
             throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
@@ -245,14 +270,75 @@ final class OmniDeskActivationQueryService
             ->where('id', $activation['license_id'])
             ->where('customer_id', $principal->organizationId)
             ->where('product', OmniDeskLicenseContract::PRODUCT_ID);
-        if ($lock) {
-            $licenseQuery->lockForUpdate();
-        }
         $licenseRow = $licenseQuery->first();
         if ($licenseRow === null) {
             throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
         }
-        /** @var array{id:string,status:string,revoked_at:mixed} $license */
+        /** @var array{id:string,status:string,revoked_at:mixed,starts_at:mixed} $license */
+        $license = (array) $licenseRow;
+
+        return [$binding, $activation, $license];
+    }
+
+    /**
+     * Acquire locks in the same order as OmniDeskActivationBindingStore::advanceLease:
+     * license -> activation -> binding. Non-locking lookups are identifiers
+     * only and MUST be rechecked after the authoritative locks are held.
+     *
+     * @return array{array{activation_id:string,entitlement_id:string,organization_id:string,current_sequence:int|string,current_jti:?string},array{id:string,license_id:string,deactivated_at:mixed},array{id:string,status:string,revoked_at:mixed,starts_at:mixed}}
+     */
+    private function lockedRecordsForPrincipal(
+        string $activationId,
+        OmniDeskApiPrincipal $principal,
+    ): array {
+        $previewBinding = DB::table('omnidesk_activation_bindings')
+            ->where('activation_id', $activationId)
+            ->first(['organization_id']);
+        if ($previewBinding === null
+            || ! hash_equals((string) $previewBinding->organization_id, $principal->organizationId)) {
+            throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
+        }
+
+        $previewActivation = DB::table('kslp_activations')
+            ->where('id', $activationId)
+            ->first(['license_id']);
+        if ($previewActivation === null) {
+            throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
+        }
+
+        $licenseRow = DB::table('kslp_licenses')
+            ->where('id', $previewActivation->license_id)
+            ->where('customer_id', $principal->organizationId)
+            ->where('product', OmniDeskLicenseContract::PRODUCT_ID)
+            ->lockForUpdate()
+            ->first();
+        if ($licenseRow === null) {
+            throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
+        }
+
+        $activationRow = DB::table('kslp_activations')
+            ->where('id', $activationId)
+            ->where('license_id', $licenseRow->id)
+            ->lockForUpdate()
+            ->first();
+        if ($activationRow === null) {
+            throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
+        }
+
+        $bindingRow = DB::table('omnidesk_activation_bindings')
+            ->where('activation_id', $activationId)
+            ->where('organization_id', $principal->organizationId)
+            ->lockForUpdate()
+            ->first();
+        if ($bindingRow === null) {
+            throw new DomainException('OMNIDESK_ACTIVATION_NOT_FOUND');
+        }
+
+        /** @var array{activation_id:string,entitlement_id:string,organization_id:string,current_sequence:int|string,current_jti:?string} $binding */
+        $binding = (array) $bindingRow;
+        /** @var array{id:string,license_id:string,deactivated_at:mixed} $activation */
+        $activation = (array) $activationRow;
+        /** @var array{id:string,status:string,revoked_at:mixed,starts_at:mixed} $license */
         $license = (array) $licenseRow;
 
         return [$binding, $activation, $license];
