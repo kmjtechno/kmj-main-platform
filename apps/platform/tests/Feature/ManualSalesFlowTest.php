@@ -731,6 +731,68 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('kslp_license_events', 3);
     }
 
+    public function test_expired_paid_term_renews_only_with_an_explicit_new_order(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Renewal Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        DB::table('plans')->where('product_id', $product->getKey())
+            ->where('code', 'cloudos.professional')
+            ->update(['features' => json_encode(['hosting' => true], JSON_THROW_ON_ERROR)]);
+        $selection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Professional', 'monthly', 1);
+        $orders = app(CommercialOrderService::class);
+        $prepare = app(CloudOSPaidOrderTermPreparation::class);
+        $control = app(KslpLicenseControlPlane::class);
+        $paidOrder = function (string $key) use ($orders, $organization, $product, $customer, $operator, $selection): string {
+            $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, $key, $selection);
+            $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+            $orders->acceptQuote($order->getKey(), $customer->id, 58882);
+            $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, $key.'-UTR');
+
+            return (string) $order->getKey();
+        };
+
+        $this->travelTo(Carbon::parse('2027-01-31 12:00:00', 'Asia/Kolkata'));
+        $firstOrder = $paidOrder('initial-renewal-test');
+        $prepare->prepare($operator->id, $firstOrder, 'Prepare initial term');
+        $first = $control->issuePreparedPaidOrder($operator->id, $firstOrder, 'Issue initial term');
+
+        $this->travelTo(Carbon::parse('2027-02-15 12:00:00', 'Asia/Kolkata'));
+        $earlyOrder = $paidOrder('early-renewal-test');
+        try {
+            $prepare->prepare($operator->id, $earlyOrder, 'Early successor', $firstOrder);
+            self::fail('Overlapping paid terms must be denied.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID', $exception->getMessage());
+        }
+
+        $this->travelTo(Carbon::parse('2027-03-01 12:00:00', 'Asia/Kolkata'));
+        $nextOrder = $paidOrder('successor-renewal-test');
+        try {
+            $prepare->prepare($operator->id, $nextOrder, 'Unlinked successor');
+            self::fail('Renewal must name the exact previous paid order.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_RENEWAL_PREDECESSOR_REQUIRED', $exception->getMessage());
+        }
+        $prepared = $prepare->prepare($operator->id, $nextOrder, 'Prepare successor', $firstOrder);
+        self::assertSame($firstOrder, $prepared->previous_order_id);
+        $next = $control->issuePreparedPaidOrder($operator->id, $nextOrder, 'Issue successor');
+        $again = $control->issuePreparedPaidOrder($operator->id, $nextOrder, 'Replay successor');
+        self::assertSame($next['id'], $again['id']);
+        self::assertNotSame($first['id'], $next['id']);
+        self::assertSame($first['expires_at'], DB::table('kslp_licenses')->where('id', $first['id'])->value('expires_at'));
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 2);
+        $this->assertDatabaseCount('entitlements', 2);
+        $this->assertDatabaseCount('kslp_licenses', 2);
+        $this->assertDatabaseCount('kslp_activations', 0);
+
+        $another = $paidOrder('duplicate-renewal-test');
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        $prepare->prepare($operator->id, $another, 'Reuse old predecessor', $firstOrder);
+    }
+
     public function test_order_retry_requires_original_request_ledger_evidence(): void
     {
         $customer = User::factory()->create();
