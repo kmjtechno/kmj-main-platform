@@ -87,6 +87,8 @@ return [
             'kmj_requires_credentials' => true,
             'kmj_required_sender_domain' => 'kmjtechno.com',
             'kmj_required_host' => 'mail.kmjtechno.com',
+            'kmj_requires_external_delivery_proof' => true,
+            'kmj_external_delivery_verified' => env('KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false),
             'kmj_activation_confirmed' => env('KMJ_NATIVE_MAIL_ACTIVATED', false),
         ],
 
