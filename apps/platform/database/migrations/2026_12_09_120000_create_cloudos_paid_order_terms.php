@@ -14,6 +14,7 @@ return new class extends Migration
             $table->uuid('product_id');
             $table->uuid('entitlement_id')->nullable()->unique();
             $table->uuid('previous_order_id')->nullable()->unique();
+            $table->string('transition', 24)->default('standard');
             $table->unsignedBigInteger('prepared_by_user_id');
             $table->string('plan', 32);
             $table->string('period', 16);
