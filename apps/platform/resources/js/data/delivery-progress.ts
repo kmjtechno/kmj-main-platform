@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kmj-native-mail-platform-handoff-20261209',
+        title: 'KMJ Mail: default-off native SMTP handoff and proof-gated owner transport',
+        state: 'active',
+        detail: 'SOURCE ONLY: a separate owner-gated KMJ native SMTPS configuration targets mail.kmjtechno.com:465. Registration and owner/staff external outbound require independent delivery evidence and explicit owner activation. Existing legacy Postfix and Brevo profiles are not silently replaced, nor are old queued messages rerouted. The native public listener is NOT active.',
+        evidence:
+            'Main Platform PR #1433 adds pinned mailer configuration, admin selection/readiness gates, PHP feature/unit regressions and UI. Independent review, complete exact-head CI, real external recipient evidence, historical mailbox/queue reconciliation, signed Elite public cutover/rollback, and guarded Platform production release are still pending. Production services and DNS have not been modified.',
+    },
+    {
         id: 'server-published-plan-selection-20261208',
         title: 'Commerce: immutable server-priced purchase plan selection',
         state: 'active',
