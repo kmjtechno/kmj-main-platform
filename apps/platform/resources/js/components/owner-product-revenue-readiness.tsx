@@ -26,6 +26,7 @@ export default function OwnerProductRevenueReadiness({
     const products = snapshot?.products ?? [];
     const selected =
         products.find((product) => product.slug === slug) ?? products[0];
+    const capabilities = selected?.eligible_capabilities ?? [];
 
     return (
         <section
@@ -84,27 +85,20 @@ export default function OwnerProductRevenueReadiness({
                         ))}
                     </dl>
                     <div className="mt-4 rounded-xl border p-3 text-sm">
-                        <h3 className="font-bold">
-                            Eligible fulfillment policies
-                        </h3>
-                        {selected.eligible_capabilities.length > 0 ? (
+                        <h3 className="font-bold">Eligible policies</h3>
+                        {capabilities.length > 0 ? (
                             <ul className="mt-2 list-inside list-disc break-all">
-                                {selected.eligible_capabilities.map(
-                                    (capability) => (
-                                        <li key={capability}>{capability}</li>
-                                    ),
-                                )}
+                                {capabilities.map((capability) => (
+                                    <li key={capability}>{capability}</li>
+                                ))}
                             </ul>
                         ) : (
                             <p className="text-muted-foreground mt-2">
-                                No eligible policy. Review the product
-                                lifecycle, licensing control and native
-                                capability before accepting new orders.
+                                Review lifecycle, licensing and native policy.
                             </p>
                         )}
                         <p className="text-muted-foreground mt-2 text-xs">
-                            Policy eligibility does not authorize payment,
-                            term fulfillment or native signing.
+                            Eligibility does not authorize payment or signing.
                         </p>
                     </div>
                     <h3 className="mt-4 text-sm font-bold">

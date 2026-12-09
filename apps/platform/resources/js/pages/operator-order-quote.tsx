@@ -52,6 +52,12 @@ export default function OperatorOrderQuote({
         ? 0
         : toMinorUnits(taxText, 'INR');
     const total = subtotal !== null && tax !== null ? subtotal + tax : null;
+    const term =
+        paidTermPreview?.status === 'illustration_only'
+            ? paidTermPreview
+            : null;
+    const startDate = formatIstStamp(term?.starts_at);
+    const expiryDate = formatIstStamp(term?.expires_at);
     const canApprove =
         total !== null &&
         Number.isSafeInteger(total) &&
@@ -207,31 +213,19 @@ export default function OperatorOrderQuote({
                         className="bg-card space-y-3 rounded-2xl border p-5"
                     >
                         <h2 className="text-lg font-bold">Paid term review</h2>
-                        {paidTermPreview.status === 'illustration_only' ? (
+                        {term ? (
                             <>
                                 <p className="text-sm font-semibold">
-                                    {paidTermPreview.plan} ·{' '}
-                                    {paidTermPreview.period}
+                                    {term.plan} · {term.period}
                                 </p>
                                 <dl className="space-y-2 text-sm">
                                     <div>
-                                        <dt>
-                                            Illustrative start (payment
-                                            confirmation)
-                                        </dt>
-                                        <dd>
-                                            {formatIstStamp(
-                                                paidTermPreview.starts_at,
-                                            )}
-                                        </dd>
+                                        <dt>Example start (payment date)</dt>
+                                        <dd>{startDate}</dd>
                                     </div>
                                     <div>
                                         <dt>Illustrative expiry</dt>
-                                        <dd>
-                                            {formatIstStamp(
-                                                paidTermPreview.expires_at,
-                                            )}
-                                        </dd>
+                                        <dd>{expiryDate}</dd>
                                     </div>
                                 </dl>
                                 <p className="text-muted-foreground text-sm">

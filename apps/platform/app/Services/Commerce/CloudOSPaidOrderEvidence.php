@@ -42,10 +42,12 @@ final class CloudOSPaidOrderEvidence
         }
 
         $records = CommercialLedgerEntry::query()
-            ->where('order_id', $orderId)->where('organization_id', $organizationId)
-            ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed'])
-            ->get();
-        if ($records->count() !== 4 || $records->pluck('event_type')->unique()->count() !== 4) {
+            ->where('order_id', $orderId)
+            ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed', 'commerce.order.cancelled'])
+            ->orderBy('sequence')->limit(5)->get();
+        if ($records->count() !== 4
+            || $records->pluck('event_type')->all() !== ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed']
+            || $records->contains(fn (CommercialLedgerEntry $entry): bool => $entry->getAttribute('organization_id') !== $organizationId)) {
             throw new DomainException('CLOUDOS_PAID_LEDGER_REQUIRED');
         }
 
@@ -68,6 +70,7 @@ final class CloudOSPaidOrderEvidence
             || $accepted->getAttribute('actor_user_id') !== $requester
             || $accepted->getAttribute('payload') !== $quote
             || ($intent['product_id'] ?? null) !== $productId
+            || ($intent['status'] ?? null) !== 'requested'
             || $order->getAttribute('currency') !== 'INR'
             || ! is_int($amount) || $amount < 1
             || ($quote['total_minor'] ?? null) !== $amount

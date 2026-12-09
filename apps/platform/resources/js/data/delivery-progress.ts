@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-paid-evidence-sequence-20261209',
+        title: 'Commerce: exact ordered paid-term ledger evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: qualification requires exactly four correctly ordered, same-organization request, quote, acceptance and confirmation events; extra, foreign or cancellation evidence fails closed.',
+        evidence:
+            'Consolidated PR #1440 adds sequence tampering regression coverage and corrects the missing-evidence test membership fixture and frontend formatting findings. Actual term issuance, provider settlement and native activation remain gated.',
+    },
+    {
         id: 'canonical-purchase-fulfillment-policy-20261209',
         title: 'Commerce: consistent canonical purchase and fulfillment policy',
         state: 'active',
