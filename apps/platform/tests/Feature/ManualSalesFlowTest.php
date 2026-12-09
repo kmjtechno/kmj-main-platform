@@ -551,6 +551,15 @@ final class ManualSalesFlowTest extends TestCase
         }
         $this->assertDatabaseCount('cloudos_paid_order_terms', 0);
         $plan->update(['status' => 'active']);
+        try {
+            $service->prepare($operator->id, $order->getKey(), 'Empty native plan');
+            self::fail('A plan with no native features or limits cannot prepare a paid term.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_ENTITLEMENT_POLICY_NOT_CONFIGURED', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 0);
+        // Synthetic test-only native profile. Do not invent production plan features.
+        $plan->update(['features' => json_encode(['hosting' => true], JSON_THROW_ON_ERROR)]);
 
         $first = $service->prepare($operator->id, $order->getKey(), 'Verified manual order');
         $retry = $service->prepare($operator->id, $order->getKey(), 'Retry original order');
