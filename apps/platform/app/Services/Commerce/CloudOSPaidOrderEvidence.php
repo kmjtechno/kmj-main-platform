@@ -24,6 +24,43 @@ final class CloudOSPaidOrderEvidence
         private readonly CloudOSPaidTerm $terms,
     ) {}
 
+    /**
+     * Derive the scheduled start from the exact predecessor, never a
+     * client-supplied date. Callers must hold the current order lock.
+     *
+     * @param array<array-key, mixed> $term
+     */
+    public function effectiveStartForPreparedTerm(CommercialOrder $order, array $term): DateTimeInterface
+    {
+        $confirmed = $order->getAttribute('confirmed_at');
+        if (! $confirmed instanceof DateTimeInterface) {
+            throw new DomainException('CLOUDOS_PAID_TERM_START_INVALID');
+        }
+        $transition = $term['transition'] ?? null;
+        if ($transition === 'standard') {
+            return $confirmed;
+        }
+        $previousId = $term['previous_order_id'] ?? null;
+        if (! in_array($transition, ['scheduled_renewal', 'scheduled_upgrade'], true)
+            || ! is_string($previousId) || $previousId === $order->getKey()) {
+            throw new DomainException('CLOUDOS_PAID_TRANSITION_INVALID');
+        }
+        $previous = DB::table('cloudos_paid_order_terms')->where('order_id', $previousId)
+            ->where('organization_id', $order->getAttribute('organization_id'))
+            ->where('product_id', $order->getAttribute('product_id'))
+            ->whereNotNull('entitlement_id')->first();
+        if ($previous === null
+            || ($transition === 'scheduled_upgrade'
+                ? ($previous->plan !== 'professional' || ($term['plan'] ?? null) !== 'business')
+                : $previous->plan !== ($term['plan'] ?? null))) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        }
+
+        $end = CarbonImmutable::parse($previous->expires_at, 'UTC');
+
+        return $end->gt($confirmed) ? $end : $confirmed;
+    }
+
     /** @return array{plan: string, period: string, starts_at: CarbonImmutable, expires_at: CarbonImmutable} */
     public function inspect(string $orderId, string $organizationId, DateTimeInterface $proposedStart): array
     {
