@@ -232,9 +232,13 @@ export default function OperatorPayments({
                     <SandboxSettlementEvidence
                         key={selectedProvider}
                         provider={selectedProvider}
-                        credentialsReady={selectedGateway.sandbox_credentials_present}
+                        credentialsReady={
+                            selectedGateway.sandbox_credentials_present
+                        }
                         captureAt={selectedGateway.sandbox_capture_proof_at}
-                        reportAt={selectedGateway.sandbox_settlement_report_at}
+                        reportAt={
+                            selectedGateway.sandbox_settlement_report_at
+                        }
                     />
                 ) : null}
                 {selectedGateway ? (
