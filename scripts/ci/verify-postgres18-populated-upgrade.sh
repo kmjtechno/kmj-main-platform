@@ -69,11 +69,12 @@ new_count="$(query "SELECT count(*) FROM migrations
 # The new term table must start empty, with an exact order primary key.
 [[ "$(query "SELECT count(*) FROM cloudos_paid_order_terms")" == 0 &&
    "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='PRIMARY KEY'")" == 1 &&
-   "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='FOREIGN KEY'")" == 4 ]] || {
+   "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='FOREIGN KEY'")" == 5 &&
+   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id' AND is_nullable='YES'")" == 1 ]] || {
   echo 'PG18_PAID_TERM_SCHEMA=FAIL'; exit 1;
 }
 php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
-[[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
+[[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
   echo 'PG18_PAID_TERM_INITIAL_ROLLBACK=FAIL'; exit 1;
 }
 echo 'PG18_PAID_TERM_INITIAL_ROLLBACK=PASS'
@@ -184,7 +185,8 @@ php artisan migrate --force --no-interaction --no-ansi >/dev/null
   echo 'PG18_UPGRADE_OMNIDESK_RELAY_NONEMPTY=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_OMNIDESK_RELAY_EMPTY=PASS'
-[[ "$(query "SELECT count(*) FROM cloudos_paid_order_terms")" == 0 ]] || {
+[[ "$(query "SELECT count(*) FROM cloudos_paid_order_terms")" == 0 &&
+   "$(query "SELECT count(*) FROM kslp_licenses WHERE commercial_order_id IS NOT NULL")" == 0 ]] || {
   echo 'PG18_UPGRADE_PAID_TERM_UNEXPECTED_ROWS=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_PAID_TERM_EMPTY=PASS'
@@ -233,7 +235,7 @@ echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 # Revert all thirteen newly applied migrations, not merely the historic ten.
 # Verify rollback removes the new control-plane table as well.
 php artisan migrate:rollback --step=13 --force --no-interaction --no-ansi >/dev/null
-[[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
+[[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
   echo 'PG18_PAID_TERM_FINAL_ROLLBACK=FAIL'; exit 1;
 }
 echo 'PG18_PAID_TERM_FINAL_ROLLBACK=PASS'
