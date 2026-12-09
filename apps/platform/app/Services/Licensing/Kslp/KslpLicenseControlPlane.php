@@ -493,6 +493,111 @@ final class KslpLicenseControlPlane
         return 'RESTRICTED';
     }
 
+    /**
+     * Internal paid lease operation for an authenticated tenant and an already
+     * bound device. Fresh possession proof is required on every issuance.
+     * No route or production signer provisioning is provided by this method.
+     */
+    public function leasePreparedPaidOrder(
+        User $actor,
+        string $orderId,
+        string $organizationId,
+        string $licenseId,
+        string $activationId,
+        string $challengeId,
+        string $nonce,
+        string $proof,
+        KslpSigner $signer,
+    ): string {
+        if (! Str::isUuid($orderId) || ! Str::isUuid($organizationId)
+            || ! Str::isUuid($licenseId) || ! Str::isUuid($activationId) || ! Str::isUuid($challengeId)) {
+            throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_DENIED');
+        }
+
+        return DB::transaction(function () use ($actor, $orderId, $organizationId, $licenseId, $activationId, $challengeId, $nonce, $proof, $signer): string {
+            $order = CommercialOrder::query()->whereKey($orderId)->where('organization_id', $organizationId)
+                ->lockForUpdate()->first();
+            if ($order === null) {
+                throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_DENIED');
+            }
+            $member = DB::table('organization_memberships')->where('organization_id', $organizationId)
+                ->where('user_id', $actor->getKey())->lockForUpdate()->first();
+            $currentActor = User::query()->find($actor->getKey());
+            if (! $currentActor instanceof User || ! $currentActor->hasVerifiedEmail()
+                || $member === null || ! in_array($member->role, ['owner', 'admin'], true)) {
+                throw new DomainException('KSLP_PAID_ORDER_ACTIVATION_DENIED');
+            }
+
+            app(CloudOSPaidOrderAccess::class)->assertEligible($orderId, $organizationId, $licenseId);
+            $license = DB::table('kslp_licenses')->where('id', $licenseId)->firstOrFail();
+            $active = DB::table('kslp_activations')->where('license_id', $licenseId)
+                ->whereNull('deactivated_at')->lockForUpdate()->limit(2)->get();
+            $activation = $active->first();
+            if ($active->count() !== 1 || $activation === null || $activation->id !== $activationId
+                || (int) $license->sequence < 1) {
+                throw new DomainException('KSLP_ACTIVATION_CONFLICT');
+            }
+            app(KslpActivationProof::class)->consume($challengeId, $licenseId, (string) $activation->server_identity, $nonce, $proof);
+
+            // Existing CloudOS discovery uses unscoped license-purpose keys.
+            // Retiring keys remain verification-only; hold the key lock while
+            // signing so a concurrent key revocation cannot race issuance.
+            $kid = $signer->kid();
+            $key = DB::table('kslp_signing_keys')->where('kid', $kid)
+                ->where('purpose', 'license')->whereNull('product_id')
+                ->where('status', 'active')->whereNull('revoked_at')
+                ->where('not_before', '<=', now())
+                ->where(fn ($q) => $q->whereNull('not_after')->orWhere('not_after', '>', now()))
+                ->lockForUpdate()->first();
+            if ($key === null) {
+                throw new DomainException('KSLP_PAID_SIGNING_KEY_NOT_ACTIVE');
+            }
+            $public = app(KslpKeyRegistry::class)->publicKey($kid, 'license');
+            [$features, $limits] = app(KslpEntitlementResolver::class)->resolve((array) $license);
+            $issuedAt = now()->getTimestamp();
+            // Short provisional offline ceiling; no commercial grace. A
+            // cached token cannot be remotely erased, so do not claim instant
+            // offline revocation. Neither term nor key expiry may be exceeded.
+            $expiresAt = min($issuedAt + 300, CarbonImmutable::parse($license->expires_at, 'UTC')->getTimestamp());
+            if ($key->not_after !== null) {
+                $expiresAt = min($expiresAt, CarbonImmutable::parse($key->not_after, 'UTC')->getTimestamp());
+            }
+            if ($expiresAt <= $issuedAt) {
+                throw new DomainException('KSLP_LICENSE_NOT_LEASABLE');
+            }
+            $claims = [
+                'protocol_version' => 'KSLP-v1',
+                'license_id' => $licenseId,
+                'customer_id' => $organizationId,
+                'product' => 'KMJ_CLOUDOS',
+                'plan' => $license->plan,
+                'server_identity' => $activation->server_identity,
+                'activation_id' => $activationId,
+                'features' => $features,
+                'limits' => $limits,
+                'iat' => $issuedAt,
+                'nbf' => $issuedAt - 5,
+                'exp' => $expiresAt,
+                'sequence' => (int) $license->sequence,
+                'nonce' => Str::random(32),
+                'kid' => $kid,
+                'jti' => (string) Str::uuid(),
+                'aud' => 'kmj-cloudos',
+                'grace_until' => null,
+            ];
+
+            return KslpCodec::encode($claims, $kid, static function (string $message) use ($signer, $public): string {
+                $signature = $signer->sign($message);
+                if (strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES
+                    || ! sodium_crypto_sign_verify_detached($signature, $message, $public)) {
+                    throw new DomainException('KSLP_PAID_SIGNER_KEY_MISMATCH');
+                }
+
+                return $signature;
+            });
+        });
+    }
+
     public function lease(string $id, string $activationId, KslpSigner $signer, ?CarbonInterface $now = null): string
     {
         $now ??= now();
