@@ -81,6 +81,15 @@ final class CloudOSPaidOrderEvidence
             throw new DomainException('CLOUDOS_PAID_LEDGER_MISMATCH');
         }
 
+        // Require the immutable pricebook provenance captured when the request
+        // was placed; do not reprice an existing accepted order against today's list.
+        $version = $selection['pricebook_version'] ?? null;
+        $digest = $selection['pricebook_sha256'] ?? null;
+        if (! is_string($version) || preg_match('/\A[A-Za-z0-9._-]{1,80}\z/D', $version) !== 1
+            || ! is_string($digest) || preg_match('/\A[a-f0-9]{64}\z/D', $digest) !== 1) {
+            throw new DomainException('CLOUDOS_PAID_PRICEBOOK_EVIDENCE_REQUIRED');
+        }
+
         // Until explicit partial-refund terms exist, any refund requires review.
         if (DB::table('commerce_order_refund_records')->where('order_id', $orderId)->exists()) {
             throw new DomainException('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
