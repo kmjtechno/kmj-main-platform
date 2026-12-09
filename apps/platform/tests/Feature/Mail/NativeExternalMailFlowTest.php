@@ -11,6 +11,7 @@ use App\Services\Mail\AttachmentVirusScanner;
 use App\Services\Mail\EnterpriseMailTheme;
 use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
+use App\Services\Mail\OwnerNativeSmtpSettings;
 use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -65,7 +66,7 @@ final class NativeExternalMailFlowTest extends TestCase
             'kmj_external_delivery_verified' => false,
         ]);
 
-        $settings = app(\App\Services\Mail\OwnerNativeSmtpSettings::class);
+        $settings = app(OwnerNativeSmtpSettings::class);
         self::assertFalse($settings->ready('native'));
         config()->set('mail.mailers.kmj_native_mail.kmj_activation_confirmed', true);
         self::assertFalse($settings->ready('native'));
