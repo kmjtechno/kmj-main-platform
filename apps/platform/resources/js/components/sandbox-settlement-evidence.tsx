@@ -63,7 +63,8 @@ export default function SandboxSettlementEvidence({
             );
             if (!response.ok) throw new Error('Report not verified');
             const result = (await response.json()) as { verified?: boolean };
-            if (result.verified !== true) throw new Error('Report not verified');
+            if (result.verified !== true)
+                throw new Error('Report not verified');
             setMessage(
                 'Sandbox provider report matched. Bank credit is not verified; live charging remains locked.',
             );
@@ -135,7 +136,9 @@ export default function SandboxSettlementEvidence({
                         <input
                             className={inputClass}
                             value={paymentId}
-                            onChange={(event) => setPaymentId(event.target.value)}
+                            onChange={(event) =>
+                                setPaymentId(event.target.value)
+                            }
                             required
                             maxLength={104}
                             autoComplete="off"
