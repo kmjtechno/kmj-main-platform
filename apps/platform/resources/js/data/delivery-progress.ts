@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'refund-record-replay-integrity-20261209',
+        title: 'Commerce: bind refund replay to the original recorded evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: refund recording rejects altered reason, provider reference or actor on request-key reuse, and duplicate non-null external refund references for the same order under its existing transaction lock. Exact retries remain idempotent. No provider refund, settlement or entitlement change.',
+        evidence:
+            'PR #1437 adds two feature regressions. Previous source head passed nine checks including Laravel and PostgreSQL; the delivery-progress gate required this milestone. Fresh exact-head CI and owner review are required. Cross-order reference identity and atomic paid fulfillment remain unverified.',
+    },
+    {
         id: 'kmj-native-mail-platform-handoff-20261209',
         title: 'KMJ Mail: default-off native SMTP with owner and receipt-gated handoff',
         state: 'active',
