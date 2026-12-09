@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-paid-order-evidence-20261208',
+        title: 'CloudOS licensing: qualify exact paid order terms',
+        state: 'active',
+        detail: 'SOURCE ONLY: read-only qualification checks organization, product capability, manual payment evidence, exact approved and accepted quote, confirmation ledger, refund absence and proposed term start. No license or entitlement is issued.',
+        evidence:
+            'PR #1431 prior head 94764f37 passed Laravel and PostgreSQL checks; foundation requires this delivery milestone. Fresh exact-head CI, independent review, transactional issuance and authenticated native acceptance remain required.',
+    },
+    {
         id: 'integrated-quote-consent-payment-20261208',
         title: 'Commerce: enforce exact customer consent before payment confirmation',
         state: 'active',
