@@ -6,9 +6,11 @@ namespace Tests\Feature\Commerce;
 
 use App\Models\User;
 use App\Services\Commerce\ProductionOrderEvidence;
+use App\Services\Payments\CashfreeCheckoutOrders;
 use App\Services\Payments\CashfreeWebhookReconciler;
 use App\Services\Payments\PaymentWebhookReceiver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -24,6 +26,8 @@ final class CashfreeWebhookReconciliationTest extends TestCase
 
     private const SECRET = 'sandbox-webhook-test-secret';
 
+    private string $providerOrderId;
+
     private function fixture(bool $link = true, bool $intent = true): CommercialOrder
     {
         DB::table('payment_gateway_settings')->insert([
@@ -37,13 +41,15 @@ final class CashfreeWebhookReconciliationTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        $requester = User::factory()->create();
+        $requester = User::factory()->create(['email_verified_at' => now()]);
         $organization = app(OrganizationCreator::class)->create('Cashfree Sandbox Lab', $requester->id);
         $product = Product::query()->create(['slug' => 'cashfree-sandbox-lab', 'name' => 'Cashfree Sandbox Lab', 'status' => 'preview']);
         $orders = app(CommercialOrderService::class);
         $order = $orders->request($organization->getKey(), $product->getKey(), $requester->id, 'request:cashfree-sandbox:1');
         $orders->approveQuote($order->getKey(), $requester->id, 10000, 1800);
         $orders->acceptQuote($order->getKey(), $requester->id, 11800);
+
+        $this->providerOrderId = CashfreeCheckoutOrders::providerOrderId((string) $order->getKey());
 
         if ($intent) {
             DB::table('commerce_provider_order_intents')->insert([
@@ -60,7 +66,7 @@ final class CashfreeWebhookReconciliationTest extends TestCase
             DB::table('commerce_provider_orders')->insert([
                 'commercial_order_id' => $order->getKey(),
                 'provider' => 'cashfree',
-                'provider_order_id' => 'order_CF1',
+                'provider_order_id' => $this->providerOrderId,
                 'amount_minor' => 11800,
                 'currency' => 'INR',
                 'environment' => 'sandbox',
@@ -77,7 +83,7 @@ final class CashfreeWebhookReconciliationTest extends TestCase
         $body = json_encode([
             'type' => 'PAYMENT_SUCCESS_WEBHOOK',
             'data' => [
-                'order' => ['order_id' => 'order_CF1'],
+                'order' => ['order_id' => $this->providerOrderId],
                 'payment' => ['cf_payment_id' => '12345'],
             ],
             'test_delivery' => $suffix,
@@ -95,10 +101,10 @@ final class CashfreeWebhookReconciliationTest extends TestCase
         Http::preventStrayRequests();
         $depth = DB::transactionLevel();
         Http::fake([
-            'https://sandbox.cashfree.com/pg/orders/order_CF1/payments/12345' => Http::response([
+            'https://sandbox.cashfree.com/pg/orders/'.$this->providerOrderId.'/payments/12345' => Http::response([
                 'entity' => 'payment',
                 'cf_payment_id' => '12345',
-                'order_id' => 'order_CF1',
+                'order_id' => $this->providerOrderId,
                 'payment_status' => 'SUCCESS',
                 'is_captured' => true,
                 'payment_currency' => 'INR',
@@ -106,14 +112,14 @@ final class CashfreeWebhookReconciliationTest extends TestCase
                 'payment_amount' => 118,
                 'order_amount' => 118,
             ]),
-            'https://sandbox.cashfree.com/pg/orders/order_CF1' => Http::response([
+            'https://sandbox.cashfree.com/pg/orders/'.$this->providerOrderId => Http::response([
                 'entity' => 'order',
-                'order_id' => 'order_CF1',
+                'order_id' => $this->providerOrderId,
                 'order_status' => 'PAID',
                 'order_currency' => 'INR',
                 'order_amount' => 118,
             ]),
-            'https://sandbox.cashfree.com/pg/orders/order_CF1/refunds' => function () use ($refunds, $afterRead, $depth) {
+            'https://sandbox.cashfree.com/pg/orders/'.$this->providerOrderId.'/refunds' => function () use ($refunds, $afterRead, $depth) {
                 self::assertSame($depth, DB::transactionLevel(), 'Provider HTTP must run outside order locks.');
                 if ($afterRead !== null) {
                     $afterRead();
@@ -122,6 +128,59 @@ final class CashfreeWebhookReconciliationTest extends TestCase
                 return Http::response($refunds);
             },
         ]);
+    }
+
+    public function test_owner_reserved_order_to_signed_webhook_capture_is_atomic_sandbox_only(): void
+    {
+        $order = $this->fixture(link: false, intent: false);
+        $owner = User::factory()->create(['is_platform_owner' => true, 'email_verified_at' => now()]);
+        DB::table('passkeys')->insert([
+            'user_id' => $owner->id,
+            'name' => 'Owner sandbox test',
+            'credential_id' => 'cashfree-sandbox-owner-'.$owner->id,
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $depth = DB::transactionLevel();
+        Http::fake(['https://sandbox.cashfree.com/pg/orders' => function (Request $request) use ($order, $depth) {
+            self::assertSame($depth, DB::transactionLevel());
+            $this->assertDatabaseHas('commerce_provider_order_intents', [
+                'commercial_order_id' => $order->getKey(),
+                'provider' => 'cashfree',
+                'creation_status' => 'creating',
+            ]);
+            self::assertSame($this->providerOrderId, $request['order_id']);
+            self::assertSame(118.0, $request['order_amount']);
+
+            return Http::response([
+                'order_id' => $this->providerOrderId,
+                'order_currency' => 'INR',
+                'order_amount' => 118,
+                'payment_session_id' => 'session_sandbox_only_12345',
+            ]);
+        }]);
+        $checkout = app(CashfreeCheckoutOrders::class);
+        $binding = $checkout->open($owner, $order->getKey(), '9876543210');
+        self::assertSame([
+            'provider_order_id' => $this->providerOrderId,
+            'amount_minor' => 11800,
+            'currency' => 'INR',
+        ], $binding);
+        self::assertSame($binding, $checkout->open($owner, $order->getKey(), '9876543210'));
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('commerce_provider_order_intents', [
+            'commercial_order_id' => $order->getKey(),
+            'creation_status' => 'linked',
+        ]);
+
+        $this->inbox();
+        $this->provider();
+        self::assertSame(1, app(CashfreeWebhookReconciler::class)->reconcilePending()['reconciled']);
+        self::assertSame('confirmed', $order->refresh()->status);
+        self::assertFalse(app(ProductionOrderEvidence::class)->permits($order->getKey()));
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
     public function test_exact_current_signed_capture_confirms_only_the_sandbox_order_once(): void
