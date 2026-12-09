@@ -84,3 +84,58 @@ The earlier `vioso-clone` repo identifier could not be retrieved through the con
 - The reviewed Razorpay SANDBOX reconciliation guards are already merged on main through #1074 and #1078; keep live-merchant enrollment, chargeback/refund subscription ledger and product signing as separate unapproved gates. Do not independently deploy or re-merge obsolete #928/#929/#1056 or the OmniDesk stacked drafts.
 - New navigation UX in this branch does not add financial endpoints, issue licenses, mutate DB, or enable cleanup.
 - Product-specific authenticated UI/E2E and checkout cannot be marked complete without real merchant and device evidence.
+
+
+## 09 December 2026 — paid CloudOS and merchant acceptance boundary
+
+PR #1440 adds the canonical native `kslp-paid-verify` executable in
+`services/license-core`. Build with the reviewed exact authority source
+(`cargo build --locked --release --manifest-path services/license-core/Cargo.toml --bin kslp-paid-verify`).
+This is a verification adapter, not a signing service.
+
+The CloudOS checkout and repository inspected on this date still pin
+`kmj.sandbox.v1` in `config/licensing-authority.yaml` at authority commit
+`cbf10d07c90c4f6da049843845f6c8cfe67b3b11`. The existing HMAC sandbox
+consumer must not accept a paid lease or substitute for native KSLP validation.
+
+### Required product-side acceptance
+
+- Use a separately reviewed, isolated CloudOS candidate. Pin the approved
+  authority commit and verified native executable digest. Preserve existing
+  sandbox behavior and deny paid requests if the new verifier is absent.
+- A protected local caller supplies the independently pinned Ed25519 public
+  key and key ID, expected organization/server/license/activation IDs,
+  persisted sequence floor, trusted time and revocation state. None of those
+  trust inputs may come from the presented token or an arbitrary browser
+  request. Store and update trusted state atomically; enforce a timeout,
+  bounded stdin/stdout, strict JSON and exit status. Never log tokens.
+- The adapter emits only verified policy and expiry/sequence/time or a fixed
+  failure reason. Enforce the resulting policy in the actual control plane,
+  including expiry and the maximum signed 300-second offline lease. Never
+  reuse a successful receipt beyond expiry or after known revocation.
+- On an approved Elite candidate, run the existing
+  `php artisan licenses:inspect-cloudos-paid-signer` inventory. Readiness
+  inventory alone does not prove possession or issuance. An authorized
+  CloudOS-specific protected signer must issue a scoped candidate lease for
+  the enrolled device; verify valid, wrong-tenant, wrong-device, expiry,
+  replay, rollback and revoke cases in the real native consumer. Retain only
+  sanitized exact-SHA and acceptance receipts. Do not reuse the CodeBridge
+  or OmniDesk signer authority, export private material, or provision keys
+  without the required approval.
+
+### Required payment acceptance
+
+- After authorized staging deployment, the owner-authenticated
+  `/operator/payments` settlement report flow reads the existing sandbox
+  vault and provider report. Match payment/order, capture, currency, amount,
+  deductions, settlement reference, IST date and current dispute/refund
+  state. Incomplete or ambiguous evidence fails closed.
+- Verify the actual merchant test account with an existing authorized test
+  transaction. Fixture tests and synthetic browser QA are not merchant
+  receipts. Sandbox settlement simulation is not bank credit. Live merchant
+  activation and independent bank settlement evidence remain separate,
+  explicitly approved gates; no charge or payout is required or authorized
+  by this development run.
+
+The above steps are acceptance requirements, not assertions that a production
+signer, CloudOS runtime or merchant bank settlement has passed.
