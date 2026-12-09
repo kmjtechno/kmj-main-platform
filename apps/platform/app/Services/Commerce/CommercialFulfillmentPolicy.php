@@ -7,6 +7,7 @@ namespace App\Services\Commerce;
 use App\Services\Licensing\ProductLicenseProfileRegistry;
 use KMJ\MainPlatform\Catalog\Models\Product;
 use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
+use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
 
 /** Resolve existing entitlement authority; never create a replacement policy. */
@@ -36,10 +37,15 @@ final class CommercialFulfillmentPolicy
 
         $request = $requests->first();
         $payload = $request?->getAttribute('payload');
+        $order = CommercialOrder::query()->whereKey($orderId)
+            ->where('organization_id', $organizationId)->first();
 
-        return $request === null
+        return $order === null
+            || $request === null
             || $request->getAttribute('organization_id') !== $organizationId
+            || $request->getAttribute('actor_user_id') !== $order->getAttribute('requester_user_id')
             || ! is_array($payload)
+            || ($payload['product_id'] ?? null) !== $order->getAttribute('product_id')
             || ($payload['status'] ?? null) !== 'requested'
             || array_key_exists('plan_selection', $payload);
     }
