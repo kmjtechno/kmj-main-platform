@@ -2,7 +2,9 @@
 
 namespace KMJ\MainPlatform\Entitlements\Services;
 
+use DateTimeImmutable;
 use DateTimeInterface;
+use DateTimeZone;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -21,6 +23,43 @@ final class EntitlementIssuer
         string $idempotencyKey,
         ?DateTimeInterface $endsAt = null,
     ): Entitlement {
+        return $this->persist($organizationId, $policy, $idempotencyKey, $endsAt);
+    }
+
+    /**
+     * Persist an explicitly authorized, finite term. The caller must verify
+     * payment/order evidence and acquire the relevant business locks first.
+     * This primitive never authorizes a payment or a signed native license.
+     */
+    public function issueForTerm(
+        string $organizationId,
+        EntitlementPolicy $policy,
+        string $idempotencyKey,
+        DateTimeInterface $startsAt,
+        DateTimeInterface $endsAt,
+    ): Entitlement {
+        if ($startsAt->getTimestamp() >= $endsAt->getTimestamp()) {
+            throw new InvalidArgumentException('Entitlement term must have a positive duration.');
+        }
+
+        $utc = new DateTimeZone('UTC');
+
+        return $this->persist(
+            $organizationId,
+            $policy,
+            $idempotencyKey,
+            DateTimeImmutable::createFromInterface($endsAt)->setTimezone($utc),
+            DateTimeImmutable::createFromInterface($startsAt)->setTimezone($utc),
+        );
+    }
+
+    private function persist(
+        string $organizationId,
+        EntitlementPolicy $policy,
+        string $idempotencyKey,
+        ?DateTimeInterface $endsAt,
+        ?DateTimeInterface $startsAt = null,
+    ): Entitlement {
         $idempotencyKey = trim($idempotencyKey);
 
         if ($organizationId === '' || $idempotencyKey === '') {
@@ -31,7 +70,7 @@ final class EntitlementIssuer
             throw new DomainException('Only an active entitlement policy can issue an entitlement.');
         }
 
-        return DB::transaction(function () use ($organizationId, $policy, $idempotencyKey, $endsAt): Entitlement {
+        return DB::transaction(function () use ($organizationId, $policy, $idempotencyKey, $endsAt, $startsAt): Entitlement {
             $entitlement = Entitlement::query()->firstOrCreate(
                 ['idempotency_key' => $idempotencyKey],
                 [
@@ -40,12 +79,20 @@ final class EntitlementIssuer
                     'policy_id' => $policy->getKey(),
                     'capability' => $policy->capability,
                     'status' => 'active',
-                    'starts_at' => now(),
+                    'starts_at' => $startsAt ?? now(),
                     'ends_at' => $endsAt,
                 ],
             );
 
             $this->assertIdempotencyMatches($entitlement, $organizationId, $policy);
+
+            if ($startsAt !== null && (
+                $entitlement->status !== 'active'
+                || $entitlement->starts_at?->getTimestamp() !== $startsAt->getTimestamp()
+                || $entitlement->ends_at?->getTimestamp() !== $endsAt?->getTimestamp()
+            )) {
+                throw new DomainException('Idempotency key was already used for a different or inactive entitlement term.');
+            }
 
             if ($entitlement->wasRecentlyCreated) {
                 $occurredAt = now();
@@ -54,6 +101,10 @@ final class EntitlementIssuer
                     'policy_id' => $policy->getKey(),
                     'capability' => $policy->capability,
                     'status' => 'active',
+                    ...($startsAt === null ? [] : [
+                        'starts_at' => $entitlement->starts_at->toIso8601String(),
+                        'ends_at' => $entitlement->ends_at->toIso8601String(),
+                    ]),
                 ];
 
                 EntitlementLedgerEntry::query()->create([
