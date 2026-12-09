@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Commerce\CloudOSPaidOrderAccess;
 use App\Services\Commerce\CloudOSPaidOrderTermPreparation;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialProductPublisher;
@@ -636,8 +637,25 @@ final class ManualSalesFlowTest extends TestCase
             self::assertSame('KSLP_PAID_ORDER_LIFECYCLE_NOT_ENABLED', $exception->getMessage());
         }
 
+        $access = app(CloudOSPaidOrderAccess::class);
+        $access->assertEligible($order->getKey(), $organization->getKey(), $license['id']);
+        DB::table('kslp_licenses')->where('id', $license['id'])->update(['plan' => 'business']);
+        try {
+            $access->assertEligible($order->getKey(), $organization->getKey(), $license['id']);
+            self::fail('A changed native plan must not pass order-linked access checks.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_GRANT_LINK_CONFLICT', $exception->getMessage());
+        }
+        DB::table('kslp_licenses')->where('id', $license['id'])->update(['plan' => 'professional']);
+
         self::assertNull(app(CloudOSLicenseEligibility::class)->eligibleEntitlement($organization->getKey()));
         app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
+        try {
+            $access->assertEligible($order->getKey(), $organization->getKey(), $license['id']);
+            self::fail('A refunded term cannot authorize new native access.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED', $exception->getMessage());
+        }
         try {
             $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'Retry refunded term');
             self::fail('A refunded order must not replay issuance.');
