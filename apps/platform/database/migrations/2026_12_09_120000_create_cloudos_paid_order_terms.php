@@ -28,9 +28,12 @@ return new class extends Migration
             $table->foreign('organization_id')->references('id')->on('organizations')->restrictOnDelete();
             $table->foreign('product_id')->references('id')->on('products')->restrictOnDelete();
             $table->foreign('entitlement_id')->references('id')->on('entitlements')->restrictOnDelete();
-            $table->foreign('previous_order_id')->references('order_id')->on('cloudos_paid_order_terms')->restrictOnDelete();
             $table->foreign('prepared_by_user_id')->references('id')->on('users')->restrictOnDelete();
             $table->index(['organization_id', 'product_id']);
+        });
+        // PostgreSQL requires the referenced primary key to exist before adding a self-reference.
+        Schema::table('cloudos_paid_order_terms', function (Blueprint $table): void {
+            $table->foreign('previous_order_id')->references('order_id')->on('cloudos_paid_order_terms')->restrictOnDelete();
         });
         Schema::table('kslp_licenses', function (Blueprint $table): void {
             $table->uuid('commercial_order_id')->nullable()->unique();
