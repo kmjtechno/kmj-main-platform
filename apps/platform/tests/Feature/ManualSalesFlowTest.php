@@ -9,6 +9,7 @@ use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\OrderRefundRecorder;
 use App\Services\Commerce\PublishedPlanSelection;
+use App\Services\Commerce\RefundEntitlementRevoker;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpSigner;
@@ -634,10 +635,22 @@ final class ManualSalesFlowTest extends TestCase
             self::assertSame('KSLP_PAID_ORDER_LIFECYCLE_NOT_ENABLED', $exception->getMessage());
         }
 
+        self::assertNull(app(CloudOSLicenseEligibility::class)->eligibleEntitlement($organization->getKey()));
         app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
-        $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'Retry refunded term');
+        try {
+            $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'Retry refunded term');
+            self::fail('A refunded order must not replay issuance.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED', $exception->getMessage());
+        }
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 58782, 'Remaining refund', 'linked-term-final-refund');
+        $revoker = app(RefundEntitlementRevoker::class);
+        $result = $revoker->revoke($operator->id, $order->getKey());
+        self::assertSame(1, $result['revoked']);
+        self::assertSame('revoked', $grant->fresh()->status);
+        $this->assertDatabaseHas('kslp_licenses', ['id' => $license['id'], 'status' => 'revoked']);
+        self::assertSame(1, $revoker->revoke($operator->id, $order->getKey())['already_revoked']);
+        $this->assertDatabaseCount('kslp_license_events', 2);
     }
 
     public function test_order_retry_requires_original_request_ledger_evidence(): void
