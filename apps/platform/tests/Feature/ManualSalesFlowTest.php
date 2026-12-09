@@ -11,6 +11,7 @@ use App\Services\Commerce\OrderRefundRecorder;
 use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
+use App\Services\Licensing\Kslp\KslpSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -617,7 +618,7 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('kslp_licenses', 1);
         $this->assertDatabaseCount('kslp_license_events', 1);
 
-        $signer = $this->createMock(\App\Services\Licensing\Kslp\KslpSigner::class);
+        $signer = $this->createMock(KslpSigner::class);
         $signer->expects(self::never())->method('sign');
         $signer->expects(self::never())->method('kid');
         try {
