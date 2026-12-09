@@ -1,0 +1,32 @@
+{
+  "name": "synthetic-cloudos-paid-v1",
+  "now": 1800000000,
+  "server_identity": "ed25519:test-paid-device",
+  "expected_product": "KMJ_CLOUDOS",
+  "public_key_b64": "kaKKC3Q4FZOk2UaVeSCJJq/IrYLIg5t2RDWbnrqaSzo=",
+  "token": "eyJhbGciOiJFZERTQSIsImtpZCI6InRlc3QtcGFpZC12MSIsInR5cCI6IktTTFAtdjEifQ.eyJhY3RpdmF0aW9uX2lkIjoidGVzdC1wYWlkLWFjdGl2YXRpb24iLCJhdWQiOiJrbWotY2xvdWRvcyIsImN1c3RvbWVyX2lkIjoidGVzdC1wYWlkLW9yZyIsImV4cCI6MTgwMDAwMDMwMCwiZmVhdHVyZXMiOnsiaG9zdGluZyI6dHJ1ZX0sImdyYWNlX3VudGlsIjpudWxsLCJpYXQiOjE4MDAwMDAwMDAsImp0aSI6InRlc3QtcGFpZC1qdGkiLCJraWQiOiJ0ZXN0LXBhaWQtdjEiLCJsaWNlbnNlX2lkIjoidGVzdC1wYWlkLWxpY2Vuc2UiLCJsaW1pdHMiOnsibm9kZXMiOjF9LCJuYmYiOjE3OTk5OTk5OTUsIm5vbmNlIjoidGVzdC1wYWlkLW5vbmNlIiwicGxhbiI6InByb2Zlc3Npb25hbCIsInByb2R1Y3QiOiJLTUpfQ0xPVURPUyIsInByb3RvY29sX3ZlcnNpb24iOiJLU0xQLXYxIiwic2VxdWVuY2UiOjMsInNlcnZlcl9pZGVudGl0eSI6ImVkMjU1MTk6dGVzdC1wYWlkLWRldmljZSJ9.oR_X496XV-pjActRuFnk2zWUMyMQEQjLdPdb66Umt59yvY9hMIeJJgd0_owiII5CNqCuthxgxayintSXtb_CCA",
+  "expected_claims": {
+    "activation_id": "test-paid-activation",
+    "aud": "kmj-cloudos",
+    "customer_id": "test-paid-org",
+    "exp": 1800000300,
+    "features": {
+      "hosting": true
+    },
+    "grace_until": null,
+    "iat": 1800000000,
+    "jti": "test-paid-jti",
+    "kid": "test-paid-v1",
+    "license_id": "test-paid-license",
+    "limits": {
+      "nodes": 1
+    },
+    "nbf": 1799999995,
+    "nonce": "test-paid-nonce",
+    "plan": "professional",
+    "product": "KMJ_CLOUDOS",
+    "protocol_version": "KSLP-v1",
+    "sequence": 3,
+    "server_identity": "ed25519:test-paid-device"
+  }
+}
