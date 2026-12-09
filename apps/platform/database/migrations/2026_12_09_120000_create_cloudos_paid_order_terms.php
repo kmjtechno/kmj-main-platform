@@ -13,6 +13,7 @@ return new class extends Migration
             $table->uuid('organization_id');
             $table->uuid('product_id');
             $table->uuid('entitlement_id')->nullable()->unique();
+            $table->uuid('previous_order_id')->nullable()->unique();
             $table->unsignedBigInteger('prepared_by_user_id');
             $table->string('plan', 32);
             $table->string('period', 16);
@@ -27,6 +28,7 @@ return new class extends Migration
             $table->foreign('organization_id')->references('id')->on('organizations')->restrictOnDelete();
             $table->foreign('product_id')->references('id')->on('products')->restrictOnDelete();
             $table->foreign('entitlement_id')->references('id')->on('entitlements')->restrictOnDelete();
+            $table->foreign('previous_order_id')->references('order_id')->on('cloudos_paid_order_terms')->restrictOnDelete();
             $table->foreign('prepared_by_user_id')->references('id')->on('users')->restrictOnDelete();
             $table->index(['organization_id', 'product_id']);
         });
