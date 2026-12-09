@@ -170,7 +170,13 @@ final class CloudOSPaidOrderTermPreparation
         // license. Renew after expiry; early renewals and plan changes
         // require an explicit separate commercial contract.
         $previousStart = $previousOrder->getAttribute('confirmed_at');
-        if (! $previousStart instanceof DateTimeInterface) {
+        $previousReference = $previousOrder->getAttribute('confirmation_reference');
+        $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
+        if (! $previousStart instanceof DateTimeInterface || ! is_string($previousReference)
+            || trim($previousReference) === '' || $policy === null
+            || $previous->currency !== $previousOrder->getAttribute('currency')
+            || (int) $previous->amount_minor !== $previousOrder->getAttribute('amount_minor')
+            || ! hash_equals(hash('sha256', $previousReference), (string) $previous->confirmation_sha256)) {
             throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
         }
         $expected = $this->evidence->inspect($previousOrderId, $organizationId, $previousStart);
@@ -182,6 +188,7 @@ final class CloudOSPaidOrderTermPreparation
             || $expected['expires_at']->getTimestamp() !== CarbonImmutable::parse($previous->expires_at, 'UTC')->getTimestamp()
             || $grant->getAttribute('organization_id') !== $organizationId
             || $grant->getAttribute('product_id') !== $productId
+            || $grant->getAttribute('policy_id') !== $policy->getKey()
             || $grant->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY
             || $grant->getAttribute('idempotency_key') !== 'commercial-order:'.$previousOrderId
             || $grant->getAttribute('status') !== 'active'
