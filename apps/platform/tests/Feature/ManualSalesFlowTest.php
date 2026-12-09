@@ -617,6 +617,22 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('kslp_licenses', 1);
         $this->assertDatabaseCount('kslp_license_events', 1);
 
+        $signer = $this->createMock(\App\Services\Licensing\Kslp\KslpSigner::class);
+        $signer->expects(self::never())->method('sign');
+        $signer->expects(self::never())->method('kid');
+        try {
+            $control->lease($license['id'], 'not-activated', $signer);
+            self::fail('Order-linked signing must remain disabled.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_PAID_ORDER_ACTIVATION_NOT_ENABLED', $exception->getMessage());
+        }
+        try {
+            $control->renew($license['id'], now()->addYear(), (string) $operator->id, 'Unlinked renewal');
+            self::fail('A generic renewal must not extend an order-linked term.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_PAID_ORDER_LIFECYCLE_NOT_ENABLED', $exception->getMessage());
+        }
+
         app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
         $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
