@@ -68,6 +68,7 @@ final class PaymentGatewayReadiness
                 // the test keys work; it is not a payment, a webhook match or a license.
                 'sandbox_order_probe_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings) : null,
                 'sandbox_capture_proof_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings, 'payment_gateway.sandbox_capture_proof', 'capture_verified_read_only') : null,
+                'sandbox_settlement_report_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings, 'payment_gateway.sandbox_settlement_report', 'provider_report_matched_read_only') : null,
                 'sandbox_settlement_verified' => false,
                 'recent_events' => $recentEvents,
                 'international_approval_recorded' => ($settings['international_approved'] ?? false) === true,
