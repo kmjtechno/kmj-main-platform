@@ -1,6 +1,6 @@
+import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
-import { formatIstStamp } from '@/lib/format-ist-date-time';
 
 type Props = {
     provider: 'razorpay' | 'cashfree';
@@ -24,10 +24,15 @@ export default function SandboxSettlementEvidence({
     const amountMinor = /^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(amount)
         ? Math.round(Number(amount) * 100)
         : 0;
+    const canVerify =
+        !busy &&
+        credentialsReady &&
+        amountMinor >= 100 &&
+        amountMinor <= 100000000;
 
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (busy || !credentialsReady || amountMinor < 100 || amountMinor > 100000000) return;
+        if (!canVerify) return;
         setBusy(true);
         setMessage('');
         try {
@@ -106,8 +111,14 @@ export default function SandboxSettlementEvidence({
                     </dd>
                 </div>
             </dl>
-            <form onSubmit={(event) => void verify(event)} className="mt-4 grid gap-4">
-                <fieldset disabled={busy || !credentialsReady} className="grid gap-4 sm:grid-cols-2">
+            <form
+                onSubmit={(event) => void verify(event)}
+                className="mt-4 grid gap-4"
+            >
+                <fieldset
+                    disabled={busy || !credentialsReady}
+                    className="grid gap-4 sm:grid-cols-2"
+                >
                     <label className="grid gap-2 text-sm">
                         Test order ID
                         <input
@@ -155,7 +166,7 @@ export default function SandboxSettlementEvidence({
                 </fieldset>
                 <button
                     type="submit"
-                    disabled={busy || !credentialsReady || amountMinor < 100 || amountMinor > 100000000}
+                    disabled={!canVerify}
                     className="border-border min-h-11 w-fit rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
                 >
                     {busy ? 'Verifying report…' : 'Verify sandbox report'}
@@ -165,7 +176,11 @@ export default function SandboxSettlementEvidence({
                         Save valid sandbox credentials first.
                     </p>
                 ) : null}
-                {message ? <p role="status" className="text-sm">{message}</p> : null}
+                {message ? (
+                    <p role="status" className="text-sm">
+                        {message}
+                    </p>
+                ) : null}
             </form>
         </section>
     );
