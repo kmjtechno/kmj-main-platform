@@ -100,6 +100,22 @@ final class CloudOSPaidOrderEvidenceTest extends TestCase
         app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), $order->getAttribute('confirmed_at'));
     }
 
+    public function test_missing_pricebook_digest_cannot_qualify_for_paid_term(): void
+    {
+        $order = $this->confirmedOrder();
+        $request = DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->where('event_type', 'commerce.order.requested')->first();
+        self::assertNotNull($request);
+        $payload = json_decode((string) $request->payload, true, 512, JSON_THROW_ON_ERROR);
+        unset($payload['plan_selection']['pricebook_sha256']);
+        DB::table('commerce_ledger')->where('sequence', $request->sequence)
+            ->update(['payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_PRICEBOOK_EVIDENCE_REQUIRED');
+        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), $order->getAttribute('confirmed_at'));
+    }
+
     public function test_confirmation_ledger_mismatch_is_rejected(): void
     {
         $order = $this->confirmedOrder();
