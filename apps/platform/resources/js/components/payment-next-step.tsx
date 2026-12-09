@@ -7,6 +7,7 @@ export type PaymentGatewayReadiness = {
     label: string;
     webhook_verification_configured: boolean;
     webhook_events_received: number;
+    webhook_conflicts_recorded?: number;
     webhook_last_received_at: string | null;
     sandbox_order_probe_at?: string | null;
     recent_events: {
@@ -300,6 +301,16 @@ export default function PaymentNextStep({
                         provider dashboard to see it here.
                     </p>
                 )}
+                {(gateway?.webhook_conflicts_recorded ?? 0) > 0 ? (
+                    <p
+                        role="status"
+                        className="mt-3 text-xs text-amber-200"
+                    >
+                        {gateway?.webhook_conflicts_recorded} webhook conflicts
+                        recorded. Review duplicate event IDs and mismatched
+                        payloads before live activation.
+                    </p>
+                ) : null}
                 <p className="mt-3 text-[11px] text-slate-500">
                     A received event proves delivery only. It does not settle an
                     order or issue a license.
