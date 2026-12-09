@@ -694,6 +694,44 @@ final class ManualSalesFlowTest extends TestCase
         self::assertSame(300, $claims['exp'] - $claims['iat']);
         self::assertNull($claims['grace_until']);
 
+        $shortKid = 'paid-lease-short-key';
+        $shortExpiry = now()->addSeconds(90);
+        app(KslpKeyRegistry::class)->publish($shortKid, 'license', rtrim(strtr(base64_encode($public), '+/', '-_'), '='), 'active', null, $shortExpiry);
+        $wrongPair = sodium_crypto_sign_keypair();
+        $wrongSigner = $this->createMock(KslpSigner::class);
+        $wrongSigner->method('kid')->willReturn($shortKid);
+        $wrongSigner->expects(self::once())->method('sign')->willReturnCallback(
+            fn (string $message): string => sodium_crypto_sign_detached($message, sodium_crypto_sign_secretkey($wrongPair)),
+        );
+        [$challengeId, $nonce, $signature] = $makeProof();
+        try {
+            $control->leasePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $binding['id'], $challengeId, $nonce, $signature, $wrongSigner);
+            self::fail('An unregistered private key cannot sign a paid lease.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_PAID_SIGNER_KEY_MISMATCH', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('kslp_activation_challenges', ['id' => $challengeId, 'used_at' => null]);
+
+        $shortSigner = $this->createMock(KslpSigner::class);
+        $shortSigner->method('kid')->willReturn($shortKid);
+        $shortSigner->expects(self::once())->method('sign')->willReturnCallback(
+            fn (string $message): string => sodium_crypto_sign_detached($message, sodium_crypto_sign_secretkey($signingPair)),
+        );
+        $shortToken = $control->leasePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $binding['id'], $challengeId, $nonce, $signature, $shortSigner);
+        $now = now()->getTimestamp();
+        $shortClaims = app(KslpOfflineLeaseGuard::class)->verify($shortToken, fn (string $key): ?string => $key === $shortKid ? $public : null, $server, $binding['id'], $license['id'], $now, $now, 1);
+        self::assertSame($shortExpiry->getTimestamp(), $shortClaims['exp']);
+
+        app(KslpKeyRegistry::class)->publish($shortKid, 'license', rtrim(strtr(base64_encode($public), '+/', '-_'), '='), 'retiring', null, $shortExpiry);
+        [$challengeId, $nonce, $signature] = $makeProof();
+        try {
+            $control->leasePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $binding['id'], $challengeId, $nonce, $signature, $shortSigner);
+            self::fail('A retiring key must not issue new paid leases.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_PAID_SIGNING_KEY_NOT_ACTIVE', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('kslp_activation_challenges', ['id' => $challengeId, 'used_at' => null]);
+
         self::assertNull(app(CloudOSLicenseEligibility::class)->eligibleEntitlement($organization->getKey()));
         app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
         try {
