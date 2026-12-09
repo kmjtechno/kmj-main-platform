@@ -23,7 +23,11 @@ final class RegistrationMailDoctorCommand extends Command
         $state = [
             'environment' => app()->environment(),
             'transport' => $type,
-            'adapter' => $transport === 'kmj_brevo' ? 'temporary_brevo_free_smtps' : $transport,
+            'adapter' => match ($transport) {
+                'kmj_brevo' => 'temporary_brevo_free_smtps',
+                'kmj_native_mail' => 'native_kmj_smtps_owner_gated',
+                default => $transport,
+            },
             'can_attempt_external_delivery' => $canAttemptDelivery,
             'live_delivery_proven' => false,
             'diagnostic' => $canAttemptDelivery
