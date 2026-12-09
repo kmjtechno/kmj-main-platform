@@ -66,7 +66,7 @@ final class OwnerNativeSmtpController
     public function test(Request $request, OwnerNativeSmtpSettings $settings): RedirectResponse
     {
         $actor = $this->actor($request);
-        $profile = $request->validate(['profile' => ['required', 'in:loopback,brevo']]);
+        $profile = $request->validate(['profile' => ['required', 'in:loopback,brevo,native']]);
         $settings->test($actor, (string) $profile['profile']);
 
         return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine/smtp' : '/operator/mail/smtp')->with('status', 'Test submission accepted by SMTP. Check your verified inbox; delivery is not yet proven.');
@@ -75,7 +75,7 @@ final class OwnerNativeSmtpController
     public function activate(Request $request, OwnerNativeSmtpSettings $settings): RedirectResponse
     {
         $actor = $this->actor($request);
-        $profile = $request->validate(['profile' => ['required', 'in:loopback,brevo']]);
+        $profile = $request->validate(['profile' => ['required', 'in:loopback,brevo,native']]);
         $settings->activate($actor, (string) $profile['profile']);
 
         return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine/smtp' : '/operator/mail/smtp')->with('status', 'Native mail SMTP profile selected. Transactional mail and inbound routing are unchanged.');
