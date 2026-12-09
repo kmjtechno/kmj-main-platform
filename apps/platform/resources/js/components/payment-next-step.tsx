@@ -302,10 +302,7 @@ export default function PaymentNextStep({
                     </p>
                 )}
                 {(gateway?.webhook_conflicts_recorded ?? 0) > 0 ? (
-                    <p
-                        role="status"
-                        className="mt-3 text-xs text-amber-200"
-                    >
+                    <p role="status" className="mt-3 text-xs text-amber-200">
                         {gateway?.webhook_conflicts_recorded} webhook conflicts
                         recorded. Review duplicate event IDs and mismatched
                         payloads before live activation.
