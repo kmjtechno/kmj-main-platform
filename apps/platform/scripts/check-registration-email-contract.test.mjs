@@ -166,7 +166,9 @@ void test('native SMTPS requires owner activation and delivery proof', () => {
 
 void test('owner mail profile preserves legacy routing separation', () => {
     const owner = read('app/Services/Mail/OwnerNativeSmtpSettings.php');
-    const controller = read('app/Http/Controllers/OwnerNativeSmtpController.php');
+    const controller = read(
+        'app/Http/Controllers/OwnerNativeSmtpController.php',
+    );
     const settingsUi = read('resources/js/pages/operator-mail-smtp.tsx');
     const ownerRequired = [
         "'native' => 'kmj_native_mail'",
