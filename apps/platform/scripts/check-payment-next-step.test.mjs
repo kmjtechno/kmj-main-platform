@@ -49,13 +49,21 @@ void test('Cashfree step 3 follows the client secret, not a separate webhook sec
 });
 
 void test('sandbox report proof is read-only and bound to the selected provider', () => {
-    const evidence = read('resources/js/components/sandbox-settlement-evidence.tsx');
+    const evidence = read(
+        'resources/js/components/sandbox-settlement-evidence.tsx',
+    );
     assert.match(page, /<SandboxSettlementEvidence/);
     assert.match(page, /key=\{selectedProvider\}/);
-    assert.match(page, /reportAt=\{selectedGateway\.sandbox_settlement_report_at\}/);
+    assert.match(
+        page,
+        /reportAt=\{\s*selectedGateway\.sandbox_settlement_report_at\s*\}/,
+    );
     assert.match(evidence, /verify-settlement-report/);
     assert.match(evidence, /credentials: 'same-origin'/);
-    assert.match(evidence, /Bank credit is not verified; live charging remains locked/);
+    assert.match(
+        evidence,
+        /Bank credit is not verified; live charging remains locked/,
+    );
     assert.match(evidence, /result\.verified !== true/);
     assert.doesNotMatch(evidence, /live_charging_enabled\s*[:=]\s*true/);
 });
