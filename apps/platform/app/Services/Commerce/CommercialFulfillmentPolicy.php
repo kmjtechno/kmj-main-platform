@@ -23,13 +23,25 @@ final class CommercialFulfillmentPolicy
      */
     public function requiresTermAwareFulfillment(string $orderId, string $organizationId): bool
     {
-        $request = CommercialLedgerEntry::query()
+        $requests = CommercialLedgerEntry::query()
             ->where('order_id', $orderId)
-            ->where('organization_id', $organizationId)
             ->where('event_type', 'commerce.order.requested')
-            ->first()?->getAttribute('payload');
+            ->limit(2)->get();
 
-        return is_array($request) && array_key_exists('plan_selection', $request);
+        // Only a positively identified legacy request may use a permanent
+        // grant. Missing, duplicated or foreign request evidence is ambiguous.
+        if ($requests->count() !== 1) {
+            return true;
+        }
+
+        $request = $requests->first();
+        $payload = $request?->getAttribute('payload');
+
+        return $request === null
+            || $request->getAttribute('organization_id') !== $organizationId
+            || ! is_array($payload)
+            || ($payload['status'] ?? null) !== 'requested'
+            || array_key_exists('plan_selection', $payload);
     }
 
     public function forProduct(string $productId): ?EntitlementPolicy
@@ -53,11 +65,12 @@ final class CommercialFulfillmentPolicy
      * Apply the same policy boundary to purchase listings, owner diagnostics
      * and fulfillment. Callers supply only active policies for this product.
      *
-     * @param  list<string>  $capabilities
+     * @param  array<array-key, mixed>  $capabilities
      * @return list<string>
      */
     public function eligibleCapabilities(Product $product, array $capabilities): array
     {
+        $capabilities = array_values(array_filter($capabilities, static fn (mixed $value): bool => is_string($value) && $value !== ''));
         $slug = (string) $product->getAttribute('slug');
         $profile = $this->profiles->forSlug($slug);
 

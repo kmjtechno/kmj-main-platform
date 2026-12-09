@@ -84,18 +84,22 @@ export default function OwnerProductRevenueReadiness({
                         ))}
                     </dl>
                     <div className="mt-4 rounded-xl border p-3 text-sm">
-                        <h3 className="font-bold">Eligible fulfillment policies</h3>
+                        <h3 className="font-bold">
+                            Eligible fulfillment policies
+                        </h3>
                         {selected.eligible_capabilities.length > 0 ? (
                             <ul className="mt-2 list-inside list-disc break-all">
-                                {selected.eligible_capabilities.map((capability) => (
-                                    <li key={capability}>{capability}</li>
-                                ))}
+                                {selected.eligible_capabilities.map(
+                                    (capability) => (
+                                        <li key={capability}>{capability}</li>
+                                    ),
+                                )}
                             </ul>
                         ) : (
                             <p className="text-muted-foreground mt-2">
-                                No eligible policy. Review the product lifecycle,
-                                licensing control and native capability before
-                                accepting new orders.
+                                No eligible policy. Review the product
+                                lifecycle, licensing control and native
+                                capability before accepting new orders.
                             </p>
                         )}
                         <p className="text-muted-foreground mt-2 text-xs">

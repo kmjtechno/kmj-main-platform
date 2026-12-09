@@ -476,6 +476,24 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
+    public function test_missing_request_evidence_cannot_fall_back_to_permanent_grant(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Missing Evidence Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'missing-term-evidence');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'MISSING-EVIDENCE-UTR');
+        DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->where('event_type', 'commerce.order.requested')->delete();
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);

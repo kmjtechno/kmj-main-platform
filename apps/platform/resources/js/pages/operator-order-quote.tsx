@@ -215,12 +215,23 @@ export default function OperatorOrderQuote({
                                 </p>
                                 <dl className="space-y-2 text-sm">
                                     <div>
-                                        <dt>Illustrative start (payment confirmation)</dt>
-                                        <dd>{formatIstStamp(paidTermPreview.starts_at)}</dd>
+                                        <dt>
+                                            Illustrative start (payment
+                                            confirmation)
+                                        </dt>
+                                        <dd>
+                                            {formatIstStamp(
+                                                paidTermPreview.starts_at,
+                                            )}
+                                        </dd>
                                     </div>
                                     <div>
                                         <dt>Illustrative expiry</dt>
-                                        <dd>{formatIstStamp(paidTermPreview.expires_at)}</dd>
+                                        <dd>
+                                            {formatIstStamp(
+                                                paidTermPreview.expires_at,
+                                            )}
+                                        </dd>
                                     </div>
                                 </dl>
                                 <p className="text-muted-foreground text-sm">
