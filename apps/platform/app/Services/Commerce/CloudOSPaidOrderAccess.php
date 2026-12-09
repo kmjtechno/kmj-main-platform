@@ -40,15 +40,19 @@ final class CloudOSPaidOrderAccess
                 throw new DomainException('CLOUDOS_PAID_ORDER_EVIDENCE_REQUIRED');
             }
 
-            $expected = $this->evidence->inspect($orderId, $organizationId, $start);
+            $term = DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->first();
+            if ($term === null) {
+                throw new DomainException('CLOUDOS_PAID_GRANT_LINK_CONFLICT');
+            }
+            $expected = $this->evidence->inspect($orderId, $organizationId,
+                $this->evidence->effectiveStartForPreparedTerm($order, (array) $term));
             if ($expected['starts_at']->gt(now()) || $expected['expires_at']->lte(now())) {
                 throw new DomainException('CLOUDOS_PAID_TERM_INACTIVE');
             }
 
             $productId = (string) $order->getAttribute('product_id');
             $policy = $this->policies->forProduct($productId);
-            $term = DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->first();
-            if ($policy === null || $term === null || $term->entitlement_id === null
+            if ($policy === null || $term->entitlement_id === null
                 || $term->organization_id !== $organizationId || $term->product_id !== $productId
                 || $term->plan !== $expected['plan'] || $term->period !== $expected['period']
                 || $term->currency !== $order->getAttribute('currency')
