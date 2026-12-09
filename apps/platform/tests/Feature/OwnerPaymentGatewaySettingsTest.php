@@ -183,6 +183,7 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
                     'settlement_id' => 'setl_TEST1', 'settlement_utr' => 'SECRETUTR123',
                 ]],
             ]),
+            'https://api.razorpay.com/v1/disputes*' => Http::response(['entity' => 'collection', 'has_more' => false]),
             'https://api.razorpay.com/v1/settlements/setl_TEST1' => function () use (&$rotate) {
                 if ($rotate) {
                     DB::table('payment_gateway_settings')->where('provider', 'razorpay')->update([
