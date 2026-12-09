@@ -140,6 +140,17 @@ void test('temporary free relay is explicitly disabled, requires SMTPS credentia
     assert.doesNotMatch(mailConfig, /[a-zA-Z0-9]{20,}@smtp-brevo\.com/);
 });
 
+void test('native KMJ mail transport is owner-gated, exact public SMTPS and never silently falls back', () => {
+    assert.match(mailConfig, /'kmj_native_mail' => \\[/);
+    assert.match(mailConfig, /'KMJ_NATIVE_MAIL_ACTIVATED', false/);
+    assert.match(mailConfig, /'KMJ_NATIVE_MAIL_SMTP_LOGIN'/);
+    assert.match(mailConfig, /'KMJ_NATIVE_MAIL_SMTP_PASSWORD'/);
+    assert.match(mailConfig, /'kmj_required_host' => 'mail\\.kmjtechno\\.com'/);
+    assert.match(readiness, /\\$mailer\\['kmj_required_host'\\]/);
+    assert.match(doctor, /native_kmj_smtps_owner_gated/);
+    assert.match(mailConfig, /'default' => env\\('MAIL_MAILER', 'log'\\)/);
+});
+
 void test('customer signup collects only essential service contact and business context with server validation', () => {
     const profile = read('app/Models/CustomerProfile.php');
     const migration = read(
