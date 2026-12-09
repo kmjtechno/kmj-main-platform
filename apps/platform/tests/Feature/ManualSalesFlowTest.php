@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Commerce\CloudOSPaidOrderTermPreparation;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\KmjProductCatalog;
@@ -516,6 +517,43 @@ final class ManualSalesFlowTest extends TestCase
         $this->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
         $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
         $this->assertDatabaseCount('entitlements', 0);
+    }
+
+    public function test_paid_term_preparation_is_owner_only_idempotent_and_never_grants_access(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Prepared Term Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $selection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Professional', 'monthly', 1);
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'prepared-paid-term', $selection);
+        $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+        $orders->acceptQuote($order->getKey(), $customer->id, 58882);
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, 'PREPARED-TERM-UTR');
+        $service = app(CloudOSPaidOrderTermPreparation::class);
+
+        try {
+            $service->prepare($customer->id, $order->getKey(), 'Unauthorized preparation');
+            self::fail('Customer cannot prepare a paid term.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_TERM_OWNER_REQUIRED', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 0);
+        $first = $service->prepare($operator->id, $order->getKey(), 'Verified manual order');
+        $retry = $service->prepare($operator->id, $order->getKey(), 'Retry original order');
+        self::assertSame($first->order_id, $retry->order_id);
+        self::assertSame('Verified manual order', $retry->reason);
+        self::assertSame('professional', $retry->plan);
+        self::assertSame('monthly', $retry->period);
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 1);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'prepared-term-refund');
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
+        $service->prepare($operator->id, $order->getKey(), 'Retry after refund');
     }
 
     public function test_order_retry_requires_original_request_ledger_evidence(): void
