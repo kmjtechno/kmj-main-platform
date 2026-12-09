@@ -69,7 +69,7 @@ new_count="$(query "SELECT count(*) FROM migrations
 # The new term table must start empty, with an exact order primary key.
 [[ "$(query "SELECT count(*) FROM cloudos_paid_order_terms")" == 0 &&
    "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='PRIMARY KEY'")" == 1 &&
-   "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='FOREIGN KEY'")" == 5 &&
+   "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='FOREIGN KEY'")" == 6 &&
    "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id' AND is_nullable='YES'")" == 1 ]] || {
   echo 'PG18_PAID_TERM_SCHEMA=FAIL'; exit 1;
 }
