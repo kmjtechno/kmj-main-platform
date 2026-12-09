@@ -91,7 +91,10 @@ fn actual_native_process_accepts_only_the_pinned_signed_policy() {
     request["expected_organization_id"] = json!("foreign");
     let (success, receipt, stdout) = invoke(&serde_json::to_vec(&request).unwrap());
     assert!(!success);
-    assert_eq!(receipt, json!({"valid": false, "reason": "KSLP_ACTIVATION_CONFLICT"}));
+    assert_eq!(
+        receipt,
+        json!({"valid": false, "reason": "KSLP_ACTIVATION_CONFLICT"})
+    );
     assert!(!stdout.contains(request["token"].as_str().unwrap()));
 }
 
