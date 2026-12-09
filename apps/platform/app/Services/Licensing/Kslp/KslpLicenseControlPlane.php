@@ -553,6 +553,9 @@ final class KslpLicenseControlPlane
                 throw new DomainException('KSLP_PAID_SIGNING_KEY_NOT_ACTIVE');
             }
             $public = app(KslpKeyRegistry::class)->publicKey($kid, 'license');
+            if ($public === '') {
+                throw new DomainException('KSLP_PAID_SIGNING_KEY_NOT_ACTIVE');
+            }
             [$features, $limits] = app(KslpEntitlementResolver::class)->resolve((array) $license);
             $issuedAt = now()->getTimestamp();
             // Short provisional offline ceiling; no commercial grace. A
