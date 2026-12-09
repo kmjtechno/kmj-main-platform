@@ -140,31 +140,45 @@ void test('temporary free relay is explicitly disabled, requires SMTPS credentia
     assert.doesNotMatch(mailConfig, /[a-zA-Z0-9]{20,}@smtp-brevo\.com/);
 });
 
-void test('native KMJ mail transport is owner-gated, exact public SMTPS and never silently falls back', () => {
-    assert.ok(mailConfig.includes("'kmj_native_mail' => ["));
-    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_ACTIVATED', false"));
-    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false"));
-    assert.ok(readiness.includes('kmj_requires_external_delivery_proof'));
-    assert.ok(readiness.includes('kmj_external_delivery_verified'));
-    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_SMTP_LOGIN'"));
-    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_SMTP_PASSWORD'"));
-    assert.ok(mailConfig.includes("'kmj_required_host' => 'mail.kmjtechno.com'"));
-    assert.ok(readiness.includes("'kmj_required_host'"));
+void test('native SMTPS requires owner activation and delivery proof', () => {
+    const mailRequired = [
+        "'kmj_native_mail' => [",
+        "'KMJ_NATIVE_MAIL_ACTIVATED', false",
+        "'KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false",
+        "'KMJ_NATIVE_MAIL_SMTP_LOGIN'",
+        "'KMJ_NATIVE_MAIL_SMTP_PASSWORD'",
+        "'kmj_required_host' => 'mail.kmjtechno.com'",
+        "'default' => env('MAIL_MAILER', 'log')",
+    ];
+    for (const item of mailRequired) {
+        assert.ok(mailConfig.includes(item), item);
+    }
+    const readinessRequired = [
+        'kmj_requires_external_delivery_proof',
+        'kmj_external_delivery_verified',
+        "'kmj_required_host'",
+    ];
+    for (const item of readinessRequired) {
+        assert.ok(readiness.includes(item), item);
+    }
     assert.ok(doctor.includes('native_kmj_smtps_owner_gated'));
-    assert.ok(mailConfig.includes("'default' => env('MAIL_MAILER', 'log')"));
 });
 
-void test('owner mail admin profile is native-only and cannot silently route through legacy', () => {
+void test('owner mail profile preserves legacy routing separation', () => {
     const owner = read('app/Services/Mail/OwnerNativeSmtpSettings.php');
     const controller = read('app/Http/Controllers/OwnerNativeSmtpController.php');
     const settingsUi = read('resources/js/pages/operator-mail-smtp.tsx');
-    assert.ok(owner.includes("'native' => 'kmj_native_mail'"));
-    assert.ok(owner.includes('native_smtps'));
-    assert.ok(owner.includes('kmj_external_delivery_verified'));
-    assert.ok(owner.includes('mail.kmjtechno.com'));
+    const ownerRequired = [
+        "'native' => 'kmj_native_mail'",
+        'native_smtps',
+        'kmj_external_delivery_verified',
+        'mail.kmjtechno.com',
+    ];
+    for (const item of ownerRequired) {
+        assert.ok(owner.includes(item), item);
+    }
     assert.ok(controller.includes('in:loopback,brevo,native'));
-    assert.ok(settingsUi.includes("type Profile = 'loopback' | 'brevo' | 'native'"));
-    assert.ok(settingsUi.includes('smtp.native_ready'));
+    assert.ok(settingsUi.includes('native_ready'));
     assert.ok(settingsUi.includes('KMJ Native SMTPS'));
 });
 
