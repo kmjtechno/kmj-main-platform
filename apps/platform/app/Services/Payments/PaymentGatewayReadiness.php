@@ -131,8 +131,7 @@ final class PaymentGatewayReadiness
         OwnerPaymentGatewaySettings $settings,
         string $action = 'payment_gateway.sandbox_order_probe',
         string $outcome = 'sandbox_order_created_only',
-    ): ?string
-    {
+    ): ?string {
         if (! Schema::hasTable('operator_action_audits')) {
             return null;
         }
