@@ -167,3 +167,22 @@ test('Docker Desktop system and user-local installs use a fixed Linux named pipe
   const env=cleanDockerEnv({DOCKER_HOST:'tcp://remote:2375',docker_context:'remote',DOCKER_CONFIG:'foreign',DOCKER_API_VERSION:'1.0',PATH:'unchanged'});
   assert.deepEqual(env,{PATH:'unchanged',DOCKER_CLI_HINTS:'false'});
 });
+
+import { windowsAclShell, queryWindowsAcl, trustedAclReport } from './P520-OFFSITE-ACL-VERIFY-20261116.mjs';
+test('ACL launcher discards inherited PS7 module paths and uses inbox Windows PowerShell',()=>{
+  const shell=windowsAclShell({SystemRoot:'C:\\Windows',psmodulepath:'C:\\Program Files\\PowerShell\\7\\Modules',PSHOME:'foreign',PATH:'untouched'});
+  assert.equal(shell.exe,'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+  assert.equal(shell.env.PSModulePath,'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules');
+  assert.equal(shell.env.psmodulepath,undefined);
+  assert.equal(shell.env.PSHOME,undefined);
+  assert.equal(windowsAclShell({SystemRoot:'\\\\remote\\share'}),null);
+});
+test('Windows ACL subprocess loads security module despite incompatible inherited PSModulePath',{skip:process.platform!=='win32'},()=>{
+  const old=process.env.PSModulePath;
+  try {
+    process.env.PSModulePath='C:\\nonexistent-kmj-synthetic-module-path';
+    const report=queryWindowsAcl("$a=Get-Acl -LiteralPath $env:KMJ_P520_ACL_PATH -ErrorAction Stop; [pscustomobject]@{ok=($null -ne $a)} | ConvertTo-Json -Compress",tmpdir());
+    assert.deepEqual(report,{ok:true});
+    assert.equal(trustedAclReport(null),false);
+  } finally {if(old===undefined)delete process.env.PSModulePath;else process.env.PSModulePath=old;}
+});

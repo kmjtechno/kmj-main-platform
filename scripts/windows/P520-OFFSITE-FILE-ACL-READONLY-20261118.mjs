@@ -1,7 +1,7 @@
 // Read-only SID-based Windows ACL check for a key/public file beneath a
 // previously validated owner-private directory. Child NTFS inheritance is
 // allowed only from trusted owner/SYSTEM/Administrators; foreign ACEs deny.
-import { spawnSync } from 'node:child_process';
+import { queryWindowsAcl } from './P520-OFFSITE-ACL-VERIFY-20261116.mjs';
 
 const SID=/^S-1-[0-9]+(?:-[0-9]+)+$/;
 const SYSTEM='S-1-5-18', ADMINS='S-1-5-32-544';
@@ -46,12 +46,5 @@ const SCRIPT=[
 export function verifyWindowsPrivateChildFileAcl(file) {
   if(process.platform!=='win32'||typeof file!=='string'||!file||file.length>1024||
      /[\r\n\0]/.test(file)) return false;
-  const command=Buffer.from(SCRIPT,'utf16le').toString('base64');
-  const run=spawnSync('powershell.exe',[
-    '-NoProfile','-NonInteractive','-EncodedCommand',command
-  ],{encoding:'utf8',timeout:15000,maxBuffer:16384,windowsHide:true,
-    env:{...process.env,KMJ_P520_ACL_PATH:file}});
-  if(run.status!==0||!run.stdout||run.stdout.length>12000)return false;
-  try{return trustedPrivateChildFileAcl(JSON.parse(run.stdout.trim()));}
-  catch{return false;}
+  return trustedPrivateChildFileAcl(queryWindowsAcl(SCRIPT,file));
 }
