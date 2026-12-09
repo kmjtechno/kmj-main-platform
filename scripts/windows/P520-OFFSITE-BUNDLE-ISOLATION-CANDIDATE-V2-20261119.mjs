@@ -2,19 +2,19 @@
 // KMJ P520 actual isolated AGE decrypt and key-free integrity only.
 // Performs isolated disposable restore and signs an evidence receipt; NO production approval. Owner must run --execute.
 import { randomUUID } from 'node:crypto';
-import { lstatSync, existsSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { admission, ownerPinnedImage, safePath } from './P520-OFFSITE-CONTAINER-ADMISSION-CANDIDATE-V2-20261119.mjs';
+import { admission, ownerPinnedImage, safePath, pinnedDockerCli, localDockerArgs, cleanDockerEnv } from './P520-OFFSITE-CONTAINER-ADMISSION-CANDIDATE-V2-20261119.mjs';
 import { fixedRecoveryPath, verifyCipher } from './P520-OFFSITE-CIPHER-READBACK-CANDIDATE-V2-20261119.mjs';
 import { pgStorageArgs } from './P520-OFFSITE-PG-STORAGE-RESTORE-CANDIDATE-V2-20261119.mjs';
 import { verifyWindowsPrivateChildFileAcl } from './P520-OFFSITE-FILE-ACL-READONLY-20261118.mjs';
 import { signAfterRestore } from './P520-OFFSITE-SIGNED-RESTORE-RECEIPT-CANDIDATE-V2-20261119.mjs';
 
 const HEX=/^[a-f0-9]{64}$/;
-const DOCKER='C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe';
+let dockerCli=null;
 const ENDPOINTS=new Set(['npipe:////./pipe/dockerDesktopLinuxEngine','npipe:////./pipe/docker_engine']);
 const RECEIPT='KMJ_P520_BUNDLE_INTEGRITY=PASS';
 
@@ -49,9 +49,8 @@ export function validateArgs(volume,image,source){
   return [...containerBase(volume),'--entrypoint=python3','sha256:'+image,'-c',VALIDATION_PY,source];
 }
 function docker(args,timeout=900000) {
-  const env={...process.env,DOCKER_CLI_HINTS:'false'};
-  for(const k of ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH'])delete env[k];
-  const r=spawnSync(DOCKER,args,{encoding:'utf8',timeout,maxBuffer:65536,windowsHide:true,env});
+  if(!dockerCli)throw Error('PINNED_DOCKER_CLI_MISSING');
+  const r=spawnSync(dockerCli,localDockerArgs(args),{encoding:'utf8',timeout,maxBuffer:65536,windowsHide:true,env:cleanDockerEnv()});
   if(r.error||r.status!==0||typeof r.stdout!=='string')throw Error('DOCKER_COMMAND_FAILED');
   return r.stdout.trim();
 }
@@ -66,16 +65,16 @@ function execute(argv){
   const opt=args(argv);
   if(!opt)return fail('EXACT_ARGS');
   if(process.platform!=='win32'||os.hostname().toUpperCase()!=='DESKTOP-5FVJMET')return fail('WRONG_P520_HOST');
-  if(!existsSync(DOCKER))return fail('PINNED_DOCKER_CLI_MISSING');
+  dockerCli=pinnedDockerCli();
+  if(!dockerCli)return fail('PINNED_DOCKER_CLI_MISSING');
   let vol='',created=false,passed=false,cleaned=false,restoreStarted=false;
   try{
     const paths=fixedRecoveryPath(process.env.LOCALAPPDATA);
     const key=join(paths.parent,'p520-offsite.agekey');
     if(!safePath(key)||!safePath(paths.cipher))return fail('UNSAFE_PRIVATE_PATH');
-    const gate=admission(opt.image,process.env.LOCALAPPDATA);
+    const gate=admission(opt.image,process.env.LOCALAPPDATA,dockerCli);
     if(!gate.ok)return fail('ADMISSION_'+gate.reason);
-    const endpoint=docker(['context','inspect','--format','{{(index .Endpoints "docker").Host}}'],15000);
-    if(!localEndpoint(endpoint))return fail('REMOTE_DOCKER_ENGINE');
+    // Admission and every subsequent operation use the same fixed local Linux named pipe.
     if(!ownerPinnedImage(join(paths.parent,'restore-image.sha256'),opt.image))return fail('OWNER_IMAGE_NOT_PINNED');
     if(!verifyWindowsPrivateChildFileAcl(key)||!verifyWindowsPrivateChildFileAcl(paths.cipher))return fail('PRIVATE_FILE_ACL');
     const st=lstatSync(key);

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { NAME, verifyCipher, fixedRecoveryPath } from './P520-OFFSITE-CIPHER-READBACK-CANDIDATE-V2-20261119.mjs';
 import { finalizeInbox } from './P520-OFFSITE-INBOX-FINALIZE-CANDIDATE-V2-20261119.mjs';
-import { parseArgv } from './P520-OFFSITE-CONTAINER-ADMISSION-CANDIDATE-V2-20261119.mjs';
+import { parseArgv, dockerDesktopCandidates, localDockerArgs, cleanDockerEnv } from './P520-OFFSITE-CONTAINER-ADMISSION-CANDIDATE-V2-20261119.mjs';
 import { buildReceipt, signVerifiedPayload } from './P520-OFFSITE-SIGNED-RESTORE-RECEIPT-CANDIDATE-V2-20261119.mjs';
 import { RESTORE_PY, pgStorageArgs } from './P520-OFFSITE-PG-STORAGE-RESTORE-CANDIDATE-V2-20261119.mjs';
 import { VALIDATION_PY, args, decryptArgs, validateArgs } from './P520-OFFSITE-BUNDLE-ISOLATION-CANDIDATE-V2-20261119.mjs';
@@ -156,4 +156,14 @@ test('V2-generated synthetic owner Ed25519 receipt verifies against independent 
     assert.match(refused.stdout,/KMJ_P520_RECEIPT=BLOCKED_RECOVERY_IDENTITY_OR_DIGEST/);
     assert.match(refused.stdout,/PRODUCTION_APPROVAL=NOT_GRANTED/);
   }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('Docker Desktop system and user-local installs use a fixed Linux named pipe, not PATH or ambient remote context',()=>{
+  const system='C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe';
+  assert.deepEqual(dockerDesktopCandidates('C:\\Users\\KMJ TECHNO'),[system,'C:\\Users\\KMJ TECHNO\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe']);
+  assert.deepEqual(dockerDesktopCandidates('\\\\remote\\share'),[system]);
+  assert.deepEqual(dockerDesktopCandidates('C:\\Users\\..'),[system]);
+  assert.deepEqual(localDockerArgs(['info']),['--host','npipe:////./pipe/dockerDesktopLinuxEngine','info']);
+  const env=cleanDockerEnv({DOCKER_HOST:'tcp://remote:2375',docker_context:'remote',DOCKER_CONFIG:'foreign',DOCKER_API_VERSION:'1.0',PATH:'unchanged'});
+  assert.deepEqual(env,{PATH:'unchanged',DOCKER_CLI_HINTS:'false'});
 });
