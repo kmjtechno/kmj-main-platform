@@ -226,8 +226,8 @@ export default function LicensingHub({
                                     <p className="text-muted-foreground mt-1">
                                         Email info@kmjtechno.com and quote
                                         reference {license.id.slice(0, 8)}.
-                                        Buying another plan does not change
-                                        this license record.
+                                        Buying another plan does not change this
+                                        license record.
                                     </p>
                                 </li>
                             ))}
