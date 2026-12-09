@@ -228,14 +228,12 @@ export default function OperatorOrderQuote({
                                     </div>
                                 </dl>
                                 <p className="text-muted-foreground text-sm">
-                                    Read-only estimate. No service start,
-                                    access or license is authorized.
+                                    Read-only. No access or license granted.
                                 </p>
                             </>
                         ) : (
                             <p role="status" className="text-sm">
-                                Review the order and refund evidence.
-                                Paid term unavailable; access remains blocked.
+                                Paid term unavailable. Review evidence.
                             </p>
                         )}
                     </section>
