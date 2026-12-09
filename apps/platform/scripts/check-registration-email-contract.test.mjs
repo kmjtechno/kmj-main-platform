@@ -154,6 +154,20 @@ void test('native KMJ mail transport is owner-gated, exact public SMTPS and neve
     assert.match(mailConfig, /'default' => env\\('MAIL_MAILER', 'log'\\)/);
 });
 
+void test('owner mail admin profile is native-only and cannot silently route through legacy', () => {
+    const owner = read('app/Services/Mail/OwnerNativeSmtpSettings.php');
+    const controller = read('app/Http/Controllers/OwnerNativeSmtpController.php');
+    const settingsUi = read('resources/js/pages/operator-mail-smtp.tsx');
+    assert.match(owner, /'native' => 'kmj_native_mail'/);
+    assert.match(owner, /native_smtps/);
+    assert.match(owner, /kmj_external_delivery_verified/);
+    assert.match(owner, /mail\\.kmjtechno\\.com/);
+    assert.match(controller, /in:loopback,brevo,native/);
+    assert.match(settingsUi, /type Profile = 'loopback' \\| 'brevo' \\| 'native'/);
+    assert.match(settingsUi, /smtp\\.native_ready/);
+    assert.match(settingsUi, /KMJ Native SMTPS/);
+});
+
 void test('customer signup collects only essential service contact and business context with server validation', () => {
     const profile = read('app/Models/CustomerProfile.php');
     const migration = read(
