@@ -236,9 +236,7 @@ export default function OperatorPayments({
                             selectedGateway.sandbox_credentials_present
                         }
                         captureAt={selectedGateway.sandbox_capture_proof_at}
-                        reportAt={
-                            selectedGateway.sandbox_settlement_report_at
-                        }
+                        reportAt={selectedGateway.sandbox_settlement_report_at}
                     />
                 ) : null}
                 {selectedGateway ? (
