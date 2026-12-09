@@ -807,9 +807,58 @@ final class ManualSalesFlowTest extends TestCase
         $this->assertDatabaseCount('kslp_activations', 0);
 
         $another = $paidOrder('duplicate-renewal-test');
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
-        $prepare->prepare($operator->id, $another, 'Reuse old predecessor', $firstOrder);
+        try {
+            $prepare->prepare($operator->id, $another, 'Reuse old predecessor', $firstOrder);
+            self::fail('An older term cannot reserve a successor.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID', $exception->getMessage());
+        }
+
+        // A paid early renewal is only prepared until its exact boundary.
+        $scheduledOrder = $paidOrder('scheduled-renewal-test');
+        $scheduled = $prepare->prepare($operator->id, $scheduledOrder, 'Reserve next period', $nextOrder, 'scheduled_renewal');
+        self::assertSame('scheduled_renewal', $scheduled->transition);
+        self::assertSame(Carbon::parse($next['expires_at'], 'UTC')->getTimestamp(), Carbon::parse($scheduled->starts_at, 'UTC')->getTimestamp());
+        try {
+            $control->issuePreparedPaidOrder($operator->id, $scheduledOrder, 'Premature issue');
+            self::fail('Future renewal cannot issue access early.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_TERM_NOT_STARTED', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('kslp_licenses', 2);
+
+        $this->travelTo(Carbon::parse('2027-04-01 12:00:00', 'Asia/Kolkata'));
+        $renewed = $control->issuePreparedPaidOrder($operator->id, $scheduledOrder, 'Issue next period');
+        self::assertSame('professional', $renewed['plan']);
+        self::assertSame($next['expires_at'], DB::table('kslp_licenses')->where('id', $next['id'])->value('expires_at'));
+        $this->assertDatabaseCount('kslp_licenses', 3);
+
+        // An explicitly requested upgrade buys a full new Business term.
+        // It does not reprice or cancel the remaining Professional term.
+        DB::table('plans')->where('product_id', $product->getKey())
+            ->where('code', 'cloudos.business')
+            ->update(['features' => json_encode(['hosting' => true], JSON_THROW_ON_ERROR)]);
+        $businessSelection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Business', 'monthly', 1);
+        $upgradeOrder = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'scheduled-upgrade-test', $businessSelection);
+        $orders->approveQuote($upgradeOrder->getKey(), $operator->id, 149900, 26982);
+        $orders->acceptQuote($upgradeOrder->getKey(), $customer->id, 176882);
+        $orders->confirm($upgradeOrder->getKey(), $operator->id, 'INR', 176882, 'scheduled-upgrade-UTR');
+        $upgrade = $prepare->prepare($operator->id, $upgradeOrder->getKey(), 'Reserve Business period', $scheduledOrder, 'scheduled_upgrade');
+        self::assertSame('business', $upgrade->plan);
+        try {
+            $control->issuePreparedPaidOrder($operator->id, $upgradeOrder->getKey(), 'Premature upgrade');
+            self::fail('The new plan must not begin before the paid boundary.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_TERM_NOT_STARTED', $exception->getMessage());
+        }
+
+        $this->travelTo(Carbon::parse('2027-05-01 12:00:00', 'Asia/Kolkata'));
+        $upgraded = $control->issuePreparedPaidOrder($operator->id, $upgradeOrder->getKey(), 'Issue Business period');
+        self::assertSame('business', $upgraded['plan']);
+        self::assertSame($renewed['expires_at'], DB::table('kslp_licenses')->where('id', $renewed['id'])->value('expires_at'));
+        $this->assertDatabaseCount('kslp_licenses', 4);
+        $this->assertDatabaseCount('entitlements', 4);
+        $this->assertDatabaseCount('kslp_activations', 0);
     }
 
     public function test_order_retry_requires_original_request_ledger_evidence(): void
