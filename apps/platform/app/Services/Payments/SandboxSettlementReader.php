@@ -100,6 +100,7 @@ final class SandboxSettlementReader
             || ! is_int($net) || $net < 1 || $net > $amount
             || ! is_int($fee) || $fee !== $amount - $net || ! is_int($tax) || $tax < 0 || $tax > $fee
             || ! is_int($settledAt) || $settledAt <= 0 || $settledAt > now()->getTimestamp()
+            || (new DateTimeImmutable('@'.$settledAt))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d') !== $date
             || ! is_string($settlementId) || ! preg_match('/\\Asetl_[A-Za-z0-9]{1,100}\\z/D', $settlementId)
             || ! $this->reference($utr)) {
             throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
@@ -114,6 +115,8 @@ final class SandboxSettlementReader
             || $settlement['amount'] < 1) {
             throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
         }
+
+        $this->assertRazorpayDisputesClear($paymentId, $id, $secret);
 
         return $this->result('razorpay', $amount, $net, $settlementId, (string) $utr);
     }
@@ -173,7 +176,60 @@ final class SandboxSettlementReader
             }
         }
 
+        $disputes = Http::acceptJson()->connectTimeout(5)->timeout(10)->withoutRedirecting()
+            ->withHeaders(['x-api-version' => '2026-01-01', 'x-client-id' => $id, 'x-client-secret' => $secret])
+            ->get('https://sandbox.cashfree.com/pg/payments/'.$paymentId.'/disputes');
+        // Only a successful explicit empty list is a clean observation.
+        // Missing, ambiguous, unavailable or any historical dispute needs review.
+        if (! $disputes->successful() || json_decode($disputes->body()) !== []) {
+            throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
+        }
+
         return $this->result('cashfree', $amount, $net, $settlementId, (string) $utr);
+    }
+
+    private function assertRazorpayDisputesClear(string $paymentId, string $id, string $secret): void
+    {
+        $client = Http::withBasicAuth($id, $secret)->acceptJson()->connectTimeout(5)->timeout(10)->withoutRedirecting();
+        $seen = [];
+        // This API documents account-level pagination, not a payment-ID
+        // filter. Never assume a truncated result proves no matching dispute.
+        for ($skip = 0; $skip < 300; $skip += 100) {
+            $response = $client->get('https://api.razorpay.com/v1/disputes', ['count' => 100, 'skip' => $skip]);
+            $body = $response->json();
+            if (! $response->successful() || ! is_array($body)
+                || ($body['entity'] ?? null) !== 'collection' || ! is_bool($body['has_more'] ?? null)) {
+                throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
+            }
+            // The documented empty collection may omit both count and items.
+            if (! $body['has_more'] && ! array_key_exists('count', $body) && ! array_key_exists('items', $body)) {
+                return;
+            }
+            $items = $body['items'] ?? null;
+            $count = $body['count'] ?? null;
+            if (! is_array($items) || ! array_is_list($items) || count($items) > 100
+                || (! is_int($count) && (! is_string($count) || ! preg_match('/\\A[0-9]{1,3}\\z/D', $count)))
+                || (int) $count !== count($items)
+                || ($body['has_more'] && count($items) !== 100)) {
+                throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
+            }
+            foreach ($items as $item) {
+                $disputeId = is_array($item) ? ($item['id'] ?? null) : null;
+                $linked = is_array($item) ? ($item['payment_id'] ?? null) : null;
+                if (! is_array($item) || ($item['entity'] ?? null) !== 'dispute'
+                    || ! is_string($disputeId) || ! preg_match('/\\Adisp_[A-Za-z0-9]{1,100}\\z/D', $disputeId)
+                    || ! is_string($linked) || ! preg_match('/\\Apay_[A-Za-z0-9]{1,100}\\z/D', $linked)
+                    || isset($seen[$disputeId]) || $linked === $paymentId) {
+                    throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
+                }
+                $seen[$disputeId] = true;
+            }
+            if (! $body['has_more']) {
+                return;
+            }
+        }
+
+        throw new DomainException('SANDBOX_SETTLEMENT_REVIEW_REQUIRED');
     }
 
     private function reference(mixed $value): bool
