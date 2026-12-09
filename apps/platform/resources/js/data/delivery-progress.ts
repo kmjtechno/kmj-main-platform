@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kmj-native-mail-platform-handoff-20261209',
+        title: 'KMJ Mail: default-off native SMTP with owner and receipt-gated handoff',
+        state: 'active',
+        detail: 'SOURCE ONLY: the Main Platform has a separate owner-gated KMJ native SMTPS transport for mail.kmjtechno.com:465. Both registration and owner/staff external mail require explicit activation and independent recipient-delivery evidence. Existing Postfix and Brevo profiles remain isolated; old queued submissions are never rerouted automatically. Native public listeners are NOT active.',
+        evidence:
+            'PR candidate for native registration, owner/staff SMTP admin and source-only tests; exact-head CI, independent review, signed Elite certificate and public port-25 cutover, mailbox history/queue reconciliation, real external SMTP receipts, and guarded Platform production release still required. Existing public mail services and DNS remain untouched.',
+    },
+    {
         id: 'cloudos-paid-order-evidence-20261208',
         title: 'CloudOS licensing: qualify exact paid order terms',
         state: 'active',
