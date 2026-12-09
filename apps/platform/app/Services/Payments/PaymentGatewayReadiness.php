@@ -62,6 +62,7 @@ final class PaymentGatewayReadiness
                 'webhook_verification_configured' => $currentProof,
                 'webhook_receiver_url' => url('/webhooks/payments/'.$provider),
                 'webhook_events_received' => $eventsReceived,
+                'webhook_conflicts_recorded' => $inbox === null ? 0 : (clone $inbox)->where('processing_status', 'conflict')->count(),
                 'webhook_last_received_at' => $this->iso($lastReceived),
                 // Last time the owner-only INR 1 sandbox order was accepted by the provider. This proves
                 // the test keys work; it is not a payment, a webhook match or a license.
