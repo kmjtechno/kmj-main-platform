@@ -13,7 +13,9 @@ use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Commerce\RefundEntitlementRevoker;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use App\Services\Licensing\Kslp\KslpActivationProof;
+use App\Services\Licensing\Kslp\KslpKeyRegistry;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
+use App\Services\Licensing\Kslp\KslpOfflineLeaseGuard;
 use App\Services\Licensing\Kslp\KslpSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -675,11 +677,35 @@ final class ManualSalesFlowTest extends TestCase
         self::assertSame($binding['id'], $again['id']);
         $this->assertDatabaseCount('kslp_activations', 1);
 
+        $signingPair = sodium_crypto_sign_keypair();
+        $public = sodium_crypto_sign_publickey($signingPair);
+        $kid = 'paid-lease-test-key';
+        app(KslpKeyRegistry::class)->publish($kid, 'license', rtrim(strtr(base64_encode($public), '+/', '-_'), '='));
+        $nativeSigner = $this->createMock(KslpSigner::class);
+        $nativeSigner->method('kid')->willReturn($kid);
+        $nativeSigner->expects(self::once())->method('sign')->willReturnCallback(
+            fn (string $message): string => sodium_crypto_sign_detached($message, sodium_crypto_sign_secretkey($signingPair)),
+        );
+        [$challengeId, $nonce, $signature] = $makeProof();
+        $token = $control->leasePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $binding['id'], $challengeId, $nonce, $signature, $nativeSigner);
+        $now = now()->getTimestamp();
+        $claims = app(KslpOfflineLeaseGuard::class)->verify($token, fn (string $key): ?string => $key === $kid ? $public : null, $server, $binding['id'], $license['id'], $now, $now, 1);
+        self::assertSame($organization->getKey(), $claims['customer_id']);
+        self::assertSame(300, $claims['exp'] - $claims['iat']);
+        self::assertNull($claims['grace_until']);
+
         self::assertNull(app(CloudOSLicenseEligibility::class)->eligibleEntitlement($organization->getKey()));
         app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
         try {
             $control->activatePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $server, str_repeat('a', 64), 'paid-device-binding', ...$makeProof());
             self::fail('Refunded orders cannot bind or replay a device.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED', $exception->getMessage());
+        }
+        [$challengeId, $nonce, $signature] = $makeProof();
+        try {
+            $control->leasePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $binding['id'], $challengeId, $nonce, $signature, $nativeSigner);
+            self::fail('A refund must prevent a new signed lease.');
         } catch (\DomainException $exception) {
             self::assertSame('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED', $exception->getMessage());
         }
