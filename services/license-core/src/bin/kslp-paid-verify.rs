@@ -62,8 +62,7 @@ fn verify_frame(frame: &[u8], now: i64) -> Result<Value, &'static str> {
     let public_key = URL_SAFE_NO_PAD
         .decode(&req.pinned_public_key_b64url)
         .map_err(|_| "KSLP_UNKNOWN_KID")?;
-    if public_key.len() != 32
-        || URL_SAFE_NO_PAD.encode(&public_key) != req.pinned_public_key_b64url
+    if public_key.len() != 32 || URL_SAFE_NO_PAD.encode(&public_key) != req.pinned_public_key_b64url
     {
         return Err("KSLP_UNKNOWN_KID");
     }
@@ -171,11 +170,19 @@ mod tests {
     #[test]
     fn rejects_untrusted_context_replay_revocation_and_extra_input() {
         for (field, value, reason) in [
-            ("expected_organization_id", json!("foreign"), "KSLP_ACTIVATION_CONFLICT"),
+            (
+                "expected_organization_id",
+                json!("foreign"),
+                "KSLP_ACTIVATION_CONFLICT",
+            ),
             ("expected_server", json!("foreign"), "KSLP_SERVER_MISMATCH"),
             ("minimum_sequence", json!(4), "KSLP_REPLAY"),
             ("known_revoked", json!(true), "KSLP_REVOKED"),
-            ("last_trusted_unix_time", json!(1800000006), "KSLP_CLOCK_ROLLBACK"),
+            (
+                "last_trusted_unix_time",
+                json!(1800000006),
+                "KSLP_CLOCK_ROLLBACK",
+            ),
             ("pinned_public_key_b64url", json!("bad"), "KSLP_UNKNOWN_KID"),
             ("expected_activation_id", json!(""), "KSLP_MALFORMED"),
             ("unknown_option", json!(true), "KSLP_MALFORMED"),
