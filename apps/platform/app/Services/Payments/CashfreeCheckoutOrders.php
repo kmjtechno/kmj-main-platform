@@ -36,7 +36,7 @@ final class CashfreeCheckoutOrders
             throw new DomainException('CASHFREE_SANDBOX_ORDER_DENIED');
         }
 
-        $providerOrderId = 'kmj_cf_'.str_replace('-', '', strtolower($orderId));
+        $providerOrderId = self::providerOrderId($orderId);
 
         $decision = DB::transaction(function () use ($actor, $orderId, $providerOrderId): array {
             $this->requireOwner((int) $actor->getKey());
@@ -145,6 +145,15 @@ final class CashfreeCheckoutOrders
 
             return $this->shape($providerOrderId, $amount);
         }, 3);
+    }
+
+    public static function providerOrderId(string $orderId): string
+    {
+        if (! Str::isUuid($orderId)) {
+            throw new DomainException('CASHFREE_SANDBOX_ORDER_DENIED');
+        }
+
+        return 'kmj_cf_'.str_replace('-', '', strtolower($orderId));
     }
 
     private function requireOwner(int $actorUserId): void
