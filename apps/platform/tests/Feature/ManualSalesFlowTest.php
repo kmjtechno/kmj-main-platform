@@ -540,6 +540,18 @@ final class ManualSalesFlowTest extends TestCase
             self::assertSame('CLOUDOS_PAID_TERM_OWNER_REQUIRED', $exception->getMessage());
         }
         $this->assertDatabaseCount('cloudos_paid_order_terms', 0);
+        $plan = DB::table('plans')->where('product_id', $product->getKey())
+            ->where('code', 'cloudos.professional');
+        $plan->update(['status' => 'disabled']);
+        try {
+            $service->prepare($operator->id, $order->getKey(), 'Disabled native plan');
+            self::fail('An unavailable native plan cannot prepare a paid term.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_ENTITLEMENT_POLICY_NOT_CONFIGURED', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('cloudos_paid_order_terms', 0);
+        $plan->update(['status' => 'active']);
+
         $first = $service->prepare($operator->id, $order->getKey(), 'Verified manual order');
         $retry = $service->prepare($operator->id, $order->getKey(), 'Retry original order');
         self::assertSame($first->order_id, $retry->order_id);
