@@ -82,7 +82,7 @@ final class RefundEntitlementRevoker
                     || $native->product !== 'KMJ_CLOUDOS'
                     || $native->issuer_organization_id !== null
                     || $native->plan !== $term->plan
-                    || $entitlement->capability !== CloudOSProductCatalog::CAPABILITY
+                    || $entitlement->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY
                     || ! in_array($native->status, ['active', 'revoked'], true)) {
                     throw new DomainException('REFUND_REVOKE_LINK_REVIEW_REQUIRED');
                 }
