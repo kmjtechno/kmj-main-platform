@@ -404,6 +404,50 @@ final class RazorpayCheckoutReconciliationTest extends TestCase
         $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
+    public function test_capture_read_with_rotated_credentials_is_retried_without_confirmation(): void
+    {
+        $this->vault();
+        $order = $this->commercialOrder('request:rzp-checkout:rotated-credentials');
+        Http::fake([
+            'api.razorpay.com/v1/orders' => fn (Request $request) => Http::response([
+                'id' => 'order_TEST1',
+                'receipt' => $request['receipt'],
+                'currency' => 'INR',
+                'amount' => $request['amount'],
+                'status' => 'created',
+                'amount_paid' => 0,
+                'amount_due' => $request['amount'],
+            ]),
+            'api.razorpay.com/v1/payments/*' => function () {
+                DB::table('payment_gateway_settings')->where('provider', 'razorpay')
+                    ->update(['encrypted_client_secret' => Crypt::encryptString('rotated-sandbox-secret')]);
+
+                return Http::response([
+                    'id' => 'pay_ABC123',
+                    'order_id' => 'order_TEST1',
+                    'status' => 'captured',
+                    'captured' => true,
+                    'currency' => 'INR',
+                    'amount' => self::AMOUNT,
+                    'amount_refunded' => 0,
+                ]);
+            },
+        ]);
+        app(RazorpayCheckoutOrders::class)->open($order->getKey(), self::AMOUNT);
+        $this->inbox('evt_rotated_credentials');
+
+        $result = app(RazorpayWebhookReconciler::class)->reconcilePending();
+
+        $this->assertSame(1, $result['retry_later']);
+        $this->assertSame('requested', $order->refresh()->status);
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'event_id' => 'evt_rotated_credentials',
+            'processing_status' => 'received',
+        ]);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     public function test_event_for_unknown_provider_order_retries_then_expires_without_confirmation(): void
     {
         $this->vault();
