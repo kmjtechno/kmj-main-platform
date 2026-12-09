@@ -7,7 +7,9 @@ namespace Tests\Feature\Commerce;
 use App\Models\User;
 use App\Services\Commerce\ProductionOrderEvidence;
 use App\Services\Payments\CashfreeCheckoutOrders;
+use App\Services\Payments\CashfreeSandboxBindingEvidence;
 use App\Services\Payments\CashfreeWebhookReconciler;
+use App\Services\Payments\OwnerPaymentGatewaySettings;
 use App\Services\Payments\PaymentWebhookReceiver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -73,6 +75,8 @@ final class CashfreeWebhookReconciliationTest extends TestCase
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            $revision = app(OwnerPaymentGatewaySettings::class)->sandboxCredentialSnapshot('cashfree')['revision'];
+            app(CashfreeSandboxBindingEvidence::class)->record($requester->id, $order->getKey(), $this->providerOrderId, 11800, $revision);
         }
 
         return $order;
@@ -151,7 +155,7 @@ final class CashfreeWebhookReconciliationTest extends TestCase
                 'creation_status' => 'creating',
             ]);
             self::assertSame($this->providerOrderId, $request['order_id']);
-            self::assertSame(118.0, $request['order_amount']);
+            self::assertSame(118.0, (float) $request['order_amount']);
 
             return Http::response([
                 'order_id' => $this->providerOrderId,
@@ -268,6 +272,38 @@ final class CashfreeWebhookReconciliationTest extends TestCase
 
         self::assertSame(1, app(CashfreeWebhookReconciler::class)->reconcilePending()['rejected']);
         $this->assertDatabaseHas('payment_webhook_events', ['processing_note' => 'VERIFIER_REVISION_REVIEW_REQUIRED']);
+        self::assertSame('requested', $order->refresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_current_capture_cannot_adopt_an_order_from_an_old_credential_pair(): void
+    {
+        $order = $this->fixture();
+        $this->inbox();
+        DB::table('payment_gateway_settings')->where('provider', 'cashfree')
+            ->update(['encrypted_client_secret' => Crypt::encryptString('new-merchant-test-secret')]);
+        Http::fake();
+
+        self::assertSame(1, app(CashfreeWebhookReconciler::class)->reconcilePending()['rejected']);
+        $this->assertDatabaseHas('payment_webhook_events', ['processing_note' => 'BINDING_CREDENTIAL_REVIEW_REQUIRED']);
+        self::assertSame('requested', $order->refresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_absent_or_duplicate_creation_receipt_cannot_authorize_confirmation(): void
+    {
+        $order = $this->fixture();
+        DB::table('operator_action_audits')->where('action', 'payment_gateway.cashfree_sandbox_link')->delete();
+        $this->inbox('missing-binding');
+        Http::fake();
+        $service = app(CashfreeWebhookReconciler::class);
+        self::assertSame(1, $service->reconcilePending()['rejected']);
+        $revision = app(OwnerPaymentGatewaySettings::class)->sandboxCredentialSnapshot('cashfree')['revision'];
+        $bindings = app(CashfreeSandboxBindingEvidence::class);
+        $bindings->record((int) $order->requester_user_id, $order->getKey(), $this->providerOrderId, 11800, $revision);
+        $bindings->record((int) $order->requester_user_id, $order->getKey(), $this->providerOrderId, 11800, $revision);
+        $this->inbox('duplicate-binding');
+        self::assertSame(1, $service->reconcilePending()['rejected']);
         self::assertSame('requested', $order->refresh()->status);
         Http::assertNothingSent();
     }
