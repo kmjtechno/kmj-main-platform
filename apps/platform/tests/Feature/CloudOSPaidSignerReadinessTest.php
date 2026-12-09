@@ -17,6 +17,22 @@ final class CloudOSPaidSignerReadinessTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_scalar_native_profile_never_counts_as_configured(): void
+    {
+        $product = app(CloudOSProductCatalog::class)->sync();
+        $plan = DB::table('plans')->where('product_id', $product->getKey())
+            ->where('code', 'cloudos.professional');
+        $plan->update(['limits' => json_encode(['nodes' => 1], JSON_THROW_ON_ERROR)]);
+        foreach (['not-a-map', true, 1, null] as $invalid) {
+            $plan->update(['features' => json_encode($invalid, JSON_THROW_ON_ERROR)]);
+            self::assertFalse(app(CloudOSPaidSignerReadiness::class)->snapshot()['professional_profile_configured']);
+        }
+        $plan->update(['features' => json_encode(['hosting' => true], JSON_THROW_ON_ERROR)]);
+        self::assertTrue(app(CloudOSPaidSignerReadiness::class)->snapshot()['professional_profile_configured']);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+        $this->assertDatabaseCount('kslp_activations', 0);
+    }
+
     public function test_inventory_is_read_only_and_public_registry_is_not_private_signer_acceptance(): void
     {
         $product = app(CloudOSProductCatalog::class)->sync();
