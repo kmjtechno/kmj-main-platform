@@ -28,7 +28,7 @@ final class CloudOSPaidOrderEvidence
      * Derive the scheduled start from the exact predecessor, never a
      * client-supplied date. Callers must hold the current order lock.
      *
-     * @param array<array-key, mixed> $term
+     * @param  array<array-key, mixed>  $term
      */
     public function effectiveStartForPreparedTerm(CommercialOrder $order, array $term): DateTimeInterface
     {
