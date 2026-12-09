@@ -10,6 +10,7 @@ use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\OrderRefundRecorder;
 use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Licensing\CloudOSLicenseEligibility;
+use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -575,6 +576,51 @@ final class ManualSalesFlowTest extends TestCase
         $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
         $service->prepare($operator->id, $order->getKey(), 'Retry after refund');
+    }
+
+    public function test_prepared_paid_order_links_exact_grant_and_native_record_atomically(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Linked Term Buyer', $customer->id);
+        $product = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        DB::table('plans')->where('product_id', $product->getKey())
+            ->where('code', 'cloudos.professional')
+            ->update(['features' => json_encode(['hosting' => true], JSON_THROW_ON_ERROR)]);
+        $selection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Professional', 'monthly', 1);
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'linked-paid-term', $selection);
+        $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+        $orders->acceptQuote($order->getKey(), $customer->id, 58882);
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, 'LINKED-TERM-UTR');
+        $control = app(KslpLicenseControlPlane::class);
+
+        try {
+            $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'No preparation');
+            self::fail('A paid term must be explicitly prepared first.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_TERM_PREPARATION_REQUIRED', $exception->getMessage());
+        }
+        app(CloudOSPaidOrderTermPreparation::class)->prepare($operator->id, $order->getKey(), 'Prepare linked term');
+        $license = $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'Issue linked term');
+        $retry = $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'Retry linked term');
+        self::assertSame($license['id'], $retry['id']);
+        $term = DB::table('cloudos_paid_order_terms')->where('order_id', $order->getKey())->first();
+        $grant = Entitlement::query()->findOrFail($term->entitlement_id);
+        self::assertSame($organization->getKey(), $grant->organization_id);
+        self::assertSame('commercial-order:'.$order->getKey(), $grant->idempotency_key);
+        self::assertSame($order->getKey(), $license['commercial_order_id']);
+        self::assertSame($organization->getKey(), $license['customer_id']);
+        self::assertSame('professional', $license['plan']);
+        self::assertNull($license['grace_until']);
+        $this->assertDatabaseCount('entitlements', 1);
+        $this->assertDatabaseCount('kslp_licenses', 1);
+        $this->assertDatabaseCount('kslp_license_events', 1);
+
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
+        $control->issuePreparedPaidOrder($operator->id, $order->getKey(), 'Retry refunded term');
     }
 
     public function test_order_retry_requires_original_request_ledger_evidence(): void
