@@ -71,7 +71,7 @@ final class CloudOSPaidOrderTermPreparation
             // Initial term starts at recorded confirmation; renewals require
             // a separate contract, never a fresh arbitrary start on replay.
             $start = $order->getAttribute('confirmed_at');
-            if (! $start instanceof DateTimeInterface) {
+            if (! $start instanceof DateTimeInterface || CarbonImmutable::instance($start)->gt(now())) {
                 throw new DomainException('CLOUDOS_PAID_TERM_START_INVALID');
             }
 
