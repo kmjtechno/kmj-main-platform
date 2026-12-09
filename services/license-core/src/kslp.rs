@@ -123,6 +123,75 @@ pub fn verify(
     Ok(c)
 }
 
+/// Short paid-term offline lease contract. This is additional to the wire
+/// verifier; callers must obtain the expected identities, pinned public key,
+/// minimum sequence and trusted time from their authenticated protected store.
+/// A locally cached lease cannot learn about a new revocation while offline.
+pub const PAID_OFFLINE_MAX_SECONDS: i64 = 300;
+
+#[derive(Debug, Clone)]
+pub struct PaidOfflineContext<'a> {
+    pub expected_kid: &'a str,
+    pub expected_server: &'a str,
+    pub expected_organization_id: &'a str,
+    pub expected_license_id: &'a str,
+    pub expected_activation_id: &'a str,
+    pub now: i64,
+    pub last_trusted_unix_time: i64,
+    pub minimum_sequence: u64,
+    pub known_revoked: bool,
+}
+
+pub fn verify_paid_offline(
+    token: &str,
+    public_key: &[u8],
+    context: &PaidOfflineContext<'_>,
+) -> Result<Claims, &'static str> {
+    if context.known_revoked {
+        return Err("KSLP_REVOKED");
+    }
+    if context.now <= 0 || context.last_trusted_unix_time <= 0 || context.minimum_sequence == 0 {
+        return Err("KSLP_MALFORMED");
+    }
+    if context.now < context.last_trusted_unix_time.saturating_sub(5) {
+        return Err("KSLP_CLOCK_ROLLBACK");
+    }
+    let claims = verify(
+        token,
+        public_key,
+        context.expected_kid,
+        "KMJ_CLOUDOS",
+        context.expected_server,
+        context.now,
+    )?;
+    if context.expected_organization_id.is_empty()
+        || context.expected_license_id.is_empty()
+        || context.expected_activation_id.is_empty()
+        || claims.customer_id != context.expected_organization_id
+        || claims.license_id != context.expected_license_id
+        || claims.activation_id != context.expected_activation_id
+    {
+        return Err("KSLP_ACTIVATION_CONFLICT");
+    }
+    if claims.sequence < context.minimum_sequence {
+        return Err("KSLP_REPLAY");
+    }
+    if !matches!(claims.plan.as_str(), "professional" | "business")
+        || !(claims.features.is_object() || claims.features.is_array())
+        || !(claims.limits.is_object() || claims.limits.is_array())
+        || claims.grace_until.is_some()
+    {
+        return Err("KSLP_MALFORMED");
+    }
+    if claims.iat > context.now.saturating_add(5)
+        || claims.exp.saturating_sub(claims.iat) > PAID_OFFLINE_MAX_SECONDS
+        || context.now >= claims.exp
+    {
+        return Err("KSLP_EXPIRED");
+    }
+    Ok(claims)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +239,79 @@ mod tests {
             URL_SAFE_NO_PAD.encode(signature.to_bytes())
         );
         (token, signing.verifying_key().to_bytes())
+    }
+
+    #[test]
+    fn paid_offline_verification_requires_exact_binding_and_short_no_grace_lease() {
+        let mut value = fixture_claims();
+        value["plan"] = json!("professional");
+        value["exp"] = json!(1800000300);
+        value["grace_until"] = Value::Null;
+        let (token, key) = sign_test_claims(&value);
+        let mut context = PaidOfflineContext {
+            expected_kid: "unit-test-kid",
+            expected_server: "ed25519:test-device",
+            expected_organization_id: "test-customer",
+            expected_license_id: "test-license",
+            expected_activation_id: "test-activation",
+            now: 1800000000,
+            last_trusted_unix_time: 1800000000,
+            minimum_sequence: 1,
+            known_revoked: false,
+        };
+        assert!(verify_paid_offline(&token, &key, &context).is_ok());
+
+        context.expected_organization_id = "foreign-tenant";
+        assert_eq!(
+            verify_paid_offline(&token, &key, &context),
+            Err("KSLP_ACTIVATION_CONFLICT")
+        );
+        context.expected_organization_id = "test-customer";
+        context.expected_activation_id = "foreign-activation";
+        assert_eq!(
+            verify_paid_offline(&token, &key, &context),
+            Err("KSLP_ACTIVATION_CONFLICT")
+        );
+        context.expected_activation_id = "test-activation";
+        context.minimum_sequence = 2;
+        assert_eq!(
+            verify_paid_offline(&token, &key, &context),
+            Err("KSLP_REPLAY")
+        );
+        context.minimum_sequence = 1;
+        context.known_revoked = true;
+        assert_eq!(
+            verify_paid_offline(&token, &key, &context),
+            Err("KSLP_REVOKED")
+        );
+        context.known_revoked = false;
+        context.last_trusted_unix_time = context.now + 6;
+        assert_eq!(
+            verify_paid_offline(&token, &key, &context),
+            Err("KSLP_CLOCK_ROLLBACK")
+        );
+        context.last_trusted_unix_time = context.now;
+        context.now = 1800000300;
+        assert_eq!(
+            verify_paid_offline(&token, &key, &context),
+            Err("KSLP_EXPIRED")
+        );
+        context.now = 1800000000;
+        for (field, bad, expected) in [
+            ("exp", json!(1800000301), "KSLP_EXPIRED"),
+            ("grace_until", json!(1800000400), "KSLP_MALFORMED"),
+            ("plan", json!("trial"), "KSLP_MALFORMED"),
+            ("features", json!("all"), "KSLP_MALFORMED"),
+            ("iat", json!(1800000006), "KSLP_EXPIRED"),
+        ] {
+            let mut altered = value.clone();
+            altered[field] = bad;
+            let (signed, public) = sign_test_claims(&altered);
+            assert_eq!(
+                verify_paid_offline(&signed, &public, &context),
+                Err(expected)
+            );
+        }
     }
 
     #[test]
