@@ -184,6 +184,46 @@ final class RegistrationMailReadinessTest extends TestCase
         self::assertFalse($service->canAttemptDelivery());
     }
 
+    public function test_native_kmj_mail_requires_exact_host_smtps_credentials_and_owner_activation(): void
+    {
+        config()->set('mail.default', 'kmj_native_mail');
+        config()->set('mail.mailers.kmj_native_mail', [
+            'transport' => 'smtp',
+            'scheme' => 'smtps',
+            'host' => 'mail.kmjtechno.com',
+            'port' => 465,
+            'username' => null,
+            'password' => null,
+            'kmj_requires_credentials' => true,
+            'kmj_required_host' => 'mail.kmjtechno.com',
+            'kmj_required_sender_domain' => 'kmjtechno.com',
+            'kmj_activation_confirmed' => false,
+        ]);
+
+        $readiness = app(RegistrationMailReadiness::class);
+        self::assertFalse($readiness->canAttemptDelivery());
+        config()->set('mail.mailers.kmj_native_mail.kmj_activation_confirmed', true);
+        self::assertFalse($readiness->canAttemptDelivery());
+
+        config()->set('mail.mailers.kmj_native_mail.username', 'info@kmjtechno.com');
+        config()->set('mail.mailers.kmj_native_mail.password', 'fixture-only-native-credential');
+        self::assertTrue($readiness->canAttemptDelivery());
+
+        config()->set('mail.mailers.kmj_native_mail.host', '127.0.0.1');
+        self::assertFalse($readiness->canAttemptDelivery());
+        config()->set('mail.mailers.kmj_native_mail.host', 'mail.kmjtechno.com');
+        config()->set('mail.mailers.kmj_native_mail.scheme', 'smtp');
+        self::assertFalse($readiness->canAttemptDelivery());
+        config()->set('mail.mailers.kmj_native_mail.scheme', 'smtps');
+        config()->set('mail.mailers.kmj_native_mail.port', 587);
+        self::assertFalse($readiness->canAttemptDelivery());
+        config()->set('mail.mailers.kmj_native_mail.port', 465);
+        config()->set('mail.from.address', 'no-reply@another.example');
+        self::assertFalse($readiness->canAttemptDelivery());
+        config()->set('mail.from.address', 'no-reply@kmjtechno.com');
+        self::assertTrue($readiness->canAttemptDelivery());
+    }
+
     public function test_circular_failover_references_are_rejected(): void
     {
         config()->set('mail.default', 'loop');
