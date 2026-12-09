@@ -897,9 +897,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 'confirmed_orders' => app(ProductionOrderEvidence::class)->confirmedManualOrders()->count(),
                 // Compute the KPI over ALL confirmed INR orders, not the
                 // 20-row recentOrders sample used for the visual chart.
-                'confirmed_inr_revenue_minor' => (int) app(ProductionOrderEvidence::class)->confirmedManualOrders()
-                    ->where('currency', 'INR')
-                    ->sum('amount_minor'),
+                ...app(ProductionOrderEvidence::class)->manualInrRevenueSummary(),
             ],
             'catalogProducts' => $catalogProducts,
             'recentOrders' => $recentOrders,

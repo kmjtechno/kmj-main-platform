@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'manual-revenue-refund-reconciliation-20261209',
+        title: 'Commerce: consistent recorded manual gross, refunds and net evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: aggregate manual confirmed INR orders at order grain, exclude gateway sandbox and other currencies, distinguish recorded refunds and net before fees from settlement. Inconsistent historical refund rows suppress net and prevent new refund recording or replay. No live charging, payout or entitlement issuance.',
+        evidence:
+            'Consolidated revenue operations branch includes Laravel regressions for multiple refunds, sandbox/currency exclusion and corrupted ledger fail-closed behavior. Exact-head CI, owner review and real accounting reconciliation remain required.',
+    },
+    {
         id: 'omnidesk-protected-lease-m9-20261208',
         title: 'OmniDesk M9: guarded, product-scoped signed activation and renewal',
         state: 'active',

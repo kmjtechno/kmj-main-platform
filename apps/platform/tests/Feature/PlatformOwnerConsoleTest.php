@@ -284,6 +284,39 @@ final class PlatformOwnerConsoleTest extends TestCase
                 ->has('recentOrders', 20));
     }
 
+    public function test_recorded_revenue_reconciles_multiple_refunds_without_double_counting_gross(): void
+    {
+        $owner = $this->createPasskeyOwner();
+        [$order, $organization, $product] = $this->createReadyOrder($owner);
+        $recorder = app(\App\Services\Commerce\OrderRefundRecorder::class);
+        $recorder->record($owner->id, (string) $order->getKey(), 1000, 'partial', 'revenue-refund-1');
+        $recorder->record($owner->id, (string) $order->getKey(), 900, 'partial', 'revenue-refund-2');
+
+        $orders = app(CommercialOrderService::class);
+        $sandbox = $orders->request($organization->getKey(), $product->getKey(), $owner->id, 'revenue-sandbox-order');
+        $orders->confirm($sandbox->getKey(), $owner->id, 'INR', 50000, 'razorpay:pay_SANDBOX_SUMMARY');
+        $foreign = $orders->request($organization->getKey(), $product->getKey(), $owner->id, 'revenue-usd-order');
+        $orders->confirm($foreign->getKey(), $owner->id, 'USD', 50000, 'revenue-usd-confirmation');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_inr_revenue_minor', 9900)
+                ->where('metrics.confirmed_inr_refunds_minor', 1900)
+                ->where('metrics.confirmed_inr_net_recorded_minor', 8000)
+                ->where('metrics.confirmed_inr_refund_review_orders', 0));
+
+        DB::table('commerce_order_refund_records')->where('request_key', 'revenue-refund-2')
+            ->update(['currency' => 'USD']);
+
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_inr_revenue_minor', 9900)
+                ->where('metrics.confirmed_inr_refunds_minor', 1000)
+                ->where('metrics.confirmed_inr_net_recorded_minor', null)
+                ->where('metrics.confirmed_inr_refund_review_orders', 1));
+    }
+
     public function test_passkey_owner_can_idempotently_fulfill_ready_order(): void
     {
         $user = $this->createPasskeyOwner();

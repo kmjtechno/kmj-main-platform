@@ -70,6 +70,9 @@ type OperatorProps = {
         orders: number;
         confirmed_orders: number;
         confirmed_inr_revenue_minor: number;
+        confirmed_inr_refunds_minor: number;
+        confirmed_inr_net_recorded_minor: number | null;
+        confirmed_inr_refund_review_orders: number;
     };
     catalogProducts: CatalogProduct[];
     canonicalProductCount: number;

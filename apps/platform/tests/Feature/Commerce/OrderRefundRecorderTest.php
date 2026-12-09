@@ -117,6 +117,26 @@ final class OrderRefundRecorderTest extends TestCase
         ]);
     }
 
+    public function test_inconsistent_historical_refund_ledger_blocks_new_records_and_replays(): void
+    {
+        [$owner, $orderId] = $this->fixture();
+        $recorder = app(OrderRefundRecorder::class);
+        $recorder->record($owner->id, $orderId, 25000, 'partial', 'refund-ledger-001');
+        DB::table('commerce_order_refund_records')->where('request_key', 'refund-ledger-001')
+            ->update(['currency' => 'USD']);
+
+        foreach (['refund-ledger-001', 'refund-ledger-002'] as $key) {
+            try {
+                $recorder->record($owner->id, $orderId, 25000, 'partial', $key);
+                self::fail('A corrupt ledger must require explicit review');
+            } catch (DomainException $e) {
+                self::assertSame('REFUND_RECORD_LEDGER_REVIEW_REQUIRED', $e->getMessage());
+            }
+        }
+
+        $this->assertDatabaseCount('commerce_order_refund_records', 1);
+    }
+
     public function test_only_platform_owner_may_record_and_unconfirmed_orders_are_refused(): void
     {
         [$owner, $orderId, $pendingId] = $this->fixture();

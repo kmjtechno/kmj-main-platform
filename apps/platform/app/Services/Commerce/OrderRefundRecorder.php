@@ -58,12 +58,28 @@ final class OrderRefundRecorder
             if ($order === null) {
                 throw new DomainException('REFUND_RECORD_ORDER_NOT_FOUND');
             }
-            if ($order->status !== 'confirmed' || $order->amount_minor === null || $order->currency === null) {
+            if ($order->status !== 'confirmed' || $order->amount_minor === null || (int) $order->amount_minor < 1 || $order->currency === null) {
                 throw new DomainException('REFUND_RECORD_ORDER_NOT_CONFIRMED');
             }
 
             $existing = DB::table('commerce_order_refund_records')->where('request_key', $requestKey)->first();
-            $already = (int) DB::table('commerce_order_refund_records')->where('order_id', $orderId)->sum('amount_minor');
+            // Never count historical records belonging to another tenant or
+            // currency, or append to an inconsistent/over-refunded ledger.
+            $ledger = DB::table('commerce_order_refund_records')->where('order_id', $orderId);
+            if ((clone $ledger)->where(function ($query) use ($order): void {
+                $query->where('organization_id', '!=', $order->organization_id)
+                    ->orWhereNull('organization_id')
+                    ->orWhere('currency', '!=', $order->currency)
+                    ->orWhereNull('currency')
+                    ->orWhere('amount_minor', '<=', 0)
+                    ->orWhereNull('amount_minor');
+            })->exists()) {
+                throw new DomainException('REFUND_RECORD_LEDGER_REVIEW_REQUIRED');
+            }
+            $already = (int) $ledger->sum('amount_minor');
+            if ($already < 0 || $already > (int) $order->amount_minor) {
+                throw new DomainException('REFUND_RECORD_LEDGER_REVIEW_REQUIRED');
+            }
             if ($existing !== null) {
                 if ($existing->order_id !== $orderId || (int) $existing->amount_minor !== $amountMinor
                     || $existing->reason !== $reason || $existing->provider_refund_reference !== $providerRefundReference
@@ -87,7 +103,7 @@ final class OrderRefundRecorder
                 throw new DomainException('REFUND_RECORD_REFERENCE_REUSED');
             }
 
-            if ($already + $amountMinor > (int) $order->amount_minor) {
+            if ($amountMinor > (int) $order->amount_minor - $already) {
                 throw new DomainException('REFUND_RECORD_EXCEEDS_CONFIRMED_AMOUNT');
             }
 
