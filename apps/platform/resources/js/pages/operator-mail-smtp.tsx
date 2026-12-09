@@ -2,7 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Mail, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 
-type Profile = 'loopback' | 'brevo';
+type Profile = 'loopback' | 'brevo' | 'native';
 
 type Smtp = {
     installed: boolean;
@@ -23,6 +23,7 @@ type Smtp = {
     active: string;
     loopback_ready: boolean;
     brevo_ready: boolean;
+    native_ready: boolean;
     brevo_credentials_stored: boolean;
     brevo_server_approved: boolean;
     tested_profile: string | null;
@@ -44,7 +45,11 @@ export default function OperatorMailSmtp({
         ? '/operator/mail-engine/smtp'
         : '/operator/mail/smtp';
     const [profile, setProfile] = useState<Profile>(
-        smtp.active === 'brevo' ? 'brevo' : 'loopback',
+        smtp.active === 'brevo'
+            ? 'brevo'
+            : smtp.active === 'native'
+              ? 'native'
+              : 'loopback',
     );
     const [busy, setBusy] = useState(false);
     const [theme, setTheme] = useState(smtp.theme);
@@ -57,7 +62,11 @@ export default function OperatorMailSmtp({
     const [login, setLogin] = useState('');
     const [password, setPassword] = useState('');
     const ready =
-        profile === 'loopback' ? smtp.loopback_ready : smtp.brevo_ready;
+        profile === 'loopback'
+            ? smtp.loopback_ready
+            : profile === 'brevo'
+              ? smtp.brevo_ready
+              : smtp.native_ready;
     const flash = page.props.flash;
     const status =
         flash &&
@@ -136,7 +145,7 @@ export default function OperatorMailSmtp({
                     <Mail className="size-7 text-red-400" />
                     <h1 className="mt-3 text-2xl font-bold">SMTP settings</h1>
                     <p className="mt-2 text-sm text-slate-300">
-                        Current Platform outbound transport (Postfix/Brevo).
+                        Current Platform outbound transport (Postfix/Brevo/KMJ Native).
                         These settings do not activate the new Mail Engine or
                         change inbound routing.
                     </p>
@@ -157,7 +166,9 @@ export default function OperatorMailSmtp({
                                     ? 'Elite Postfix'
                                     : smtp.active === 'brevo'
                                       ? 'Brevo SMTPS'
-                                      : 'Paused / unavailable'}
+                                      : smtp.active === 'native'
+                                        ? 'KMJ Native SMTPS'
+                                        : 'Paused / unavailable'}
                             </strong>
                         </div>
                         <div>
@@ -184,6 +195,9 @@ export default function OperatorMailSmtp({
                             <option value="brevo">
                                 Brevo SMTPS (optional)
                             </option>
+                            <option value="native">
+                                KMJ Native SMTPS (signed public handoff only)
+                            </option>
                         </select>
                     </label>
                     <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -194,7 +208,9 @@ export default function OperatorMailSmtp({
                             <strong>
                                 {profile === 'loopback'
                                     ? '127.0.0.1'
-                                    : 'smtp-relay.brevo.com'}
+                                    : profile === 'native'
+                                      ? 'mail.kmjtechno.com'
+                                      : 'smtp-relay.brevo.com'}
                             </strong>
                         </div>
                         <div className="rounded-xl border p-3">
@@ -214,9 +230,11 @@ export default function OperatorMailSmtp({
                             <strong>
                                 {profile === 'loopback'
                                     ? 'No credentials on local hop'
-                                    : smtp.brevo_credentials_stored
-                                      ? 'Encrypted owner credentials'
-                                      : 'Server-provisioned credentials'}
+                                    : profile === 'native'
+                                      ? 'Server-only signed native credentials'
+                                      : smtp.brevo_credentials_stored
+                                        ? 'Encrypted owner credentials'
+                                        : 'Server-provisioned credentials'}
                             </strong>
                         </div>
                         <div className="rounded-xl border p-3">
