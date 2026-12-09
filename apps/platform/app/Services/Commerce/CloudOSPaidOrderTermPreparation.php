@@ -11,7 +11,9 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use DomainException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
+use KMJ\MainPlatform\Entitlements\Models\Entitlement;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCapabilityContext;
 
 /**
@@ -28,14 +30,19 @@ final class CloudOSPaidOrderTermPreparation
         private readonly KslpEntitlementResolver $nativePlans,
     ) {}
 
-    public function prepare(int $actorUserId, string $orderId, string $reason): object
+    public function prepare(int $actorUserId, string $orderId, string $reason, ?string $previousOrderId = null): object
     {
         $reason = trim($reason);
         if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
             throw new DomainException('CLOUDOS_PAID_TERM_REASON_REQUIRED');
         }
 
-        return DB::transaction(function () use ($actorUserId, $orderId, $reason): object {
+        if (! Str::isUuid($orderId) || ($previousOrderId !== null
+            && (! Str::isUuid($previousOrderId) || $previousOrderId === $orderId))) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        }
+
+        return DB::transaction(function () use ($actorUserId, $orderId, $reason, $previousOrderId): object {
             $actor = User::query()->find($actorUserId);
             if (! $actor instanceof User || ! $this->owners->allows($actor)) {
                 throw new DomainException('CLOUDOS_PAID_TERM_OWNER_REQUIRED');
@@ -64,6 +71,14 @@ final class CloudOSPaidOrderTermPreparation
             }
 
             $term = $this->evidence->inspect($orderId, $organizationId, $start);
+            $this->assertRenewalPredecessor(
+                $orderId,
+                $previousOrderId,
+                $organizationId,
+                (string) $order->getAttribute('product_id'),
+                $term['plan'],
+                $start,
+            );
             // A priced plan must also exist in the current native license
             // authority. Do not prepare an order for an unsignable plan.
             $this->nativePlans->resolve([
@@ -83,6 +98,7 @@ final class CloudOSPaidOrderTermPreparation
             }
 
             $record = [
+                'previous_order_id' => $previousOrderId,
                 'organization_id' => $organizationId,
                 'product_id' => (string) $order->getAttribute('product_id'),
                 'plan' => $term['plan'],
@@ -119,5 +135,69 @@ final class CloudOSPaidOrderTermPreparation
 
             return DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->firstOrFail();
         }, 3);
+    }
+
+    private function assertRenewalPredecessor(
+        string $orderId,
+        ?string $previousOrderId,
+        string $organizationId,
+        string $productId,
+        string $plan,
+        DateTimeInterface $start,
+    ): void {
+        $previousTerms = DB::table('cloudos_paid_order_terms')
+            ->where('organization_id', $organizationId)->where('product_id', $productId)
+            ->whereNotNull('entitlement_id')->where('order_id', '!=', $orderId);
+        if ($previousOrderId === null) {
+            if ($previousTerms->exists()) {
+                throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_REQUIRED');
+            }
+
+            return;
+        }
+
+        $previousOrder = CommercialOrder::query()->whereKey($previousOrderId)
+            ->where('organization_id', $organizationId)->lockForUpdate()->first();
+        $previous = $previousTerms->orderByDesc('expires_at')->orderByDesc('order_id')->first();
+        if ($previousOrder === null || $previous === null || $previous->order_id !== $previousOrderId
+            || $previousOrder->getAttribute('product_id') !== $productId
+            || $previous->plan !== $plan
+            || CarbonImmutable::parse($previous->expires_at, 'UTC')->gt($start)) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        }
+
+        // A successor is a new paid term, never an extension of the old
+        // license. Renew after expiry; early renewals and plan changes
+        // require an explicit separate commercial contract.
+        $previousStart = $previousOrder->getAttribute('confirmed_at');
+        if (! $previousStart instanceof DateTimeInterface) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        }
+        $expected = $this->evidence->inspect($previousOrderId, $organizationId, $previousStart);
+        $grant = Entitlement::query()->whereKey($previous->entitlement_id)->lockForUpdate()->first();
+        $native = DB::table('kslp_licenses')->where('commercial_order_id', $previousOrderId)->lockForUpdate()->first();
+        if ($grant === null || $native === null
+            || $expected['plan'] !== $plan || $expected['period'] !== $previous->period
+            || $expected['starts_at']->getTimestamp() !== CarbonImmutable::parse($previous->starts_at, 'UTC')->getTimestamp()
+            || $expected['expires_at']->getTimestamp() !== CarbonImmutable::parse($previous->expires_at, 'UTC')->getTimestamp()
+            || $grant->getAttribute('organization_id') !== $organizationId
+            || $grant->getAttribute('product_id') !== $productId
+            || $grant->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY
+            || $grant->getAttribute('idempotency_key') !== 'commercial-order:'.$previousOrderId
+            || $grant->getAttribute('status') !== 'active'
+            || $grant->getAttribute('starts_at')?->getTimestamp() !== $expected['starts_at']->getTimestamp()
+            || $grant->getAttribute('ends_at')?->getTimestamp() !== $expected['expires_at']->getTimestamp()
+            || $native->customer_id !== $organizationId || $native->product !== 'KMJ_CLOUDOS'
+            || $native->issuer_organization_id !== null || $native->plan !== $plan
+            || $native->status !== 'active' || $native->revoked_at !== null || $native->grace_until !== null
+            || CarbonImmutable::parse($native->starts_at, 'UTC')->getTimestamp() !== $expected['starts_at']->getTimestamp()
+            || CarbonImmutable::parse($native->expires_at, 'UTC')->getTimestamp() !== $expected['expires_at']->getTimestamp()) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        }
+
+        if (DB::table('cloudos_paid_order_terms')->where('previous_order_id', $previousOrderId)
+            ->where('order_id', '!=', $orderId)->exists()) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_ALREADY_PREPARED');
+        }
     }
 }
