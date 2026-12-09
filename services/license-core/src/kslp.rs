@@ -467,6 +467,31 @@ mod tests {
         .unwrap()
     }
     #[test]
+    fn shared_paid_php_vector_matches_native_offline_contract() {
+        let v: Vector =
+            serde_json::from_str(include_str!("../vectors/cloudos-paid-v1.json")).unwrap();
+        let pk = STANDARD.decode(&v.public_key_b64).unwrap();
+        let mut context = PaidOfflineContext {
+            expected_kid: "test-paid-v1",
+            expected_server: "ed25519:test-paid-device",
+            expected_organization_id: "test-paid-org",
+            expected_license_id: "test-paid-license",
+            expected_activation_id: "test-paid-activation",
+            now: v.now,
+            last_trusted_unix_time: v.now,
+            minimum_sequence: 3,
+            known_revoked: false,
+        };
+        let claims = verify_paid_offline(&v.token, &pk, &context).unwrap();
+        assert_eq!(claims, v.expected_claims);
+        context.now += PAID_OFFLINE_MAX_SECONDS;
+        assert_eq!(
+            verify_paid_offline(&v.token, &pk, &context),
+            Err("KSLP_EXPIRED")
+        );
+    }
+
+    #[test]
     fn canonical_golden_vector_passes() {
         let v = vector();
         let pk = STANDARD.decode(v.public_key_b64).unwrap();
