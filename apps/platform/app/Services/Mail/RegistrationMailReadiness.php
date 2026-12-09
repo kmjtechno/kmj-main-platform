@@ -112,6 +112,16 @@ final class RegistrationMailReadiness
                 return false;
             }
 
+            // The owner-gated native transport must never accept an
+            // administrator-supplied unrelated peer or silent provider swap.
+            // This does not prove inbox delivery; the native signed release
+            // and external recipient proof remain separate gates.
+            $requiredHost = $mailer['kmj_required_host'] ?? null;
+            if ($requiredHost !== null && (! is_string($requiredHost)
+                || strtolower($host) !== strtolower(trim($requiredHost)))) {
+                return false;
+            }
+
             // Casting malformed ports such as "587junk" to 587 could falsely
             // enable registration even though the transport cannot connect.
             $port = filter_var($mailer['port'] ?? null, FILTER_VALIDATE_INT);
