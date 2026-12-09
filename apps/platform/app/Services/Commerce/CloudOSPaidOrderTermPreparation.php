@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Commerce;
 
 use App\Models\User;
+use App\Services\Licensing\Kslp\KslpEntitlementResolver;
 use App\Services\PlatformOwnerAccess;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -24,6 +25,7 @@ final class CloudOSPaidOrderTermPreparation
         private readonly PlatformOwnerAccess $owners,
         private readonly OrganizationCapabilityContext $capabilities,
         private readonly CloudOSPaidOrderEvidence $evidence,
+        private readonly KslpEntitlementResolver $nativePlans,
     ) {}
 
     public function prepare(int $actorUserId, string $orderId, string $reason): object
@@ -62,6 +64,16 @@ final class CloudOSPaidOrderTermPreparation
             }
 
             $term = $this->evidence->inspect($orderId, $organizationId, $start);
+            // A priced plan must also exist in the current native license
+            // authority. Do not prepare an order for an unsignable plan.
+            $this->nativePlans->resolve([
+                'product' => 'KMJ_CLOUDOS',
+                'plan' => $term['plan'],
+                'issuer_organization_id' => null,
+            ]);
+            if ($term['starts_at']->gt(now())) {
+                throw new DomainException('CLOUDOS_PAID_TERM_START_INVALID');
+            }
             if ($term['expires_at']->lte(now())) {
                 throw new DomainException('CLOUDOS_PAID_TERM_EXPIRED');
             }
