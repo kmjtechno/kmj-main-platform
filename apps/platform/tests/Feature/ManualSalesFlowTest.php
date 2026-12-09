@@ -12,6 +12,7 @@ use App\Services\Commerce\OrderRefundRecorder;
 use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Commerce\RefundEntitlementRevoker;
 use App\Services\Licensing\CloudOSLicenseEligibility;
+use App\Services\Licensing\Kslp\KslpActivationProof;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpSigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -648,8 +649,40 @@ final class ManualSalesFlowTest extends TestCase
         }
         DB::table('kslp_licenses')->where('id', $license['id'])->update(['plan' => 'professional']);
 
+        $keyPair = sodium_crypto_sign_keypair();
+        $server = 'ed25519:'.rtrim(strtr(base64_encode(sodium_crypto_sign_publickey($keyPair)), '+/', '-_'), '=');
+        $makeProof = function () use ($license, $server, $keyPair): array {
+            $challenge = app(KslpActivationProof::class)->challenge($license['id'], $server);
+            $signature = sodium_crypto_sign_detached('KSLP-ACTIVATE-v1|'.$license['id'].'|'.$challenge['nonce'], sodium_crypto_sign_secretkey($keyPair));
+
+            return [$challenge['challenge_id'], $challenge['nonce'], rtrim(strtr(base64_encode($signature), '+/', '-_'), '=')];
+        };
+        $proof = $makeProof();
+        try {
+            $control->activatePreparedPaidOrder($operator, $order->getKey(), $organization->getKey(), $license['id'], $server, str_repeat('a', 64), 'paid-device-binding', ...$proof);
+            self::fail('A platform operator without tenant membership cannot bind the device.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_PAID_ORDER_ACTIVATION_DENIED', $exception->getMessage());
+        }
+        $binding = $control->activatePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $server, str_repeat('a', 64), 'paid-device-binding', ...$proof);
+        try {
+            $control->activatePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $server, str_repeat('a', 64), 'paid-device-binding', ...$proof);
+            self::fail('A consumed possession proof cannot be replayed.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_REPLAY', $exception->getMessage());
+        }
+        $again = $control->activatePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $server, str_repeat('a', 64), 'paid-device-binding', ...$makeProof());
+        self::assertSame($binding['id'], $again['id']);
+        $this->assertDatabaseCount('kslp_activations', 1);
+
         self::assertNull(app(CloudOSLicenseEligibility::class)->eligibleEntitlement($organization->getKey()));
         app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'linked-term-refund');
+        try {
+            $control->activatePreparedPaidOrder($customer, $order->getKey(), $organization->getKey(), $license['id'], $server, str_repeat('a', 64), 'paid-device-binding', ...$makeProof());
+            self::fail('Refunded orders cannot bind or replay a device.');
+        } catch (\DomainException $exception) {
+            self::assertSame('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED', $exception->getMessage());
+        }
         try {
             $access->assertEligible($order->getKey(), $organization->getKey(), $license['id']);
             self::fail('A refunded term cannot authorize new native access.');
@@ -669,7 +702,7 @@ final class ManualSalesFlowTest extends TestCase
         self::assertSame('revoked', $grant->fresh()->status);
         $this->assertDatabaseHas('kslp_licenses', ['id' => $license['id'], 'status' => 'revoked']);
         self::assertSame(1, $revoker->revoke($operator->id, $order->getKey())['already_revoked']);
-        $this->assertDatabaseCount('kslp_license_events', 2);
+        $this->assertDatabaseCount('kslp_license_events', 3);
     }
 
     public function test_order_retry_requires_original_request_ledger_evidence(): void
