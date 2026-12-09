@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Services\Commerce\CloudOSPaidOrderEvidence;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Commerce\PublishedPriceList;
@@ -256,6 +257,33 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $quote = $evidence->get('commerce.order.quote_approved')?->getAttribute('payload');
             $plan = is_array($requested) ? ($requested['plan_selection'] ?? null) : null;
 
+            // Read-only illustration anchored to the recorded confirmation
+            // instant. It is not an approved service commencement or grant.
+            $paidTermPreview = null;
+            if (is_array($plan) && $commercialOrder->getAttribute('status') === 'confirmed') {
+                $paidTermPreview = ['status' => 'review_required'];
+                $confirmedAt = $commercialOrder->getAttribute('confirmed_at');
+                if ($confirmedAt instanceof DateTimeInterface) {
+                    try {
+                        $term = app(CloudOSPaidOrderEvidence::class)->inspect(
+                            (string) $commercialOrder->getKey(),
+                            (string) $commercialOrder->getAttribute('organization_id'),
+                            $confirmedAt,
+                        );
+                        $paidTermPreview = [
+                            'status' => 'illustration_only',
+                            'plan' => $term['plan'],
+                            'period' => $term['period'],
+                            'starts_at' => $term['starts_at']->toISOString(),
+                            'expires_at' => $term['expires_at']->toISOString(),
+                        ];
+                    } catch (DomainException) {
+                        // Unsupported product, disputed evidence or any refund
+                        // must never be presented as an eligible paid term.
+                    }
+                }
+            }
+
             $response = Inertia::render('operator-order-quote', [
                 'order' => [
                     'id' => $commercialOrder->getKey(),
@@ -264,6 +292,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'organization_id' => $commercialOrder->getAttribute('organization_id'),
                 ],
                 'plan' => is_array($plan) ? $plan : null,
+                'paidTermPreview' => $paidTermPreview,
                 'quote' => is_array($quote) ? $quote : null,
                 'accepted' => is_array($quote)
                     && $evidence->get('commerce.order.quote_accepted')?->getAttribute('payload') === $quote

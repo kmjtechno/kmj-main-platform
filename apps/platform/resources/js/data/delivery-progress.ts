@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-paid-term-owner-review-20261209',
+        title: 'CloudOS: owner-only accepted-order paid term review',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing protected quote workspace shows a read-only calendar illustration anchored to recorded payment confirmation. Unsupported product, invalid evidence or refund suppresses the illustration. Published term orders remain blocked from legacy permanent grants.',
+        evidence:
+            'Consolidated PR #1440 adds a linked owner review surface, IST display, tenant authorization and negative refund tests. Actual term commencement, transactional issuance, renewal and native acceptance remain unverified; no access or license is issued.',
+    },
+    {
         id: 'manual-revenue-refund-reconciliation-20261209',
         title: 'Commerce: consistent recorded manual gross, refunds and net evidence',
         state: 'active',

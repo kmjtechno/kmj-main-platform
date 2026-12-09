@@ -616,6 +616,14 @@ export default function Operator({
                                                     orderId={order.id}
                                                     action="fulfill"
                                                 />
+                                            ) : order.fulfillment_state ===
+                                              'blocked_term_contract' ? (
+                                                <Link
+                                                    href={`/operator/orders/${order.id}/quote`}
+                                                    className="inline-flex rounded-lg border px-3 py-2 text-xs font-semibold"
+                                                >
+                                                    Review paid term
+                                                </Link>
                                             ) : canIssueSandboxLicense(
                                                   order,
                                               ) ? (

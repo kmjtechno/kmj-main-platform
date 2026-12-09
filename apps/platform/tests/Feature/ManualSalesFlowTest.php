@@ -413,7 +413,27 @@ final class ManualSalesFlowTest extends TestCase
         $this->get('/operator')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('recentOrders.0.fulfillment_state', 'blocked_term_contract'));
+
+        $quoteUrl = '/operator/orders/'.$order->getKey().'/quote';
+        $this->get($quoteUrl)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('operator-order-quote')
+                ->where('paidTermPreview.status', 'illustration_only')
+                ->where('paidTermPreview.plan', 'professional')
+                ->where('paidTermPreview.period', 'monthly')
+                ->has('paidTermPreview.starts_at')
+                ->has('paidTermPreview.expires_at'));
+        $this->actingAs($customer)->withSession(['auth.password_confirmed_at' => time()])
+            ->get($quoteUrl)->assertForbidden();
+
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 100, 'Partial refund', 'term-preview-refund');
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->get($quoteUrl)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('paidTermPreview.status', 'review_required')
+                ->missing('paidTermPreview.expires_at'));
         $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
     public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void

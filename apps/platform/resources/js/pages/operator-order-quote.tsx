@@ -1,3 +1,4 @@
+import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { toMinorUnits } from '@/lib/money-minor';
 import { rupees } from '@/lib/price-labels';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -17,6 +18,16 @@ type Props = {
         subtotal_minor: number;
     } | null;
     accepted: boolean;
+    paidTermPreview:
+        | {
+              status: 'illustration_only';
+              plan: string;
+              period: string;
+              starts_at: string;
+              expires_at: string;
+          }
+        | { status: 'review_required' }
+        | null;
     quote: {
         subtotal_minor: number;
         tax_minor: number;
@@ -29,6 +40,7 @@ export default function OperatorOrderQuote({
     plan,
     quote,
     accepted,
+    paidTermPreview,
 }: Props) {
     const form = useForm({
         subtotal_minor: plan ? (plan.subtotal_minor / 100).toFixed(2) : '',
@@ -109,7 +121,9 @@ export default function OperatorOrderQuote({
                             <h2 className="font-bold">Approved quote</h2>
                             <p role="status" className="text-sm">
                                 {accepted
-                                    ? 'Customer accepted the exact quote. Verify payment evidence next.'
+                                    ? order.status === 'confirmed'
+                                        ? 'Customer accepted the exact quote. Payment evidence has been recorded.'
+                                        : 'Customer accepted the exact quote. Verify payment evidence next.'
                                     : 'Awaiting customer acceptance. Payment confirmation is blocked.'}
                             </p>
                             <p>Subtotal: {rupees(quote.subtotal_minor)}</p>
@@ -187,6 +201,43 @@ export default function OperatorOrderQuote({
                         <p>This order is no longer awaiting a quote.</p>
                     )}
                 </section>
+                {paidTermPreview && (
+                    <section
+                        aria-label="Paid term review"
+                        className="bg-card space-y-3 rounded-2xl border p-5"
+                    >
+                        <h2 className="text-lg font-bold">Paid term review</h2>
+                        {paidTermPreview.status === 'illustration_only' ? (
+                            <>
+                                <p className="text-sm font-semibold">
+                                    {paidTermPreview.plan} ·{' '}
+                                    {paidTermPreview.period}
+                                </p>
+                                <dl className="space-y-2 text-sm">
+                                    <div>
+                                        <dt>Illustrative start (payment confirmation)</dt>
+                                        <dd>{formatIstStamp(paidTermPreview.starts_at)}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Illustrative expiry</dt>
+                                        <dd>{formatIstStamp(paidTermPreview.expires_at)}</dd>
+                                    </div>
+                                </dl>
+                                <p className="text-muted-foreground text-sm">
+                                    Read-only calculation from the accepted
+                                    order. This does not approve a service
+                                    start, grant access or issue a license.
+                                </p>
+                            </>
+                        ) : (
+                            <p role="status" className="text-sm">
+                                Paid term unavailable. Review the product,
+                                accepted quote, payment and refund evidence.
+                                No access can be granted from this preview.
+                            </p>
+                        )}
+                    </section>
+                )}
             </main>
         </>
     );
