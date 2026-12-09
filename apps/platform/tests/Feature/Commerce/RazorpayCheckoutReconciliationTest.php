@@ -357,6 +357,53 @@ final class RazorpayCheckoutReconciliationTest extends TestCase
         $this->assertSame(['reconciled' => 0, 'unmatched' => 0, 'rejected' => 0, 'retry_later' => 0], $again);
     }
 
+    public function test_changed_provider_link_during_capture_read_cannot_confirm_order(): void
+    {
+        $this->vault();
+        $order = $this->commercialOrder('request:rzp-checkout:link-changed');
+        $depth = DB::transactionLevel();
+        Http::fake([
+            'api.razorpay.com/v1/orders' => fn (Request $request) => Http::response([
+                'id' => 'order_TEST1',
+                'receipt' => $request['receipt'],
+                'currency' => 'INR',
+                'amount' => $request['amount'],
+                'status' => 'created',
+                'amount_paid' => 0,
+                'amount_due' => $request['amount'],
+            ]),
+            'api.razorpay.com/v1/payments/*' => function () use ($order, $depth) {
+                $this->assertSame($depth, DB::transactionLevel());
+                DB::table('commerce_provider_orders')->where('commercial_order_id', $order->getKey())
+                    ->update(['environment' => 'live']);
+
+                return Http::response([
+                    'id' => 'pay_ABC123',
+                    'order_id' => 'order_TEST1',
+                    'status' => 'captured',
+                    'captured' => true,
+                    'currency' => 'INR',
+                    'amount' => self::AMOUNT,
+                    'amount_refunded' => 0,
+                ]);
+            },
+        ]);
+        app(RazorpayCheckoutOrders::class)->open($order->getKey(), self::AMOUNT);
+        $this->inbox('evt_link_changed');
+
+        $result = app(RazorpayWebhookReconciler::class)->reconcilePending();
+
+        $this->assertSame(1, $result['rejected']);
+        $this->assertSame('requested', $order->refresh()->status);
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'event_id' => 'evt_link_changed',
+            'processing_status' => 'rejected',
+            'processing_note' => 'LINK_CHANGED_REVIEW_REQUIRED',
+        ]);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     public function test_event_for_unknown_provider_order_retries_then_expires_without_confirmation(): void
     {
         $this->vault();
