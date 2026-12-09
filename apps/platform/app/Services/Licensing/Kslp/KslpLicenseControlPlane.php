@@ -85,11 +85,12 @@ final class KslpLicenseControlPlane
     {
         return DB::transaction(function () use ($actorUserId, $orderId, $reason): array {
             $order = CommercialOrder::query()->whereKey($orderId)->lockForUpdate()->first();
-            if ($order === null || ! DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->exists()) {
+            $prepared = DB::table('cloudos_paid_order_terms')->where('order_id', $orderId)->first();
+            if ($order === null || $prepared === null) {
                 throw new DomainException('CLOUDOS_PAID_TERM_PREPARATION_REQUIRED');
             }
 
-            $term = (array) app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason);
+            $term = (array) app(CloudOSPaidOrderTermPreparation::class)->prepare($actorUserId, $orderId, $reason, $prepared->previous_order_id);
             $organizationId = (string) $term['organization_id'];
             $productId = (string) $term['product_id'];
             $start = CarbonImmutable::parse($term['starts_at'], 'UTC')->utc();
@@ -165,6 +166,7 @@ final class KslpLicenseControlPlane
                 'entitlement_id' => $entitlement->getKey(),
             ]);
             $this->event($id, (string) $actorUserId, 'paid_order_issued', trim($reason), [
+                'previous_order_id' => $term['previous_order_id'],
                 'order_id' => $orderId,
                 'entitlement_id' => $entitlement->getKey(),
                 'plan' => $term['plan'],
