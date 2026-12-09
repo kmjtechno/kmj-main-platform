@@ -57,7 +57,11 @@ void test('numbers and health indicators use authoritative data or honest missin
     assert.match(command, /Not verified/);
     // The KPI is an all-orders backend aggregate; the chart is a recent snapshot.
     assert.match(command, /metrics\.confirmed_inr_revenue_minor/);
-    assert.match(command, /All confirmed INR orders/);
+    assert.match(command, /Manual gross/);
+    assert.match(command, /net before fees/);
+    assert.match(command, /recordedNet === null/);
+    assert.match(command, /net unavailable/);
+    assert.match(command, /o.fulfillment_state !== 'blocked_payment_evidence'/);
     assert.match(command, /Last 20 orders, confirmed INR only/);
     assert.doesNotMatch(command, /12,64,380|All Healthy|99\.9%/);
 });
