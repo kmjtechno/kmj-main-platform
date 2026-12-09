@@ -22,6 +22,7 @@ final class SandboxSettlementReaderTest extends TestCase
             'settlement_id' => 'setl_TEST1', 'settlement_utr' => 'TESTUTR1',
         ];
         $rows = [$row];
+        $disputes = ['entity' => 'collection', 'has_more' => false];
         $settlement = [
             'id' => 'setl_TEST1', 'entity' => 'settlement', 'currency' => 'INR',
             'status' => 'processed', 'utr' => 'TESTUTR1', 'amount' => 20000,
@@ -39,6 +40,9 @@ final class SandboxSettlementReaderTest extends TestCase
             'https://api.razorpay.com/v1/settlements/setl_TEST1' => function () use (&$settlement) {
                 return Http::response($settlement);
             },
+            'https://api.razorpay.com/v1/disputes*' => function () use (&$disputes) {
+                return Http::response($disputes);
+            },
         ]);
         $reader = app(SandboxSettlementReader::class);
         $verify = fn (): array => $reader->verify('razorpay', 'order_TEST1', 'pay_TEST1', 10000, '2026-12-09', 'rzp_test_KEY', 'secret');
@@ -55,12 +59,26 @@ final class SandboxSettlementReaderTest extends TestCase
             [array_replace($row, ['dispute_id' => 'disp_TEST'])],
             [$row, ['type' => 'refund', 'payment_id' => 'pay_TEST1']],
             [array_replace($row, ['order_id' => 'order_OTHER'])],
+            [array_replace($row, ['settled_at' => now()->subDay()->getTimestamp()])],
         ] as $rows) {
             $this->assertUnverified($verify);
         }
         $rows = [$row];
         $settlement['utr'] = 'OTHERUTR';
         $this->assertUnverified($verify);
+        $settlement['utr'] = 'TESTUTR1';
+        $otherDispute = ['id' => 'disp_OTHER1', 'entity' => 'dispute', 'payment_id' => 'pay_OTHER1'];
+        $disputes = ['entity' => 'collection', 'has_more' => false, 'count' => '1', 'items' => [$otherDispute]];
+        self::assertSame(9764, $verify()['net_minor']);
+        foreach ([
+            ['entity' => 'collection', 'has_more' => false, 'count' => '1', 'items' => [array_replace($otherDispute, ['payment_id' => 'pay_TEST1'])]],
+            ['entity' => 'collection', 'has_more' => false, 'count' => '1', 'items' => []],
+            ['entity' => 'collection', 'has_more' => true, 'count' => '1', 'items' => [$otherDispute]],
+            ['entity' => 'collection', 'has_more' => false, 'count' => 2, 'items' => [$otherDispute, $otherDispute]],
+            ['entity' => 'collection', 'count' => 0, 'items' => []],
+        ] as $disputes) {
+            $this->assertUnverified($verify);
+        }
     }
 
     public function test_cashfree_requires_current_nested_contract_and_explained_exact_deductions(): void
@@ -84,6 +102,8 @@ final class SandboxSettlementReaderTest extends TestCase
             'customer_details' => ['customer_name' => 'Do not retain'],
         ];
         $current = $body;
+        $disputes = [];
+        $disputeStatus = 200;
         Http::preventStrayRequests();
         Http::fake([
             'https://sandbox.cashfree.com/pg/orders/order_CF1/payments/12345' => Http::response([
@@ -98,6 +118,9 @@ final class SandboxSettlementReaderTest extends TestCase
             'https://sandbox.cashfree.com/pg/orders/order_CF1/refunds' => Http::response([]),
             'https://sandbox.cashfree.com/pg/orders/order_CF1/settlements' => function () use (&$current) {
                 return Http::response($current);
+            },
+            'https://sandbox.cashfree.com/pg/payments/12345/disputes' => function () use (&$disputes, &$disputeStatus) {
+                return Http::response($disputes, $disputeStatus);
             },
         ]);
         $reader = app(SandboxSettlementReader::class);
@@ -119,6 +142,16 @@ final class SandboxSettlementReaderTest extends TestCase
         ] as [$section, $field, $value]) {
             $current = $body;
             $current[$section][$field] = $value;
+            $this->assertUnverified($verify);
+        }
+        $current = $body;
+        foreach ([
+            [[['dispute_status' => 'CHARGEBACK_CREATED']], 200],
+            ['{}', 200],
+            ['null', 200],
+            [[], 404],
+            [[], 503],
+        ] as [$disputes, $disputeStatus]) {
             $this->assertUnverified($verify);
         }
     }
