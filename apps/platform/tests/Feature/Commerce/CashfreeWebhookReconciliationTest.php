@@ -11,6 +11,8 @@ use App\Services\Payments\CashfreeSandboxBindingEvidence;
 use App\Services\Payments\CashfreeWebhookReconciler;
 use App\Services\Payments\OwnerPaymentGatewaySettings;
 use App\Services\Payments\PaymentWebhookReceiver;
+use App\Services\Payments\RazorpayCheckoutOrders;
+use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -82,6 +84,21 @@ final class CashfreeWebhookReconciliationTest extends TestCase
         return $order;
     }
 
+    private function owner(): User
+    {
+        $owner = User::factory()->create(['is_platform_owner' => true, 'email_verified_at' => now()]);
+        DB::table('passkeys')->insert([
+            'user_id' => $owner->id,
+            'name' => 'Owner sandbox test',
+            'credential_id' => 'cashfree-sandbox-owner-'.$owner->id,
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $owner;
+    }
+
     private function inbox(string $suffix = 'first'): void
     {
         $body = json_encode([
@@ -137,15 +154,8 @@ final class CashfreeWebhookReconciliationTest extends TestCase
     public function test_owner_reserved_order_to_signed_webhook_capture_is_atomic_sandbox_only(): void
     {
         $order = $this->fixture(link: false, intent: false);
-        $owner = User::factory()->create(['is_platform_owner' => true, 'email_verified_at' => now()]);
-        DB::table('passkeys')->insert([
-            'user_id' => $owner->id,
-            'name' => 'Owner sandbox test',
-            'credential_id' => 'cashfree-sandbox-owner-'.$owner->id,
-            'credential' => '{}',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $owner = $this->owner();
+        Http::preventStrayRequests();
         $depth = DB::transactionLevel();
         Http::fake(['https://sandbox.cashfree.com/pg/orders' => function (Request $request) use ($order, $depth) {
             self::assertSame($depth, DB::transactionLevel());
@@ -185,6 +195,92 @@ final class CashfreeWebhookReconciliationTest extends TestCase
         self::assertFalse(app(ProductionOrderEvidence::class)->permits($order->getKey()));
         $this->assertDatabaseCount('entitlements', 0);
         $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
+    public function test_unaccepted_quote_or_foreign_actor_cannot_open_provider_order(): void
+    {
+        $order = $this->fixture(link: false, intent: false);
+        $owner = $this->owner();
+        $regular = User::factory()->create(['email_verified_at' => now()]);
+        Http::preventStrayRequests();
+        Http::fake();
+        $checkout = app(CashfreeCheckoutOrders::class);
+        try {
+            $checkout->open($regular, $order->getKey(), '9876543210');
+            self::fail('A non-owner must not open a Cashfree sandbox order.');
+        } catch (DomainException $exception) {
+            self::assertSame('CASHFREE_SANDBOX_ORDER_DENIED', $exception->getMessage());
+        }
+
+        DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->where('event_type', 'commerce.order.quote_accepted')->delete();
+        try {
+            $checkout->open($owner, $order->getKey(), '9876543210');
+            self::fail('An order without exact acceptance must not open a provider order.');
+        } catch (DomainException $exception) {
+            self::assertSame('SANDBOX_ACCEPTED_QUOTE_REQUIRED', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('commerce_provider_order_intents', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_uncertain_provider_creation_retains_reservation_and_blocks_both_gateways(): void
+    {
+        $order = $this->fixture(link: false, intent: false);
+        $owner = $this->owner();
+        Http::preventStrayRequests();
+        Http::fake(['https://sandbox.cashfree.com/pg/orders' => Http::response([], 503)]);
+        $checkout = app(CashfreeCheckoutOrders::class);
+        try {
+            $checkout->open($owner, $order->getKey(), '9876543210');
+            self::fail('A failed provider response cannot return a binding.');
+        } catch (DomainException $exception) {
+            self::assertSame('CASHFREE_SANDBOX_PROVIDER_UNAVAILABLE', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('commerce_provider_order_intents', [
+            'commercial_order_id' => $order->getKey(),
+            'provider' => 'cashfree',
+            'creation_status' => 'creating',
+        ]);
+        try {
+            $checkout->open($owner, $order->getKey(), '9876543210');
+            self::fail('Uncertain remote creation must not retry automatically.');
+        } catch (DomainException $exception) {
+            self::assertSame('CASHFREE_SANDBOX_CREATION_PENDING_REVIEW', $exception->getMessage());
+        }
+        try {
+            app(RazorpayCheckoutOrders::class)->open($order->getKey(), 11800);
+            self::fail('Switching gateways cannot bypass an unresolved reservation.');
+        } catch (DomainException $exception) {
+            self::assertSame('RAZORPAY_OTHER_GATEWAY_RESERVED', $exception->getMessage());
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('commerce_provider_orders', 0);
+        self::assertSame('requested', $order->refresh()->status);
+    }
+
+    public function test_cashfree_cannot_open_when_another_gateway_reserved_the_order(): void
+    {
+        $order = $this->fixture(link: false, intent: false);
+        $owner = $this->owner();
+        DB::table('commerce_provider_order_intents')->insert([
+            'commercial_order_id' => $order->getKey(),
+            'provider' => 'razorpay',
+            'amount_minor' => 11800,
+            'currency' => 'INR',
+            'creation_status' => 'creating',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Http::fake();
+        $this->expectExceptionMessage('CASHFREE_SANDBOX_OTHER_GATEWAY_RESERVED');
+        try {
+            app(CashfreeCheckoutOrders::class)->open($owner, $order->getKey(), '9876543210');
+        } finally {
+            Http::assertNothingSent();
+            $this->assertDatabaseCount('commerce_provider_orders', 0);
+        }
     }
 
     public function test_exact_current_signed_capture_confirms_only_the_sandbox_order_once(): void
