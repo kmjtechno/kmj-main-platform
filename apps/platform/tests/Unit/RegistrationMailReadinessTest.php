@@ -197,6 +197,8 @@ final class RegistrationMailReadinessTest extends TestCase
             'kmj_requires_credentials' => true,
             'kmj_required_host' => 'mail.kmjtechno.com',
             'kmj_required_sender_domain' => 'kmjtechno.com',
+            'kmj_requires_external_delivery_proof' => true,
+            'kmj_external_delivery_verified' => false,
             'kmj_activation_confirmed' => false,
         ]);
 
@@ -207,6 +209,8 @@ final class RegistrationMailReadinessTest extends TestCase
 
         config()->set('mail.mailers.kmj_native_mail.username', 'info@kmjtechno.com');
         config()->set('mail.mailers.kmj_native_mail.password', 'fixture-only-native-credential');
+        self::assertFalse($readiness->canAttemptDelivery());
+        config()->set('mail.mailers.kmj_native_mail.kmj_external_delivery_verified', true);
         self::assertTrue($readiness->canAttemptDelivery());
 
         config()->set('mail.mailers.kmj_native_mail.host', '127.0.0.1');
