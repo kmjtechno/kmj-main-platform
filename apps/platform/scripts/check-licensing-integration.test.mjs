@@ -295,7 +295,10 @@ void test('customer renewal guidance distinguishes real license states and block
     assert.ok(customer.includes('renewalAttention.map'));
     assert.ok(customer.includes('accessReview.map'));
     assert.ok(customer.includes('Ask about renewal · no payment here'));
-    assert.match(customer, /Buying another plan does not change this\s+license record/);
+    assert.match(
+        customer,
+        /Buying another plan does not change this\s+license record/,
+    );
     assert.ok(customer.includes('license.grace_until'));
     assert.ok(customer.includes('license.starts_at'));
     assert.ok(customer.includes('licenses_truncated &&'));
