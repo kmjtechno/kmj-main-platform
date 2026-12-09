@@ -404,6 +404,28 @@ final class CashfreeWebhookReconciliationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_manual_cashfree_command_is_nonproduction_and_bounded(): void
+    {
+        $order = $this->fixture();
+        $this->inbox();
+        Http::fake();
+        $this->artisan('payments:reconcile-cashfree-sandbox', ['--limit' => '0'])
+            ->expectsOutputToContain('RECONCILIATION=INVALID_LIMIT')->assertExitCode(2);
+
+        $original = app()->environment();
+        app()->instance('env', 'production');
+        try {
+            $this->artisan('payments:reconcile-cashfree-sandbox')
+                ->expectsOutputToContain('RECONCILIATION=SKIPPED_PRODUCTION_REVIEW_REQUIRED')->assertSuccessful();
+        } finally {
+            app()->instance('env', $original);
+        }
+
+        self::assertSame('requested', $order->refresh()->status);
+        $this->assertDatabaseHas('payment_webhook_events', ['processing_status' => 'received']);
+        Http::assertNothingSent();
+    }
+
     public function test_binding_changed_after_provider_read_cannot_confirm_order(): void
     {
         $order = $this->fixture();
