@@ -10,6 +10,102 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'integrated-quote-consent-payment-20261208',
+        title: 'Commerce: enforce exact customer consent before payment confirmation',
+        state: 'active',
+        detail: 'SOURCE ONLY: combined quote acceptance and manual payment confirmation share the immutable ledger. Quoted orders require the requester acceptance matching exact approved totals; historical confirmed retries and unquoted manual orders remain compatible. Owner quote workspace shows acceptance status.',
+        evidence:
+            'Integrated regression uses actual customer acceptance route and actual domain acceptance for sandbox checkout instead of synthetic ledger insertion. Combined CI, independent review and real provider evidence remain required.',
+    },
+    {
+        id: 'order-scoped-full-refund-revocation-20261208',
+        title: 'Licensing: revoke only the fully refunded order entitlement',
+        state: 'active',
+        detail: 'SOURCE ONLY: explicit revocation requires a full recorded refund in the order currency and exact order-linked entitlement. Other orders and trials remain unchanged; unlinked legacy access requires review. Revocation and audit share a transaction. Fully refunded orders cannot issue new access through the owner fulfillment route.',
+        evidence:
+            'Regression covers partial refunds, other paid orders, trial preservation, legacy ambiguity and idempotency. UI offers exact linked full-refund action only. CI and owner review pending; no refund money movement or signed offline lease revocation.',
+    },
+    {
+        id: 'canonical-product-entitlement-policy-binding-20261208',
+        title: 'Licensing: resolve canonical native capability before fulfillment',
+        state: 'active',
+        detail: 'SOURCE ONLY: resolve the existing product license profile and matching active policy. Canonical products require active available catalog state and enabled licensing; unsupported canonical paths remain blocked. Legacy owner-managed manual products retain their existing policy selection.',
+        evidence:
+            'Owner fulfillment and readiness use the same resolver. Published billing-period orders are explicitly blocked from legacy permanent grants pending term-aware support. License handoff requires exact order-linked entitlement. Regressions cover wrong policy, disabled licensing and monthly order. Fresh CI and owner review required; no native activation or new signing authority.',
+    },
+    {
+        id: 'sandbox-production-revenue-isolation-20261208',
+        title: 'Commerce: isolate gateway sandbox evidence from production fulfillment',
+        state: 'active',
+        detail: 'SOURCE ONLY: current manual production fulfillment and recorded revenue exclude provider-linked orders and Razorpay/Cashfree references. Sandbox confirmation history stays intact. Gateway settlement must gain explicit live authority before being counted or used for access.',
+        evidence:
+            'Owner dashboard labels blocked evidence, excludes it from revenue chart and KPI, and rejects access handoff. Customer confirmation/receipt mail and product outbox ingress also refuse sandbox evidence. Regression authored; fresh CI and owner review required. No existing entitlements are revoked.',
+    },
+    {
+        id: 'webhook-verifier-revision-20261208',
+        title: 'Payments: current secret must have its own signed webhook evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: record the exact verifier revision when an authenticated webhook arrives. Historical events remain visible but cannot prove readiness after rotation. Duplicate historical events do not refresh the revision. Legacy environment proof uses a keyed digest; no secret is exposed.',
+        evidence:
+            'Reversible schema migration, receiver and readiness checks, secret rotation regression. Fresh exact CI and staging migration verification required; no settlement or license issuance.',
+    },
+    {
+        id: 'sandbox-capture-reader-20261208',
+        title: 'Payments: read-only sandbox capture evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: strict sandbox readback matches provider payment and order references, amount, INR currency and captured state. Existing Razorpay checkout/reconciler remains authoritative; this reader grants no payment confirmation, settlement or access.',
+        evidence:
+            'Mock provider regression authored. Cashfree refund/dispute checks, integration with existing binding and live evidence remain required. Exact CI and owner review pending.',
+    },
+    {
+        id: 'razorpay-accepted-quote-binding-20261208',
+        title: 'Payments: bind existing Razorpay sandbox order to accepted quote',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing durable Razorpay order reservation checks the immutable INR quote, exact total and requester acceptance before remote creation and again before linking. Legacy unquoted internal sandbox path remains unchanged.',
+        evidence:
+            'Mock provider regression rejects unaccepted or changed amounts before network I/O. Customer acceptance PR, exact CI, owner review and real sandbox verification remain required.',
+    },
+    {
+        id: 'cloudos-paid-term-contract-20261208',
+        title: 'Licensing: bounded CloudOS paid billing term calculation',
+        state: 'active',
+        detail: 'SOURCE ONLY: calculate a proposed calendar monthly or annual CloudOS term from exact plan and quote facts, clamped month-end in IST. Reject unsupported quantities and periods. No entitlement or license mutation.',
+        evidence:
+            'Unit regressions cover month-end, leap year, quote mismatch and unsupported terms. Effective start, paid authorization and native signing integration remain gated; CI and owner review required.',
+    },
+    {
+        id: 'published-pricebook-provenance-20261208',
+        title: 'Commerce: preserve exact published pricebook provenance',
+        state: 'active',
+        detail: 'SOURCE ONLY: purchase intent records the published pricebook version and SHA-256 of the exact source bytes alongside the immutable server-computed plan terms. Existing prices and historical order ledgers are unchanged.',
+        evidence:
+            'Regression covers version and digest capture, legacy retry without invented provenance, and exact replay after purchase control is disabled. Authorized history retains product name; new requests stay blocked. No version change can silently rewrite an existing request. Fresh CI and owner review required.',
+    },
+    {
+        id: 'customer-order-quote-acceptance-20261208',
+        title: 'Commerce: customer accepts exact approved quote',
+        state: 'active',
+        detail: 'SOURCE ONLY: authenticated requester can review the immutable approved INR quote and explicitly accept its exact total. Organization authorization, order state and replay are checked; no charge or activation occurs.',
+        evidence:
+            'Dedicated customer quote page, order-history link, tenant-scoped endpoints and ledger acceptance regression. Fresh CI, owner review and provider settlement integration remain required.',
+    },
+    {
+        id: 'owner-order-quote-workspace-20261208',
+        title: 'Commerce: guided owner quote workflow',
+        state: 'active',
+        detail: 'SOURCE ONLY: protected order-specific quote page reads the request and approved quote, locks published plan subtotal, lets the owner supply tax and approve final INR total. New published-plan payment confirmation requires an approved quote; legacy manual requests retain their prior workflow.',
+        evidence:
+            'Order payment controls link to quote workspace; regression rejects unquoted plan payment. Fresh CI, owner review, browser verification and real gateway reconciliation required.',
+    },
+    {
+        id: 'customer-owner-plan-workflow-20261208',
+        title: 'Commerce: guided customer plan and owner order readback',
+        state: 'active',
+        detail: 'SOURCE ONLY: customer may select a published plan, supported billing period and quantity or request a manual quote. Owner commercial orders display the immutable requested plan and pre-GST list subtotal from the request ledger. Neither view confirms a tax invoice, payment or entitlement.',
+        evidence:
+            'PR #1417 adds customer form, protected owner order projection and source regression on merged server-side plan validation. Fresh exact-head CI, owner review and real browser verification remain required.',
+    },
+    {
         id: 'server-published-plan-selection-20261208',
         title: 'Commerce: immutable server-priced purchase plan selection',
         state: 'active',

@@ -54,7 +54,15 @@ final class CommercialOrderService
                     ->where('event_type', 'commerce.order.requested')
                     ->first()?->getAttribute('payload');
                 $existingPlan = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
-                if ($existingPlan !== $planSelection) {
+                // Historical requests have no pricebook provenance. Permit
+                // an exact legacy replay without rewriting its ledger entry.
+                $comparison = $planSelection;
+                if (is_array($existingPlan) && is_array($comparison)
+                    && ! array_key_exists('pricebook_version', $existingPlan)
+                    && ! array_key_exists('pricebook_sha256', $existingPlan)) {
+                    unset($comparison['pricebook_version'], $comparison['pricebook_sha256']);
+                }
+                if ($existingPlan !== $comparison) {
                     throw new DomainException('Idempotency key was already used for a different plan selection.');
                 }
             }
@@ -150,8 +158,26 @@ final class CommercialOrderService
             }
 
             $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            $request = $this->ledgerPayload($order, 'commerce.order.requested');
+            if (is_array($request['plan_selection'] ?? null) && $quote === null) {
+                throw new DomainException('Approve the final order quote before confirming a published plan payment.');
+            }
+
             if ($quote !== null && (($quote['currency'] ?? null) !== $currency || ($quote['total_minor'] ?? null) !== $amountMinor)) {
                 throw new DomainException('Payment evidence does not match the approved quote.');
+            }
+
+            if ($quote !== null) {
+                $acceptance = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('organization_id', $order->organization_id)
+                    ->where('event_type', 'commerce.order.quote_accepted')
+                    ->first();
+                if ($acceptance === null
+                    || $acceptance->getAttribute('payload') !== $quote
+                    || $acceptance->getAttribute('actor_user_id') !== $order->requester_user_id) {
+                    throw new DomainException('The requester must accept the exact approved quote before payment confirmation.');
+                }
             }
 
             if (CommercialOrder::query()
@@ -177,6 +203,38 @@ final class CommercialOrderService
             ]);
 
             return $order->refresh();
+        });
+    }
+
+    public function acceptQuote(string $orderId, int $requesterUserId, int $expectedTotalMinor): CommercialOrder
+    {
+        if ($orderId === '' || $requesterUserId < 1 || $expectedTotalMinor < 1) {
+            throw new InvalidArgumentException('A valid order, requester and expected total are required.');
+        }
+
+        return DB::transaction(function () use ($orderId, $requesterUserId, $expectedTotalMinor): CommercialOrder {
+            $order = CommercialOrder::query()->lockForUpdate()->findOrFail($orderId);
+            if ($order->requester_user_id !== $requesterUserId || $order->status !== 'requested') {
+                throw new DomainException('Only the requester may accept a quote for a requested order.');
+            }
+
+            $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            if ($quote === null || ($quote['currency'] ?? null) !== 'INR' || ($quote['total_minor'] ?? null) !== $expectedTotalMinor) {
+                throw new DomainException('The approved quote is unavailable or does not match the accepted total.');
+            }
+
+            $accepted = $this->ledgerPayload($order, 'commerce.order.quote_accepted');
+            if ($accepted !== null) {
+                if ($accepted !== $quote) {
+                    throw new DomainException('Existing acceptance does not match the approved quote.');
+                }
+
+                return $order;
+            }
+
+            $this->record($order, $requesterUserId, 'commerce.order.quote_accepted', $quote);
+
+            return $order;
         });
     }
 

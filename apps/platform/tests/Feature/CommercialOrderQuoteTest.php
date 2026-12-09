@@ -54,6 +54,14 @@ final class CommercialOrderQuoteTest extends TestCase
             ->post($url.'/quote', [...$quote, 'subtotal_minor' => 1])
             ->assertSessionHasErrors('subtotal_minor');
 
+        $this->get($url.'/quote')->assertOk();
+        $this->post($url.'/confirm', [
+            'currency' => 'INR',
+            'amount_minor' => 117764,
+            'confirmation_reference' => 'UNQUOTED-PAYMENT',
+        ])->assertSessionHasErrors('amount_minor');
+        self::assertSame('requested', $order->refresh()->getAttribute('status'));
+
         $this->post($url.'/quote', $quote)->assertRedirect('/operator');
         $this->post($url.'/quote', $quote)->assertRedirect('/operator');
         $this->post($url.'/quote', [...$quote, 'tax_minor' => 0])
@@ -73,11 +81,17 @@ final class CommercialOrderQuoteTest extends TestCase
             ->assertSessionHasErrors('amount_minor');
         self::assertSame('requested', $order->refresh()->getAttribute('status'));
 
-        $this->post($url.'/confirm', $payment)->assertRedirect('/operator');
+        $this->post($url.'/confirm', $payment)->assertSessionHasErrors('amount_minor');
+        self::assertSame('requested', $order->refresh()->getAttribute('status'));
+        $this->actingAs($customer)->post('/purchase/orders/'.$order->getKey().'/quote/accept', [
+            'total_minor' => 117764,
+        ])->assertRedirect('/purchase/orders/'.$order->getKey().'/quote');
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post($url.'/confirm', $payment)->assertRedirect('/operator');
         $this->post($url.'/confirm', $payment)->assertRedirect('/operator');
         self::assertSame('confirmed', $order->refresh()->getAttribute('status'));
         self::assertSame(117764, $order->getAttribute('amount_minor'));
-        $this->assertDatabaseCount('commerce_ledger', 3);
+        $this->assertDatabaseCount('commerce_ledger', 4);
         $this->assertDatabaseCount('entitlements', 0);
     }
 }

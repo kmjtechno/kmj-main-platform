@@ -43,7 +43,12 @@ final class PaymentGatewayReadiness
                 && (bool) ($record['client_secret_stored'] ?? false);
             // The readiness indicator must use the exact same signing-secret
             // authority as webhook verification (including owner revocation).
-            $webhookSecretStored = $gatewaySettings->webhookSecret($provider) !== null;
+            $verification = $gatewaySettings->webhookVerificationSnapshot($provider);
+            $webhookSecretStored = $verification !== null;
+            $currentProof = $inbox !== null && $verification !== null
+                && Schema::hasColumn('payment_webhook_events', 'verifier_revision')
+                && (clone $inbox)->where('processing_status', '!=', 'conflict')
+                    ->where('verifier_revision', $verification['revision'])->exists();
 
             $providers[] = [
                 'id' => $provider,
@@ -53,8 +58,8 @@ final class PaymentGatewayReadiness
                 'sandbox_credentials_present' => $keysPresent,
                 'webhook_secret_stored' => $webhookSecretStored,
                 // A stored secret alone proves nothing: this turns true only after the live receiver
-                // has accepted at least one provider-signed event for this provider.
-                'webhook_verification_configured' => $webhookSecretStored && $eventsReceived > 0,
+                // has accepted an event under the current verifier revision.
+                'webhook_verification_configured' => $currentProof,
                 'webhook_receiver_url' => url('/webhooks/payments/'.$provider),
                 'webhook_events_received' => $eventsReceived,
                 'webhook_last_received_at' => $this->iso($lastReceived),

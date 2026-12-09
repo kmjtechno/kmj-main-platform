@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\OperatorActionAudit;
 use App\Models\User;
+use App\Services\Payments\PaymentGatewayReadiness;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -120,6 +121,23 @@ final class WebhookSecretGenerationTest extends TestCase
         $this->assertSame('rzp_test_KEEP123', Crypt::decryptString($row->encrypted_client_id));
         $this->assertSame(401, $this->sendSigned('old-secret-value'));
         $this->assertSame(200, $this->sendSigned($secret));
+    }
+
+    public function test_readiness_requires_new_signed_event_after_secret_rotation(): void
+    {
+        $owner = $this->platformOwner();
+        $first = $this->generate($owner)->json('webhook_secret');
+        $this->assertSame(200, $this->sendSigned($first));
+        $ready = static fn () => collect(app(PaymentGatewayReadiness::class)->snapshot()['providers'])->firstWhere('id', 'razorpay');
+        $this->assertTrue($ready()['webhook_verification_configured']);
+
+        $second = $this->generate($owner)->json('webhook_secret');
+        $this->assertFalse($ready()['webhook_verification_configured']);
+        $this->assertSame(1, $ready()['webhook_events_received']);
+        $this->assertSame(401, $this->sendSigned($first));
+        $this->assertSame(200, $this->sendSigned($second));
+        $this->assertTrue($ready()['webhook_verification_configured']);
+        $this->assertSame(2, $ready()['webhook_events_received']);
     }
 
     public function test_only_razorpay_has_a_separate_webhook_secret(): void

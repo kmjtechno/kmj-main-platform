@@ -11,7 +11,9 @@ use App\Services\CodeBridge\DashboardPresence;
 use App\Services\CodeBridge\HostedPilotUsageSnapshot;
 use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
+use App\Services\Commerce\CommercialFulfillmentPolicy;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\ProductionOrderEvidence;
 use App\Services\Commerce\ProductSignups;
 use App\Services\Commerce\PublicProductCatalog;
 use App\Services\Commerce\PublishedPriceList;
@@ -33,6 +35,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Entitlements\Models\Entitlement;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
@@ -771,21 +774,35 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->map(function (CommercialOrder $order) use ($capabilities, $user): array {
                 $organizationId = (string) $order->getAttribute('organization_id');
                 $productId = (string) $order->getAttribute('product_id');
-                $activeEntitlement = Entitlement::query()
+                $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
+                $activeEntitlement = $policy === null ? null : Entitlement::query()
                     ->where('organization_id', $organizationId)
                     ->where('product_id', $productId)
+                    ->where('idempotency_key', 'commercial-order:'.$order->getKey())
+                    ->where('capability', $policy->getAttribute('capability'))
                     ->where('status', 'active')
                     // Time-limited trial access is not paid fulfilment.
                     ->whereNull('ends_at')
                     ->oldest('created_at')
                     ->oldest('id')
                     ->first();
-                $hasActivePolicy = EntitlementPolicy::query()
-                    ->where('product_id', $productId)
-                    ->where('status', 'active')
-                    ->exists();
+                $requestEvidence = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('organization_id', $organizationId)
+                    ->where('event_type', 'commerce.order.requested')
+                    ->first()?->getAttribute('payload');
+                $planSelection = is_array($requestEvidence) ? ($requestEvidence['plan_selection'] ?? null) : null;
+                $hasActivePolicy = $policy !== null;
+                $refundedMinor = (int) DB::table('commerce_order_refund_records')
+                    ->where('order_id', $order->getKey())
+                    ->where('organization_id', $organizationId)
+                    ->where('currency', $order->getAttribute('currency'))
+                    ->sum('amount_minor');
                 $fulfillmentState = match (true) {
                     $order->getAttribute('status') !== 'confirmed' => 'awaiting_confirmation',
+                    app(ProductionOrderEvidence::class)->permits((string) $order->getKey()) === false => 'blocked_payment_evidence',
+                    $refundedMinor >= (int) $order->getAttribute('amount_minor') => 'blocked_refunded',
+                    app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $order->getKey(), $organizationId) => 'blocked_term_contract',
                     $activeEntitlement instanceof Entitlement => 'entitled',
                     $hasActivePolicy => 'ready',
                     default => 'blocked_no_policy',
@@ -800,10 +817,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
                     'amount_minor' => $order->getAttribute('amount_minor'),
                     'created_at' => $order->getAttribute('created_at')?->toISOString(),
                     'fulfillment_state' => $fulfillmentState,
+                    'plan_selection' => is_array($planSelection) ? $planSelection : null,
                     'entitlement_id' => $activeEntitlement?->getKey(),
-                    'refunded_minor' => (int) DB::table('commerce_order_refund_records')
-                        ->where('order_id', $order->getKey())
-                        ->sum('amount_minor'),
+                    'can_revoke_refunded_order' => Entitlement::query()
+                        ->where('idempotency_key', 'commercial-order:'.$order->getKey())
+                        ->where('organization_id', $organizationId)
+                        ->where('product_id', $productId)
+                        ->where('status', 'active')
+                        ->exists(),
+                    'refunded_minor' => $refundedMinor,
                     'can_manage_license' => $activeEntitlement instanceof Entitlement
                         && $capabilities->allows($user->id, $organizationId, 'license.manage'),
                 ];
@@ -872,11 +894,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 'organizations' => Organization::query()->count(),
                 'entitlements' => Entitlement::query()->count(),
                 'orders' => CommercialOrder::query()->count(),
-                'confirmed_orders' => CommercialOrder::query()->where('status', 'confirmed')->count(),
+                'confirmed_orders' => app(ProductionOrderEvidence::class)->confirmedManualOrders()->count(),
                 // Compute the KPI over ALL confirmed INR orders, not the
                 // 20-row recentOrders sample used for the visual chart.
-                'confirmed_inr_revenue_minor' => (int) CommercialOrder::query()
-                    ->where('status', 'confirmed')
+                'confirmed_inr_revenue_minor' => (int) app(ProductionOrderEvidence::class)->confirmedManualOrders()
                     ->where('currency', 'INR')
                     ->sum('amount_minor'),
             ],
@@ -901,50 +922,63 @@ Route::middleware(['auth', 'verified'])->group(function () {
         abort_unless($user instanceof User, 401);
         $access->require($user);
 
-        $commercialOrder = CommercialOrder::query()
-            ->whereKey($order)
-            ->where('status', 'confirmed')
-            ->firstOrFail();
-        $organizationId = (string) $commercialOrder->getAttribute('organization_id');
-        $productId = (string) $commercialOrder->getAttribute('product_id');
-        $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
-
-        $existing = Entitlement::query()
-            ->where('idempotency_key', $idempotencyKey)
-            ->first();
-
-        if ($existing instanceof Entitlement) {
-            abort_unless(
-                $existing->getAttribute('organization_id') === $organizationId
-                && $existing->getAttribute('product_id') === $productId,
+        // Share the order lock with refund recording and revocation.
+        return DB::transaction(function () use ($order, $issuer) {
+            $commercialOrder = CommercialOrder::query()
+                ->whereKey($order)
+                ->where('status', 'confirmed')
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
+            $organizationId = (string) $commercialOrder->getAttribute('organization_id');
+            $productId = (string) $commercialOrder->getAttribute('product_id');
+            abort_if(
+                (int) DB::table('commerce_order_refund_records')
+                    ->where('order_id', $commercialOrder->getKey())
+                    ->where('organization_id', $organizationId)
+                    ->where('currency', $commercialOrder->getAttribute('currency'))
+                    ->sum('amount_minor') >= (int) $commercialOrder->getAttribute('amount_minor'),
                 409,
+                'A fully refunded order cannot issue access.',
             );
 
+            $idempotencyKey = 'commercial-order:'.$commercialOrder->getKey();
+            abort_if(app(CommercialFulfillmentPolicy::class)->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
+            $policy = app(CommercialFulfillmentPolicy::class)->forProduct($productId);
+            abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
+
+            $existing = Entitlement::query()
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing instanceof Entitlement) {
+                abort_unless(
+                    $existing->getAttribute('organization_id') === $organizationId
+                    && $existing->getAttribute('product_id') === $productId
+                    && $existing->getAttribute('capability') === $policy->getAttribute('capability')
+                    && $existing->getAttribute('status') === 'active',
+                    409,
+                );
+
+                return redirect()->route('operator.index');
+            }
+
+            abort_if(
+                Entitlement::query()
+                    ->where('organization_id', $organizationId)
+                    ->where('product_id', $productId)
+                    ->where('status', 'active')
+                    // A trial must never block the paid activation.
+                    ->whereNull('ends_at')
+                    ->exists(),
+                409,
+                'An active entitlement already exists for this organization and product.',
+            );
+
+            $issuer->issue($organizationId, $policy, $idempotencyKey);
+
             return redirect()->route('operator.index');
-        }
-
-        abort_if(
-            Entitlement::query()
-                ->where('organization_id', $organizationId)
-                ->where('product_id', $productId)
-                ->where('status', 'active')
-                // A trial must never block the paid activation.
-                ->whereNull('ends_at')
-                ->exists(),
-            409,
-            'An active entitlement already exists for this organization and product.',
-        );
-
-        $policy = EntitlementPolicy::query()
-            ->where('product_id', $productId)
-            ->where('status', 'active')
-            ->oldest('created_at')
-            ->oldest('id')
-            ->firstOrFail();
-
-        $issuer->issue($organizationId, $policy, $idempotencyKey);
-
-        return redirect()->route('operator.index');
+        });
     })->name('operator.orders.fulfill')->middleware('password.confirm');
 
     Route::post('operator/orders/{order}/refund-record', OrderRefundRecordController::class)
@@ -968,12 +1002,28 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereKey($order)
             ->where('status', 'confirmed')
             ->firstOrFail();
+        abort_unless(app(ProductionOrderEvidence::class)->permits((string) $commercialOrder->getKey()), 409, 'Production payment evidence is required.');
         $organizationId = (string) $commercialOrder->getAttribute('organization_id');
         $productId = (string) $commercialOrder->getAttribute('product_id');
 
         abort_unless($capabilities->allows($user->id, $organizationId, 'license.manage'), 403);
+        $fulfillment = app(CommercialFulfillmentPolicy::class);
+        abort_if($fulfillment->requiresTermAwareFulfillment((string) $commercialOrder->getKey(), $organizationId), 409, 'Published plans require term-aware fulfillment.');
+        $policy = $fulfillment->forProduct($productId);
+        abort_unless($policy instanceof EntitlementPolicy, 409, 'Product licensing policy is unavailable.');
+        abort_if(
+            (int) DB::table('commerce_order_refund_records')
+                ->where('order_id', $commercialOrder->getKey())
+                ->where('organization_id', $organizationId)
+                ->where('currency', $commercialOrder->getAttribute('currency'))
+                ->sum('amount_minor') >= (int) $commercialOrder->getAttribute('amount_minor'),
+            409,
+            'A fully refunded order cannot issue access.',
+        );
 
         $entitlement = Entitlement::query()
+            ->where('idempotency_key', 'commercial-order:'.$commercialOrder->getKey())
+            ->where('capability', $policy->getAttribute('capability'))
             ->where('organization_id', $organizationId)
             ->where('product_id', $productId)
             ->where('status', 'active')
