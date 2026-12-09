@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-canonical-plan-signer-binding-20261209',
+        title: 'KSLP: bind CloudOS signed lease features to canonical product plans',
+        state: 'active',
+        detail: 'SOURCE ONLY: resolve CloudOS plan features through the active canonical CloudOS product, reject unknown plans and delegated issuer references. A foreign or inactive product cannot supply features for a CloudOS signed lease.',
+        evidence:
+            'Consolidated PR #1440 adds negative signer-call regression coverage and canonicalizes synthetic fixtures. Existing owner issuance and wire format are unchanged; exact-head CI, order-linked paid fulfillment and native client acceptance remain required.',
+    },
+    {
         id: 'cloudos-paid-term-owner-review-20261209',
         title: 'CloudOS: owner-only accepted-order paid term review',
         state: 'active',

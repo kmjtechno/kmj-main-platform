@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Licensing\Kslp\KslpActivationProof;
 use App\Services\Licensing\Kslp\KslpCodec;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
@@ -47,7 +48,7 @@ final class KslpLifecycleTest extends TestCase
         $license = $control->issue('lease-eligibility-customer', 'business', 'owner');
         [$activation] = $this->activate($control, $license['id'], 'lease-eligibility-activation');
         $product = Product::query()->create([
-            'slug' => 'cloudos-lease-eligibility',
+            'slug' => CloudOSProductCatalog::SLUG,
             'name' => 'CloudOS',
             'status' => 'active',
         ]);
@@ -177,10 +178,39 @@ final class KslpLifecycleTest extends TestCase
                 return sodium_crypto_sign_detached($m, $this->sk);
             }
         };
-        $product = Product::query()->create(['slug' => 'cloudos-test', 'name' => 'CloudOS', 'status' => 'active']);
+        $product = Product::query()->create(['slug' => CloudOSProductCatalog::SLUG, 'name' => 'CloudOS', 'status' => 'active']);
         Plan::query()->create(['product_id' => $product->id, 'code' => 'cloudos.business', 'name' => 'Business', 'pricing_model' => 'quote', 'status' => 'active', 'features' => ['hosting' => true], 'limits' => ['nodes' => 3]]);
         $token = $c->lease($l['id'], $a['id'], $signer);
         self::assertSame(3, count(explode('.', $token)));
+    }
+
+    public function test_cloudos_lease_refuses_plan_bound_to_wrong_or_inactive_product(): void
+    {
+        [$control, $licenseId, $activationId] = $this->cloudOsLeaseFixture();
+        $product = Product::query()->where('slug', CloudOSProductCatalog::SLUG)->firstOrFail();
+        $foreign = Product::query()->create([
+            'slug' => 'unrelated-lease-product',
+            'name' => 'Unrelated product',
+            'status' => 'active',
+        ]);
+        $plan = Plan::query()->where('code', 'cloudos.business')->firstOrFail();
+        $plan->forceFill(['product_id' => $foreign->getKey()])->save();
+        $signer = $this->createMock(KslpSigner::class);
+        $signer->expects(self::never())->method('kid');
+        $signer->expects(self::never())->method('sign');
+
+        try {
+            $control->lease($licenseId, $activationId, $signer);
+            self::fail('A foreign product plan must not authorize CloudOS signing.');
+        } catch (\DomainException $exception) {
+            self::assertSame('KSLP_ENTITLEMENT_POLICY_NOT_CONFIGURED', $exception->getMessage());
+        }
+
+        $plan->forceFill(['product_id' => $product->getKey()])->save();
+        $product->forceFill(['status' => 'preview'])->save();
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('KSLP_ENTITLEMENT_POLICY_NOT_CONFIGURED');
+        $control->lease($licenseId, $activationId, $signer);
     }
 
     public function test_cloudos_lease_signer_rejects_omnidesk_before_signing(): void
