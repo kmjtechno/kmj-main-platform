@@ -28,6 +28,7 @@ final class CashfreeWebhookReconciler
         private readonly OwnerPaymentGatewaySettings $settings,
         private readonly SandboxPaymentCaptureReader $reader,
         private readonly CommercialOrderService $orders,
+        private readonly AcceptedSandboxQuote $quotes,
     ) {}
 
     /** @return array{reconciled:int, unmatched:int, rejected:int, retry_later:int} */
@@ -68,7 +69,7 @@ final class CashfreeWebhookReconciler
     }
 
     /**
-     * @param array<string,mixed> $event
+     * @param  array<string,mixed>  $event
      * @return array{bucket:'reconciled'|'unmatched'|'rejected'|'retry_later',status:?string,note:string}
      */
     private function handle(array $event): array
@@ -92,7 +93,8 @@ final class CashfreeWebhookReconciler
             return $this->retry($event, 'awaiting_link', 'LINK_PENDING');
         }
         if ($link->environment !== 'sandbox' || $link->currency !== 'INR'
-            || (int) $link->amount_minor < 100 || (int) $link->amount_minor > 100000000) {
+            || (int) $link->amount_minor < 100 || (int) $link->amount_minor > 100000000
+            || $orderRef !== CashfreeCheckoutOrders::providerOrderId((string) $link->commercial_order_id)) {
             return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'PROVIDER_LINK_REVIEW_REQUIRED'];
         }
         $intent = DB::table('commerce_provider_order_intents')->where('provider', 'cashfree')
@@ -100,6 +102,14 @@ final class CashfreeWebhookReconciler
         if ($intent === null || $intent->creation_status !== 'linked'
             || $intent->currency !== 'INR' || (int) $intent->amount_minor !== (int) $link->amount_minor) {
             return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'PROVIDER_INTENT_REVIEW_REQUIRED'];
+        }
+
+        $order = CommercialOrder::query()->whereKey($link->commercial_order_id)->first();
+        if ($order === null) {
+            return ['bucket' => 'unmatched', 'status' => 'unmatched', 'note' => 'ORDER_MISSING'];
+        }
+        if (! $this->matchesQuote($order, (int) $link->amount_minor)) {
+            return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'QUOTE_REVIEW_REQUIRED'];
         }
 
         try {
@@ -126,6 +136,10 @@ final class CashfreeWebhookReconciler
                 || $intent === null || $intent->creation_status !== 'linked'
                 || $intent->currency !== 'INR' || (int) $intent->amount_minor !== (int) $link->amount_minor) {
                 return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'LINK_CHANGED_REVIEW_REQUIRED'];
+            }
+
+            if (! $this->matchesQuote($order, (int) $link->amount_minor)) {
+                return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'QUOTE_REVIEW_REQUIRED'];
             }
 
             // Serialize with vault changes. Evidence from replaced test keys
@@ -170,8 +184,25 @@ final class CashfreeWebhookReconciler
         }, 3);
     }
 
+    private function matchesQuote(CommercialOrder $order, int $amount): bool
+    {
+        if (! in_array($order->getAttribute('status'), ['requested', 'confirmed'], true)) {
+            return false;
+        }
+        foreach (['commerce_provider_orders', 'commerce_provider_order_intents'] as $table) {
+            if (DB::table($table)->where('commercial_order_id', $order->getKey())->where('provider', '!=', 'cashfree')->exists()) {
+                return false;
+            }
+        }
+        try {
+            return $this->quotes->amountMinor($order) === $amount;
+        } catch (DomainException) {
+            return false;
+        }
+    }
+
     /**
-     * @param array<string,mixed> $event
+     * @param  array<string,mixed>  $event
      * @return array{bucket:'unmatched'|'rejected'|'retry_later',status:string,note:string}
      */
     private function retry(array $event, string $status, string $note): array
