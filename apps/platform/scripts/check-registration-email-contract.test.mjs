@@ -140,6 +140,34 @@ void test('temporary free relay is explicitly disabled, requires SMTPS credentia
     assert.doesNotMatch(mailConfig, /[a-zA-Z0-9]{20,}@smtp-brevo\.com/);
 });
 
+void test('native KMJ mail transport is owner-gated, exact public SMTPS and never silently falls back', () => {
+    assert.ok(mailConfig.includes("'kmj_native_mail' => ["));
+    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_ACTIVATED', false"));
+    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false"));
+    assert.ok(readiness.includes('kmj_requires_external_delivery_proof'));
+    assert.ok(readiness.includes('kmj_external_delivery_verified'));
+    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_SMTP_LOGIN'"));
+    assert.ok(mailConfig.includes("'KMJ_NATIVE_MAIL_SMTP_PASSWORD'"));
+    assert.ok(mailConfig.includes("'kmj_required_host' => 'mail.kmjtechno.com'"));
+    assert.ok(readiness.includes("'kmj_required_host'"));
+    assert.ok(doctor.includes('native_kmj_smtps_owner_gated'));
+    assert.ok(mailConfig.includes("'default' => env('MAIL_MAILER', 'log')"));
+});
+
+void test('owner mail admin profile is native-only and cannot silently route through legacy', () => {
+    const owner = read('app/Services/Mail/OwnerNativeSmtpSettings.php');
+    const controller = read('app/Http/Controllers/OwnerNativeSmtpController.php');
+    const settingsUi = read('resources/js/pages/operator-mail-smtp.tsx');
+    assert.ok(owner.includes("'native' => 'kmj_native_mail'"));
+    assert.ok(owner.includes('native_smtps'));
+    assert.ok(owner.includes('kmj_external_delivery_verified'));
+    assert.ok(owner.includes('mail.kmjtechno.com'));
+    assert.ok(controller.includes('in:loopback,brevo,native'));
+    assert.ok(settingsUi.includes("type Profile = 'loopback' | 'brevo' | 'native'"));
+    assert.ok(settingsUi.includes('smtp.native_ready'));
+    assert.ok(settingsUi.includes('KMJ Native SMTPS'));
+});
+
 void test('customer signup collects only essential service contact and business context with server validation', () => {
     const profile = read('app/Models/CustomerProfile.php');
     const migration = read(
