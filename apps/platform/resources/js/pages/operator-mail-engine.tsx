@@ -179,7 +179,9 @@ export default function OperatorMailEngine({
                                     ? 'Elite Postfix'
                                     : legacyTransport.active === 'brevo'
                                       ? 'Brevo SMTPS'
-                                      : 'Paused / unavailable'}
+                                      : legacyTransport.active === 'native'
+                                        ? 'KMJ Native SMTPS'
+                                        : 'Paused / unavailable'}
                             </strong>
                             <p className="text-muted-foreground mt-2 text-xs break-all">
                                 {legacyTransport.sender ||

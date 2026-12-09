@@ -46,8 +46,43 @@ final class OwnerNativeSmtpSettings
 
     public function ready(string $profile): bool
     {
-        if (config('services.kmj_native_external_mail.enabled', false) !== true
-            || config('services.kmj_native_external_mail.transport') !== 'loopback_smtp'
+        if (config('services.kmj_native_external_mail.enabled', false) !== true) {
+            return false;
+        }
+
+        // Public KMJ native submission is a distinct, owner-gated authority.
+        // Do not tie it to the transactional MAIL_MAILER, which may still be
+        // log-only, nor silently fall back to legacy loopback/Brevo.
+        if ($profile === 'native') {
+            $mail = config('mail.mailers.kmj_native_mail');
+            $login = is_array($mail) ? ($mail['username'] ?? null) : null;
+            $password = is_array($mail) ? ($mail['password'] ?? null) : null;
+            $from = strtolower((string) config('mail.from.address', ''));
+
+            return config('services.kmj_native_external_mail.transport') === 'native_smtps'
+                && is_array($mail)
+                && ($mail['transport'] ?? null) === 'smtp'
+                && ($mail['scheme'] ?? null) === 'smtps'
+                && ($mail['host'] ?? null) === 'mail.kmjtechno.com'
+                && ($mail['port'] ?? null) === 465
+                && ($mail['timeout'] ?? null) === 10
+                && ($mail['local_domain'] ?? null) === 'kmjtechno.com'
+                && ($mail['url'] ?? null) === null
+                && ($mail['verify_peer'] ?? true) === true
+                && ($mail['kmj_requires_credentials'] ?? false) === true
+                && ($mail['kmj_required_host'] ?? null) === 'mail.kmjtechno.com'
+                && ($mail['kmj_required_sender_domain'] ?? null) === 'kmjtechno.com'
+                && ($mail['kmj_activation_confirmed'] ?? false) === true
+                && ($mail['kmj_requires_external_delivery_proof'] ?? false) === true
+                && ($mail['kmj_external_delivery_verified'] ?? false) === true
+                && is_string($login) && filter_var($login, FILTER_VALIDATE_EMAIL) !== false
+                && str_ends_with(strtolower($login), '@kmjtechno.com')
+                && is_string($password) && strlen($password) >= 15
+                && filter_var($from, FILTER_VALIDATE_EMAIL) !== false
+                && str_ends_with($from, '@kmjtechno.com');
+        }
+
+        if (config('services.kmj_native_external_mail.transport') !== 'loopback_smtp'
             || ! $this->readiness->canAttemptDelivery()) {
             return false;
         }
@@ -91,6 +126,7 @@ final class OwnerNativeSmtpSettings
         return match ($profile) {
             'loopback' => 'kmj_native_loopback',
             'brevo' => 'kmj_brevo',
+            'native' => 'kmj_native_mail',
             default => null,
         };
     }
@@ -119,6 +155,7 @@ final class OwnerNativeSmtpSettings
             'active' => $this->activeProfile(),
             'loopback_ready' => $this->ready('loopback'),
             'brevo_ready' => $this->ready('brevo'),
+            'native_ready' => $this->ready('native'),
             'brevo_credentials_stored' => $row !== null && is_string($row->brevo_login_ciphertext) && is_string($row->brevo_password_ciphertext),
             'brevo_server_approved' => config('mail.mailers.kmj_brevo.kmj_activation_confirmed') === true,
             'tested_profile' => $row->tested_profile ?? null,
@@ -299,7 +336,9 @@ final class OwnerNativeSmtpSettings
         if ($mailer === null) {
             throw new \RuntimeException('SMTP route is unavailable.');
         }
-        if ($profile === 'loopback') {
+        if ($profile === 'loopback' || $profile === 'native') {
+            // Native uses ONLY the fixed, server-injected mailer and public
+            // SMTPS certificate; no provider fallback or credential override.
             return Mail::mailer($mailer)->to($recipient)->send($message);
         }
 
@@ -325,7 +364,11 @@ final class OwnerNativeSmtpSettings
 
     private function fingerprint(string $profile): string
     {
-        $name = $profile === 'loopback' ? 'kmj_native_loopback' : 'kmj_brevo';
+        $name = match ($profile) {
+            'loopback' => 'kmj_native_loopback',
+            'native' => 'kmj_native_mail',
+            default => 'kmj_brevo',
+        };
 
         return hash_hmac('sha256', json_encode([
             config('mail.mailers.'.$name),
