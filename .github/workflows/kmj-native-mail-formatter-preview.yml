@@ -1,0 +1,31 @@
+name: KMJ Native Mail Formatter Diff Preview
+on:
+  pull_request:
+    paths:
+      - 'apps/platform/resources/js/pages/operator-mail-smtp.tsx'
+      - 'apps/platform/scripts/check-registration-email-contract.test.mjs'
+      - '.github/workflows/kmj-native-mail-formatter-preview.yml'
+permissions:
+  contents: read
+jobs:
+  format-diff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Render exact frontend formatter fixes without writing to remote
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/platform
+          npm ci --ignore-scripts --no-audit --no-fund
+          node_modules/.bin/vp fmt resources/js/pages/operator-mail-smtp.tsx scripts/check-registration-email-contract.test.mjs
+          echo 'KMJ_FORMAT_DIFF_BEGIN'
+          git diff -- resources/js/pages/operator-mail-smtp.tsx scripts/check-registration-email-contract.test.mjs
+          echo 'KMJ_FORMAT_DIFF_END'
+          echo 'KMJ_FORMAT_PREVIEW_ONLY=PASS'
