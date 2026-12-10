@@ -1,6 +1,13 @@
 name: Laravel 13.46.0 security resolver (source only)
 
 on:
+  push:
+    branches:
+      - fix/p0-laravel-security-resolver-20261204
+    paths:
+      - '.github/workflows/laravel-security-resolver.yml'
+      - 'apps/platform/composer.json'
+      - 'apps/platform/composer.lock'
   pull_request:
     types: [opened, synchronize, reopened]
     branches: [main]
@@ -13,27 +20,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: laravel-security-resolver-${{ github.event.pull_request.number }}
+  group: laravel-security-resolver-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
   resolve:
     name: Prepare audited Laravel 13.46.0 dependency files
     if: >-
-      github.event.pull_request.draft == true &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204'
+      (github.event_name == 'push' &&
+       github.repository == 'kmjtechno/kmj-main-platform' &&
+       github.ref == 'refs/heads/fix/p0-laravel-security-resolver-20261204') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.draft == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+      PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
     steps:
       - name: Checkout exact PR head without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Set up PHP 8.4 and Composer 2
         uses: shivammathur/setup-php@87d00bde2555f25eb54fedf940384e99cbdc55ef
