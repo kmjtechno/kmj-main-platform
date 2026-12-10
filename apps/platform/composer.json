@@ -55,7 +55,7 @@
         "kmjtechno/domain-releases": "0.1.0",
         "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.37.2",
-        "laravel/framework": "^13.44.1",
+        "laravel/framework": "^13.46.0",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14"
     },
