@@ -143,13 +143,21 @@ final class SubmitNativeExternalMail implements ShouldQueue
         }
 
         // This means SMTP transport acceptance, NOT recipient delivery.
-        DB::table('kmj_mail_messages')->where('id', $this->messageId)
+        $accepted = DB::table('kmj_mail_messages')->where('id', $this->messageId)
             ->where('delivery_state', 'submitting')
             ->update([
                 'delivery_state' => 'mta_accepted',
                 'transport_accepted_at' => now(),
                 'updated_at' => now(),
             ]);
+        if ($accepted !== 1) {
+            // A concurrent status change must not be recorded as a confirmed
+            // MTA acceptance by this worker. Preserve the existing state and
+            // require reconciliation of the already-sent transport outcome.
+            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_uncertain', 'manual_reconciliation_required');
+
+            return;
+        }
         $this->audit((int) $message->sender_user_id, 'kmj_mail_mta_accepted', 'accepted');
     }
 
