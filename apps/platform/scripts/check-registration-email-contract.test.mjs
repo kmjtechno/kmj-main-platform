@@ -180,7 +180,11 @@ void test('owner mail profile preserves legacy routing separation', () => {
         assert.ok(owner.includes(item), item);
     }
     assert.ok(readiness.includes('NativeSmtpProfile::ready'));
-    for (const item of ['kmj_external_delivery_verified', 'mail.kmjtechno.com', "'verify_peer' => true"]) {
+    for (const item of [
+        'kmj_external_delivery_verified',
+        'mail.kmjtechno.com',
+        "'verify_peer' => true",
+    ]) {
         assert.ok(nativeProfile.includes(item), item);
     }
     assert.ok(controller.includes('in:loopback,brevo,native'));
