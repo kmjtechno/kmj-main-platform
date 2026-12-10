@@ -500,7 +500,7 @@ final class NativeExternalMailFlowTest extends TestCase
         // A lost final SMTP response could happen after MTA acceptance.
         // An exception must NOT convert this into a retryable failed row.
         Mail::shouldReceive('mailer')->once()->with('kmj_native_loopback')
-            ->andThrow(new \\RuntimeException('synthetic unknown SMTP commit'));
+            ->andThrow(new \RuntimeException('synthetic unknown SMTP commit'));
 
         $this->runQueuedJob();
         $this->assertDatabaseHas('kmj_mail_messages', [
@@ -509,7 +509,8 @@ final class NativeExternalMailFlowTest extends TestCase
             'delivery_error_code' => 'transport_outcome_unknown',
             'transport_accepted_at' => null,
         ]);
-        self::assertNotNull(DB::table('kmj_mail_messages')->where('id', $messageId)->value('transport_attempted_at'));
+        self::assertNotNull(DB::table('kmj_mail_messages')
+            ->where('id', $messageId)->value('transport_attempted_at'));
         $this->assertDatabaseHas('operator_action_audits', [
             'action' => 'kmj_mail_transport_uncertain',
             'outcome' => 'manual_reconciliation_required',
