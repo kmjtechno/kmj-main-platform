@@ -123,11 +123,13 @@ void test('provider errors are explained in plain language with a next step', ()
     assert.match(page, /startsWith\('invalid_catalog'\)/);
 });
 
-void test('owner hourly, daily and monthly caps remain owner-only and are enforced before dispatch', () => {
+void test('owner-only hourly, daily and monthly caps apply before dispatch', () => {
     const gateway = read('app/Services/AiProviders/ModelFabricGateway.php');
     const quota = read('app/Services/AiProviders/ModelFabricOwnerQuota.php');
     const scorer = read('app/Services/AiProviders/RouteScorer.php');
-    const ticket = read('app/Services/AiProviders/NativeCodingAdmissionTicket.php');
+    const ticket = read(
+        'app/Services/AiProviders/NativeCodingAdmissionTicket.php',
+    );
     for (const window of ['hourly', 'daily', 'monthly']) {
         const cap = new RegExp(window + '_request_cap');
         assert.match(quota, cap);
