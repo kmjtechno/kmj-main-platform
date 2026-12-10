@@ -19,16 +19,14 @@ concurrency:
 jobs:
   resolve:
     name: Prepare audited Laravel 13.44.1 dependency files
-    if: >-
-      github.event.pull_request.draft == true &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
+      # The original isolated draft resolver remains the only mutating mode.
+      RESOLVE_ALLOWED: ${{ github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204' }}
     steps:
       - name: Checkout exact PR head without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -42,7 +40,28 @@ jobs:
           extensions: mbstring, xml, curl, zip, pdo_sqlite, sqlite3, sodium
           coverage: none
           tools: composer:v2
+      - name: Verify the committed dependency lock without resolution
+        if: env.RESOLVE_ALLOWED != 'true'
+        shell: bash
+        env:
+          COMPOSER_NO_AUDIT: ''
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          export COMPOSER_HOME="$(mktemp -d "$RUNNER_TEMP/laravel-lock-audit.XXXXXX")"
+          export COMPOSER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/laravel-lock-cache.XXXXXX")"
+          cd apps/platform
+          composer --no-interaction --no-plugins --no-scripts --no-ansi validate --strict --check-lock
+          composer --no-interaction --no-plugins --no-scripts --no-ansi check-platform-reqs --lock --no-dev
+          composer --no-interaction --no-plugins --no-scripts --no-ansi audit --locked --no-dev --format=summary
+          cd ../..
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "COMMITTED_DEPENDENCY_LOCK_AUDIT=PASS"
       - name: Resolve only the fixed Laravel security update
+        if: env.RESOLVE_ALLOWED == 'true'
         id: resolve
         shell: bash
         env:
@@ -202,6 +221,7 @@ jobs:
           PY
           printf 'artifact_dir=%s\n' "$RESOLVER_ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
       - name: Retain only the two dependency files and resolution evidence
+        if: env.RESOLVE_ALLOWED == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: laravel-13.44.1-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
