@@ -12,6 +12,7 @@ use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricGateway;
 use App\Services\AiProviders\ResolvesAiProviderScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -146,6 +147,93 @@ final class ModelFabricLimitsTest extends TestCase
         $this->assertSame(50, (int) $fresh?->priority);
         $this->assertSame(100, (int) $fresh?->daily_request_cap);
         $this->confirmed($this->owner)->patch('/operator/modelfabric/providers/'.$provider->id, ['priority' => 0])->assertSessionHasErrors('priority');
+    }
+
+    public function test_hourly_pressure_overrides_sticky_route_and_preserves_every_message(): void
+    {
+        $this->freezeTime();
+        $first = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
+        $second = $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
+        $first->hourly_request_cap = 5;
+        $first->priority = 1;
+        $first->save();
+        $messages = [
+            ['role' => 'system', 'content' => 'Preserve the selected task.'],
+            ['role' => 'user', 'content' => 'Earlier requirement'],
+            ['role' => 'assistant', 'content' => 'Understood'],
+            ['role' => 'user', 'content' => 'Continue with the same context'],
+        ];
+        Http::fake([
+            'api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'first']]]], 200),
+            'generativelanguage.googleapis.com/*' => Http::response(['choices' => [['message' => ['content' => 'second']]]], 200),
+        ]);
+        $gateway = app(ModelFabricGateway::class);
+        $this->assertSame('first', $gateway->complete($this->org, $messages, sessionKey: 'same-session')['content']);
+        for ($i = 0; $i < 3; $i++) {
+            AiModelRequest::query()->create(['organization_id' => $this->org, 'ai_provider_id' => $first->id, 'model_id' => 'same-model', 'outcome' => 'failed', 'latency_ms' => 0]);
+        }
+
+        $result = $gateway->complete($this->org, $messages, sessionKey: 'same-session');
+
+        $this->assertSame($second->name, $result['provider']);
+        Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'generativelanguage.googleapis.com') && $request['messages'] === $messages);
+        Http::assertSentCount(2);
+    }
+
+    public function test_monthly_cap_counts_failed_attempts_and_native_preflight_denies_exhausted_route(): void
+    {
+        $provider = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'llama-free');
+        $provider->monthly_request_cap = 1;
+        $provider->save();
+        AiModelRequest::query()->create(['organization_id' => $this->org, 'ai_provider_id' => $provider->id, 'model_id' => 'llama-free', 'outcome' => 'failed', 'latency_ms' => 0]);
+        Http::fake();
+
+        $gateway = app(ModelFabricGateway::class);
+        $this->assertFalse($gateway->nativePreflightAllowed($provider, 'llama-free'));
+        $result = $gateway->complete($this->org, [['role' => 'user', 'content' => 'hi']]);
+        $this->assertSame('monthly_cap_reached', $result['error_code']);
+        Http::assertNothingSent();
+    }
+
+    public function test_rolling_hour_and_utc_month_budgets_expire_independently(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-01 00:30:00', 'UTC'));
+        $provider = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'llama-free');
+        $provider->hourly_request_cap = 1;
+        $provider->monthly_request_cap = 1;
+        $provider->save();
+        AiModelRequest::query()->create([
+            'organization_id' => $this->org,
+            'ai_provider_id' => $provider->id,
+            'model_id' => 'llama-free',
+            'outcome' => 'failed',
+            'latency_ms' => 0,
+            'created_at' => now()->subMinutes(45),
+        ]);
+        $gateway = app(ModelFabricGateway::class);
+        $this->assertFalse($gateway->nativePreflightAllowed($provider, 'llama-free'));
+
+        $this->travel(16)->minutes();
+        $this->assertTrue($gateway->nativePreflightAllowed($provider, 'llama-free'));
+        Http::fake(['api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'ok']]]], 200)]);
+        $this->assertTrue($gateway->complete($this->org, [['role' => 'user', 'content' => 'hi']])['ok']);
+        $this->travel(61)->minutes();
+        $this->assertFalse($gateway->nativePreflightAllowed($provider, 'llama-free'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_owner_can_set_hour_and_month_caps_without_older_clients_erasing_them(): void
+    {
+        $provider = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'llama-free');
+        $url = '/operator/modelfabric/providers/'.$provider->id;
+        $limits = ['priority' => 50, 'daily_request_cap' => 100, 'hourly_request_cap' => 10, 'monthly_request_cap' => 1000];
+        $this->confirmed($this->member)->patch($url, $limits)->assertForbidden();
+        $this->confirmed($this->owner)->patch($url, $limits)->assertSessionHasNoErrors();
+        $this->confirmed($this->owner)->patch($url, ['priority' => 60, 'daily_request_cap' => 90])->assertSessionHasNoErrors();
+        $this->assertSame(10, $provider->fresh()?->hourly_request_cap);
+        $this->assertSame(1000, $provider->fresh()?->monthly_request_cap);
+        $this->confirmed($this->owner)->patch($url, ['priority' => 60, 'hourly_request_cap' => 0])->assertSessionHasErrors('hourly_request_cap');
+        $this->confirmed($this->owner)->patch($url, ['priority' => 60, 'monthly_request_cap' => 1000001])->assertSessionHasErrors('monthly_request_cap');
     }
 
     private function provider(string $preset, string $name, string $baseUrl, string $model): AiProvider
