@@ -51,7 +51,7 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent batches. Both 08 Dec migrations must
+# Laravel --step records independent batches. The three newer migrations must
 # be independently exercised and removed before restoring the exact historic slice.
 # Never quietly advance the historical cutoff or weaken its exact list.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
@@ -60,9 +60,18 @@ webhook_migration='2026_12_08_130000_add_verifier_revision_to_payment_webhook_ev
 new_latest="$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")"
 new_count="$(query "SELECT count(*) FROM migrations
   WHERE migration > '2026_12_06_203000_add_kmj_mail_attachment_manifest'")"
-[[ "$new_latest" == "$webhook_migration" && "$new_count" == 2 &&
-   "$(query "SELECT count(*) FROM migrations WHERE migration='$new_migration'")" == 1 ]] || {
+quota_migration='2026_12_10_090000_add_modelfabric_hourly_monthly_caps'
+[[ "$new_latest" == "$quota_migration" && "$new_count" == 3 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$quota_migration')")" == 3 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=UNREVIEWED_NEW_MIGRATION'; exit 2;
+}
+[[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ai_providers' AND column_name IN ('hourly_request_cap','monthly_request_cap') AND is_nullable='YES'")" == 2 ]] || {
+  echo 'PG18_QUOTA_SCHEMA=FAIL'; exit 1;
+}
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+[[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ai_providers' AND column_name IN ('hourly_request_cap','monthly_request_cap')")" == 0 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration='$quota_migration'")" == 0 ]] || {
+  echo 'PG18_QUOTA_INITIAL_ROLLBACK=FAIL'; exit 1;
 }
 # Preserve a synthetic historical webhook receipt through rollback/reapply.
 [[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision' AND is_nullable='YES'")" == 1 ]] || {
@@ -163,9 +172,13 @@ FROM kslp_licensed_products WHERE product_code LIKE 'VENDOR.PREUPGRADE.%'")" == 
   echo 'PG18_UPGRADE_BLOCKED=TENANT_FIXTURES'; exit 2;
 }
 echo 'PG18_OLD_SCHEMA_POPULATED_TWO_TENANTS=PASS'
+# Synthetic provider with an existing owner daily cap; no usable credential or network request.
+query "INSERT INTO ai_providers (id,organization_id,name,preset,base_url,api_key,enabled,free_only,priority,daily_request_cap,created_at,updated_at)
+ VALUES ('a0000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Synthetic quota fixture','groq','https://api.groq.com/openai/v1','not-a-credential',false,true,17,73,NOW(),NOW())" >/dev/null
+quota_fixture="SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-8000-000000000010' AND organization_id='10000000-0000-4000-8000-000000000001' AND daily_request_cap=73 AND priority=17 AND enabled=false"
 
-# Apply the ten reviewed historic migrations AND the separately verified
-# OmniDesk settings migration. No rows, emails, customer tokens, API keys
+# Apply the ten reviewed historic migrations AND the three separately verified
+# OmniDesk, webhook and quota migrations. No rows, emails, customer tokens, API keys
 # or network traffic leave the disposable private container.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "SELECT count(*) FROM omnidesk_relay_settings")" == 0 ]] || {
@@ -177,6 +190,15 @@ echo 'PG18_UPGRADE_OMNIDESK_RELAY_EMPTY=PASS'
   echo 'PG18_WEBHOOK_REVISION_LEGACY_PROOF=FAIL'; exit 1;
 }
 echo 'PG18_WEBHOOK_REVISION_LEGACY_RECEIPT_UNVERIFIED=PASS'
+[[ "$(query "$quota_fixture")" == 1 &&
+   "$(query "SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-8000-000000000010' AND hourly_request_cap IS NULL AND monthly_request_cap IS NULL")" == 1 ]] || {
+  echo 'PG18_QUOTA_UPGRADE_PRESERVATION=FAIL'; exit 1;
+}
+query "UPDATE ai_providers SET hourly_request_cap=5,monthly_request_cap=100 WHERE id='a0000000-0000-4000-8000-000000000010'" >/dev/null
+[[ "$(query "SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-8000-000000000010' AND hourly_request_cap=5 AND monthly_request_cap=100 AND daily_request_cap=73")" == 1 ]] || {
+  echo 'PG18_QUOTA_CAP_WRITE=FAIL'; exit 1;
+}
+echo 'PG18_QUOTA_UPGRADE_PRESERVED_DAILY_CAP=PASS'
 [[ "$(query "SELECT (to_regclass('public.ai_model_device_token_bindings') IS NOT NULL AND
  to_regclass('public.ai_model_device_consents') IS NOT NULL AND
  to_regclass('public.website_settings') IS NOT NULL AND
@@ -214,9 +236,9 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 }
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
-# Revert all twelve newly applied migrations, not merely the historic ten.
+# Revert all thirteen newly applied migrations, not merely the historic ten.
 # Verify rollback removes the new control-plane table as well.
-php artisan migrate:rollback --step=12 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=13 --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "SELECT (to_regclass('public.omnidesk_relay_settings') IS NULL AND
  NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$new_migration'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_OMNIDESK_ROLLBACK=FAIL'; exit 1;
@@ -227,6 +249,12 @@ echo 'PG18_UPGRADE_OMNIDESK_ROLLBACK=PASS'
   echo 'PG18_WEBHOOK_REVISION_FINAL_ROLLBACK=FAIL'; exit 1;
 }
 echo 'PG18_WEBHOOK_REVISION_FINAL_ROLLBACK_PRESERVED_RECEIPT=PASS'
+[[ "$(query "$quota_fixture")" == 1 &&
+   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ai_providers' AND column_name IN ('hourly_request_cap','monthly_request_cap')")" == 0 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration='$quota_migration'")" == 0 ]] || {
+  echo 'PG18_QUOTA_FINAL_ROLLBACK=FAIL'; exit 1;
+}
+echo 'PG18_QUOTA_FINAL_ROLLBACK_PRESERVED_DAILY_CAP=PASS'
 [[ "$(query "$fingerprint")" == "$before" ]] || {
   echo 'PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=FAIL'; exit 1;
 }
