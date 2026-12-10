@@ -1,4 +1,4 @@
-name: Laravel 13.44.1 security resolver (source only)
+name: Laravel 13.46.0 security resolver (source only)
 
 on:
   pull_request:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   resolve:
-    name: Prepare audited Laravel 13.44.1 dependency files
+    name: Prepare audited Laravel 13.46.0 dependency files
     if: >-
       github.event.pull_request.draft == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -82,10 +82,10 @@ jobs:
           lock = json.loads((platform / 'composer.lock').read_bytes())
           if manifest.get('name') != 'kmjtechno/kmj-main-platform':
               raise SystemExit('Wrong Composer project')
-          if manifest['require']['laravel/framework'] not in ('^13.43.0', '^13.44.1'):
+          if manifest['require']['laravel/framework'] not in ('^13.43.0', '^13.44.1', '^13.46.0'):
               raise SystemExit('Unexpected Laravel requirement; no downgrade permitted')
           versions = [p['version'] for p in lock['packages'] if p['name'] == 'laravel/framework']
-          if len(versions) != 1 or versions[0] not in ('v13.43.0', 'v13.44.1'):
+          if len(versions) != 1 or versions[0] not in ('v13.43.0', 'v13.44.1', 'v13.46.0'):
               raise SystemExit('Unexpected locked Laravel version; resolution refused')
           config = manifest.get('config', {})
           if any(key in config for key in ('audit', 'policy', 'platform', 'disable-tls')):
@@ -101,9 +101,9 @@ jobs:
           PY
           cd apps/platform
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            require 'laravel/framework:^13.44.1' --no-update
+            require 'laravel/framework:^13.46.0' --no-update
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            update 'laravel/framework:13.44.1' --with-all-dependencies \
+            update 'laravel/framework:13.46.0' --with-all-dependencies \
             --minimal-changes --no-install --no-progress
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             validate --strict --check-lock
@@ -142,14 +142,14 @@ jobs:
                   raise SystemExit('Generated dependency files must be regular files')
               after[path] = file.read_bytes()
           expected = json.loads(before[paths[0]])
-          expected['require']['laravel/framework'] = '^13.44.1'
+          expected['require']['laravel/framework'] = '^13.46.0'
           if json.loads(after[paths[0]]) != expected:
               raise SystemExit('Manifest changed beyond the Laravel minimum version')
           old_lock = json.loads(before[paths[1]])
           new_lock = json.loads(after[paths[1]])
           framework = [p for p in new_lock['packages'] if p['name'] == 'laravel/framework']
-          release_commit = '8a8c4a84852869e13190d89f9da873cd9a70f14c'
-          if len(framework) != 1 or framework[0]['version'] != 'v13.44.1':
+          release_commit = '7129f8a374a0fa604800440050edb827a3d9113e'
+          if len(framework) != 1 or framework[0]['version'] != 'v13.46.0':
               raise SystemExit('Composer did not lock the fixed Laravel release')
           if (framework[0]['source']['url'] != 'https://github.com/laravel/framework.git'
                   or framework[0]['source']['reference'] != release_commit
@@ -178,7 +178,7 @@ jobs:
               'workflow_blob': git('rev-parse', source_sha + ':.github/workflows/laravel-security-resolver.yml').decode().strip(),
               'php_version': subprocess.check_output(['php', '-r', 'echo PHP_VERSION;']).decode(),
               'composer_version': subprocess.check_output(['composer', '--no-plugins', '--no-scripts', '--no-ansi', '--version']).decode().strip(),
-              'target': {'package': 'laravel/framework', 'requirement': '^13.44.1', 'version': 'v13.44.1', 'source_reference': release_commit},
+              'target': {'package': 'laravel/framework', 'requirement': '^13.46.0', 'version': 'v13.46.0', 'source_reference': release_commit},
               'checks': {'validate_strict_check_lock': 'PASS', 'locked_production_platform': 'PASS', 'locked_production_audit': 'PASS', 'diff_check': 'PASS'},
               'changed_packages': changes,
               'files': {path: {
@@ -196,7 +196,7 @@ jobs:
           if {path.name for path in artifact.iterdir()} != {'composer.json', 'composer.lock', 'resolution-evidence.json'}:
               raise SystemExit('Unexpected artifact entry')
           print('SOURCE_SHA=' + source_sha)
-          print('RESOLVED_LARAVEL=13.44.1; SOURCE_ONLY=YES')
+          print('RESOLVED_LARAVEL=13.46.0; SOURCE_ONLY=YES')
           for path, hashes in evidence['files'].items():
               print(path + ' ORIGINAL_SHA256=' + hashes['original_sha256'] + ' RESULT_SHA256=' + hashes['result_sha256'])
           PY
@@ -204,7 +204,7 @@ jobs:
       - name: Retain only the two dependency files and resolution evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: laravel-13.44.1-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          name: laravel-13.46.0-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
           path: |
             ${{ steps.resolve.outputs.artifact_dir }}/composer.json
             ${{ steps.resolve.outputs.artifact_dir }}/composer.lock
