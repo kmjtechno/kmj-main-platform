@@ -123,11 +123,26 @@ void test('provider errors are explained in plain language with a next step', ()
     assert.match(page, /startsWith\('invalid_catalog'\)/);
 });
 
-void test('owner daily caps and priority are enforced before provider limits and stay owner-only', () => {
+void test('owner hourly, daily and monthly caps remain owner-only and are enforced before dispatch', () => {
     const gateway = read('app/Services/AiProviders/ModelFabricGateway.php');
+    const quota = read('app/Services/AiProviders/ModelFabricOwnerQuota.php');
     const scorer = read('app/Services/AiProviders/RouteScorer.php');
-    assert.match(gateway, /daily_cap_reached/);
-    assert.match(gateway, /nearDailyCap/);
+    const ticket = read('app/Services/AiProviders/NativeCodingAdmissionTicket.php');
+    for (const window of ['hourly', 'daily', 'monthly']) {
+        const cap = new RegExp(window + '_request_cap');
+        assert.match(quota, cap);
+        assert.match(controller, cap);
+        assert.match(page, cap);
+    }
+    assert.match(quota, /\$used >= \$cap/);
+    assert.match(quota, /\$used \* 5 >= \$cap \* 4/);
+    assert.match(quota, /\$window\.'_cap_reached'/);
+    assert.match(gateway, /nearOwnerCap/);
+    assert.match(gateway, /owner_exhausted/);
+    assert.match(gateway, /lockForUpdate\(\)/);
+    assert.match(gateway, /ModelFabricOwnerQuota::pressure/);
+    assert.match(gateway, /return \$deny\(\$exhausted\)/);
+    assert.match(ticket, /nativeQuotaNear/);
     assert.match(scorer, /never overrides task fit/);
     assert.match(controller, /provider_limits_saved/);
     assert.match(read('routes/model-fabric.php'), /providers\.update/);
