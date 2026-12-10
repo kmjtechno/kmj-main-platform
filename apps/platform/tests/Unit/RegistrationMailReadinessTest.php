@@ -192,6 +192,10 @@ final class RegistrationMailReadinessTest extends TestCase
             'scheme' => 'smtps',
             'host' => 'mail.kmjtechno.com',
             'port' => 465,
+            'timeout' => 10,
+            'local_domain' => 'kmjtechno.com',
+            'verify_peer' => true,
+            'url' => null,
             'username' => null,
             'password' => null,
             'kmj_requires_credentials' => true,
@@ -226,6 +230,42 @@ final class RegistrationMailReadinessTest extends TestCase
         self::assertFalse($readiness->canAttemptDelivery());
         config()->set('mail.from.address', 'no-reply@kmjtechno.com');
         self::assertTrue($readiness->canAttemptDelivery());
+    }
+
+    public function test_native_profile_rejects_tls_overrides_and_fallback_wrappers(): void
+    {
+        config()->set('mail.default', 'kmj_native_mail');
+        $valid = config('mail.mailers.kmj_native_mail');
+        $valid['username'] = 'info@kmjtechno.com';
+        $valid['password'] = 'fixture-only-native-credential';
+        $valid['kmj_activation_confirmed'] = true;
+        $valid['kmj_external_delivery_verified'] = true;
+        config()->set('mail.mailers.kmj_native_mail', $valid);
+        $readiness = app(RegistrationMailReadiness::class);
+        self::assertTrue($readiness->canAttemptDelivery());
+
+        foreach ([
+            'verify_peer' => false,
+            'verify_peer_name' => false,
+            'url' => 'smtp://example.invalid:25',
+            'scheme' => 'smtp',
+            'port' => '465',
+            'timeout' => 0,
+            'username' => 'other@example.invalid',
+            'kmj_requires_credentials' => false,
+            'kmj_requires_external_delivery_proof' => false,
+        ] as $key => $value) {
+            config()->set('mail.mailers.kmj_native_mail', array_replace($valid, [$key => $value]));
+            self::assertFalse($readiness->canAttemptDelivery(), $key);
+        }
+
+        config()->set('mail.mailers.kmj_native_mail', $valid);
+        config()->set('mail.mailers.smtp', ['transport' => 'smtp', 'host' => 'smtp.example.invalid', 'port' => 587]);
+        foreach (['failover', 'roundrobin'] as $transport) {
+            config()->set('mail.default', 'wrapped');
+            config()->set('mail.mailers.wrapped', ['transport' => $transport, 'mailers' => ['smtp', 'kmj_native_mail']]);
+            self::assertFalse($readiness->canAttemptDelivery());
+        }
     }
 
     public function test_circular_failover_references_are_rejected(): void
