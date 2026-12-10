@@ -425,6 +425,15 @@ final class ModelFabricGateway
         return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['exhausted'] === null;
     }
 
+    /** Advisory ranking only; it does not grant native admission. */
+    public function nativeQuotaNear(AiProvider $provider, string $model): bool
+    {
+        $usage = ModelFabricOwnerQuota::usage($provider->organization_id, $provider->id);
+
+        return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['near']
+            || $this->nearLimit($provider->id, $model, $provider->preset === 'groq');
+    }
+
     /** Unix time until which the provider is skipped, or null when it may be used. */
     public static function coolingUntil(string $providerId): ?int
     {
