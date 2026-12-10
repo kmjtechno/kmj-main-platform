@@ -15,6 +15,7 @@ use App\Services\Mail\OwnerNativeSmtpSettings;
 use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\Mailer;
 use Illuminate\Mail\MailManager;
 use Illuminate\Mail\Transport\ArrayTransport;
@@ -539,7 +540,7 @@ final class NativeExternalMailFlowTest extends TestCase
         // Synthetic race during real in-memory mailer's MessageSent event:
         // the SMTP transport returned a receipt, but a competing status
         // update took precedence before our compare-and-swap can commit.
-        app('events')->listen(\Illuminate\Mail\Events\MessageSent::class, static function () use ($messageId): void {
+        app('events')->listen(MessageSent::class, static function () use ($messageId): void {
             DB::table('kmj_mail_messages')->where('id', $messageId)
                 ->where('delivery_state', 'submitting')
                 ->update(['delivery_state' => 'blocked']);
