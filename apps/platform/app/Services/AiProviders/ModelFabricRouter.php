@@ -75,6 +75,8 @@ final class ModelFabricRouter
                     // ADR-004 rev 2: credit-limited routes carry the owner-set daily cap the gateway enforces.
                     'cost_class' => $proof instanceof AiModelEvidence ? $proof->cost_class : 'free',
                     'credit_daily_cap' => $proof instanceof AiModelEvidence ? $proof->credit_daily_cap : null,
+                    // Only an owner-reviewed context limit is a usable routing upper bound.
+                    'context_limit' => $proof instanceof AiModelEvidence ? $proof->context_limit : null,
                 ];
             }
             if ($admitted === 0) {

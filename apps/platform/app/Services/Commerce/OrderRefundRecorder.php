@@ -65,7 +65,9 @@ final class OrderRefundRecorder
             $existing = DB::table('commerce_order_refund_records')->where('request_key', $requestKey)->first();
             $already = (int) DB::table('commerce_order_refund_records')->where('order_id', $orderId)->sum('amount_minor');
             if ($existing !== null) {
-                if ($existing->order_id !== $orderId || (int) $existing->amount_minor !== $amountMinor) {
+                if ($existing->order_id !== $orderId || (int) $existing->amount_minor !== $amountMinor
+                    || $existing->reason !== $reason || $existing->provider_refund_reference !== $providerRefundReference
+                    || (int) $existing->recorded_by_user_id !== $actorUserId) {
                     throw new DomainException('REFUND_RECORD_KEY_REUSED');
                 }
 
@@ -76,6 +78,13 @@ final class OrderRefundRecorder
                     'refunded_total_minor' => $already,
                     'reused' => true,
                 ];
+            }
+
+            // The order row lock serializes refund recording for this order. A new
+            // request key must not count the same external refund a second time.
+            if ($providerRefundReference !== null && DB::table('commerce_order_refund_records')
+                ->where('order_id', $orderId)->where('provider_refund_reference', $providerRefundReference)->exists()) {
+                throw new DomainException('REFUND_RECORD_REFERENCE_REUSED');
             }
 
             if ($already + $amountMinor > (int) $order->amount_minor) {

@@ -96,6 +96,40 @@ final class RazorpayCheckoutReconciliationTest extends TestCase
         ]);
     }
 
+    public function test_quoted_checkout_requires_requester_acceptance_and_exact_total_before_http(): void
+    {
+        $this->vault();
+        $this->fakeProvider();
+        $order = $this->commercialOrder('request:rzp-checkout:quote-bound');
+        $orders = app(CommercialOrderService::class);
+        $orders->approveQuote($order->getKey(), (int) $order->requester_user_id, 200000, 49900);
+        $service = app(RazorpayCheckoutOrders::class);
+
+        try {
+            $service->open($order->getKey(), self::AMOUNT);
+            $this->fail('An unaccepted quote cannot open a provider order.');
+        } catch (DomainException $exception) {
+            $this->assertSame('RAZORPAY_ACCEPTED_QUOTE_REQUIRED', $exception->getMessage());
+        }
+        Http::assertNothingSent();
+
+        $orders->acceptQuote($order->getKey(), (int) $order->requester_user_id, self::AMOUNT);
+
+        try {
+            $service->open($order->getKey(), self::AMOUNT + 100);
+            $this->fail('A changed amount cannot open a provider order.');
+        } catch (DomainException $exception) {
+            $this->assertSame('RAZORPAY_ACCEPTED_QUOTE_REQUIRED', $exception->getMessage());
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('commerce_provider_order_intents', 0);
+
+        $created = $service->open($order->getKey(), self::AMOUNT);
+        $this->assertSame(self::AMOUNT, $created['amount_minor']);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_open_creates_one_sandbox_order_link_and_is_idempotent(): void
     {
         $this->vault();

@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\OrderRefundRecorder;
+use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Licensing\CloudOSLicenseEligibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +17,7 @@ use KMJ\MainPlatform\Catalog\Services\ProductCatalog;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Entitlements\Models\Entitlement;
+use KMJ\MainPlatform\Entitlements\Services\EntitlementPolicyRegistry;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
 use Tests\TestCase;
 
@@ -27,6 +30,7 @@ final class ManualSalesFlowTest extends TestCase
         $user = User::factory()->create(['email_verified_at' => now()]);
         $organization = app(OrganizationCreator::class)->create('Buyer Org', $user->id);
         $product = app(CommercialProductPublisher::class)->publish('buyer-product', 'Buyer Product');
+        $product->forceFill(['lifecycle' => 'available', 'purchase_enabled' => true])->save();
         $payload = [
             'organization_id' => $organization->getKey(),
             'product_id' => $product->getKey(),
@@ -56,6 +60,7 @@ final class ManualSalesFlowTest extends TestCase
         $user = User::factory()->create(['email_verified_at' => now()]);
         $organization = app(OrganizationCreator::class)->create('Policy Buyer', $user->id);
         $product = app(ProductCatalog::class)->ensureCommercialProduct('policyless-product', 'Policyless Product');
+        $product->forceFill(['lifecycle' => 'available', 'purchase_enabled' => true])->save();
 
         $this->actingAs($user)
             ->post('/purchase/orders', [
@@ -163,6 +168,72 @@ final class ManualSalesFlowTest extends TestCase
         ]);
     }
 
+    public function test_sandbox_confirmed_order_cannot_grant_production_access_or_inflate_revenue(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $owner = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Sandbox Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('sandbox-revenue-product', 'Sandbox Revenue Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'sandbox-revenue-test');
+        DB::table('commerce_provider_orders')->insert([
+            'commercial_order_id' => $order->getKey(),
+            'provider' => 'razorpay',
+            'provider_order_id' => 'order_SANDBOXREVENUE',
+            'amount_minor' => 499900,
+            'currency' => 'INR',
+            'environment' => 'sandbox',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orders->confirm($order->getKey(), $customer->id, 'INR', 499900, 'razorpay:pay_SANDBOXREVENUE');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_orders', 0)
+                ->where('metrics.confirmed_inr_revenue_minor', 0)
+                ->where('recentOrders.0.fulfillment_state', 'blocked_payment_evidence'));
+
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseHas('commerce_orders', [
+            'id' => $order->getKey(),
+            'status' => 'confirmed',
+        ]);
+    }
+
+    public function test_unresolved_gateway_intent_cannot_be_treated_as_manual_production_payment(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $owner = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Uncertain Payment Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('uncertain-payment-product', 'Uncertain Payment Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'uncertain-payment-request');
+        DB::table('commerce_provider_order_intents')->insert([
+            'commercial_order_id' => $order->getKey(),
+            'provider' => 'razorpay',
+            'amount_minor' => 10000,
+            'currency' => 'INR',
+            'creation_status' => 'creating',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orders->confirm($order->getKey(), $owner->id, 'INR', 10000, 'UNVERIFIED-MANUAL-REFERENCE');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->post('/operator/orders/'.$order->getKey().'/sandbox-license')->assertStatus(409);
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_orders', 0)
+                ->where('metrics.confirmed_inr_revenue_minor', 0)
+                ->where('recentOrders.0.fulfillment_state', 'blocked_payment_evidence'));
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_purchase_center_lists_cloudos_but_not_calibration_preview(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);
@@ -177,6 +248,43 @@ final class ManualSalesFlowTest extends TestCase
                 ->has('products', 1)
                 ->where('products.0.slug', CloudOSProductCatalog::SLUG)
                 ->where('products.0.name', CloudOSProductCatalog::NAME));
+    }
+
+    public function test_owner_purchase_control_blocks_new_requests_and_hides_product_without_rewriting_orders(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Purchase Control Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('controlled-product', 'Controlled Product');
+        $product->forceFill(['lifecycle' => 'available', 'purchase_enabled' => true])->save();
+
+        $payload = [
+            'organization_id' => $organization->getKey(),
+            'product_id' => $product->getKey(),
+            'idempotency_key' => 'before-owner-disable',
+        ];
+
+        $this->actingAs($customer)->post('/purchase/orders', $payload)
+            ->assertRedirect('/purchase');
+
+        $product->forceFill(['purchase_enabled' => false])->save();
+        $this->actingAs($customer)->get('/purchase')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('products', 0));
+        $this->actingAs($customer)->post('/purchase/orders', [
+            ...$payload,
+            'idempotency_key' => 'after-owner-disable',
+        ])->assertNotFound();
+
+        $product->forceFill(['purchase_enabled' => true, 'lifecycle' => 'retired'])->save();
+        $this->actingAs($customer)->post('/purchase/orders', [
+            ...$payload,
+            'idempotency_key' => 'after-retirement',
+        ])->assertNotFound();
+
+        $this->assertDatabaseCount('commerce_orders', 1);
+        $this->assertDatabaseHas('commerce_orders', [
+            'idempotency_key' => 'before-owner-disable',
+            'status' => 'requested',
+        ]);
     }
 
     public function test_canonical_lifecycle_blocks_calibration_purchase_and_allows_cloudos_request(): void
@@ -255,6 +363,73 @@ final class ManualSalesFlowTest extends TestCase
         self::assertNotNull($eligible);
         self::assertSame(CloudOSProductCatalog::CAPABILITY, $eligible->getAttribute('capability'));
         self::assertSame($cloudOS->getKey(), $eligible->getAttribute('product_id'));
+    }
+
+    public function test_canonical_fulfillment_requires_native_capability_and_owner_licensing_control(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Native Policy Buyer', $customer->id);
+        $cloudOS = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $wrong = app(EntitlementPolicyRegistry::class)->ensure(
+            (string) $cloudOS->getKey(),
+            'cloudos.generic.wrong',
+            'product.access',
+        );
+        $wrong->forceFill(['created_at' => now()->subDay()])->save();
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $cloudOS->getKey(), $customer->id, 'native-policy-order');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'NATIVE-POLICY-UTR');
+
+        $cloudOS->forceFill(['licensing_enabled' => false])->save();
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
+
+        $cloudOS->forceFill(['licensing_enabled' => true])->save();
+        $this->post('/operator/orders/'.$order->getKey().'/fulfill')->assertRedirect('/operator');
+        $this->assertDatabaseHas('entitlements', [
+            'idempotency_key' => 'commercial-order:'.$order->getKey(),
+            'capability' => CloudOSProductCatalog::CAPABILITY,
+        ]);
+        $this->assertDatabaseMissing('entitlements', ['policy_id' => $wrong->getKey()]);
+    }
+
+    public function test_published_monthly_order_cannot_receive_permanent_entitlement(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Monthly Plan Buyer', $customer->id);
+        $cloudOS = app(KmjProductCatalog::class)->syncAll()[CloudOSProductCatalog::SLUG];
+        $selection = app(PublishedPlanSelection::class)->resolve(CloudOSProductCatalog::SLUG, 'Professional', 'monthly', 1);
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $cloudOS->getKey(), $customer->id, 'monthly-term-order', $selection);
+        $orders->approveQuote($order->getKey(), $operator->id, 49900, 8982);
+        $orders->acceptQuote($order->getKey(), $customer->id, 58882);
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 58882, 'MONTHLY-TERM-UTR');
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('recentOrders.0.fulfillment_state', 'blocked_term_contract'));
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
+    public function test_full_refund_before_fulfillment_prevents_entitlement_issue(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $operator = $this->createPasskeyOwner();
+        $organization = app(OrganizationCreator::class)->create('Refunded Buyer', $customer->id);
+        $product = app(CommercialProductPublisher::class)->publish('refunded-before-fulfillment', 'Refunded Product');
+        $orders = app(CommercialOrderService::class);
+        $order = $orders->request($organization->getKey(), $product->getKey(), $customer->id, 'refund-before-fulfillment');
+        $orders->confirm($order->getKey(), $operator->id, 'INR', 10000, 'REFUNDED-BEFORE-ISSUE');
+        app(OrderRefundRecorder::class)->record($operator->id, $order->getKey(), 10000, 'Full refund', 'refund-before-issue');
+
+        $this->actingAs($operator)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/orders/'.$order->getKey().'/fulfill')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
     }
 
     public function test_regular_user_cannot_confirm_payment(): void

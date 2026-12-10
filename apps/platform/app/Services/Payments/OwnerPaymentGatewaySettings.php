@@ -232,6 +232,19 @@ final class OwnerPaymentGatewaySettings
      */
     public function sandboxCredentials(string $provider): array
     {
+        $snapshot = $this->sandboxCredentialSnapshot($provider);
+
+        return ['client_id' => $snapshot['client_id'], 'client_secret' => $snapshot['client_secret']];
+    }
+
+    /**
+     * Internal only. The revision binds a probe to the exact encrypted key pair
+     * read before its provider request, without storing a plaintext fingerprint.
+     *
+     * @return array{client_id: string, client_secret: string, revision: string}
+     */
+    public function sandboxCredentialSnapshot(string $provider): array
+    {
         $this->ensureProvider($provider);
 
         if (! Schema::hasTable('payment_gateway_settings')) {
@@ -259,7 +272,15 @@ final class OwnerPaymentGatewaySettings
             throw new InvalidArgumentException('SANDBOX_CREDENTIALS_NOT_READY');
         }
 
-        return ['client_id' => $id, 'client_secret' => $secret];
+        return [
+            'client_id' => $id,
+            'client_secret' => $secret,
+            'revision' => hash('sha256', json_encode([
+                $provider,
+                $record->encrypted_client_id,
+                $record->encrypted_client_secret,
+            ], JSON_THROW_ON_ERROR)),
+        ];
     }
 
     /**
@@ -267,6 +288,12 @@ final class OwnerPaymentGatewaySettings
      * Cashfree signs webhooks with the client secret, so it is the fallback there.
      */
     public function webhookSecret(string $provider): ?string
+    {
+        return $this->webhookVerificationSnapshot($provider)['secret'] ?? null;
+    }
+
+    /** @return array{secret: string, revision: string}|null */
+    public function webhookVerificationSnapshot(string $provider): ?array
     {
         $this->ensureProvider($provider);
 
@@ -287,7 +314,10 @@ final class OwnerPaymentGatewaySettings
                     continue;
                 }
                 if ($plain !== '' && strlen($plain) <= 1024 && ! preg_match('/[\\x00-\\x1F\\x7F]/', $plain)) {
-                    return $plain;
+                    return [
+                        'secret' => $plain,
+                        'revision' => hash('sha256', $provider.':vault:'.$encrypted),
+                    ];
                 }
             }
 
@@ -301,7 +331,13 @@ final class OwnerPaymentGatewaySettings
         if ($provider === 'razorpay') {
             $configured = config('payment-providers.providers.razorpay.webhook_secret');
 
-            return is_string($configured) && trim($configured) !== '' ? $configured : null;
+            $key = config('app.key');
+            if (is_string($configured) && trim($configured) !== '' && is_string($key) && $key !== '') {
+                return [
+                    'secret' => $configured,
+                    'revision' => hash_hmac('sha256', $provider.':legacy:'.$configured, $key),
+                ];
+            }
         }
 
         return null;

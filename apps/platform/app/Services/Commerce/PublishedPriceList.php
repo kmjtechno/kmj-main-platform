@@ -11,16 +11,17 @@ namespace App\Services\Commerce;
  */
 final class PublishedPriceList
 {
-    /** @return array{plans: list<array<string, mixed>>}|null */
+    /** @return array{plans: list<array<string, mixed>>, pricebook_version: string, pricebook_sha256: string}|null */
     public function forProduct(string $slug): ?array
     {
         $file = resource_path('pricing/published-prices.json');
-        $book = is_file($file)
-            ? json_decode((string) file_get_contents($file), true)
-            : null;
+        $raw = is_file($file) ? file_get_contents($file) : false;
+        $book = is_string($raw) ? json_decode($raw, true) : null;
 
         // Fail closed: an unreadable or unexpected list publishes no price.
-        if (! is_array($book)
+        if (! is_string($raw) || ! is_array($book)
+            || ! is_string($book['version'] ?? null)
+            || preg_match('/\A[A-Za-z0-9._-]{1,80}\z/D', $book['version']) !== 1
             || ($book['currency'] ?? null) !== 'INR'
             || ($book['tax'] ?? null) !== 'plus_gst'
             || ($book['checkout_enabled'] ?? null) !== false) {
@@ -30,7 +31,11 @@ final class PublishedPriceList
         $plans = $book['products'][$slug] ?? null;
 
         return is_array($plans) && $plans !== []
-            ? ['plans' => array_values($plans)]
+            ? [
+                'plans' => array_values($plans),
+                'pricebook_version' => $book['version'],
+                'pricebook_sha256' => hash('sha256', $raw),
+            ]
             : null;
     }
 }

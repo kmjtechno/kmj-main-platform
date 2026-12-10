@@ -159,6 +159,10 @@ const ERROR_TEXT: Record<string, string> = {
     model_not_discovered: 'That model was not found in the latest discovery.',
     zero_spend_blocked:
         'Blocked by the zero-spend rule: this model is not verified free.',
+    CONTEXT_CHECKPOINT_REQUIRED:
+        'Full conversation context cannot fit safely. Earlier requirements were preserved; a reviewed checkpoint is required before continuing with another model.',
+    CONTEXT_TOO_LARGE:
+        'The selected model cannot fit the complete verified context. Nothing was silently dropped.',
     internal_error: 'An internal error stopped this request.',
 };
 const CHAT_ERROR_TEXT: Record<string, string> = {

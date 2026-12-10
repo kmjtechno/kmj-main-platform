@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Services\Commerce\OwnerProductRevenueReadiness;
 use App\Services\Licensing\Kslp\KslpDeveloperWorkspaceQuery;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpOwnerResellerReviewDirectory;
@@ -189,6 +190,7 @@ Route::get('operator/kslp', function (Request $request, PlatformOwnerAccess $acc
             'newKeys' => $request->session()->get('developer_license_batch'),
         ],
         'productEntitlements' => $entitlements,
+        'productRevenueReadiness' => app(OwnerProductRevenueReadiness::class)->snapshot(),
         'filters' => ['customer_q' => $search, 'plan' => $plan],
         'matchingCount' => $matchingCount,
         'customerOptions' => User::query()

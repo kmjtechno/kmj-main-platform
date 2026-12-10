@@ -92,7 +92,8 @@ final class OmniDeskEntitlementIssuer
         }
 
         if ($claims['sequence'] < 1
-            || $claims['nbf'] > $claims['iat']
+            || $claims['nbf'] < $claims['iat']
+            || $claims['nbf'] >= $claims['lease_expires_at']
             || $claims['iat'] > $claims['lease_expires_at']
             || $claims['lease_expires_at'] > $claims['exp']) {
             throw new DomainException('OMNIDESK_ENTITLEMENT_PAYLOAD_INVALID');

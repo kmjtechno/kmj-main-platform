@@ -552,6 +552,44 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         self::assertNull($providers['cashfree']['sandbox_order_probe_at']);
     }
 
+    public function test_probe_evidence_does_not_survive_credential_rotation_or_revocation(): void
+    {
+        $owner = $this->owner();
+        $settings = app(OwnerPaymentGatewaySettings::class);
+        $readiness = app(PaymentGatewayReadiness::class);
+        $keys = [
+            ...$this->payload(),
+            'client_id' => 'rzp_test_ABC123',
+            'client_secret' => 'synthetic_sandbox_secret',
+        ];
+        $settings->save($owner, 'razorpay', $keys);
+        $revision = $settings->sandboxCredentialSnapshot('razorpay')['revision'];
+        OperatorActionAudit::query()->create([
+            'actor_user_id' => $owner->getKey(),
+            'action' => 'payment_gateway.sandbox_order_probe',
+            'outcome' => 'sandbox_order_created_only',
+            'metadata' => [
+                'provider' => 'razorpay',
+                'credential_revision' => $revision,
+                'charged' => false,
+                'entitlement_issued' => false,
+            ],
+        ]);
+        self::assertNotNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+
+        // Metadata-only changes retain the encrypted pair and its proof.
+        $settings->save($owner, 'razorpay', $this->payload());
+        self::assertNotNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+
+        // Re-entering the same plaintext still writes a new encrypted revision.
+        $settings->save($owner, 'razorpay', $keys);
+        self::assertNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+
+        $settings->revoke($owner, 'razorpay');
+        self::assertNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+        self::assertFalse($readiness->snapshot()['live_charging_enabled']);
+    }
+
     public function test_owner_cashfree_probe_requires_authorized_phone_and_never_creates_a_live_payment(): void
     {
         $owner = $this->owner();

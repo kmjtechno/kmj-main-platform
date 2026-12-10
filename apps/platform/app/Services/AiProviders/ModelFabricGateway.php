@@ -137,11 +137,29 @@ final class ModelFabricGateway
                 return $this->fail(ModelFabricRouter::NO_ROUTE, 0, $profile);
             }
         }
+        // Never discard a message to fit a different model. Reject only routes
+        // with an independently evidenced context window too small for the
+        // entire canonical message set and reserved output budget.
+        $plan['routes'] = array_values(array_filter($plan['routes'], static fn (array $route): bool => ModelFabricContextBudget::fits(
+            $messages,
+            is_int($route['context_limit'] ?? null) ? $route['context_limit'] : null,
+            $maxCodingTokens ?? 1024,
+        )));
+        if ($plan['routes'] === []) {
+            return $this->fail('CONTEXT_TOO_LARGE', 0, $profile);
+        }
+
         $limits = $this->providerLimits($organizationId);
+        // Existing metadata ledger, scoped to this tenant and a bounded recent
+        // window; no new provider inference or untrusted quality claims.
+        $reliability = app(ModelFabricReliability::class)->recent($organizationId, $plan['routes']);
         $plan['routes'] = $this->scorer->order($plan['routes'], $profile, fn (string $id, string $model): array => [
             'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearDailyCap($limits[$id] ?? null),
             'fails' => (int) Cache::get($this->failKey($id), 0),
             'priority' => (int) ($limits[$id]['priority'] ?? 100),
+            'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
+            'success_pct' => $reliability[$id.'|'.$model]['success_pct'] ?? null,
+            'p95_latency_ms' => $reliability[$id.'|'.$model]['p95_latency_ms'] ?? null,
         ]);
 
         // Count every local attempt against the most conservative current credit cap for a connection.
@@ -229,8 +247,11 @@ final class ModelFabricGateway
 
             $last = (string) ($result['error_code'] ?? 'unknown');
             $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
-            // An ambiguous billed-cost receipt must never retry inference.
-            if ($structuredSchema !== null) {
+            // Public non-streaming chat has not exposed the rejected reply, so
+            // the existing bounded verified-free fallback can carry the full
+            // original messages to another eligible model. Private-source and
+            // structured work must not silently replay an ambiguous response.
+            if ($structuredSchema !== null || $privateSource || $last === 'response_too_large') {
                 break;
             }
         }
@@ -488,7 +509,17 @@ final class ModelFabricGateway
             if (! is_array($observed) && ! is_array($daily) && $cooling === 0) {
                 continue;
             }
+            // Forecast is advisory only, not proof of price, billing credit,
+            // upstream global capacity or a permitted inference route.
+            $forecast = ModelFabricQuotaRadar::forecast(
+                is_array($observed) ? $observed : null,
+                is_array($daily) ? $daily : null,
+            );
             $observations[] = [
+                'pressure_status' => $forecast['status'],
+                'near_limit' => $forecast['near_limit'],
+                'request_headroom' => $forecast['request_headroom'],
+                'pressure_reasons' => $forecast['reasons'],
                 'cooling_until' => $cooling > 0 ? date('c', $cooling) : null,
                 'cooldown_scope' => $cooling === 0 ? null : ($modelCooling !== null && $modelCooling >= ($providerCooling ?? 0) ? 'model' : 'provider'),
                 'model' => $model,
@@ -508,19 +539,12 @@ final class ModelFabricGateway
     private function nearLimit(string $providerId, string $model, bool $modelScoped): bool
     {
         $daily = $modelScoped ? Cache::get($this->dailyRateKey($providerId, $model)) : null;
-        if (is_array($daily) && $daily['limit'] >= $daily['remaining'] * 5) {
-            return true;
-        }
         $seen = Cache::get($this->rateKey($providerId, $model, $modelScoped));
-        if (! is_array($seen)) {
-            return false;
-        }
-        $requests = $seen['requests'] ?? null;
-        $max = (int) ($seen['max_requests'] ?? 0);
-        $tokens = $seen['tokens'] ?? null;
-        $lowRequests = is_int($requests) && ($requests <= 2 || ($max >= 20 && $requests * 10 <= $max));
 
-        return $lowRequests || (is_int($tokens) && $tokens <= 2000);
+        return ModelFabricQuotaRadar::forecast(
+            is_array($seen) ? $seen : null,
+            is_array($daily) ? $daily : null,
+        )['near_limit'];
     }
 
     /** @param array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}|null $rate */

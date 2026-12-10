@@ -11,6 +11,7 @@ use App\Services\Mail\AttachmentVirusScanner;
 use App\Services\Mail\EnterpriseMailTheme;
 use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
+use App\Services\Mail\OwnerNativeSmtpSettings;
 use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -38,6 +39,60 @@ final class NativeExternalMailFlowTest extends TestCase
         $this->withoutVite();
         Queue::fake();
         Mail::fake();
+    }
+
+    public function test_native_owner_smtps_profile_requires_signed_public_and_external_proof(): void
+    {
+        config()->set('mail.default', 'log');
+        config()->set('mail.from.address', 'info@kmjtechno.com');
+        config()->set('services.kmj_native_external_mail.enabled', true);
+        config()->set('services.kmj_native_external_mail.transport', 'native_smtps');
+        config()->set('mail.mailers.kmj_native_mail', [
+            'transport' => 'smtp',
+            'scheme' => 'smtps',
+            'host' => 'mail.kmjtechno.com',
+            'port' => 465,
+            'username' => 'info@kmjtechno.com',
+            'password' => 'test-only-native-smtps-credential',
+            'timeout' => 10,
+            'local_domain' => 'kmjtechno.com',
+            'url' => null,
+            'verify_peer' => true,
+            'kmj_requires_credentials' => true,
+            'kmj_required_host' => 'mail.kmjtechno.com',
+            'kmj_required_sender_domain' => 'kmjtechno.com',
+            'kmj_activation_confirmed' => false,
+            'kmj_requires_external_delivery_proof' => true,
+            'kmj_external_delivery_verified' => false,
+        ]);
+
+        $settings = app(OwnerNativeSmtpSettings::class);
+        self::assertFalse($settings->ready('native'));
+        config()->set('mail.mailers.kmj_native_mail.kmj_activation_confirmed', true);
+        self::assertFalse($settings->ready('native'));
+        config()->set('mail.mailers.kmj_native_mail.kmj_external_delivery_verified', true);
+        self::assertTrue($settings->ready('native'));
+        self::assertSame('kmj_native_mail', $settings->mailer('native'));
+        self::assertFalse($settings->ready('loopback'));
+        self::assertFalse($settings->ready('brevo'));
+
+        foreach ([
+            ['mail.mailers.kmj_native_mail.host', 'smtp.other.example'],
+            ['mail.mailers.kmj_native_mail.port', 587],
+            ['mail.mailers.kmj_native_mail.scheme', 'smtp'],
+            ['mail.mailers.kmj_native_mail.verify_peer', false],
+            ['mail.mailers.kmj_native_mail.kmj_external_delivery_verified', false],
+            ['services.kmj_native_external_mail.transport', 'loopback_smtp'],
+        ] as [$key, $bad]) {
+            $original = config($key);
+            config()->set($key, $bad);
+            self::assertFalse($settings->ready('native'), $key);
+            config()->set($key, $original);
+        }
+
+        self::assertFalse($settings->ready('unrecognized'));
+        Mail::assertNothingOutgoing();
+        Queue::assertNothingPushed();
     }
 
     public function test_wrong_configured_owner_identity_cannot_administer_smtp_profile(): void

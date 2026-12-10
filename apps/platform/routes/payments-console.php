@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Services\Commerce\OwnerProductRevenueReadiness;
 use App\Services\Payments\OwnerPaymentGatewaySettings;
 use App\Services\Payments\PaymentGatewayReadiness;
 use App\Services\Payments\PaymentGatewaySandboxProbe;
@@ -25,6 +26,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
 
             return Inertia::render('operator-payments', [
                 'paymentReadiness' => $readiness->snapshot(),
+                'productRevenueReadiness' => app(OwnerProductRevenueReadiness::class)->snapshot(),
                 'gatewaySettings' => app(OwnerPaymentGatewaySettings::class)->snapshot(),
             ]);
         })->name('payments.index');

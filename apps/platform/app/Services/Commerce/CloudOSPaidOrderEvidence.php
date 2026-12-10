@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Commerce;
+
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use DomainException;
+use Illuminate\Support\Facades\DB;
+use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
+use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
+
+/**
+ * Read-only qualification for a proposed paid CloudOS term.
+ * This is not settlement verification or permission to issue a license.
+ */
+final class CloudOSPaidOrderEvidence
+{
+    public function __construct(
+        private readonly ProductionOrderEvidence $payments,
+        private readonly CommercialFulfillmentPolicy $policies,
+        private readonly CloudOSPaidTerm $terms,
+    ) {}
+
+    /** @return array{plan: string, period: string, starts_at: CarbonImmutable, expires_at: CarbonImmutable} */
+    public function inspect(string $orderId, string $organizationId, DateTimeInterface $proposedStart): array
+    {
+        $order = CommercialOrder::query()->whereKey($orderId)
+            ->where('organization_id', $organizationId)->first();
+        if ($order === null || ! $this->payments->permits($orderId)) {
+            throw new DomainException('CLOUDOS_PAID_ORDER_EVIDENCE_REQUIRED');
+        }
+
+        $productId = (string) $order->getAttribute('product_id');
+        $product = Product::query()->find($productId);
+        $policy = $this->policies->forProduct($productId);
+        if ($product === null || $product->getAttribute('slug') !== CloudOSProductCatalog::SLUG
+            || $policy === null || $policy->getAttribute('capability') !== CloudOSProductCatalog::CAPABILITY) {
+            throw new DomainException('CLOUDOS_PAID_PRODUCT_POLICY_REQUIRED');
+        }
+
+        $records = CommercialLedgerEntry::query()
+            ->where('order_id', $orderId)->where('organization_id', $organizationId)
+            ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed'])
+            ->get();
+        if ($records->count() !== 4 || $records->pluck('event_type')->unique()->count() !== 4) {
+            throw new DomainException('CLOUDOS_PAID_LEDGER_REQUIRED');
+        }
+
+        $events = $records->keyBy('event_type');
+        $request = $events->get('commerce.order.requested');
+        $approved = $events->get('commerce.order.quote_approved');
+        $accepted = $events->get('commerce.order.quote_accepted');
+        $confirmed = $events->get('commerce.order.confirmed');
+        if ($request === null || $approved === null || $accepted === null || $confirmed === null) {
+            throw new DomainException('CLOUDOS_PAID_LEDGER_REQUIRED');
+        }
+        $requester = $order->getAttribute('requester_user_id');
+        $intent = $request->getAttribute('payload');
+        $selection = is_array($intent) ? ($intent['plan_selection'] ?? null) : null;
+        $quote = $approved->getAttribute('payload');
+        $payment = $confirmed->getAttribute('payload');
+        $amount = $order->getAttribute('amount_minor');
+        if (! is_array($selection) || ! is_array($quote) || ! is_array($payment)
+            || $request->getAttribute('actor_user_id') !== $requester
+            || $accepted->getAttribute('actor_user_id') !== $requester
+            || $accepted->getAttribute('payload') !== $quote
+            || ($intent['product_id'] ?? null) !== $productId
+            || $order->getAttribute('currency') !== 'INR'
+            || ! is_int($amount) || $amount < 1
+            || ($quote['total_minor'] ?? null) !== $amount
+            || ($payment['amount_minor'] ?? null) !== $amount
+            || ($payment['currency'] ?? null) !== 'INR'
+            || ($payment['status'] ?? null) !== 'confirmed'
+            || ($payment['confirmation_reference'] ?? null) !== $order->getAttribute('confirmation_reference')) {
+            throw new DomainException('CLOUDOS_PAID_LEDGER_MISMATCH');
+        }
+
+        // Until explicit partial-refund terms exist, any refund requires review.
+        if (DB::table('commerce_order_refund_records')->where('order_id', $orderId)->exists()) {
+            throw new DomainException('CLOUDOS_PAID_REFUND_REVIEW_REQUIRED');
+        }
+
+        $confirmedAt = $order->getAttribute('confirmed_at');
+        if (! $confirmedAt instanceof DateTimeInterface || $proposedStart < $confirmedAt) {
+            throw new DomainException('CLOUDOS_PAID_TERM_START_INVALID');
+        }
+
+        return $this->terms->resolve($selection, $quote, $proposedStart);
+    }
+}

@@ -194,10 +194,12 @@ final class ProviderManager
         $tier = $this->presets()[$provider->preset]['free_tier'] ?? 'none';
         $allowlist = $tier === 'catalog-free' && $provider->preset === 'kilo-free'
             ? array_values($provider->models_cache ?? []) : $this->allowlist($provider, $tier);
+        $ownerExcluded = $this->ownerExcludedAutoModels($provider, $tier);
 
         return array_values(array_filter(
             $provider->models_cache ?? [],
             fn (string $model): bool => ($provider->preset !== 'kilo-free' || OpenAiCompatibleAdapter::kiloPublicModel($model))
+                && ! isset($ownerExcluded[$model])
                 && FreePolicy::inferenceAllowed($tier, $model, $allowlist),
         ));
     }
@@ -236,6 +238,33 @@ final class ProviderManager
         $allowlist = $tier === 'catalog-free' && $provider->preset === 'kilo-free'
             ? array_values($provider->models_cache ?? []) : $this->allowlist($provider, $tier);
         FreePolicy::assertInferenceAllowed($tier, $model, $allowlist);
+        // Explicit owner revocation and expired evidence override even a
+        // provider's native :free suffix or verified-zero public catalog.
+        if (isset($this->ownerExcludedAutoModels($provider, $tier)[$model])) {
+            throw new InvalidArgumentException('zero_spend_blocked');
+        }
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function ownerExcludedAutoModels(AiProvider $provider, string $tier): array
+    {
+        if (! in_array($tier, ['model-suffix', 'catalog-free'], true)) {
+            return [];
+        }
+
+        $excluded = [];
+        foreach (AiModelEvidence::query()
+            ->where('ai_provider_id', $provider->id)
+            ->where('organization_id', $provider->organization_id)
+            ->get(['model_id', 'revoked_at', 'expires_at', 'cost_class']) as $proof) {
+            if (! $proof->isCurrent() || $proof->cost_class !== 'free') {
+                $excluded[$proof->model_id] = true;
+            }
+        }
+
+        return $excluded;
     }
 
     /**

@@ -1,4 +1,5 @@
 import { minorDigits, toMinorUnits } from '@/lib/money-minor';
+import { rupees } from '@/lib/price-labels';
 import { type FormEvent, useState } from 'react';
 import {
     Dialog,
@@ -17,7 +18,10 @@ type FulfillmentState =
     | 'awaiting_confirmation'
     | 'ready'
     | 'entitled'
-    | 'blocked_no_policy';
+    | 'blocked_no_policy'
+    | 'blocked_payment_evidence'
+    | 'blocked_term_contract'
+    | 'blocked_refunded';
 
 type RecentOrder = {
     id: string;
@@ -30,7 +34,15 @@ type RecentOrder = {
     fulfillment_state: FulfillmentState;
     entitlement_id: string | null;
     refunded_minor: number;
+    can_revoke_refunded_order?: boolean;
     can_manage_license: boolean;
+    plan_selection?: {
+        plan_name: string;
+        period: string;
+        units: number;
+        unit: string;
+        subtotal_minor: number;
+    } | null;
 };
 
 type CatalogProduct = {
@@ -70,6 +82,9 @@ const fulfillmentLabels: Record<FulfillmentState, string> = {
     ready: 'Ready for fulfillment',
     entitled: 'Entitlement active',
     blocked_no_policy: 'Blocked · no active policy',
+    blocked_payment_evidence: 'Blocked · sandbox or unverified payment',
+    blocked_term_contract: 'Blocked · billing term not supported',
+    blocked_refunded: 'Blocked · fully refunded',
 };
 
 function canIssueSandboxLicense(order: RecentOrder): boolean {
@@ -152,6 +167,21 @@ function ConfirmOwnerAction({
     );
 }
 
+function OrderPlanSummary({ order }: { order: RecentOrder }) {
+    const plan = order.plan_selection;
+    if (!plan) return null;
+
+    return (
+        <div className="mt-2 space-y-1">
+            <p className="font-semibold">{plan.plan_name}</p>
+            <p>
+                {plan.units} {plan.unit} · {plan.period}
+            </p>
+            <p>{rupees(plan.subtotal_minor)} + GST (list subtotal)</p>
+        </div>
+    );
+}
+
 function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
     const form = useForm({
         currency: 'INR',
@@ -174,6 +204,12 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
 
     return (
         <form onSubmit={submit} className="grid min-w-64 gap-2">
+            <Link
+                href={`/operator/orders/${order.id}/quote`}
+                className="rounded-lg border px-3 py-2 text-center text-xs"
+            >
+                Review or approve final quote
+            </Link>
             <div className="grid grid-cols-[72px_1fr] gap-2">
                 <input
                     value={form.data.currency}
@@ -266,7 +302,7 @@ function RefundRevokeAccess({ order }: { order: RecentOrder }) {
             onClick={() => {
                 if (
                     !window.confirm(
-                        'Revoke the access this order gave? This ends the active entitlement for this organization and product. A refund record alone does not do this.',
+                        'Revoke this fully refunded order’s entitlement? Other orders and trials remain unchanged. A refund record alone does not do this.',
                     )
                 ) {
                     return;
@@ -540,6 +576,7 @@ export default function Operator({
                                         </div>
                                         <div className="text-muted-foreground">
                                             Product {order.product_id}
+                                            <OrderPlanSummary order={order} />
                                         </div>
                                         <div className="font-semibold tracking-wide uppercase">
                                             {order.status}
@@ -593,9 +630,11 @@ export default function Operator({
                                                         order={order}
                                                     />
                                                 )}
-                                            {order.refunded_minor > 0 &&
-                                                order.fulfillment_state ===
-                                                    'entitled' && (
+                                            {order.amount_minor !== null &&
+                                                order.amount_minor > 0 &&
+                                                order.refunded_minor ===
+                                                    order.amount_minor &&
+                                                order.can_revoke_refunded_order && (
                                                     <RefundRevokeAccess
                                                         order={order}
                                                     />

@@ -13,11 +13,13 @@ final class CommercialOrderService
 {
     public function __construct(private readonly DomainEventRecorder $events) {}
 
+    /** @param array<string, int|string>|null $planSelection */
     public function request(
         string $organizationId,
         string $productId,
         int $requesterUserId,
         string $idempotencyKey,
+        ?array $planSelection = null,
     ): CommercialOrder {
         $organizationId = trim($organizationId);
         $productId = trim($productId);
@@ -27,7 +29,7 @@ final class CommercialOrderService
             throw new InvalidArgumentException('Organization, product, requester and idempotency key are required.');
         }
 
-        return DB::transaction(function () use ($organizationId, $productId, $requesterUserId, $idempotencyKey): CommercialOrder {
+        return DB::transaction(function () use ($organizationId, $productId, $requesterUserId, $idempotencyKey, $planSelection): CommercialOrder {
             $order = CommercialOrder::query()->firstOrCreate(
                 ['idempotency_key' => $idempotencyKey],
                 [
@@ -44,11 +46,88 @@ final class CommercialOrderService
                 $this->record($order, $requesterUserId, 'commerce.order.requested', [
                     'product_id' => $productId,
                     'status' => 'requested',
+                    ...($planSelection === null ? [] : ['plan_selection' => $planSelection]),
                 ]);
+            } else {
+                $payload = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('event_type', 'commerce.order.requested')
+                    ->first()?->getAttribute('payload');
+                $existingPlan = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
+                // Historical requests have no pricebook provenance. Permit
+                // an exact legacy replay without rewriting its ledger entry.
+                $comparison = $planSelection;
+                if (is_array($existingPlan) && is_array($comparison)
+                    && ! array_key_exists('pricebook_version', $existingPlan)
+                    && ! array_key_exists('pricebook_sha256', $existingPlan)) {
+                    unset($comparison['pricebook_version'], $comparison['pricebook_sha256']);
+                }
+                if ($existingPlan !== $comparison) {
+                    throw new DomainException('Idempotency key was already used for a different plan selection.');
+                }
             }
 
             return $order;
         });
+    }
+
+    /**
+     * Record a single owner-approved INR amount before external payment.
+     * The tax amount is supplied by the owner, not inferred from a list price.
+     */
+    public function approveQuote(
+        string $orderId,
+        int $actorUserId,
+        int $subtotalMinor,
+        int $taxMinor,
+    ): CommercialOrder {
+        if ($orderId === '' || $actorUserId < 1 || $subtotalMinor < 1 || $taxMinor < 0 || $subtotalMinor > PHP_INT_MAX - $taxMinor) {
+            throw new InvalidArgumentException('A valid order, actor, positive subtotal and nonnegative tax are required.');
+        }
+
+        return DB::transaction(function () use ($orderId, $actorUserId, $subtotalMinor, $taxMinor): CommercialOrder {
+            $order = CommercialOrder::query()->lockForUpdate()->findOrFail($orderId);
+            if ($order->status !== 'requested') {
+                throw new DomainException('Only a requested order can receive a quote.');
+            }
+
+            $quote = [
+                'currency' => 'INR',
+                'subtotal_minor' => $subtotalMinor,
+                'tax_minor' => $taxMinor,
+                'total_minor' => $subtotalMinor + $taxMinor,
+            ];
+            $existing = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            if ($existing !== null) {
+                if ($existing !== $quote) {
+                    throw new DomainException('The approved quote is immutable. Cancel and create a new order to change it.');
+                }
+
+                return $order;
+            }
+
+            $request = $this->ledgerPayload($order, 'commerce.order.requested');
+            $selection = $request['plan_selection'] ?? null;
+            if (is_array($selection) && (($selection['currency'] ?? null) !== 'INR' || ($selection['subtotal_minor'] ?? null) !== $subtotalMinor)) {
+                throw new DomainException('Quote subtotal must match the server-recorded published plan.');
+            }
+
+            $this->record($order, $actorUserId, 'commerce.order.quote_approved', $quote);
+
+            return $order;
+        });
+    }
+
+    /** @return array<string, mixed>|null */
+    private function ledgerPayload(CommercialOrder $order, string $eventType): ?array
+    {
+        $payload = CommercialLedgerEntry::query()
+            ->where('order_id', $order->getKey())
+            ->where('organization_id', $order->getAttribute('organization_id'))
+            ->where('event_type', $eventType)
+            ->first()?->getAttribute('payload');
+
+        return is_array($payload) ? $payload : null;
     }
 
     public function confirm(
@@ -78,6 +157,29 @@ final class CommercialOrderService
                 throw new DomainException('Only a requested commercial order can be confirmed.');
             }
 
+            $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            $request = $this->ledgerPayload($order, 'commerce.order.requested');
+            if (is_array($request['plan_selection'] ?? null) && $quote === null) {
+                throw new DomainException('Approve the final order quote before confirming a published plan payment.');
+            }
+
+            if ($quote !== null && (($quote['currency'] ?? null) !== $currency || ($quote['total_minor'] ?? null) !== $amountMinor)) {
+                throw new DomainException('Payment evidence does not match the approved quote.');
+            }
+
+            if ($quote !== null) {
+                $acceptance = CommercialLedgerEntry::query()
+                    ->where('order_id', $order->getKey())
+                    ->where('organization_id', $order->organization_id)
+                    ->where('event_type', 'commerce.order.quote_accepted')
+                    ->first();
+                if ($acceptance === null
+                    || $acceptance->getAttribute('payload') !== $quote
+                    || $acceptance->getAttribute('actor_user_id') !== $order->requester_user_id) {
+                    throw new DomainException('The requester must accept the exact approved quote before payment confirmation.');
+                }
+            }
+
             if (CommercialOrder::query()
                 ->where('confirmation_reference', $confirmationReference)
                 ->whereKeyNot($order->getKey())
@@ -101,6 +203,38 @@ final class CommercialOrderService
             ]);
 
             return $order->refresh();
+        });
+    }
+
+    public function acceptQuote(string $orderId, int $requesterUserId, int $expectedTotalMinor): CommercialOrder
+    {
+        if ($orderId === '' || $requesterUserId < 1 || $expectedTotalMinor < 1) {
+            throw new InvalidArgumentException('A valid order, requester and expected total are required.');
+        }
+
+        return DB::transaction(function () use ($orderId, $requesterUserId, $expectedTotalMinor): CommercialOrder {
+            $order = CommercialOrder::query()->lockForUpdate()->findOrFail($orderId);
+            if ($order->requester_user_id !== $requesterUserId || $order->status !== 'requested') {
+                throw new DomainException('Only the requester may accept a quote for a requested order.');
+            }
+
+            $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
+            if ($quote === null || ($quote['currency'] ?? null) !== 'INR' || ($quote['total_minor'] ?? null) !== $expectedTotalMinor) {
+                throw new DomainException('The approved quote is unavailable or does not match the accepted total.');
+            }
+
+            $accepted = $this->ledgerPayload($order, 'commerce.order.quote_accepted');
+            if ($accepted !== null) {
+                if ($accepted !== $quote) {
+                    throw new DomainException('Existing acceptance does not match the approved quote.');
+                }
+
+                return $order;
+            }
+
+            $this->record($order, $requesterUserId, 'commerce.order.quote_accepted', $quote);
+
+            return $order;
         });
     }
 
