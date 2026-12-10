@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Payments\RazorpayPaymentAdapter;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -122,6 +123,20 @@ final class RazorpayPaymentAdapterTest extends TestCase
         } catch (DomainException $exception) {
             $this->assertSame('RAZORPAY_PROVIDER_UNAVAILABLE', $exception->getMessage());
         }
+    }
+
+    public function test_transport_failure_is_reported_as_retryable_provider_unavailability(): void
+    {
+        $this->vault();
+        Http::fake([
+            'api.razorpay.com/v1/payments/*' => static function (): never {
+                throw new ConnectionException('Simulated connection failure');
+            },
+        ]);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('RAZORPAY_PROVIDER_UNAVAILABLE');
+        app(RazorpayPaymentAdapter::class)->confirmation('pay_ABC123');
     }
 
     public function test_malformed_reference_never_reaches_the_provider(): void

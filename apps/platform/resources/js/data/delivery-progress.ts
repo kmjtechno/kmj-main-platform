@@ -10,6 +10,46 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'cloudos-paid-evidence-sequence-20261209',
+        title: 'Commerce: exact ordered paid-term ledger evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: qualification requires exactly four correctly ordered, same-organization request, quote, acceptance and confirmation events; extra, foreign or cancellation evidence fails closed.',
+        evidence:
+            'Consolidated PR #1440 adds sequence tampering regression coverage and corrects the missing-evidence test membership fixture and frontend formatting findings. Actual term issuance, provider settlement and native activation remain gated.',
+    },
+    {
+        id: 'canonical-purchase-fulfillment-policy-20261209',
+        title: 'Commerce: consistent canonical purchase and fulfillment policy',
+        state: 'active',
+        detail: 'SOURCE ONLY: new purchase requests and the Purchase Center use the same canonical product capability and owner licensing controls as fulfillment. Existing exact order replay and owner-managed noncanonical products remain supported. Read-only owner readiness distinguishes active policy counts from eligible capabilities.',
+        evidence:
+            'Consolidated PR #1440 adds wrong-policy, disabled-licensing, exact replay and owner readiness regression coverage. No price change, checkout enablement, payment or signed issuance. Combined CI and owner review remain required.',
+    },
+    {
+        id: 'cloudos-canonical-plan-signer-binding-20261209',
+        title: 'KSLP: bind CloudOS signed lease features to canonical product plans',
+        state: 'active',
+        detail: 'SOURCE ONLY: resolve CloudOS plan features through the active canonical CloudOS product, reject unknown plans and delegated issuer references. A foreign or inactive product cannot supply features for a CloudOS signed lease.',
+        evidence:
+            'Consolidated PR #1440 adds negative signer-call regression coverage and canonicalizes synthetic fixtures. Existing owner issuance and wire format are unchanged; exact-head CI, order-linked paid fulfillment and native client acceptance remain required.',
+    },
+    {
+        id: 'cloudos-paid-term-owner-review-20261209',
+        title: 'CloudOS: owner-only accepted-order paid term review',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing protected quote workspace shows a read-only calendar illustration anchored to recorded payment confirmation. Unsupported product, invalid evidence or refund suppresses the illustration. Published term orders remain blocked from legacy permanent grants.',
+        evidence:
+            'Consolidated PR #1440 adds a linked owner review surface, IST display, tenant authorization and negative refund tests. Actual term commencement, transactional issuance, renewal and native acceptance remain unverified; no access or license is issued.',
+    },
+    {
+        id: 'manual-revenue-refund-reconciliation-20261209',
+        title: 'Commerce: consistent recorded manual gross, refunds and net evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: aggregate manual confirmed INR orders at order grain, exclude gateway sandbox and other currencies, distinguish recorded refunds and net before fees from settlement. Inconsistent historical refund rows suppress net and prevent refund recording, replay, access revocation and fulfillment; the dashboard exposes a dedicated review-required state. No live charging, payout or entitlement issuance.',
+        evidence:
+            'Consolidated revenue operations branch includes Laravel regressions for multiple refunds, sandbox/currency exclusion and corrupted ledger fail-closed behavior across recording, fulfillment, sandbox handoff and revocation. Exact-head CI, owner review and real accounting reconciliation remain required.',
+    },
+    {
         id: 'omnidesk-protected-lease-m9-20261208',
         title: 'OmniDesk M9: guarded, product-scoped signed activation and renewal',
         state: 'active',

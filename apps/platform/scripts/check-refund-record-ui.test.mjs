@@ -41,7 +41,12 @@ void test('route is password-confirmed and handled by the invokable controller',
     );
     assert.match(
         web,
-        /\$refundedMinor = \(int\) DB::table\('commerce_order_refund_records'\)\s*->where\('order_id', \$order->getKey\(\)\)\s*->where\('organization_id', \$organizationId\)\s*->where\('currency', \$order->getAttribute\('currency'\)\)\s*->sum\('amount_minor'\)/,
+        /\$refundedMinor = app\(OrderRefundLedger::class\)->verifiedTotal\([\s\S]*?\$organizationId,[\s\S]*?\$order->getAttribute\('currency'\)/,
     );
     assert.match(web, /'refunded_minor' => \$refundedMinor/);
+    assert.match(
+        web,
+        /'refund_ledger_review_required' => \$refundReviewRequired/,
+    );
+    assert.match(operator, /!order\.refund_ledger_review_required/);
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use DomainException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use KMJ\MainPlatform\Commerce\Contracts\PaymentProviderAdapter;
@@ -52,19 +53,36 @@ final class RazorpayPaymentAdapter implements PaymentProviderAdapter
         }
 
         try {
-            $credentials = $this->settings->sandboxCredentials('razorpay');
+            $credentials = $this->settings->sandboxCredentialSnapshot('razorpay');
         } catch (InvalidArgumentException) {
             throw new DomainException('RAZORPAY_SANDBOX_CREDENTIALS_NOT_READY');
         }
 
-        $response = Http::withBasicAuth($credentials['client_id'], $credentials['client_secret'])
-            ->acceptJson()
-            ->timeout(10)
-            ->connectTimeout(5)
-            ->get(self::ENDPOINT.$providerReference);
+        try {
+            $response = Http::withBasicAuth($credentials['client_id'], $credentials['client_secret'])
+                ->acceptJson()
+                ->timeout(10)
+                ->connectTimeout(5)
+                ->withoutRedirecting()
+                ->get(self::ENDPOINT.$providerReference);
+        } catch (ConnectionException) {
+            // Keep the reconciliation retryable; do not leak transport details.
+            throw new DomainException('RAZORPAY_PROVIDER_UNAVAILABLE');
+        }
 
         if (! $response->successful()) {
             throw new DomainException('RAZORPAY_PROVIDER_UNAVAILABLE');
+        }
+
+        // An in-flight read must not survive replacement or revocation of
+        // the encrypted test credentials. Reconcile again with current keys.
+        try {
+            $current = $this->settings->sandboxCredentialSnapshot('razorpay');
+        } catch (InvalidArgumentException) {
+            throw new DomainException('RAZORPAY_SANDBOX_CREDENTIALS_NOT_READY');
+        }
+        if (! hash_equals($credentials['revision'], $current['revision'])) {
+            throw new DomainException('RAZORPAY_SANDBOX_CREDENTIALS_NOT_READY');
         }
 
         $body = $response->json();

@@ -51,3 +51,10 @@ void test('dashboard shows license records beside product access', () => {
         /\$licensing->licensesForUser\(\$user\)/,
     );
 });
+
+void test('unknown license states require review rather than a start-date claim', () => {
+    const hub = read('resources/js/pages/licensing-hub.tsx');
+    assert.match(hub, /!isUsableLicenseState\(license.state\)/);
+    assert.match(hub, /license.state !== 'NOT_STARTED'/);
+    assert.doesNotMatch(hub, /Your license has not started yet/);
+});

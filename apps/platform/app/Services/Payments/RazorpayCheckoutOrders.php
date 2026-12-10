@@ -66,6 +66,7 @@ final class RazorpayCheckoutOrders
 
             $this->assertReviewedTerms($order, $expectedAmountMinor, $licensedProductId);
             $this->assertAcceptedQuote($order, $expectedAmountMinor);
+            $this->assertNoOtherGateway((string) $order->getKey());
 
             $existing = DB::table('commerce_provider_orders')
                 ->where('commercial_order_id', $commercialOrderId)->where('provider', 'razorpay')->first();
@@ -144,6 +145,7 @@ final class RazorpayCheckoutOrders
 
             $this->assertReviewedTerms($order, $expectedAmountMinor, $licensedProductId);
             $this->assertAcceptedQuote($order, $expectedAmountMinor);
+            $this->assertNoOtherGateway((string) $order->getKey());
 
             $intent = DB::table('commerce_provider_order_intents')
                 ->where('commercial_order_id', $commercialOrderId)->where('provider', 'razorpay')->first();
@@ -211,6 +213,15 @@ final class RazorpayCheckoutOrders
             || $terms->currency !== 'INR'
             || (int) $terms->amount_minor !== $amountMinor) {
             throw new DomainException('RAZORPAY_REVIEWED_TERMS_MISMATCH');
+        }
+    }
+
+    private function assertNoOtherGateway(string $orderId): void
+    {
+        foreach (['commerce_provider_orders', 'commerce_provider_order_intents'] as $table) {
+            if (DB::table($table)->where('commercial_order_id', $orderId)->where('provider', '!=', 'razorpay')->exists()) {
+                throw new DomainException('RAZORPAY_OTHER_GATEWAY_RESERVED');
+            }
         }
     }
 

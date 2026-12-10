@@ -83,6 +83,31 @@ final class RefundEntitlementRevokerTest extends TestCase
         self::assertSame(1, $again['already_revoked']);
     }
 
+    public function test_corrupt_refund_ledger_cannot_revoke_even_with_a_matching_full_refund(): void
+    {
+        [$owner, $orderId, $entitlement, $organizationId] = $this->fixture();
+        app(OrderRefundRecorder::class)->record($owner->id, $orderId, 100000, 'full refund', 'revoke-review-001');
+        DB::table('commerce_order_refund_records')->insert([
+            'order_id' => $orderId,
+            'organization_id' => $organizationId,
+            'amount_minor' => 1,
+            'currency' => 'USD',
+            'reason' => 'inconsistent historical evidence',
+            'recorded_by_user_id' => $owner->id,
+            'request_key' => 'revoke-review-002',
+            'recorded_at' => now(),
+        ]);
+
+        try {
+            app(RefundEntitlementRevoker::class)->revoke($owner->id, $orderId);
+            self::fail('Inconsistent refund evidence must not authorize revocation');
+        } catch (DomainException $e) {
+            self::assertSame('REFUND_REVOKE_LEDGER_REVIEW_REQUIRED', $e->getMessage());
+        }
+
+        self::assertSame('active', $entitlement->fresh()->status);
+    }
+
     public function test_non_owner_cannot_revoke(): void
     {
         [$owner, $orderId, $entitlement] = $this->fixture();

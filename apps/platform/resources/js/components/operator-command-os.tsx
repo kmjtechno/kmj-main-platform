@@ -97,6 +97,9 @@ type Props = {
         orders: number;
         confirmed_orders: number;
         confirmed_inr_revenue_minor: number;
+        confirmed_inr_refunds_minor: number;
+        confirmed_inr_net_recorded_minor: number | null;
+        confirmed_inr_refund_review_orders: number;
     };
     catalogProducts: Product[];
     recentOrders: Order[];
@@ -399,6 +402,12 @@ export default function OperatorCommandOs({
     // The KPI uses the backend's complete confirmed-INR aggregate; the
     // 20-row recentOrders collection below is only a chart preview.
     const revenue = metrics.confirmed_inr_revenue_minor / 100;
+    const refunds = metrics.confirmed_inr_refunds_minor / 100;
+    const recordedNet = metrics.confirmed_inr_net_recorded_minor;
+    const revenueDetail =
+        recordedNet === null
+            ? `Manual evidence · ${metrics.confirmed_inr_refund_review_orders} order(s) need ledger review · net unavailable`
+            : `Manual gross · refunds ₹ ${refunds.toLocaleString('en-IN')} · net before fees ₹ ${(recordedNet / 100).toLocaleString('en-IN')}`;
     const revenueByDay = useMemo(() => {
         const map = new Map<string, number>();
         for (const o of confirmed) {
@@ -569,7 +578,7 @@ export default function OperatorCommandOs({
                                 metrics.confirmed_orders
                                     ? '₹ ' + revenue.toLocaleString('en-IN')
                                     : '—',
-                                'All confirmed INR orders · manual evidence only',
+                                revenueDetail,
                                 'cyan',
                             ],
                             [

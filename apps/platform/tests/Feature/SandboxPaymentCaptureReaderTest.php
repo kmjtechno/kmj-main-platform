@@ -48,12 +48,70 @@ final class SandboxPaymentCaptureReaderTest extends TestCase
                 'payment_amount' => 118.01,
                 'order_amount' => 118.01,
             ]),
+            'https://sandbox.cashfree.com/pg/orders/order_TEST1' => Http::response([
+                'entity' => 'order',
+                'order_id' => 'order_TEST1',
+                'order_status' => 'PAID',
+                'order_currency' => 'INR',
+                'order_amount' => 118.01,
+            ]),
+            'https://sandbox.cashfree.com/pg/orders/order_TEST1/refunds' => Http::response([]),
         ]);
         $reader = app(SandboxPaymentCaptureReader::class);
 
         self::assertSame(11801, $reader->verify('cashfree', 'order_TEST1', '12345', 11801, 'INR', 'test-id', 'test-secret')['amount_minor']);
         $this->expectException(DomainException::class);
         $reader->verify('cashfree', 'order_TEST1', '12345', 11800, 'INR', 'test-id', 'test-secret');
+    }
+
+    public function test_cashfree_rejects_unknown_or_refunded_order_evidence(): void
+    {
+        Http::preventStrayRequests();
+        $orderStatus = 'ACTIVE';
+        $refunds = [];
+        $refundStatus = 200;
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/orders/order_TEST1/payments/12345' => Http::response([
+                'entity' => 'payment',
+                'cf_payment_id' => '12345',
+                'order_id' => 'order_TEST1',
+                'payment_status' => 'SUCCESS',
+                'is_captured' => true,
+                'payment_currency' => 'INR',
+                'order_currency' => 'INR',
+                'payment_amount' => 118.01,
+                'order_amount' => 118.01,
+            ]),
+            'https://sandbox.cashfree.com/pg/orders/order_TEST1' => function () use (&$orderStatus) {
+                return Http::response([
+                    'entity' => 'order',
+                    'order_id' => 'order_TEST1',
+                    'order_status' => $orderStatus,
+                    'order_currency' => 'INR',
+                    'order_amount' => 118.01,
+                ]);
+            },
+            'https://sandbox.cashfree.com/pg/orders/order_TEST1/refunds' => function () use (&$refunds, &$refundStatus) {
+                return Http::response($refunds, $refundStatus);
+            },
+        ]);
+        $reader = app(SandboxPaymentCaptureReader::class);
+
+        foreach ([
+            ['ACTIVE', [], 200],
+            ['PAID', [['refund_status' => 'SUCCESS', 'refund_amount' => 1]], 200],
+            ['PAID', [['refund_status' => 'PENDING']], 200],
+            ['PAID', '{}', 200],
+            ['PAID', 'null', 200],
+            ['PAID', [], 503],
+        ] as [$orderStatus, $refunds, $refundStatus]) {
+            try {
+                $reader->verify('cashfree', 'order_TEST1', '12345', 11801, 'INR', 'test-id', 'test-secret');
+                self::fail('Ambiguous or refunded order evidence must not verify.');
+            } catch (DomainException $exception) {
+                self::assertSame('SANDBOX_CAPTURE_NOT_VERIFIED', $exception->getMessage());
+            }
+        }
     }
 
     public function test_live_razorpay_credentials_are_rejected_before_network_io(): void

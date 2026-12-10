@@ -4,7 +4,9 @@ use App\Models\User;
 use App\Services\Commerce\OwnerProductRevenueReadiness;
 use App\Services\Payments\OwnerPaymentGatewaySettings;
 use App\Services\Payments\PaymentGatewayReadiness;
+use App\Services\Payments\PaymentGatewaySandboxCaptureProof;
 use App\Services\Payments\PaymentGatewaySandboxProbe;
+use App\Services\Payments\PaymentGatewaySandboxSettlementProof;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -112,6 +114,72 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             return redirect()->route('operator.payments.index')
                 ->with('success', 'Sandbox test order created. No payment captured and no license issued.');
         })->name('payments.sandbox.test')->middleware('throttle:3,10');
+
+        Route::post('payments/gateways/{provider}/verify-capture', function (
+            Request $request,
+            string $provider,
+            PlatformOwnerAccess $access,
+            PaymentGatewaySandboxCaptureProof $proof,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+            abort_unless(in_array($provider, ['cashfree', 'razorpay'], true), 404);
+            $input = $request->validate([
+                'order_id' => ['required', 'string', 'max:106', 'regex:/^[A-Za-z0-9_-]+$/D'],
+                'payment_id' => ['required', 'string', 'max:104', 'regex:/^[A-Za-z0-9_-]+$/D'],
+                'amount_minor' => ['required', 'integer', 'min:100', 'max:100000000'],
+            ]);
+
+            try {
+                $proof->verify($user, $provider, $input['order_id'], $input['payment_id'], (int) $input['amount_minor']);
+            } catch (DomainException) {
+                return response()->json(['verified' => false, 'status' => 'sandbox_capture_unverified'], 422)
+                    ->header('Cache-Control', 'no-store, private');
+            }
+
+            return response()->json([
+                'verified' => true,
+                'status' => 'sandbox_capture_verified_read_only',
+                'settlement_verified' => false,
+                'commercial_order_confirmed' => false,
+                'live_charging_enabled' => false,
+            ])->header('Cache-Control', 'no-store, private');
+        })->name('payments.sandbox.capture.verify')->middleware('throttle:3,10');
+
+        Route::post('payments/gateways/{provider}/verify-settlement-report', function (
+            Request $request,
+            string $provider,
+            PlatformOwnerAccess $access,
+            PaymentGatewaySandboxSettlementProof $proof,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+            abort_unless(in_array($provider, ['cashfree', 'razorpay'], true), 404);
+            $input = $request->validate([
+                'order_id' => ['required', 'string', 'max:106', 'regex:/^[A-Za-z0-9_-]+$/D'],
+                'payment_id' => ['required', 'string', 'max:104', 'regex:/^[A-Za-z0-9_-]+$/D'],
+                'amount_minor' => ['required', 'integer', 'min:100', 'max:100000000'],
+                'settlement_date' => ['required', 'date_format:Y-m-d'],
+            ]);
+
+            try {
+                $proof->verify($user, $provider, $input['order_id'], $input['payment_id'], (int) $input['amount_minor'], $input['settlement_date']);
+            } catch (DomainException) {
+                return response()->json(['verified' => false, 'status' => 'sandbox_settlement_report_unverified'], 422)
+                    ->header('Cache-Control', 'no-store, private');
+            }
+
+            return response()->json([
+                'verified' => true,
+                'status' => 'sandbox_provider_report_matched_read_only',
+                'bank_credit_verified' => false,
+                'settlement_verified' => false,
+                'commercial_order_confirmed' => false,
+                'live_charging_enabled' => false,
+            ])->header('Cache-Control', 'no-store, private');
+        })->name('payments.sandbox.settlement.report.verify')->middleware('throttle:3,10');
 
         Route::delete('payments/gateways/{provider}/credentials', function (
             Request $request,

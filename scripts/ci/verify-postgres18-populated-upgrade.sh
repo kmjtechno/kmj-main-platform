@@ -51,7 +51,7 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent batches. The three newer migrations must
+# Laravel --step records independent batches. The four newer migrations must
 # be independently exercised and removed before restoring the exact historic slice.
 # Never quietly advance the historical cutoff or weaken its exact list.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
@@ -60,9 +60,10 @@ webhook_migration='2026_12_08_130000_add_verifier_revision_to_payment_webhook_ev
 new_latest="$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")"
 new_count="$(query "SELECT count(*) FROM migrations
   WHERE migration > '2026_12_06_203000_add_kmj_mail_attachment_manifest'")"
+term_migration='2026_12_09_120000_create_cloudos_paid_order_terms'
 quota_migration='2026_12_10_090000_add_modelfabric_hourly_monthly_caps'
-[[ "$new_latest" == "$quota_migration" && "$new_count" == 3 &&
-   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$quota_migration')")" == 3 ]] || {
+[[ "$new_latest" == "$quota_migration" && "$new_count" == 4 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration')")" == 4 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=UNREVIEWED_NEW_MIGRATION'; exit 2;
 }
 [[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ai_providers' AND column_name IN ('hourly_request_cap','monthly_request_cap') AND is_nullable='YES'")" == 2 ]] || {
@@ -73,6 +74,18 @@ php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/n
    "$(query "SELECT count(*) FROM migrations WHERE migration='$quota_migration'")" == 0 ]] || {
   echo 'PG18_QUOTA_INITIAL_ROLLBACK=FAIL'; exit 1;
 }
+# The new term table must start empty, with an exact order primary key.
+[[ "$(query "SELECT count(*) FROM cloudos_paid_order_terms")" == 0 &&
+   "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='PRIMARY KEY'")" == 1 &&
+   "$(query "SELECT count(*) FROM information_schema.table_constraints WHERE table_schema='public' AND table_name='cloudos_paid_order_terms' AND constraint_type='FOREIGN KEY'")" == 6 &&
+   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id' AND is_nullable='YES'")" == 1 ]] || {
+  echo 'PG18_PAID_TERM_SCHEMA=FAIL'; exit 1;
+}
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+[[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
+  echo 'PG18_PAID_TERM_INITIAL_ROLLBACK=FAIL'; exit 1;
+}
+echo 'PG18_PAID_TERM_INITIAL_ROLLBACK=PASS'
 # Preserve a synthetic historical webhook receipt through rollback/reapply.
 [[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision' AND is_nullable='YES'")" == 1 ]] || {
   echo 'PG18_WEBHOOK_REVISION_SCHEMA=FAIL'; exit 1;
@@ -177,14 +190,19 @@ query "INSERT INTO ai_providers (id,organization_id,name,preset,base_url,api_key
  VALUES ('a0000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Synthetic quota fixture','groq','https://api.groq.com/openai/v1','not-a-credential',false,true,17,73,NOW(),NOW())" >/dev/null
 quota_fixture="SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-8000-000000000010' AND organization_id='10000000-0000-4000-8000-000000000001' AND daily_request_cap=73 AND priority=17 AND enabled=false"
 
-# Apply the ten reviewed historic migrations AND the three separately verified
-# OmniDesk, webhook and quota migrations. No rows, emails, customer tokens, API keys
+# Apply the ten reviewed historic migrations AND the four separately verified
+# OmniDesk, webhook, paid term and quota migrations. No rows, emails, customer tokens, API keys
 # or network traffic leave the disposable private container.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "SELECT count(*) FROM omnidesk_relay_settings")" == 0 ]] || {
   echo 'PG18_UPGRADE_OMNIDESK_RELAY_NONEMPTY=FAIL'; exit 1;
 }
 echo 'PG18_UPGRADE_OMNIDESK_RELAY_EMPTY=PASS'
+[[ "$(query "SELECT count(*) FROM cloudos_paid_order_terms")" == 0 &&
+   "$(query "SELECT count(*) FROM kslp_licenses WHERE commercial_order_id IS NOT NULL")" == 0 ]] || {
+  echo 'PG18_UPGRADE_PAID_TERM_UNEXPECTED_ROWS=FAIL'; exit 1;
+}
+echo 'PG18_UPGRADE_PAID_TERM_EMPTY=PASS'
 [[ "$(query "$webhook_fixture")" == 1 &&
    "$(query "SELECT count(*) FROM payment_webhook_events WHERE event_id='evt_pg18_revision_fixture' AND verifier_revision IS NULL")" == 1 ]] || {
   echo 'PG18_WEBHOOK_REVISION_LEGACY_PROOF=FAIL'; exit 1;
@@ -236,9 +254,13 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 }
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
-# Revert all thirteen newly applied migrations, not merely the historic ten.
+# Revert all fourteen newly applied migrations, not merely the historic ten.
 # Verify rollback removes the new control-plane table as well.
-php artisan migrate:rollback --step=13 --force --no-interaction --no-ansi >/dev/null
+php artisan migrate:rollback --step=14 --force --no-interaction --no-ansi >/dev/null
+[[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
+  echo 'PG18_PAID_TERM_FINAL_ROLLBACK=FAIL'; exit 1;
+}
+echo 'PG18_PAID_TERM_FINAL_ROLLBACK=PASS'
 [[ "$(query "SELECT (to_regclass('public.omnidesk_relay_settings') IS NULL AND
  NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$new_migration'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_OMNIDESK_ROLLBACK=FAIL'; exit 1;

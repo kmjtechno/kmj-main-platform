@@ -170,6 +170,38 @@ final class KslpOfflineLeaseGuardTest extends TestCase
         self::assertSame($fixture['expected_claims'], $claims);
     }
 
+    public function test_shared_paid_fixture_matches_exact_php_encoder_and_offline_verifier(): void
+    {
+        $fixture = json_decode(
+            (string) file_get_contents(__DIR__.'/../../../../../services/license-core/vectors/cloudos-paid-v1.json'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        // Synthetic test key only, never an issuer or deployment key.
+        $pair = sodium_crypto_sign_seed_keypair(str_repeat(chr(13), 32));
+        $public = sodium_crypto_sign_publickey($pair);
+        $secret = sodium_crypto_sign_secretkey($pair);
+        self::assertSame($fixture['public_key_b64'], base64_encode($public));
+        $token = KslpCodec::encode($fixture['expected_claims'], 'test-paid-v1', fn (string $message): string => sodium_crypto_sign_detached($message, $secret));
+        self::assertSame($fixture['token'], $token);
+        $guard = new KslpOfflineLeaseGuard;
+        $verify = fn (int $now): array => $guard->verifyPaid(
+            $token,
+            fn (string $kid): ?string => $kid === 'test-paid-v1' ? $public : null,
+            'ed25519:test-paid-device',
+            'test-paid-org',
+            'test-paid-activation',
+            'test-paid-license',
+            $now,
+            $fixture['now'],
+            3,
+        );
+        self::assertSame($fixture['expected_claims'], $verify($fixture['now']));
+        $this->expectExceptionMessage('KSLP_EXPIRED');
+        $verify($fixture['now'] + 300);
+    }
+
     public function test_rejects_wrong_product_claim(): void
     {
         $this->expectExceptionMessage('KSLP_WRONG_PRODUCT');

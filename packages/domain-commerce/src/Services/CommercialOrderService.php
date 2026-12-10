@@ -49,11 +49,22 @@ final class CommercialOrderService
                     ...($planSelection === null ? [] : ['plan_selection' => $planSelection]),
                 ]);
             } else {
-                $payload = CommercialLedgerEntry::query()
+                $requests = CommercialLedgerEntry::query()
                     ->where('order_id', $order->getKey())
                     ->where('event_type', 'commerce.order.requested')
-                    ->first()?->getAttribute('payload');
-                $existingPlan = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
+                    ->limit(2)->get();
+                $entry = $requests->first();
+                $payload = $entry?->getAttribute('payload');
+                if ($requests->count() !== 1 || $entry === null
+                    || $entry->getAttribute('organization_id') !== $organizationId
+                    || $entry->getAttribute('actor_user_id') !== $requesterUserId
+                    || ! is_array($payload)
+                    || ($payload['product_id'] ?? null) !== $productId
+                    || ($payload['status'] ?? null) !== 'requested'
+                    || (array_key_exists('plan_selection', $payload) && ! is_array($payload['plan_selection']))) {
+                    throw new DomainException('Existing order request evidence requires review.');
+                }
+                $existingPlan = $payload['plan_selection'] ?? null;
                 // Historical requests have no pricebook provenance. Permit
                 // an exact legacy replay without rewriting its ledger entry.
                 $comparison = $planSelection;

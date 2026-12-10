@@ -7,6 +7,7 @@ import OwnerProductRevenueReadiness, {
 } from '@/components/owner-product-revenue-readiness';
 import PaymentGatewayOnboarding from '@/components/payment-gateway-onboarding';
 import PaymentNextStep from '@/components/payment-next-step';
+import SandboxSettlementEvidence from '@/components/sandbox-settlement-evidence';
 import WebhookSetupGuide from '@/components/webhook-setup-guide';
 import OperatorPaymentSettings, {
     type OwnerGatewaySetting,
@@ -29,6 +30,8 @@ type Gateway = {
     webhook_secret_stored: boolean;
     webhook_verification_configured: boolean;
     sandbox_order_probe_at?: string | null;
+    sandbox_capture_proof_at?: string | null;
+    sandbox_settlement_report_at?: string | null;
     webhook_receiver_url: string;
     webhook_events_received: number;
     webhook_last_received_at: string | null;
@@ -225,6 +228,17 @@ export default function OperatorPayments({
                     gatewaySettings={gatewaySettings}
                     selectedProvider={selectedProvider}
                 />
+                {selectedGateway ? (
+                    <SandboxSettlementEvidence
+                        key={selectedProvider}
+                        provider={selectedProvider}
+                        credentialsReady={
+                            selectedGateway.sandbox_credentials_present
+                        }
+                        captureAt={selectedGateway.sandbox_capture_proof_at}
+                        reportAt={selectedGateway.sandbox_settlement_report_at}
+                    />
+                ) : null}
                 {selectedGateway ? (
                     <section aria-label="Webhook setup" id="webhook-setup">
                         <WebhookSetupGuide gateway={selectedGateway} />

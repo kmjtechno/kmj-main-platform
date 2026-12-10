@@ -11,6 +11,7 @@ use App\Services\Commerce\PublishedPlanSelection;
 use DateTimeImmutable;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use KMJ\MainPlatform\Commerce\Models\CommercialOrder;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
@@ -80,6 +81,39 @@ final class CloudOSPaidOrderEvidenceTest extends TestCase
         $this->expectException(DomainException::class);
         $this->expectExceptionMessage('CLOUDOS_PAID_ORDER_EVIDENCE_REQUIRED');
         app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), new DateTimeImmutable('+1 day'));
+    }
+
+    public function test_out_of_sequence_ledger_cannot_qualify_for_paid_term(): void
+    {
+        $order = $this->confirmedOrder();
+        $rows = DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->whereIn('event_type', ['commerce.order.quote_approved', 'commerce.order.quote_accepted'])
+            ->orderBy('sequence')->get();
+        self::assertCount(2, $rows);
+        DB::table('commerce_ledger')->where('sequence', $rows[0]->sequence)
+            ->update(['event_type' => 'commerce.order.quote_accepted']);
+        DB::table('commerce_ledger')->where('sequence', $rows[1]->sequence)
+            ->update(['event_type' => 'commerce.order.quote_approved']);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_LEDGER_REQUIRED');
+        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), $order->getAttribute('confirmed_at'));
+    }
+
+    public function test_missing_pricebook_digest_cannot_qualify_for_paid_term(): void
+    {
+        $order = $this->confirmedOrder();
+        $request = DB::table('commerce_ledger')->where('order_id', $order->getKey())
+            ->where('event_type', 'commerce.order.requested')->first();
+        self::assertNotNull($request);
+        $payload = json_decode((string) $request->payload, true, 512, JSON_THROW_ON_ERROR);
+        unset($payload['plan_selection']['pricebook_sha256']);
+        DB::table('commerce_ledger')->where('sequence', $request->sequence)
+            ->update(['payload' => json_encode($payload, JSON_THROW_ON_ERROR)]);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('CLOUDOS_PAID_PRICEBOOK_EVIDENCE_REQUIRED');
+        app(CloudOSPaidOrderEvidence::class)->inspect($order->getKey(), $order->getAttribute('organization_id'), $order->getAttribute('confirmed_at'));
     }
 
     public function test_confirmation_ledger_mismatch_is_rejected(): void

@@ -11,6 +11,7 @@ export type ProductRevenueSnapshot = {
         purchase_enabled: boolean;
         licensing_enabled: boolean;
         active_policy_count: number;
+        eligible_capabilities: string[];
         pricing: ProductPrices | null;
     }[];
     truncated: boolean;
@@ -25,6 +26,7 @@ export default function OwnerProductRevenueReadiness({
     const products = snapshot?.products ?? [];
     const selected =
         products.find((product) => product.slug === slug) ?? products[0];
+    const capabilities = selected?.eligible_capabilities ?? [];
 
     return (
         <section
@@ -82,6 +84,23 @@ export default function OwnerProductRevenueReadiness({
                             </div>
                         ))}
                     </dl>
+                    <div className="mt-4 rounded-xl border p-3 text-sm">
+                        <h3 className="font-bold">Eligible policies</h3>
+                        {capabilities.length > 0 ? (
+                            <ul className="mt-2 list-inside list-disc break-all">
+                                {capabilities.map((capability) => (
+                                    <li key={capability}>{capability}</li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="text-muted-foreground mt-2">
+                                Review lifecycle, licensing and native policy.
+                            </p>
+                        )}
+                        <p className="text-muted-foreground mt-2 text-xs">
+                            Eligibility does not authorize payment or signing.
+                        </p>
+                    </div>
                     <h3 className="mt-4 text-sm font-bold">
                         Published list prices
                     </h3>

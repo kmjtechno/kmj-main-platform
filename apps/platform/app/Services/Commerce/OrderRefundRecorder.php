@@ -18,7 +18,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class OrderRefundRecorder
 {
-    public function __construct(private readonly PlatformStaffAuthority $authority) {}
+    public function __construct(
+        private readonly PlatformStaffAuthority $authority,
+        private readonly OrderRefundLedger $refunds,
+    ) {}
 
     /**
      * @return array{id:int,order_id:string,amount_minor:int,refunded_total_minor:int,reused:bool}
@@ -58,12 +61,15 @@ final class OrderRefundRecorder
             if ($order === null) {
                 throw new DomainException('REFUND_RECORD_ORDER_NOT_FOUND');
             }
-            if ($order->status !== 'confirmed' || $order->amount_minor === null || $order->currency === null) {
+            if ($order->status !== 'confirmed' || $order->amount_minor === null || (int) $order->amount_minor < 1 || $order->currency === null) {
                 throw new DomainException('REFUND_RECORD_ORDER_NOT_CONFIRMED');
             }
 
             $existing = DB::table('commerce_order_refund_records')->where('request_key', $requestKey)->first();
-            $already = (int) DB::table('commerce_order_refund_records')->where('order_id', $orderId)->sum('amount_minor');
+            $already = $this->refunds->verifiedTotal($orderId, (string) $order->organization_id, (string) $order->currency, (int) $order->amount_minor);
+            if ($already === null) {
+                throw new DomainException('REFUND_RECORD_LEDGER_REVIEW_REQUIRED');
+            }
             if ($existing !== null) {
                 if ($existing->order_id !== $orderId || (int) $existing->amount_minor !== $amountMinor
                     || $existing->reason !== $reason || $existing->provider_refund_reference !== $providerRefundReference
@@ -87,7 +93,7 @@ final class OrderRefundRecorder
                 throw new DomainException('REFUND_RECORD_REFERENCE_REUSED');
             }
 
-            if ($already + $amountMinor > (int) $order->amount_minor) {
+            if ($amountMinor > (int) $order->amount_minor - $already) {
                 throw new DomainException('REFUND_RECORD_EXCEEDS_CONFIRMED_AMOUNT');
             }
 

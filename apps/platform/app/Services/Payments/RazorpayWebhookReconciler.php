@@ -130,24 +130,55 @@ final class RazorpayWebhookReconciler
             return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'AMOUNT_MISMATCH'];
         }
 
-        $order = CommercialOrder::query()->whereKey($link->commercial_order_id)->first();
-        if ($order === null) {
-            return ['bucket' => 'unmatched', 'status' => 'unmatched', 'note' => 'ORDER_MISSING'];
-        }
+        // Provider HTTP is outside the transaction. Re-read the exact local
+        // binding under the order lock before committing any confirmation.
+        return DB::transaction(function () use ($event, $link, $orderRef, $evidence): array {
+            $order = CommercialOrder::query()->whereKey($link->commercial_order_id)->lockForUpdate()->first();
+            if ($order === null) {
+                return ['bucket' => 'unmatched', 'status' => 'unmatched', 'note' => 'ORDER_MISSING'];
+            }
 
-        try {
-            // The requester is the ledger actor: the webhook itself has no human operator.
-            $this->orders->confirm(
-                (string) $order->getKey(),
-                (int) $order->getAttribute('requester_user_id'),
-                $evidence->currency,
-                $evidence->amountMinor,
-                'razorpay:'.$evidence->reference,
-            );
-        } catch (DomainException) {
-            return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'ORDER_NOT_CONFIRMABLE'];
-        }
+            $current = DB::table('commerce_provider_orders')->where('provider', 'razorpay')
+                ->where('provider_order_id', $orderRef)->lockForUpdate()->first();
+            if ($current === null || $current->commercial_order_id !== $link->commercial_order_id
+                || $current->environment !== 'sandbox'
+                || $current->currency !== 'INR'
+                || $current->currency !== $evidence->currency
+                || (int) $current->amount_minor !== $evidence->amountMinor) {
+                return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'LINK_CHANGED_REVIEW_REQUIRED'];
+            }
 
-        return ['bucket' => 'reconciled', 'status' => 'reconciled', 'note' => 'CONFIRMED'];
+            $inbox = DB::table('payment_webhook_events')->where('id', data_get($event, 'id'))
+                ->lockForUpdate()->first();
+            if ($inbox === null || $inbox->processing_status !== data_get($event, 'processing_status')
+                || $inbox->provider !== 'razorpay'
+                || $inbox->provider_order_id !== $orderRef
+                || $inbox->provider_payment_id !== $evidence->reference
+                || $inbox->payload_sha256 !== data_get($event, 'payload_sha256')
+                || $inbox->event_type !== data_get($event, 'event_type')) {
+                return ['bucket' => 'retry_later', 'status' => null, 'note' => 'INBOX_CHANGED_REVIEW_REQUIRED'];
+            }
+
+            try {
+                // The requester is the ledger actor: a webhook has no human operator.
+                $this->orders->confirm(
+                    (string) $order->getKey(),
+                    (int) $order->getAttribute('requester_user_id'),
+                    $evidence->currency,
+                    $evidence->amountMinor,
+                    'razorpay:'.$evidence->reference,
+                );
+            } catch (DomainException) {
+                return ['bucket' => 'rejected', 'status' => 'rejected', 'note' => 'ORDER_NOT_CONFIRMABLE'];
+            }
+
+            DB::table('payment_webhook_events')->where('id', $inbox->id)->update([
+                'processing_status' => 'reconciled',
+                'processing_note' => 'CONFIRMED',
+                'updated_at' => now(),
+            ]);
+
+            return ['bucket' => 'reconciled', 'status' => null, 'note' => 'CONFIRMED'];
+        }, 3);
     }
 }

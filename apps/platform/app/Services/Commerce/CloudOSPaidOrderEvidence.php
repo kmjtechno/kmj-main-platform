@@ -24,6 +24,43 @@ final class CloudOSPaidOrderEvidence
         private readonly CloudOSPaidTerm $terms,
     ) {}
 
+    /**
+     * Derive the scheduled start from the exact predecessor, never a
+     * client-supplied date. Callers must hold the current order lock.
+     *
+     * @param  array<array-key, mixed>  $term
+     */
+    public function effectiveStartForPreparedTerm(CommercialOrder $order, array $term): DateTimeInterface
+    {
+        $confirmed = $order->getAttribute('confirmed_at');
+        if (! $confirmed instanceof DateTimeInterface) {
+            throw new DomainException('CLOUDOS_PAID_TERM_START_INVALID');
+        }
+        $transition = $term['transition'] ?? null;
+        if ($transition === 'standard') {
+            return $confirmed;
+        }
+        $previousId = $term['previous_order_id'] ?? null;
+        if (! in_array($transition, ['scheduled_renewal', 'scheduled_upgrade'], true)
+            || ! is_string($previousId) || $previousId === $order->getKey()) {
+            throw new DomainException('CLOUDOS_PAID_TRANSITION_INVALID');
+        }
+        $previous = DB::table('cloudos_paid_order_terms')->where('order_id', $previousId)
+            ->where('organization_id', $order->getAttribute('organization_id'))
+            ->where('product_id', $order->getAttribute('product_id'))
+            ->whereNotNull('entitlement_id')->first();
+        if ($previous === null
+            || ($transition === 'scheduled_upgrade'
+                ? ($previous->plan !== 'professional' || ($term['plan'] ?? null) !== 'business')
+                : $previous->plan !== ($term['plan'] ?? null))) {
+            throw new DomainException('CLOUDOS_PAID_RENEWAL_PREDECESSOR_INVALID');
+        }
+
+        $end = CarbonImmutable::parse($previous->expires_at, 'UTC');
+
+        return $end->gt($confirmed) ? $end : $confirmed;
+    }
+
     /** @return array{plan: string, period: string, starts_at: CarbonImmutable, expires_at: CarbonImmutable} */
     public function inspect(string $orderId, string $organizationId, DateTimeInterface $proposedStart): array
     {
@@ -42,10 +79,12 @@ final class CloudOSPaidOrderEvidence
         }
 
         $records = CommercialLedgerEntry::query()
-            ->where('order_id', $orderId)->where('organization_id', $organizationId)
-            ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed'])
-            ->get();
-        if ($records->count() !== 4 || $records->pluck('event_type')->unique()->count() !== 4) {
+            ->where('order_id', $orderId)
+            ->whereIn('event_type', ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed', 'commerce.order.cancelled'])
+            ->orderBy('sequence')->limit(5)->get();
+        if ($records->count() !== 4
+            || $records->pluck('event_type')->all() !== ['commerce.order.requested', 'commerce.order.quote_approved', 'commerce.order.quote_accepted', 'commerce.order.confirmed']
+            || $records->contains(fn (CommercialLedgerEntry $entry): bool => $entry->getAttribute('organization_id') !== $organizationId)) {
             throw new DomainException('CLOUDOS_PAID_LEDGER_REQUIRED');
         }
 
@@ -68,6 +107,7 @@ final class CloudOSPaidOrderEvidence
             || $accepted->getAttribute('actor_user_id') !== $requester
             || $accepted->getAttribute('payload') !== $quote
             || ($intent['product_id'] ?? null) !== $productId
+            || ($intent['status'] ?? null) !== 'requested'
             || $order->getAttribute('currency') !== 'INR'
             || ! is_int($amount) || $amount < 1
             || ($quote['total_minor'] ?? null) !== $amount
@@ -76,6 +116,15 @@ final class CloudOSPaidOrderEvidence
             || ($payment['status'] ?? null) !== 'confirmed'
             || ($payment['confirmation_reference'] ?? null) !== $order->getAttribute('confirmation_reference')) {
             throw new DomainException('CLOUDOS_PAID_LEDGER_MISMATCH');
+        }
+
+        // Require the immutable pricebook provenance captured when the request
+        // was placed; do not reprice an existing accepted order against today's list.
+        $version = $selection['pricebook_version'] ?? null;
+        $digest = $selection['pricebook_sha256'] ?? null;
+        if (! is_string($version) || preg_match('/\A[A-Za-z0-9._-]{1,80}\z/D', $version) !== 1
+            || ! is_string($digest) || preg_match('/\A[a-f0-9]{64}\z/D', $digest) !== 1) {
+            throw new DomainException('CLOUDOS_PAID_PRICEBOOK_EVIDENCE_REQUIRED');
         }
 
         // Until explicit partial-refund terms exist, any refund requires review.

@@ -32,6 +32,12 @@ final class CloudOSLicenseEligibility
             ->where('product_id', $product->getKey())
             ->where('capability', CloudOSProductCatalog::CAPABILITY)
             ->where('status', 'active')
+            // The historical eligibility path cannot authorize a linked
+            // paid term while its native activation contract is disabled.
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')->from('cloudos_paid_order_terms')
+                    ->whereColumn('cloudos_paid_order_terms.entitlement_id', 'entitlements.id');
+            })
             ->where(function ($query) use ($now): void {
                 $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now);
             })

@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use App\Services\Commerce\CloudOSPaidOrderEvidence;
+use App\Services\Commerce\CommercialFulfillmentPolicy;
 use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Commerce\PublishedPriceList;
@@ -50,13 +52,21 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             ->values()
             ->all();
 
+        $policyAuthority = app(CommercialFulfillmentPolicy::class);
         $products = Product::query()
             ->where('status', 'active')
             ->where('lifecycle', 'available')
             ->where('purchase_enabled', true)
             ->whereIn('id', $fulfillableProductIds)
             ->orderBy('name')
-            ->get(['id', 'slug', 'name', 'status']);
+            ->get(['id', 'slug', 'name', 'status', 'lifecycle', 'licensing_enabled']);
+        $eligibleByProduct = $products->mapWithKeys(fn (Product $product): array => [
+            $product->getKey() => $policyAuthority->eligibleCapabilities(
+                $product,
+                $activePolicies->where('product_id', $product->getKey())->pluck('capability')->all(),
+            ),
+        ]);
+        $products = $products->filter(fn (Product $product): bool => $eligibleByProduct->get($product->getKey()) !== [])->values();
 
         $organizationNames = $organizationItems
             ->mapWithKeys(fn (array $organization): array => [$organization['id'] => $organization['name']])
@@ -100,13 +110,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                     // Owner-approved list price. The order amount is still
                     // confirmed by an operator; nothing is charged here.
                     'pricing' => app(PublishedPriceList::class)->forProduct((string) $product->getAttribute('slug')),
-                    // What an approved request switches on.
-                    'features' => $activePolicies
-                        ->where('product_id', $product->getKey())
-                        ->pluck('capability')
-                        ->unique()
-                        ->values()
-                        ->all(),
+                    // Eligible policy capabilities, not granted access.
+                    'features' => $eligibleByProduct->get($product->getKey()),
                 ])
                 ->all(),
             'recentOrders' => $recentOrders,
@@ -176,10 +181,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 ->firstOrFail();
 
             abort_unless(
-                EntitlementPolicy::query()
-                    ->where('product_id', $validated['product_id'])
-                    ->where('status', 'active')
-                    ->exists(),
+                app(CommercialFulfillmentPolicy::class)->forProduct((string) $product->getKey()) !== null,
                 404,
             );
 
@@ -256,6 +258,33 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $quote = $evidence->get('commerce.order.quote_approved')?->getAttribute('payload');
             $plan = is_array($requested) ? ($requested['plan_selection'] ?? null) : null;
 
+            // Read-only illustration anchored to the recorded confirmation
+            // instant. It is not an approved service commencement or grant.
+            $paidTermPreview = null;
+            if (is_array($plan) && $commercialOrder->getAttribute('status') === 'confirmed') {
+                $paidTermPreview = ['status' => 'review_required'];
+                $confirmedAt = $commercialOrder->getAttribute('confirmed_at');
+                if ($confirmedAt instanceof DateTimeInterface) {
+                    try {
+                        $term = app(CloudOSPaidOrderEvidence::class)->inspect(
+                            (string) $commercialOrder->getKey(),
+                            (string) $commercialOrder->getAttribute('organization_id'),
+                            $confirmedAt,
+                        );
+                        $paidTermPreview = [
+                            'status' => 'illustration_only',
+                            'plan' => $term['plan'],
+                            'period' => $term['period'],
+                            'starts_at' => $term['starts_at']->toISOString(),
+                            'expires_at' => $term['expires_at']->toISOString(),
+                        ];
+                    } catch (DomainException) {
+                        // Unsupported product, disputed evidence or any refund
+                        // must never be presented as an eligible paid term.
+                    }
+                }
+            }
+
             $response = Inertia::render('operator-order-quote', [
                 'order' => [
                     'id' => $commercialOrder->getKey(),
@@ -264,6 +293,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'organization_id' => $commercialOrder->getAttribute('organization_id'),
                 ],
                 'plan' => is_array($plan) ? $plan : null,
+                'paidTermPreview' => $paidTermPreview,
                 'quote' => is_array($quote) ? $quote : null,
                 'accepted' => is_array($quote)
                     && $evidence->get('commerce.order.quote_accepted')?->getAttribute('payload') === $quote

@@ -55,6 +55,7 @@ final class PaymentGatewayWebhookStatusTest extends TestCase
 
         $this->assertStringEndsWith('/webhooks/payments/razorpay', $razorpay['webhook_receiver_url']);
         $this->assertSame(0, $razorpay['webhook_events_received']);
+        $this->assertSame(0, $razorpay['webhook_conflicts_recorded']);
         $this->assertNull($razorpay['webhook_last_received_at']);
         $this->assertFalse($razorpay['webhook_verification_configured']);
     }
@@ -86,6 +87,7 @@ final class PaymentGatewayWebhookStatusTest extends TestCase
         $razorpay = $this->razorpay();
 
         $this->assertSame(2, $razorpay['webhook_events_received']);
+        $this->assertSame(1, $razorpay['webhook_conflicts_recorded']);
         $this->assertNotNull($razorpay['webhook_last_received_at']);
         $this->assertTrue($razorpay['webhook_verification_configured']);
         $this->assertStringNotContainsString('whsec_status_test', json_encode($razorpay, JSON_THROW_ON_ERROR));
