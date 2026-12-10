@@ -526,6 +526,43 @@ final class NativeExternalMailFlowTest extends TestCase
             ->where('action', 'kmj_mail_transport_uncertain')->count());
     }
 
+    public function test_mta_acceptance_does_not_override_concurrent_delivery_status(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('recipient@example.net'))
+            ->assertRedirect('/operator/mail?folder=sent');
+
+        $messageId = (int) DB::table('kmj_mail_messages')->value('id');
+        self::assertGreaterThan(0, $messageId);
+        // Synthetic race during real in-memory mailer's MessageSent event:
+        // the SMTP transport returned a receipt, but a competing status
+        // update took precedence before our compare-and-swap can commit.
+        app('events')->listen(\Illuminate\Mail\Events\MessageSent::class, static function () use ($messageId): void {
+            DB::table('kmj_mail_messages')->where('id', $messageId)
+                ->where('delivery_state', 'submitting')
+                ->update(['delivery_state' => 'blocked']);
+        });
+
+        $transport = $this->useReceiptMailer();
+        $this->runQueuedJob();
+        self::assertCount(1, $transport->messages());
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $messageId,
+            'delivery_state' => 'blocked',
+            'transport_accepted_at' => null,
+        ]);
+        $this->assertDatabaseMissing('operator_action_audits', [
+            'action' => 'kmj_mail_mta_accepted',
+            'metadata->message_id' => $messageId,
+        ]);
+        $this->assertDatabaseHas('operator_action_audits', [
+            'action' => 'kmj_mail_transport_uncertain',
+            'outcome' => 'manual_reconciliation_required',
+        ]);
+    }
+
     public function test_owner_can_activate_a_freshly_tested_local_smtp_profile(): void
     {
         $owner = $this->owner();
