@@ -553,10 +553,8 @@ final class NativeExternalMailFlowTest extends TestCase
             'delivery_state' => 'blocked',
             'transport_accepted_at' => null,
         ]);
-        $this->assertDatabaseMissing('operator_action_audits', [
-            'action' => 'kmj_mail_mta_accepted',
-            'metadata->message_id' => $messageId,
-        ]);
+        self::assertSame(0, DB::table('operator_action_audits')
+            ->where('action', 'kmj_mail_mta_accepted')->count());
         $this->assertDatabaseHas('operator_action_audits', [
             'action' => 'kmj_mail_transport_uncertain',
             'outcome' => 'manual_reconciliation_required',
