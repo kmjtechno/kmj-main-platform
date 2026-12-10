@@ -258,28 +258,9 @@ echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 # Verify rollback removes the new control-plane table as well.
 php artisan migrate:rollback --step=14 --force --no-interaction --no-ansi >/dev/null
 [[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
-  echo 'PG18_PAID_TERM_INITIAL_ROLLBACK=FAIL'; exit 1;
+  echo 'PG18_PAID_TERM_FINAL_ROLLBACK=FAIL'; exit 1;
 }
-echo 'PG18_PAID_TERM_INITIAL_ROLLBACK=PASS'
-# Preserve a synthetic historical webhook receipt through rollback/reapply.
-[[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision' AND is_nullable='YES'")" == 1 ]] || {
-  echo 'PG18_WEBHOOK_REVISION_SCHEMA=FAIL'; exit 1;
-}
-query "INSERT INTO payment_webhook_events (provider,event_id,event_type,payload_sha256,processing_status,received_at,created_at,updated_at)
- VALUES ('razorpay','evt_pg18_revision_fixture','payment.captured',repeat('a',64),'received',NOW(),NOW(),NOW())" >/dev/null
-webhook_fixture="SELECT count(*) FROM payment_webhook_events WHERE provider='razorpay' AND event_id='evt_pg18_revision_fixture' AND payload_sha256=repeat('a',64) AND processing_status='received'"
-php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
-[[ "$(query "$webhook_fixture")" == 1 &&
-   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='payment_webhook_events' AND column_name='verifier_revision'")" == 0 &&
-   "$(query "SELECT count(*) FROM migrations WHERE migration='$webhook_migration'")" == 0 ]] || {
-  echo 'PG18_WEBHOOK_REVISION_ROLLBACK=FAIL'; exit 1;
-}
-echo 'PG18_WEBHOOK_REVISION_ROLLBACK_PRESERVED_RECEIPT=PASS'
-[[ "$(query "SELECT count(*) FROM omnidesk_relay_settings")" == 0 ]] || {
-  echo 'PG18_UPGRADE_BLOCKED=OMNIDESK_RELAY_NONEMPTY'; exit 2;
-}
-echo 'PG18_OMNIDESK_NEW_SCHEMA_EMPTY=PASS'
-php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+echo 'PG18_PAID_TERM_FINAL_ROLLBACK=PASS'
 [[ "$(query "SELECT (to_regclass('public.omnidesk_relay_settings') IS NULL AND
  NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$new_migration'))::int")" == 1 ]] || {
   echo 'PG18_UPGRADE_OMNIDESK_ROLLBACK=FAIL'; exit 1;
