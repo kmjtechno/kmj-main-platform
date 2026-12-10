@@ -115,31 +115,42 @@ final class SubmitNativeExternalMail implements ShouldQueue
                 $recipients,
                 $files,
             ));
-
-            // A canceled Laravel MessageSending event can return no receipt
-            // without throwing. Never report a submission that was not confirmed.
-            if ($receipt === null) {
-                $this->transition('submitting', 'failed', 'transport_receipt_missing');
-                $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_failed', 'failed');
-
-                return;
-            }
-
-            // This means SMTP transport acceptance, NOT recipient delivery.
+        } catch (Throwable) {
+            // An SMTP exception may occur AFTER DATA was accepted but before
+            // the client observed its final 250 reply. Marking this as failed
+            // would invite a duplicate on retry. Leave the claimed state
+            // non-retryable and require a human to reconcile the MTA queue,
+            // external recipient and signed delivery evidence.
             DB::table('kmj_mail_messages')->where('id', $this->messageId)
                 ->where('delivery_state', 'submitting')
                 ->update([
-                    'delivery_state' => 'mta_accepted',
-                    'transport_accepted_at' => now(),
+                    'delivery_error_code' => 'transport_outcome_unknown',
                     'updated_at' => now(),
                 ]);
-            $this->audit((int) $message->sender_user_id, 'kmj_mail_mta_accepted', 'accepted');
-        } catch (Throwable) {
-            // Do not put SMTP exception text, recipient address or message body
-            // into a user-visible error, audit row or job log.
-            $this->transition('submitting', 'failed', 'transport_error');
-            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_failed', 'failed');
+            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_uncertain', 'manual_reconciliation_required');
+
+            return;
         }
+
+        // A canceled Laravel MessageSending event can return no receipt
+        // without throwing. That definitive no-submission outcome is safe
+        // to classify as a failed transport attempt.
+        if ($receipt === null) {
+            $this->transition('submitting', 'failed', 'transport_receipt_missing');
+            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_failed', 'failed');
+
+            return;
+        }
+
+        // This means SMTP transport acceptance, NOT recipient delivery.
+        DB::table('kmj_mail_messages')->where('id', $this->messageId)
+            ->where('delivery_state', 'submitting')
+            ->update([
+                'delivery_state' => 'mta_accepted',
+                'transport_accepted_at' => now(),
+                'updated_at' => now(),
+            ]);
+        $this->audit((int) $message->sender_user_id, 'kmj_mail_mta_accepted', 'accepted');
     }
 
     private function transition(string $from, string $to, string $reason): void
