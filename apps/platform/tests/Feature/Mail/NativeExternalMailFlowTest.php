@@ -487,6 +487,44 @@ final class NativeExternalMailFlowTest extends TestCase
         ]);
     }
 
+    public function test_uncertain_smtp_exception_remains_non_retryable_and_never_duplicates(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('recipient@example.net'))
+            ->assertRedirect('/operator/mail?folder=sent');
+
+        $messageId = (int) DB::table('kmj_mail_messages')->value('id');
+        self::assertGreaterThan(0, $messageId);
+        // A lost final SMTP response could happen after MTA acceptance.
+        // An exception must NOT convert this into a retryable failed row.
+        Mail::shouldReceive('mailer')->once()->with('kmj_native_loopback')
+            ->andThrow(new \\RuntimeException('synthetic unknown SMTP commit'));
+
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $messageId,
+            'delivery_state' => 'submitting',
+            'delivery_error_code' => 'transport_outcome_unknown',
+            'transport_accepted_at' => null,
+        ]);
+        self::assertNotNull(DB::table('kmj_mail_messages')->where('id', $messageId)->value('transport_attempted_at'));
+        $this->assertDatabaseHas('operator_action_audits', [
+            'action' => 'kmj_mail_transport_uncertain',
+            'outcome' => 'manual_reconciliation_required',
+        ]);
+
+        // Re-delivery of the same queued job must be a no-op.
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $messageId, 'delivery_state' => 'submitting',
+            'delivery_error_code' => 'transport_outcome_unknown',
+        ]);
+        self::assertSame(1, DB::table('operator_action_audits')
+            ->where('action', 'kmj_mail_transport_uncertain')->count());
+    }
+
     public function test_owner_can_activate_a_freshly_tested_local_smtp_profile(): void
     {
         $owner = $this->owner();
