@@ -114,7 +114,10 @@ jobs:
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             require 'laravel/framework:^13.46.0' --no-update
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            update 'laravel/framework:13.46.0' --with-all-dependencies \
+            update 'laravel/framework:13.46.0' \
+            'spomky-labs/cbor-php:^3.4.3' \
+            'spomky-labs/pki-framework:^1.6.4' \
+            'web-auth/webauthn-lib:^5.3.18' --with-all-dependencies \
             --minimal-changes --no-install --no-progress
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             validate --strict --check-lock
