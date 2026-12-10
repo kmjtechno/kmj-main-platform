@@ -301,6 +301,7 @@ function ProviderLimits({
     const [monthlyCap, setMonthlyCap] = useState(
         String(provider.monthly_request_cap ?? ''),
     );
+    const parseCap = (value: string) => (value === '' ? null : Number(value));
     const percent =
         provider.daily_request_cap && provider.daily_request_cap > 0
             ? Math.min(
@@ -347,12 +348,9 @@ function ProviderLimits({
                             `${BASE}/providers/${provider.id}`,
                             {
                                 priority: Number(priority),
-                                daily_request_cap:
-                                    cap === '' ? null : Number(cap),
-                                hourly_request_cap:
-                                    hourlyCap === '' ? null : Number(hourlyCap),
-                                monthly_request_cap:
-                                    monthlyCap === '' ? null : Number(monthlyCap),
+                                daily_request_cap: parseCap(cap),
+                                hourly_request_cap: parseCap(hourlyCap),
+                                monthly_request_cap: parseCap(monthlyCap),
                             },
                             { preserveScroll: true },
                         );
@@ -407,8 +405,7 @@ function ProviderLimits({
                 </form>
             ) : null}
             <p className="text-muted-foreground mt-2">
-                At 80% of any local cap, prefer another approved route. At
-                100%, skip it. These caps do not prove provider billing or quota.
+                Prefer another approved route at 80%; skip at 100%.
             </p>
         </div>
     );
