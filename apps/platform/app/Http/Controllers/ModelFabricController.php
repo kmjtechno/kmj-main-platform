@@ -12,6 +12,7 @@ use App\Models\AiProvider;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
 use App\Services\AiProviders\ModelFabricGateway;
+use App\Services\AiProviders\ModelFabricOwnerQuota;
 use App\Services\AiProviders\ModelFabricRouter;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\ProviderManager;
@@ -51,12 +52,7 @@ final class ModelFabricController extends Controller
 
         $providers = AiProvider::query()->where('organization_id', $orgId)->orderBy('name')->get();
         $evidence = AiModelEvidence::query()->where('organization_id', $orgId)->orderBy('model_id')->get();
-        $usedToday = AiModelRequest::query()
-            ->where('organization_id', $orgId)
-            ->where('created_at', '>=', now()->utc()->startOfDay())
-            ->selectRaw('ai_provider_id, count(*) as c')
-            ->groupBy('ai_provider_id')
-            ->pluck('c', 'ai_provider_id');
+        $quotaUsage = ModelFabricOwnerQuota::usage($orgId);
 
         return Inertia::render('operator-modelfabric', [
             'status' => session('status'),
@@ -75,12 +71,16 @@ final class ModelFabricController extends Controller
                     'free_tier' => $preset['free_tier'],
                     'custom' => $preset['base_url'] === null,
                 ])->values(),
-            'providers' => $providers->map(function (AiProvider $provider) use ($usedToday): array {
+            'providers' => $providers->map(function (AiProvider $provider) use ($quotaUsage): array {
                 $presented = $this->manager->present($provider);
                 $presented['discovered_models'] = array_slice($provider->models_cache ?? [], 0, 200);
                 $presented['priority'] = (int) $provider->priority;
                 $presented['daily_request_cap'] = $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap;
-                $presented['used_today'] = (int) ($usedToday[$provider->id] ?? 0);
+                $presented['hourly_request_cap'] = $provider->hourly_request_cap;
+                $presented['monthly_request_cap'] = $provider->monthly_request_cap;
+                $presented['used_hourly'] = $quotaUsage[$provider->id]['hourly'] ?? 0;
+                $presented['used_today'] = $quotaUsage[$provider->id]['daily'] ?? 0;
+                $presented['used_monthly'] = $quotaUsage[$provider->id]['monthly'] ?? 0;
                 $presented['quota_observations'] = app(ModelFabricGateway::class)->quotaObservations($provider, $presented['models']);
                 if ($provider->preset === 'kilo-free') {
                     $presented['shared_hourly_quota'] = ModelFabricGateway::kiloQuotaSnapshot();
@@ -480,16 +480,25 @@ final class ModelFabricController extends Controller
         $data = $request->validate([
             'priority' => ['required', 'integer', 'min:1', 'max:999'],
             'daily_request_cap' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'hourly_request_cap' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'monthly_request_cap' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
         ]);
         $row = AiProvider::query()->where('organization_id', $scope['organization_id'])->whereKey($provider)->firstOrFail();
         $row->priority = (int) $data['priority'];
         $row->daily_request_cap = $data['daily_request_cap'] ?? null;
+        foreach (['hourly_request_cap', 'monthly_request_cap'] as $window) {
+            if (array_key_exists($window, $data)) {
+                $row->setAttribute($window, $data[$window]);
+            }
+        }
         $row->save();
 
         $this->audit($request, 'model_fabric.provider_limits_saved', [
             'provider' => $row->name,
             'priority' => (int) $data['priority'],
-            'daily_request_cap' => $data['daily_request_cap'] ?? null,
+            'daily_request_cap' => $row->daily_request_cap,
+            'hourly_request_cap' => $row->hourly_request_cap,
+            'monthly_request_cap' => $row->monthly_request_cap,
         ]);
 
         return back()->with('status', 'Provider limits saved. They apply to the next request.');
