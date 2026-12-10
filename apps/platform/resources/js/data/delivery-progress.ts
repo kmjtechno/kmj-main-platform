@@ -178,6 +178,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR candidate adds ModelFabricAutoSelector with selected/default preservation, revoked :free precedence at both planning and dispatch, read-only refresh and one-click connection hooks, provider UX and PostgreSQL tests. Exact-head CI, independent review, owner provider authorization, protected staging and Elite-only signed production release still required. No provider inference or production activation is claimed.',
     },
     {
+        id: 'modelfabric-multi-window-quota-20261210',
+        title: 'ModelFabric: hourly and monthly preemptive quota switching',
+        state: 'active',
+        detail: 'SOURCE ONLY: owner-set rolling hourly, UTC daily and UTC monthly attempt caps are checked before dispatch and again under the existing reservation lock. At 80% prefer another eligible route; at 100% skip the exhausted route. Public conversation fallback preserves the original message array; native coding chooses before binding its one-shot ticket. Local caps do not establish provider quota, no-training evidence or zero-charge authority.',
+        evidence:
+            'PR #1408 adds the migration, quota policy, owner controls and regressions for sticky-session switching, intact context, failed reservations, rollover, owner authorization and old-client compatibility. Full exact-head CI, dependency audit, independent review, approved migration and actual Elite runtime proof remain required.',
+    },
+    {
         id: 'modelfabric-smartmesh-quota-context-20261208',
         title: 'ModelFabric: safe quota forecasting and context-preserving free-model failover',
         state: 'active',
