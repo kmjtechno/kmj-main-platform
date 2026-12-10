@@ -40,7 +40,11 @@ type Provider = ManagedProvider & {
     error_code: string | null;
     priority: number;
     daily_request_cap: number | null;
+    hourly_request_cap?: number | null;
+    monthly_request_cap?: number | null;
+    used_hourly?: number;
     used_today: number;
+    used_monthly?: number;
 };
 
 type Evidence = {
@@ -291,6 +295,12 @@ function ProviderLimits({
             ? ''
             : String(provider.daily_request_cap),
     );
+    const [hourlyCap, setHourlyCap] = useState(
+        String(provider.hourly_request_cap ?? ''),
+    );
+    const [monthlyCap, setMonthlyCap] = useState(
+        String(provider.monthly_request_cap ?? ''),
+    );
     const percent =
         provider.daily_request_cap && provider.daily_request_cap > 0
             ? Math.min(
@@ -308,6 +318,17 @@ function ProviderLimits({
                 {provider.daily_request_cap
                     ? ` of ${provider.daily_request_cap} (your daily cap)`
                     : ' (no daily cap set)'}
+            </p>
+            <p className="text-muted-foreground">
+                Last hour: {provider.used_hourly ?? 0}
+                {provider.hourly_request_cap
+                    ? ` / ${provider.hourly_request_cap}`
+                    : ' (uncapped)'}
+                {' · UTC month: '}
+                {provider.used_monthly ?? 0}
+                {provider.monthly_request_cap
+                    ? ` / ${provider.monthly_request_cap}`
+                    : ' (uncapped)'}
             </p>
             {percent !== null ? (
                 <div className="bg-muted mt-1 h-1.5 overflow-hidden rounded-full">
@@ -328,6 +349,10 @@ function ProviderLimits({
                                 priority: Number(priority),
                                 daily_request_cap:
                                     cap === '' ? null : Number(cap),
+                                hourly_request_cap:
+                                    hourlyCap === '' ? null : Number(hourlyCap),
+                                monthly_request_cap:
+                                    monthlyCap === '' ? null : Number(monthlyCap),
                             },
                             { preserveScroll: true },
                         );
@@ -354,14 +379,36 @@ function ProviderLimits({
                             onChange={(e) => setCap(e.target.value)}
                         />
                     </label>
+                    <label className="text-[11px] font-medium">
+                        Rolling hourly cap
+                        <input
+                            className={`${fieldClass} w-28`}
+                            type="number"
+                            min={1}
+                            max={1000000}
+                            value={hourlyCap}
+                            onChange={(e) => setHourlyCap(e.target.value)}
+                        />
+                    </label>
+                    <label className="text-[11px] font-medium">
+                        UTC monthly cap
+                        <input
+                            className={`${fieldClass} w-28`}
+                            type="number"
+                            min={1}
+                            max={1000000}
+                            value={monthlyCap}
+                            onChange={(e) => setMonthlyCap(e.target.value)}
+                        />
+                    </label>
                     <button type="submit" className={ghostButton}>
                         Save limits
                     </button>
                 </form>
             ) : null}
             <p className="text-muted-foreground mt-2">
-                Work moves to another approved provider before the cap is hit
-                (at 80% it is deprioritised, at 100% it is skipped).
+                At 80% of any local cap, prefer another approved route. At
+                100%, skip it. These caps do not prove provider billing or quota.
             </p>
         </div>
     );
