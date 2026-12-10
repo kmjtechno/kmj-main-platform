@@ -34,7 +34,8 @@ final class NativeCodingAdmissionTicket
             return null;
         }
         $routes = $this->router->plan($token->organization_id, 'code', true, true)['routes'];
-        $attempted = 0;
+        $normal = [];
+        $near = [];
         foreach ($routes as $route) {
             $provider = AiProvider::query()->where('organization_id', $token->organization_id)->whereKey($route['provider_id'])->first();
             if ($provider === null || $provider->preset !== 'openrouter'
@@ -42,10 +43,16 @@ final class NativeCodingAdmissionTicket
                 || ! $this->gateway->nativePreflightAllowed($provider, (string) $route['model'])) {
                 continue;
             }
-            if (++$attempted > self::MAX_CANDIDATES) {
-                break;
-            }
             $model = (string) $route['model'];
+            if ($this->gateway->nativeQuotaNear($provider, $model)) {
+                $near[] = [$provider, $model];
+            } else {
+                $normal[] = [$provider, $model];
+            }
+        }
+        // Choose the next eligible route BEFORE issuing a request-bound ticket.
+        // Never replay source after a dispatched or uncertain private request.
+        foreach (array_slice([...$normal, ...$near], 0, self::MAX_CANDIDATES) as [$provider, $model]) {
             $remaining = $this->admission->remainingRequests($provider->base_url, $provider->api_key, $this->manager->approvedHosts(), $model);
             // A positive remainingRequests is returned ONLY after the fixed
             // authenticated OpenRouter account/no-usage/quota checks AND exact
