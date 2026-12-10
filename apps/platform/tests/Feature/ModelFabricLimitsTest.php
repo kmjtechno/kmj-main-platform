@@ -12,6 +12,7 @@ use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricGateway;
 use App\Services\AiProviders\ResolvesAiProviderScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -196,7 +197,7 @@ final class ModelFabricLimitsTest extends TestCase
 
     public function test_rolling_hour_and_utc_month_budgets_expire_independently(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 00:30:00', 'UTC'));
+        $this->travelTo(Carbon::parse('2026-12-01 00:30:00', 'UTC'));
         $provider = $this->provider('groq', 'Groq', 'https://api.groq.com/openai/v1', 'llama-free');
         $provider->hourly_request_cap = 1;
         $provider->monthly_request_cap = 1;
