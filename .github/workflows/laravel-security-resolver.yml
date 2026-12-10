@@ -121,7 +121,7 @@ jobs:
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             check-platform-reqs --lock --no-dev
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            audit --locked --no-dev --format=summary
+            audit --locked --no-dev --format=table
           cd ../..
           git diff --check
           python3 -I - <<'PY'
