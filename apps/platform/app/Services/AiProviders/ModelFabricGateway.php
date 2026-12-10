@@ -154,7 +154,7 @@ final class ModelFabricGateway
         // window; no new provider inference or untrusted quality claims.
         $reliability = app(ModelFabricReliability::class)->recent($organizationId, $plan['routes']);
         $plan['routes'] = $this->scorer->order($plan['routes'], $profile, fn (string $id, string $model): array => [
-            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearDailyCap($limits[$id] ?? null),
+            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearOwnerCap($limits[$id] ?? null),
             'fails' => (int) Cache::get($this->failKey($id), 0),
             'priority' => (int) ($limits[$id]['priority'] ?? 100),
             'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
@@ -199,9 +199,9 @@ final class ModelFabricGateway
                     continue;
                 }
             }
-            // Owner's daily cap: skip before the provider's own limit can be hit.
-            if (($limits[$providerId]['cap'] ?? null) !== null && $limits[$providerId]['used'] >= $limits[$providerId]['cap']) {
-                $last = 'daily_cap_reached';
+            // Local owner caps are independent of provider billing and reset windows.
+            if (($limits[$providerId]['owner_exhausted'] ?? null) !== null) {
+                $last = $limits[$providerId]['owner_exhausted'];
 
                 continue;
             }
@@ -281,23 +281,20 @@ final class ModelFabricGateway
     /**
      * Owner priority/cap plus today's routed attempts (UTC day) per provider of this organization.
      *
-     * @return array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool}>
+     * @return array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
      */
     private function providerLimits(string $organizationId): array
     {
-        $used = AiModelRequest::query()
-            ->where('organization_id', $organizationId)
-            ->where('created_at', '>=', now()->utc()->startOfDay())
-            ->selectRaw('ai_provider_id, count(*) as c')
-            ->groupBy('ai_provider_id')
-            ->pluck('c', 'ai_provider_id');
-
+        $used = ModelFabricOwnerQuota::usage($organizationId);
         $out = [];
-        foreach (AiProvider::query()->where('organization_id', $organizationId)->get(['id', 'preset', 'priority', 'daily_request_cap']) as $provider) {
+        foreach (AiProvider::query()->where('organization_id', $organizationId)->get(['id', 'preset', 'priority', 'hourly_request_cap', 'daily_request_cap', 'monthly_request_cap']) as $provider) {
+            $pressure = ModelFabricOwnerQuota::pressure($provider, $used[$provider->id] ?? null);
             $out[$provider->id] = [
                 'priority' => (int) $provider->priority,
                 'cap' => $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap,
-                'used' => (int) ($used[$provider->id] ?? 0),
+                'used' => $used[$provider->id]['daily'] ?? 0,
+                'owner_near' => $pressure['near'],
+                'owner_exhausted' => $pressure['exhausted'],
                 // Groq publishes per-model rate limits; unknown providers remain account-scoped.
                 'model_scoped' => $provider->preset === 'groq',
                 'keyless_near' => $provider->preset === 'kilo-free' && self::kiloHourlyUsage() >= 160,
@@ -346,7 +343,7 @@ final class ModelFabricGateway
      *
      * @param  list<array<string, mixed>>  $routes
      * @param  array<string, int>  $creditUsed
-     * @param  array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool}>  $limits
+     * @param  array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
      * @return list<array<string, mixed>>
      */
     private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits): array
@@ -360,7 +357,7 @@ final class ModelFabricGateway
             $used = $creditUsed[$providerId] ?? 0;
             $limit = $limits[$providerId] ?? null;
             $nearCreditCap = ($route['cost_class'] ?? 'free') === 'credit-limited' && $cap > 0 && $used * 10 >= $cap * 8;
-            if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearDailyCap($limit)
+            if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearOwnerCap($limit)
                 || $this->nearLimit($providerId, (string) $route['model'], (bool) ($limit['model_scoped'] ?? false))) {
                 $near[] = $route;
             } else {
@@ -402,10 +399,10 @@ final class ModelFabricGateway
         return [...$first, ...$rest];
     }
 
-    /** @param  array{priority: int, cap: ?int, used: int}|null  $limit */
-    private function nearDailyCap(?array $limit): bool
+    /** @param  array{owner_near: bool}|null  $limit */
+    private function nearOwnerCap(?array $limit): bool
     {
-        return $limit !== null && $limit['cap'] !== null && $limit['cap'] > 0 && $limit['used'] * 10 >= $limit['cap'] * 8;
+        return $limit['owner_near'] ?? false;
     }
 
     /**
@@ -423,18 +420,9 @@ final class ModelFabricGateway
             || $this->dailyQuotaExhausted($provider->id, $model, $provider->preset === 'groq')) {
             return false;
         }
-        if ($provider->daily_request_cap !== null) {
-            $used = AiModelRequest::query()
-                ->where('organization_id', $provider->organization_id)
-                ->where('ai_provider_id', $provider->id)
-                ->where('created_at', '>=', now()->utc()->startOfDay())
-                ->count();
-            if ($used >= (int) $provider->daily_request_cap) {
-                return false;
-            }
-        }
+        $usage = ModelFabricOwnerQuota::usage($provider->organization_id, $provider->id);
 
-        return true;
+        return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['exhausted'] === null;
     }
 
     /** Unix time until which the provider is skipped, or null when it may be used. */
@@ -668,8 +656,10 @@ final class ModelFabricGateway
                 ->where('organization_id', $organizationId)
                 ->where('ai_provider_id', $providerId)
                 ->where('created_at', '>=', now()->utc()->startOfDay());
-            if ($provider->daily_request_cap !== null && (clone $today)->count() >= (int) $provider->daily_request_cap) {
-                return $deny('daily_cap_reached');
+            $usage = ModelFabricOwnerQuota::usage($organizationId, $providerId);
+            $exhausted = ModelFabricOwnerQuota::pressure($provider, $usage[$providerId] ?? null)['exhausted'];
+            if ($exhausted !== null) {
+                return $deny($exhausted);
             }
             if (($current['cost_class'] ?? 'free') === 'credit-limited') {
                 $cap = $this->sharedCreditCap($organizationId, $providerId, (int) ($current['credit_daily_cap'] ?? 0));
