@@ -218,7 +218,7 @@ jobs:
       - name: Retain only the two dependency files and resolution evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: laravel-13.46.0-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          name: laravel-13.46.0-source-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ steps.resolve.outputs.artifact_dir }}/composer.json
             ${{ steps.resolve.outputs.artifact_dir }}/composer.lock
@@ -227,3 +227,82 @@ jobs:
           if-no-files-found: error
           include-hidden-files: false
           overwrite: false
+
+  publish_audited_blobs:
+    name: Publish verified composer blobs without moving Git refs
+    needs: [resolve]
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'kmjtechno/kmj-main-platform' &&
+      github.ref == 'refs/heads/fix/p0-laravel-security-resolver-20261204'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download only current-run audited source artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: laravel-13.46.0-source-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kmj-laravel-audited
+      - name: Publish only exact audited content-addressed blobs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import base64, hashlib, json, os, urllib.request
+          from pathlib import Path
+          directory=Path(os.environ['RUNNER_TEMP'])/'kmj-laravel-audited'
+          names={'composer.json':'apps/platform/composer.json',
+                 'composer.lock':'apps/platform/composer.lock'}
+          if {p.name for p in directory.iterdir()}!=set(names)|{'resolution-evidence.json'}:
+              raise SystemExit('AUDITED_ARTIFACT_FILES_MISMATCH')
+          evidence=json.loads((directory/'resolution-evidence.json').read_bytes())
+          if (evidence.get('schema')!='kmj-laravel-security-resolution-v1'
+              or evidence.get('scope')!='SOURCE ONLY; requires review, import and existing CI gates'
+              or evidence.get('repository')!='kmjtechno/kmj-main-platform'
+              or evidence.get('source_sha')!=os.environ['GITHUB_SHA']
+              or evidence.get('target')!={'package':'laravel/framework',
+                   'requirement':'^13.46.0','version':'v13.46.0',
+                   'source_reference':'7129f8a374a0fa604800440050edb827a3d9113e'}
+              or set(evidence.get('checks',{}).values())!={'PASS'}
+              or set(evidence.get('files',{}))!=set(names.values())):
+              raise SystemExit('AUDITED_PROVENANCE_REFUSED')
+          baselines={'composer.json':'4940a0e2df5e6c410eadee0779c8191d878dcf1b',
+                     'composer.lock':'520e282534bb0acfec9a49a94b1f1eb610f4b944'}
+          doc=json.loads((directory/'composer.json').read_bytes())
+          lock=json.loads((directory/'composer.lock').read_bytes())
+          pkgs={p['name']:p['version'] for p in lock['packages']}
+          required={'laravel/framework':'v13.46.0',
+                    'spomky-labs/pki-framework':'1.6.4',
+                    'web-auth/webauthn-lib':'5.3.18'}
+          if (doc.get('name')!='kmjtechno/kmj-main-platform'
+              or doc['require']['laravel/framework']!='^13.46.0'
+              or any(pkgs.get(n)!=v for n,v in required.items())
+              or pkgs.get('spomky-labs/cbor-php') not in ('3.4.3','3.5.0')):
+              raise SystemExit('AUDITED_PACKAGE_VERSIONS_REFUSED')
+          for name,path in names.items():
+              raw=(directory/name).read_bytes();h=evidence['files'][path]
+              gitblob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+              if (h['original_git_blob']!=baselines[name]
+                  or h['result_git_blob']!=gitblob
+                  or h['result_sha256']!=hashlib.sha256(raw).hexdigest()):
+                  raise SystemExit('AUDITED_BLOB_DIGEST_REFUSED')
+              payload=json.dumps({'content':base64.b64encode(raw).decode(),
+                                  'encoding':'base64'}).encode()
+              url='https://api.github.com/repos/kmjtechno/kmj-main-platform/git/blobs'
+              req=urllib.request.Request(url,data=payload,method='POST',headers={
+                  'Authorization':'Bearer '+os.environ['GITHUB_TOKEN'],
+                  'Accept':'application/vnd.github+json',
+                  'X-GitHub-Api-Version':'2022-11-28',
+                  'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  result=json.load(response)
+              if result.get('sha')!=gitblob:
+                  raise SystemExit('AUDITED_GITHUB_BLOB_IDENTITY_REFUSED')
+              print('AUDITED_SOURCE_BLOB_PUBLISHED=PASS '+path+' '+gitblob)
+          print('PUBLIC_RELEASE=NOT_REQUESTED; GIT_BRANCH_UNCHANGED=YES')
+          PY
