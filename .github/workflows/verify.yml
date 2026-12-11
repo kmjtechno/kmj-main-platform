@@ -38,6 +38,8 @@ jobs:
           python3 -B -m unittest tests.test_platform_verify_contract
       - name: Verify zero-extra-spend CodeBridge workflow contracts
         run: python3 -m unittest tests.test_codebridge_free_first_workflow_contract
+      - name: Verify free Actions spending efficiency invariants
+        run: python3 -m unittest tests.test_github_free_actions_budget_guards
       - name: Verify staging QA failure classification
         # Uses the existing Node runtime; no package installation or AI call.
         run: node --test ops/staging/browser-qa.test.mjs
