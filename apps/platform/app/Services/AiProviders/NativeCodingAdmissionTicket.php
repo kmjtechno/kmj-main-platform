@@ -142,7 +142,6 @@ final class NativeCodingAdmissionTicket
             'issued_at_ms' => $issued,
             'expires_at_ms' => $issued + self::TTL * 1000,
         ];
-
     }
 
     /** @return array{provider_id: string, model: string}|null */
