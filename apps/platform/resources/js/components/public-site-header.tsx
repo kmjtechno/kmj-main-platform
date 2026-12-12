@@ -10,6 +10,7 @@ import {
     LifeBuoy,
     Lightbulb,
     LogIn,
+    Mail,
     Menu,
     Phone,
     Search,
@@ -213,10 +214,19 @@ export default function PublicSiteHeader() {
                 >
                     {open ? <X /> : <Menu />}
                 </button>
-                <a className="kmj-header-phone" href="tel:+919200097888">
-                    <Phone aria-hidden="true" size={14} />
-                    <span>+91-9200097888</span>
-                </a>
+                <div className="kmj-header-contact">
+                    <a
+                        className="kmj-header-email"
+                        href="mailto:info@kmjtechno.com"
+                    >
+                        <Mail aria-hidden="true" size={14} />
+                        <span>info@kmjtechno.com</span>
+                    </a>
+                    <a className="kmj-header-phone" href="tel:+919200097888">
+                        <Phone aria-hidden="true" size={14} />
+                        <span>+91-9200097888</span>
+                    </a>
+                </div>
             </header>
         </>
     );

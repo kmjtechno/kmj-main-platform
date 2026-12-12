@@ -581,10 +581,16 @@
     height: 108px;
     padding-top: 32px;
 }
-.lock-header.kmj-public-header .kmj-header-phone {
+.lock-header.kmj-public-header .kmj-header-contact {
     position: absolute;
     top: 0;
-    right: clamp(12px, 3vw, 64px);
+    left: clamp(8px, 3vw, 64px);
+    right: clamp(8px, 3vw, 64px);
+    display: flex;
+    justify-content: flex-end;
+    gap: clamp(4px, 1.5vw, 20px);
+}
+.lock-header.kmj-public-header .kmj-header-contact a {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -595,11 +601,24 @@
     font-weight: 600;
     white-space: nowrap;
 }
-.lock-header.kmj-public-header .kmj-header-phone:hover {
+.lock-header.kmj-public-header .kmj-header-contact a:hover {
     color: #ff6a72;
 }
 @media (max-width: 1250px) {
     .lock-header.kmj-public-header {
         height: 97px;
+    }
+}
+
+@media (max-width: 420px) {
+    .lock-header.kmj-public-header .kmj-header-contact a {
+        font-size: 11px;
+        gap: 4px;
+        padding-inline: 2px;
+    }
+    .lock-header.kmj-public-header .kmj-header-contact svg {
+        flex-shrink: 0;
+        width: 12px;
+        height: 12px;
     }
 }
