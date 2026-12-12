@@ -574,3 +574,51 @@
             0 14px 30px -10px rgba(255, 20, 50, 0.7);
     }
 }
+
+/* Dedicated contact row keeps the number visible without squeezing the
+   existing account controls or primary navigation on narrow screens. */
+.lock-header.kmj-public-header {
+    height: 108px;
+    padding-top: 32px;
+}
+.lock-header.kmj-public-header .kmj-header-contact {
+    position: absolute;
+    top: 0;
+    left: clamp(8px, 3vw, 64px);
+    right: clamp(8px, 3vw, 64px);
+    display: flex;
+    justify-content: flex-end;
+    gap: clamp(4px, 1.5vw, 20px);
+}
+.lock-header.kmj-public-header .kmj-header-contact a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding-inline: 4px;
+    color: #f4f6fa;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.lock-header.kmj-public-header .kmj-header-contact a:hover {
+    color: #ff6a72;
+}
+@media (max-width: 1250px) {
+    .lock-header.kmj-public-header {
+        height: 97px;
+    }
+}
+
+@media (max-width: 420px) {
+    .lock-header.kmj-public-header .kmj-header-contact a {
+        font-size: 11px;
+        gap: 4px;
+        padding-inline: 2px;
+    }
+    .lock-header.kmj-public-header .kmj-header-contact svg {
+        flex-shrink: 0;
+        width: 12px;
+        height: 12px;
+    }
+}

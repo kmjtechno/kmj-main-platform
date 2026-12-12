@@ -59,3 +59,15 @@ for (const [name, before, after] of [
         );
     });
 }
+
+void test('public header exposes the owner-approved click-to-call contact', () => {
+    assert.match(header, /href="tel:\+919200097888"/);
+    assert.match(header, /<span>\+91-9200097888<\/span>/);
+    assert.match(header, /className="kmj-header-phone"/);
+});
+
+void test('public header exposes the owner-approved email contact', () => {
+    assert.match(header, /href="mailto:info@kmjtechno\.com"/);
+    assert.match(header, /<span>info@kmjtechno\.com<\/span>/);
+    assert.match(header, /className="kmj-header-email"/);
+});
