@@ -202,6 +202,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Regression covers disabling purchases and retirement after a valid request, preserving existing order history. Exact-head CI, review and staging verification remain required.',
     },
     {
+        id: 'cloudos-paid-term-contract-20261208',
+        title: 'Licensing: bounded CloudOS paid billing term calculation',
+        state: 'active',
+        detail: 'SOURCE ONLY: calculate a proposed calendar monthly or annual CloudOS term from exact plan and quote facts, clamped month-end in IST. Reject unsupported quantities and periods. No entitlement or license mutation.',
+        evidence:
+            'Unit regressions cover month-end, leap year, quote mismatch and unsupported terms. Effective start, paid authorization and native signing integration remain gated; CI and owner review required.',
+    },
+    {
         id: 'owner-approved-immutable-order-quote-20261208',
         title: 'Commerce: immutable owner-approved quote and exact payment total',
         state: 'active',
