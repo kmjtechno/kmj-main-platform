@@ -28,8 +28,19 @@ final class NativeOpenRouterAdmission
     /** @param list<string> $approvedHosts */
     public function remainingRequests(string $baseUrl, string $apiKey, array $approvedHosts, string $model): int
     {
+        return $this->verifiedQuota($baseUrl, $apiKey, $approvedHosts, $model)['remaining'] ?? 0;
+    }
+
+    /**
+     * Provider-reported account quota, shared across this account's free models.
+     *
+     * @param list<string> $approvedHosts
+     * @return array{limit: int, remaining: int}|null
+     */
+    public function verifiedQuota(string $baseUrl, string $apiKey, array $approvedHosts, string $model): ?array
+    {
         if ($baseUrl !== self::BASE || ! self::validModel($model) || ! defined('CURLOPT_RESOLVE')) {
-            return 0;
+            return null;
         }
 
         try {
@@ -40,7 +51,7 @@ final class NativeOpenRouterAdmission
             ])->withToken($apiKey)->acceptJson()->timeout(10)->connectTimeout(5);
             $key = $client->get(self::BASE.'/key');
             if ($key->status() !== 200 || strlen($key->body()) > 65536 || ! self::accountEligible($key->json('data'))) {
-                return 0;
+                return null;
             }
             // The catalog must also confirm a current zero-retention route.
             // A zero-priced model without a ZDR endpoint cannot qualify for
@@ -48,13 +59,32 @@ final class NativeOpenRouterAdmission
             // selector's independent zero-price and ZDR restrictions intact.
             $catalog = $client->get(self::BASE.'/models', ['max_price' => 0, 'zdr' => 'true']);
             if ($catalog->status() !== 200 || strlen($catalog->body()) > 8000000) {
-                return 0;
+                return null;
             }
 
-            return self::modelEligible($catalog->json('data'), $model) ? (int) $key->json('data.free_model_daily_requests.remaining') : 0;
+            return self::modelEligible($catalog->json('data'), $model) ? [
+                'limit' => (int) $key->json('data.free_model_daily_requests.limit'),
+                'remaining' => (int) $key->json('data.free_model_daily_requests.remaining'),
+            ] : null;
         } catch (ConnectionException|InvalidArgumentException) {
-            return 0;
+            return null;
         }
+    }
+
+    /**
+     * Reserve the last five percent for in-flight work and prefer a different
+     * independently eligible account at twenty percent remaining. Integer
+     * division avoids rounding up the threshold for small quota windows.
+     *
+     * @param array{limit: int, remaining: int} $quota
+     */
+    public static function quotaPressure(array $quota): string
+    {
+        if ($quota['remaining'] <= intdiv($quota['limit'], 20)) {
+            return 'reserve';
+        }
+
+        return $quota['remaining'] <= intdiv($quota['limit'], 5) ? 'near' : 'normal';
     }
 
     public static function accountEligible(mixed $account): bool
