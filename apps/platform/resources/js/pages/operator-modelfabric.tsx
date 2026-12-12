@@ -688,10 +688,9 @@ export default function OperatorModelFabric({
         ruleNote.trim().length >= 10 &&
         ruleConfirmed;
     const hint = selected ? PRICING_HINTS[selected.preset] : undefined;
-    const isExactOpenRouterFree = (id: string) =>
-        /^[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free$/.test(
-            id,
-        );
+    const exactFreeModelPattern =
+        /^[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free$/;
+    const isExactOpenRouterFree = (id: string) => exactFreeModelPattern.test(id);
     const modelKnown =
         !!selected?.discovered_models.includes(model) &&
         (!isOpenRouter || isExactOpenRouterFree(model));
@@ -726,10 +725,15 @@ export default function OperatorModelFabric({
         (!isOpenRouter || costClass === 'free') &&
         (costClass === 'free' || (Number(creditCap) >= 1 && creditAttested));
 
-    const listedModels = (selected?.discovered_models ?? []).slice(0, 200);
+    const discoveredModels = selected?.discovered_models ?? [];
+    const eligibleModels = isOpenRouter
+        ? discoveredModels.filter(isExactOpenRouterFree)
+        : discoveredModels;
+    const listedModels = eligibleModels.slice(0, 200);
     const bulkModels = picked
         .filter((id) => listedModels.includes(id))
         .slice(0, 50);
+    const showBulk = isAllowlist && listedModels.length > 1;
     const canBulk =
         canManage &&
         isAllowlist &&
@@ -1804,20 +1808,9 @@ export default function OperatorModelFabric({
                                         autoComplete="off"
                                     />
                                     <datalist id="modelfabric-models">
-                                        {(
-                                            selected?.discovered_models ?? []
-                                        )
-                                            .filter(
-                                                (id) =>
-                                                    !isOpenRouter ||
-                                                    isExactOpenRouterFree(id),
-                                            )
-                                            .map((name) => (
-                                                <option
-                                                    key={name}
-                                                    value={name}
-                                                />
-                                            ))}
+                                        {eligibleModels.map((name) => (
+                                            <option key={name} value={name} />
+                                        ))}
                                     </datalist>
                                     {model !== '' && !modelKnown ? (
                                         <span className="text-xs text-amber-600 dark:text-amber-300">
@@ -2002,7 +1995,7 @@ export default function OperatorModelFabric({
                                         model serve the coding worker.
                                     </p>
                                 </fieldset>
-                                {isAllowlist && listedModels.length > 1 ? (
+                                {showBulk ? (
                                     <fieldset className="text-sm md:col-span-2">
                                         <legend className="font-medium">
                                             Approve several at once (tick only
@@ -2062,7 +2055,7 @@ export default function OperatorModelFabric({
                                     >
                                         Save approval
                                     </button>
-                                    {isAllowlist && listedModels.length > 1 ? (
+                                    {showBulk ? (
                                         <button
                                             type="button"
                                             className={primaryButton}
