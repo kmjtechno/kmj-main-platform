@@ -50,59 +50,99 @@ final class NativeCodingAdmissionTicket
                 $normal[] = [$provider, $model];
             }
         }
-        // Choose the next eligible route BEFORE issuing a request-bound ticket.
-        // Never replay source after a dispatched or uncertain private request.
-        foreach (array_slice([...$normal, ...$near], 0, self::MAX_CANDIDATES) as [$provider, $model]) {
-            $remaining = $this->admission->remainingRequests($provider->base_url, $provider->api_key, $this->manager->approvedHosts(), $model);
-            // A positive remainingRequests is returned ONLY after the fixed
-            // authenticated OpenRouter account/no-usage/quota checks AND exact
-            // all-zero-priced :free catalog match pass. Re-read consent after
-            // the network proof and recheck the local cap before issuing.
-            $fresh = $token->fresh();
-            if ($remaining <= 0 || $fresh === null || ! $fresh->isUsable()
-                || ! $fresh->private_source || $fresh->organization_id !== $token->organization_id
-                || ! $this->gateway->nativePreflightAllowed($provider, $model)) {
-                continue;
+        // The account quota is shared across its models. Give distinct provider
+        // connections a chance within the bounded probe budget before trying
+        // another model from the same connection.
+        $first = [];
+        $rest = [];
+        $seen = [];
+        foreach ([...$normal, ...$near] as [$provider, $model]) {
+            if (isset($seen[$provider->id])) {
+                $rest[] = [$provider, $model];
+            } else {
+                $first[] = [$provider, $model];
+                $seen[$provider->id] = true;
             }
-            $ticket = Str::random(64);
-            $issued = (int) floor(microtime(true) * 1000);
-            // A successful cache write binds the token, organization, exact
-            // request and one native route. Never attest an unstored ticket.
-            if (! Cache::add($this->key($ticket), [
-                'token_id' => $fresh->id,
-                'organization_id' => $fresh->organization_id,
-                'digest' => $digest,
-                'provider_id' => $provider->id,
-                'model' => $model,
-                'expires_at' => $issued + self::TTL * 1000,
-            ], self::TTL)) {
-                return null;
-            }
-
-            return [
-                'source' => 'kmj_native_provider_admission',
-                // These are the server's positive, request-time admission
-                // facts, not assertions derived from catalog counts or a
-                // caller's ticket. The consumed nativeRoute selects only
-                // this provider/model and the strict adapter disables paid
-                // fallback. Dispatch must still reverify price/quota/consent.
-                'route_model' => 'modelfabric-auto',
-                'route_kind' => 'verified-free-cloud',
-                'account_no_charge_verified' => true,
-                'exact_route_binding_verified' => true,
-                'no_paid_fallback' => true,
-                'private_source_approved' => true,
-                'input_price_usd_per_token' => 0,
-                'output_price_usd_per_token' => 0,
-                'request_digest' => $digest,
-                'ticket' => $ticket,
-                'requests_remaining' => $remaining,
-                'issued_at_ms' => $issued,
-                'expires_at_ms' => $issued + self::TTL * 1000,
-            ];
         }
 
-        return null;
+        // Choose BEFORE issuing a request-bound ticket. Do not retry private
+        // source after a dispatched or uncertain request.
+        $fallback = null;
+        $selected = null;
+        $pressured = [];
+        foreach (array_slice([...$first, ...$rest], 0, self::MAX_CANDIDATES) as [$provider, $model]) {
+            if (isset($pressured[$provider->id])) {
+                continue;
+            }
+            $quota = $this->admission->verifiedQuota($provider->base_url, $provider->api_key, $this->manager->approvedHosts(), $model);
+            if ($quota === null || ! $this->gateway->nativePreflightAllowed($provider, $model)) {
+                continue;
+            }
+            $pressure = NativeOpenRouterAdmission::quotaPressure($quota);
+            if ($pressure === 'reserve') {
+                $pressured[$provider->id] = true;
+
+                continue;
+            }
+            if ($pressure === 'near' || $this->gateway->nativeQuotaNear($provider, $model)) {
+                $fallback ??= [$provider, $model, $quota['remaining']];
+                $pressured[$provider->id] = true;
+
+                continue;
+            }
+            $selected = [$provider, $model, $quota['remaining']];
+            break;
+        }
+        $selected ??= $fallback;
+        if ($selected === null) {
+            return null;
+        }
+        [$provider, $model, $remaining] = $selected;
+        // Consent and the local reservation policy must still hold after all
+        // read-only probes, including when the near-quota fallback is selected.
+        $fresh = $token->fresh();
+        if ($fresh === null || ! $fresh->isUsable() || ! $fresh->private_source
+            || $fresh->organization_id !== $token->organization_id
+            || ! $this->gateway->nativePreflightAllowed($provider, $model)) {
+            return null;
+        }
+        $ticket = Str::random(64);
+        $issued = (int) floor(microtime(true) * 1000);
+        // A successful cache write binds the token, organization, exact
+        // request and one native route. Never attest an unstored ticket.
+        if (! Cache::add($this->key($ticket), [
+            'token_id' => $fresh->id,
+            'organization_id' => $fresh->organization_id,
+            'digest' => $digest,
+            'provider_id' => $provider->id,
+            'model' => $model,
+            'expires_at' => $issued + self::TTL * 1000,
+        ], self::TTL)) {
+            return null;
+        }
+
+        return [
+            'source' => 'kmj_native_provider_admission',
+            // These are the server's positive, request-time admission
+            // facts, not assertions derived from catalog counts or a
+            // caller's ticket. The consumed nativeRoute selects only
+            // this provider/model and the strict adapter disables paid
+            // fallback. Dispatch must still reverify price/quota/consent.
+            'route_model' => 'modelfabric-auto',
+            'route_kind' => 'verified-free-cloud',
+            'account_no_charge_verified' => true,
+            'exact_route_binding_verified' => true,
+            'no_paid_fallback' => true,
+            'private_source_approved' => true,
+            'input_price_usd_per_token' => 0,
+            'output_price_usd_per_token' => 0,
+            'request_digest' => $digest,
+            'ticket' => $ticket,
+            'requests_remaining' => $remaining,
+            'issued_at_ms' => $issued,
+            'expires_at_ms' => $issued + self::TTL * 1000,
+        ];
+
     }
 
     /** @return array{provider_id: string, model: string}|null */
