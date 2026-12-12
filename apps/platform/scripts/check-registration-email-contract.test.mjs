@@ -170,14 +170,22 @@ void test('owner mail profile preserves legacy routing separation', () => {
         'app/Http/Controllers/OwnerNativeSmtpController.php',
     );
     const settingsUi = read('resources/js/pages/operator-mail-smtp.tsx');
+    const nativeProfile = read('app/Services/Mail/NativeSmtpProfile.php');
     const ownerRequired = [
         "'native' => 'kmj_native_mail'",
         'native_smtps',
-        'kmj_external_delivery_verified',
-        'mail.kmjtechno.com',
+        'NativeSmtpProfile::ready',
     ];
     for (const item of ownerRequired) {
         assert.ok(owner.includes(item), item);
+    }
+    assert.ok(readiness.includes('NativeSmtpProfile::ready'));
+    for (const item of [
+        'kmj_external_delivery_verified',
+        'mail.kmjtechno.com',
+        "'verify_peer' => true",
+    ]) {
+        assert.ok(nativeProfile.includes(item), item);
     }
     assert.ok(controller.includes('in:loopback,brevo,native'));
     assert.ok(settingsUi.includes('native_ready'));

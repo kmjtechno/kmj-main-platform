@@ -54,32 +54,8 @@ final class OwnerNativeSmtpSettings
         // Do not tie it to the transactional MAIL_MAILER, which may still be
         // log-only, nor silently fall back to legacy loopback/Brevo.
         if ($profile === 'native') {
-            $mail = config('mail.mailers.kmj_native_mail');
-            $login = is_array($mail) ? ($mail['username'] ?? null) : null;
-            $password = is_array($mail) ? ($mail['password'] ?? null) : null;
-            $from = strtolower((string) config('mail.from.address', ''));
-
             return config('services.kmj_native_external_mail.transport') === 'native_smtps'
-                && is_array($mail)
-                && ($mail['transport'] ?? null) === 'smtp'
-                && ($mail['scheme'] ?? null) === 'smtps'
-                && ($mail['host'] ?? null) === 'mail.kmjtechno.com'
-                && ($mail['port'] ?? null) === 465
-                && ($mail['timeout'] ?? null) === 10
-                && ($mail['local_domain'] ?? null) === 'kmjtechno.com'
-                && ($mail['url'] ?? null) === null
-                && ($mail['verify_peer'] ?? true) === true
-                && ($mail['kmj_requires_credentials'] ?? false) === true
-                && ($mail['kmj_required_host'] ?? null) === 'mail.kmjtechno.com'
-                && ($mail['kmj_required_sender_domain'] ?? null) === 'kmjtechno.com'
-                && ($mail['kmj_activation_confirmed'] ?? false) === true
-                && ($mail['kmj_requires_external_delivery_proof'] ?? false) === true
-                && ($mail['kmj_external_delivery_verified'] ?? false) === true
-                && is_string($login) && filter_var($login, FILTER_VALIDATE_EMAIL) !== false
-                && str_ends_with(strtolower($login), '@kmjtechno.com')
-                && is_string($password) && strlen($password) >= 15
-                && filter_var($from, FILTER_VALIDATE_EMAIL) !== false
-                && str_ends_with($from, '@kmjtechno.com');
+                && NativeSmtpProfile::ready(config('mail.mailers.kmj_native_mail'), config('mail.from.address'));
         }
 
         if (config('services.kmj_native_external_mail.transport') !== 'loopback_smtp'

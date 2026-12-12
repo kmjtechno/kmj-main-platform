@@ -15,6 +15,7 @@ use App\Services\Mail\OwnerNativeSmtpSettings;
 use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\Mailer;
 use Illuminate\Mail\MailManager;
 use Illuminate\Mail\Transport\ArrayTransport;
@@ -484,6 +485,80 @@ final class NativeExternalMailFlowTest extends TestCase
             'delivery_state' => 'failed',
             'delivery_error_code' => 'transport_receipt_missing',
             'transport_accepted_at' => null,
+        ]);
+    }
+
+    public function test_uncertain_smtp_exception_remains_non_retryable_and_never_duplicates(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('recipient@example.net'))
+            ->assertRedirect('/operator/mail?folder=sent');
+
+        $messageId = (int) DB::table('kmj_mail_messages')->value('id');
+        self::assertGreaterThan(0, $messageId);
+        // A lost final SMTP response could happen after MTA acceptance.
+        // An exception must NOT convert this into a retryable failed row.
+        Mail::shouldReceive('mailer')->once()->with('kmj_native_loopback')
+            ->andThrow(new \RuntimeException('synthetic unknown SMTP commit'));
+
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $messageId,
+            'delivery_state' => 'submitting',
+            'delivery_error_code' => 'transport_outcome_unknown',
+            'transport_accepted_at' => null,
+        ]);
+        self::assertNotNull(DB::table('kmj_mail_messages')
+            ->where('id', $messageId)->value('transport_attempted_at'));
+        $this->assertDatabaseHas('operator_action_audits', [
+            'action' => 'kmj_mail_transport_uncertain',
+            'outcome' => 'manual_reconciliation_required',
+        ]);
+
+        // Re-delivery of the same queued job must be a no-op.
+        $this->runQueuedJob();
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $messageId, 'delivery_state' => 'submitting',
+            'delivery_error_code' => 'transport_outcome_unknown',
+        ]);
+        self::assertSame(1, DB::table('operator_action_audits')
+            ->where('action', 'kmj_mail_transport_uncertain')->count());
+    }
+
+    public function test_mta_acceptance_does_not_override_concurrent_delivery_status(): void
+    {
+        $owner = $this->owner();
+        $this->activateOutbound();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail/send-external', $this->payload('recipient@example.net'))
+            ->assertRedirect('/operator/mail?folder=sent');
+
+        $messageId = (int) DB::table('kmj_mail_messages')->value('id');
+        self::assertGreaterThan(0, $messageId);
+        // Synthetic race during real in-memory mailer's MessageSent event:
+        // the SMTP transport returned a receipt, but a competing status
+        // update took precedence before our compare-and-swap can commit.
+        app('events')->listen(MessageSent::class, static function () use ($messageId): void {
+            DB::table('kmj_mail_messages')->where('id', $messageId)
+                ->where('delivery_state', 'submitting')
+                ->update(['delivery_state' => 'blocked']);
+        });
+
+        $transport = $this->useReceiptMailer();
+        $this->runQueuedJob();
+        self::assertCount(1, $transport->messages());
+        $this->assertDatabaseHas('kmj_mail_messages', [
+            'id' => $messageId,
+            'delivery_state' => 'blocked',
+            'transport_accepted_at' => null,
+        ]);
+        self::assertSame(0, DB::table('operator_action_audits')
+            ->where('action', 'kmj_mail_mta_accepted')->count());
+        $this->assertDatabaseHas('operator_action_audits', [
+            'action' => 'kmj_mail_transport_uncertain',
+            'outcome' => 'manual_reconciliation_required',
         ]);
     }
 

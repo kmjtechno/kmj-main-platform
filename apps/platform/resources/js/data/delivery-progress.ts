@@ -71,7 +71,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: the Main Platform has a separate owner-gated KMJ native SMTPS transport for mail.kmjtechno.com:465. Both registration and owner/staff external mail require explicit activation and independent recipient-delivery evidence. Existing Postfix and Brevo profiles remain isolated; old queued submissions are never rerouted automatically. Native public listeners are NOT active.',
         evidence:
-            'PR candidate for native registration, owner/staff SMTP admin and source-only tests; exact-head CI, independent review, signed Elite certificate and public port-25 cutover, mailbox history/queue reconciliation, real external SMTP receipts, and guarded Platform production release still required. Existing public mail services and DNS remain untouched.',
+            'PR #1441 consolidates exact owner and registration native SMTPS readiness through a single shared server-side profile, refusing fallback wrappers and TLS/host overrides. The first exact-head CI run is BLOCKED by pre-existing Laravel 13.44.1 Composer security advisories (patched >=13.45.0) and missing delivery-progress evidence; this milestone addresses the latter only. Fresh CI, independently reviewed Composer lock update, independent approval, Elite native TLS, external recipient receipts and guarded Platform release remain required. Existing public mail services and DNS remain untouched.',
     },
     {
         id: 'cloudos-paid-order-evidence-20261208',

@@ -46,6 +46,13 @@ final class RegistrationMailReadiness
             return false;
         }
 
+        if ($name === 'kmj_native_mail') {
+            // Native SMTP must be the sole transactional route, never a
+            // child of a failover or round-robin transport.
+            return count($seen) === 1
+                && NativeSmtpProfile::ready($mailer, Config::get('mail.from.address'));
+        }
+
         $transport = $mailer['transport'] ?? null;
 
         if (! is_string($transport)) {

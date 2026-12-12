@@ -90,6 +90,8 @@ return [
             'kmj_requires_external_delivery_proof' => true,
             'kmj_external_delivery_verified' => env('KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false),
             'kmj_activation_confirmed' => env('KMJ_NATIVE_MAIL_ACTIVATED', false),
+            'verify_peer' => true,
+            'url' => null,
         ],
 
         'kmj_billionmail' => [
