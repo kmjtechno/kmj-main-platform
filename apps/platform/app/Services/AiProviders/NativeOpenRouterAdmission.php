@@ -34,7 +34,7 @@ final class NativeOpenRouterAdmission
     /**
      * Provider-reported account quota, shared across this account's free models.
      *
-     * @param list<string> $approvedHosts
+     * @param  list<string>  $approvedHosts
      * @return array{limit: int, remaining: int}|null
      */
     public function verifiedQuota(string $baseUrl, string $apiKey, array $approvedHosts, string $model): ?array
@@ -62,10 +62,14 @@ final class NativeOpenRouterAdmission
                 return null;
             }
 
-            return self::modelEligible($catalog->json('data'), $model) ? [
+            if (! self::modelEligible($catalog->json('data'), $model)) {
+                return null;
+            }
+
+            return [
                 'limit' => (int) $key->json('data.free_model_daily_requests.limit'),
                 'remaining' => (int) $key->json('data.free_model_daily_requests.remaining'),
-            ] : null;
+            ];
         } catch (ConnectionException|InvalidArgumentException) {
             return null;
         }
@@ -76,7 +80,7 @@ final class NativeOpenRouterAdmission
      * independently eligible account at twenty percent remaining. Integer
      * division avoids rounding up the threshold for small quota windows.
      *
-     * @param array{limit: int, remaining: int} $quota
+     * @param  array{limit: int, remaining: int}  $quota
      */
     public static function quotaPressure(array $quota): string
     {
