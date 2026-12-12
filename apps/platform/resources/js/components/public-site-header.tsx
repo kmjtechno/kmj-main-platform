@@ -11,6 +11,7 @@ import {
     Lightbulb,
     LogIn,
     Menu,
+    Phone,
     Search,
     UserPlus,
     X,
@@ -212,6 +213,10 @@ export default function PublicSiteHeader() {
                 >
                     {open ? <X /> : <Menu />}
                 </button>
+                <a className="kmj-header-phone" href="tel:+919200097888">
+                    <Phone aria-hidden="true" size={14} />
+                    <span>+91-9200097888</span>
+                </a>
             </header>
         </>
     );

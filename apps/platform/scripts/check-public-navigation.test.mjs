@@ -59,3 +59,9 @@ for (const [name, before, after] of [
         );
     });
 }
+
+void test('public header exposes the owner-approved click-to-call contact', () => {
+    assert.match(header, /href="tel:\+919200097888"/);
+    assert.match(header, /<span>\+91-9200097888<\/span>/);
+    assert.match(header, /className="kmj-header-phone"/);
+});
