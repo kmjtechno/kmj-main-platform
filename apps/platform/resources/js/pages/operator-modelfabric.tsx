@@ -634,9 +634,11 @@ export default function OperatorModelFabric({
     plans,
 }: Props) {
     const { errors } = usePage().props as { errors?: Record<string, string> };
-    const allowlistProviders = providers.filter(
-        (provider) => provider.free_tier === 'allowlist',
-    );
+    const supportsExactEvidence = (provider: Provider) =>
+        provider.free_tier === 'allowlist' ||
+        (provider.preset === 'openrouter' &&
+            provider.free_tier === 'model-suffix');
+    const evidenceProviders = providers.filter(supportsExactEvidence);
     const [tab, setTab] = useState<Tab>(
         newToken ? 'tokens' : initialTab === 'start' ? 'providers' : initialTab,
     );
@@ -648,7 +650,7 @@ export default function OperatorModelFabric({
     const [workflow, setWorkflow] = useState<'chat' | 'coding'>('chat');
     const [copied, setCopied] = useState(false);
     const [providerId, setProviderId] = useState(
-        allowlistProviders[0]?.id ?? '',
+        evidenceProviders[0]?.id ?? '',
     );
     const [model, setModel] = useState('');
     const [url, setUrl] = useState('');
@@ -664,6 +666,8 @@ export default function OperatorModelFabric({
     const [creditAttested, setCreditAttested] = useState(false);
     const [picked, setPicked] = useState<string[]>([]);
     const selected = providers.find((provider) => provider.id === providerId);
+    const isOpenRouter = selected?.preset === 'openrouter';
+    const isAllowlist = selected?.free_tier === 'allowlist';
     const [rulePattern, setRulePattern] = useState('');
     const [ruleUrl, setRuleUrl] = useState('');
     const [ruleNote, setRuleNote] = useState('');
@@ -677,14 +681,20 @@ export default function OperatorModelFabric({
     });
     const canRule =
         canManage &&
-        !!selected &&
+        isAllowlist &&
         rulePattern.includes('*') &&
         rulePattern.split('*')[0].length >= 10 &&
         ruleUrl.startsWith('https://') &&
         ruleNote.trim().length >= 10 &&
         ruleConfirmed;
     const hint = selected ? PRICING_HINTS[selected.preset] : undefined;
-    const modelKnown = !!selected?.discovered_models.includes(model);
+    const isExactOpenRouterFree = (id: string) =>
+        /^[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free$/.test(
+            id,
+        );
+    const modelKnown =
+        !!selected?.discovered_models.includes(model) &&
+        (!isOpenRouter || isExactOpenRouterFree(model));
     const origin =
         typeof window === 'undefined'
             ? 'https://kmjtechno.com'
@@ -713,6 +723,7 @@ export default function OperatorModelFabric({
         url.startsWith('https://') &&
         note.trim().length >= 10 &&
         confirmed &&
+        (!isOpenRouter || costClass === 'free') &&
         (costClass === 'free' || (Number(creditCap) >= 1 && creditAttested));
 
     const listedModels = (selected?.discovered_models ?? []).slice(0, 200);
@@ -721,6 +732,7 @@ export default function OperatorModelFabric({
         .slice(0, 50);
     const canBulk =
         canManage &&
+        isAllowlist &&
         costClass === 'free' &&
         bulkModels.length > 0 &&
         url.startsWith('https://') &&
@@ -968,6 +980,7 @@ export default function OperatorModelFabric({
                 valid_days: days,
                 data_handling: handling,
                 capabilities: caps,
+                attest_pricing: confirmed,
                 cost_class: costClass,
                 ...(costClass === 'credit-limited'
                     ? {
@@ -1292,7 +1305,7 @@ export default function OperatorModelFabric({
                                         />
                                     </details>
                                     {canManage &&
-                                    provider.free_tier === 'allowlist' ? (
+                                    supportsExactEvidence(provider) ? (
                                         <button
                                             type="button"
                                             className={ghostButton}
@@ -1731,7 +1744,7 @@ export default function OperatorModelFabric({
                                 </p>
                             </div>
                         ) : null}
-                        {canManage && allowlistProviders.length > 0 ? (
+                        {canManage && evidenceProviders.length > 0 ? (
                             <form
                                 className="grid gap-4 md:grid-cols-2"
                                 onSubmit={(event) => {
@@ -1753,9 +1766,12 @@ export default function OperatorModelFabric({
                                             setRuleConfirmed(false);
                                             setCreditAttested(false);
                                             setPicked([]);
+                                            setCostClass('free');
+                                            setHandling('unknown');
+                                            setCaps(['chat']);
                                         }}
                                     >
-                                        {allowlistProviders.map((provider) => (
+                                        {evidenceProviders.map((provider) => (
                                             <option
                                                 key={provider.id}
                                                 value={provider.id}
@@ -1787,9 +1803,15 @@ export default function OperatorModelFabric({
                                     <datalist id="modelfabric-models">
                                         {(
                                             selected?.discovered_models ?? []
-                                        ).map((name) => (
-                                            <option key={name} value={name} />
-                                        ))}
+                                        )
+                                            .filter(
+                                                (id) =>
+                                                    !isOpenRouter ||
+                                                    isExactOpenRouterFree(id),
+                                            )
+                                            .map((name) => (
+                                                <option key={name} value={name} />
+                                            ))}
                                     </datalist>
                                     {model !== '' && !modelKnown ? (
                                         <span className="text-xs text-amber-600 dark:text-amber-300">
@@ -1894,7 +1916,10 @@ export default function OperatorModelFabric({
                                         <option value="free">
                                             Free tier (no cost)
                                         </option>
-                                        <option value="credit-limited">
+                                        <option
+                                            value="credit-limited"
+                                            disabled={isOpenRouter}
+                                        >
                                             Credit-limited (free credits that
                                             run out)
                                         </option>
@@ -2031,7 +2056,7 @@ export default function OperatorModelFabric({
                                     >
                                         Save approval
                                     </button>
-                                    {listedModels.length > 1 ? (
+                                    {isAllowlist && listedModels.length > 1 ? (
                                         <button
                                             type="button"
                                             className={primaryButton}
@@ -2065,7 +2090,7 @@ export default function OperatorModelFabric({
                         ) : (
                             <p className="text-sm">
                                 {canManage
-                                    ? 'Connect a provider with an allowlist tier (Groq, Gemini, Cerebras, Mistral, SambaNova, Hugging Face, NVIDIA, GitHub Models) and run Test connection first.'
+                                    ? 'Connect an allowlist provider or OpenRouter and run Test connection first.'
                                     : 'You can view approvals; managing them needs organization manager rights.'}
                             </p>
                         )}
@@ -2155,7 +2180,7 @@ export default function OperatorModelFabric({
                     </Card>
                 ) : null}
 
-                {tab === 'models' && allowlistProviders.length > 0 ? (
+                {tab === 'models' && isAllowlist ? (
                     <Card
                         id="auto-rules"
                         title="Auto-approve rule"

@@ -163,11 +163,20 @@ final class ModelFabricController extends Controller
             return back()->withErrors(['provider_id' => 'Provider not found.']);
         }
 
-        // Evidence can only describe a model the provider itself listed, and only where the preset
-        // has an owner-verified free allowlist. Providers with no free tier can never be unlocked here.
+        // OpenRouter needs exact-model evidence for native coding, even though
+        // its public free catalog is selected by suffix rather than an allowlist.
+        // This records owner evidence only; live admission still checks account,
+        // all pricing dimensions, quota and consent independently.
         $tier = $this->manager->presets()[$provider->preset]['free_tier'] ?? 'none';
-        if ($tier !== 'allowlist') {
-            return back()->withErrors(['model_id' => 'Evidence applies only to allowlist providers; this provider is '.$tier.'.']);
+        $openRouter = $provider->preset === 'openrouter' && $tier === 'model-suffix';
+        if ($tier !== 'allowlist' && ! $openRouter) {
+            return back()->withErrors(['model_id' => 'Evidence applies only to allowlist providers or exact OpenRouter free models; this provider is '.$tier.'.']);
+        }
+        if ($openRouter) {
+            if ($creditLimited || preg_match('/\A[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free\z/', $data['model_id']) !== 1) {
+                return back()->withErrors(['model_id' => 'OpenRouter approval requires an exact discovered :free model, not credits or an alias.']);
+            }
+            $request->validate(['attest_pricing' => ['accepted']]);
         }
         if (! in_array($data['model_id'], $provider->models_cache ?? [], true)) {
             return back()->withErrors(['model_id' => 'Model not in the last discovery. Run Test connection first.']);

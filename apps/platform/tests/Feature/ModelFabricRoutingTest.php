@@ -129,6 +129,42 @@ final class ModelFabricRoutingTest extends TestCase
         $this->assertSame(0, AiModelEvidence::query()->count());
     }
 
+    public function test_openrouter_exact_free_evidence_enables_private_route_planning_without_billing_attestation(): void
+    {
+        $provider = $this->provider('openrouter', ['vendor/model:free', 'vendor/model'], 'OpenRouter');
+        $input = $this->evidenceInput($provider, [
+            'model_id' => 'vendor/model:free',
+            'capabilities' => ['chat', 'code'],
+            'data_handling' => 'no-training-documented',
+            'attest_pricing' => true,
+        ]);
+
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', app(ModelFabricRouter::class)->plan($this->org, 'code', true, true)['status']);
+        $this->confirmed($this->owner)->post(self::BASE.'/evidence', $input)->assertSessionHasNoErrors();
+        $plan = app(ModelFabricRouter::class)->plan($this->org, 'code', true, true);
+        $this->assertSame('ROUTE_AVAILABLE', $plan['status']);
+        $this->assertSame(['vendor/model:free'], array_column($plan['routes'], 'model'));
+
+        $row = AiModelEvidence::query()->firstOrFail();
+        $this->confirmed($this->owner)->delete(self::BASE.'/evidence/'.$row->id)->assertSessionHasNoErrors();
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', app(ModelFabricRouter::class)->plan($this->org, 'code', true, true)['status']);
+    }
+
+    public function test_openrouter_approval_rejects_paid_alias_unknown_model_and_missing_attestation(): void
+    {
+        $provider = $this->provider('openrouter', ['vendor/model:free', 'vendor/model', 'openrouter/free'], 'OpenRouter');
+        foreach (['vendor/model', 'openrouter/free', 'vendor/unknown:free', 'vendor/*:free'] as $model) {
+            $this->confirmed($this->owner)->post(self::BASE.'/evidence', $this->evidenceInput($provider, [
+                'model_id' => $model,
+                'attest_pricing' => true,
+            ]))->assertSessionHasErrors('model_id');
+        }
+        $this->confirmed($this->owner)->post(self::BASE.'/evidence', $this->evidenceInput($provider, [
+            'model_id' => 'vendor/model:free',
+        ]))->assertSessionHasErrors('attest_pricing');
+        $this->assertSame(0, AiModelEvidence::query()->count());
+    }
+
     public function test_evidence_must_be_https_and_at_most_thirty_days(): void
     {
         $provider = $this->provider('groq', ['llama-free-1']);
