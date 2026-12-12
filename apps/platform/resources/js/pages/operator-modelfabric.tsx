@@ -690,7 +690,8 @@ export default function OperatorModelFabric({
     const hint = selected ? PRICING_HINTS[selected.preset] : undefined;
     const exactFreeModelPattern =
         /^[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free$/;
-    const isExactOpenRouterFree = (id: string) => exactFreeModelPattern.test(id);
+    const isExactOpenRouterFree = (id: string) =>
+        exactFreeModelPattern.test(id);
     const modelKnown =
         !!selected?.discovered_models.includes(model) &&
         (!isOpenRouter || isExactOpenRouterFree(model));
