@@ -118,7 +118,7 @@ jobs:
             'league/commonmark:2.10.12' \
             'spomky-labs/cbor-php:^3.4.3' \
             'spomky-labs/pki-framework:^1.6.4' \
-            'web-auth/webauthn-lib:^5.3.18' --with-all-dependencies \
+            'web-auth/webauthn-lib:5.3.19' --with-all-dependencies \
             --minimal-changes --no-install --no-progress
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             validate --strict --check-lock
@@ -177,6 +177,12 @@ jobs:
                   or commonmark[0]['source']['reference'] != commonmark_ref
                   or commonmark[0]['dist']['reference'] != commonmark_ref):
               raise SystemExit('Locked CommonMark differs from the official security release')
+          webauthn = [p for p in new_lock['packages'] if p['name'] == 'web-auth/webauthn-lib']
+          if (len(webauthn) != 1 or webauthn[0]['version'] != '5.3.19'
+                  or webauthn[0]['source']['url'] != 'https://github.com/web-auth/webauthn-lib.git'
+                  or webauthn[0]['source']['reference'] != '5fb645912480c0bb4d33b4c3fe5895dc97f83237'
+                  or webauthn[0]['dist']['reference'] != '5fb645912480c0bb4d33b4c3fe5895dc97f83237'):
+              raise SystemExit('Locked WebAuthn differs from the official tag')
           changes = []
           for section in ('packages', 'packages-dev'):
               old = {p['name']: p for p in old_lock.get(section, [])}
@@ -290,7 +296,7 @@ jobs:
           required={'laravel/framework':'v13.46.0',
                     'league/commonmark':'2.10.12',
                     'spomky-labs/pki-framework':'1.6.4',
-                    'web-auth/webauthn-lib':'5.3.18'}
+                    'web-auth/webauthn-lib':'5.3.19'}
           if (doc.get('name')!='kmjtechno/kmj-main-platform'
               or doc['require']['laravel/framework']!='^13.46.0'
               or any(pkgs.get(n)!=v for n,v in required.items())
@@ -301,6 +307,11 @@ jobs:
               or commonmark[0]['source']['reference']!='a5f8f142e6c17e01da2a1df5b4da00488cc77f47'
               or commonmark[0]['dist']['reference']!='a5f8f142e6c17e01da2a1df5b4da00488cc77f47'):
               raise SystemExit('AUDITED_COMMONMARK_SOURCE_REFUSED')
+          webauthn=[p for p in lock['packages'] if p['name']=='web-auth/webauthn-lib']
+          if (len(webauthn)!=1 or webauthn[0]['source']['url']!='https://github.com/web-auth/webauthn-lib.git'
+              or webauthn[0]['source']['reference']!='5fb645912480c0bb4d33b4c3fe5895dc97f83237'
+              or webauthn[0]['dist']['reference']!='5fb645912480c0bb4d33b4c3fe5895dc97f83237'):
+              raise SystemExit('AUDITED_WEBAUTHN_SOURCE_REFUSED')
           for name,path in names.items():
               raw=(directory/name).read_bytes();h=evidence['files'][path]
               gitblob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
