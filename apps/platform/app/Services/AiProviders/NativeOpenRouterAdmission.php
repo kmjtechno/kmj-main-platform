@@ -42,7 +42,11 @@ final class NativeOpenRouterAdmission
             if ($key->status() !== 200 || strlen($key->body()) > 65536 || ! self::accountEligible($key->json('data'))) {
                 return 0;
             }
-            $catalog = $client->get(self::BASE.'/models', ['max_price' => 0]);
+            // The catalog must also confirm a current zero-retention route.
+            // A zero-priced model without a ZDR endpoint cannot qualify for
+            // the strict private or structured dispatch path. Keep the POST
+            // selector's independent zero-price and ZDR restrictions intact.
+            $catalog = $client->get(self::BASE.'/models', ['max_price' => 0, 'zdr' => 'true']);
             if ($catalog->status() !== 200 || strlen($catalog->body()) > 8000000) {
                 return 0;
             }

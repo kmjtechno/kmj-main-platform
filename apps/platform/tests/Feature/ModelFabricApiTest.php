@@ -710,6 +710,40 @@ final class ModelFabricApiTest extends TestCase
         Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
     }
 
+    public function test_native_ticket_requires_current_zdr_catalog_membership(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => Http::response(['data' => $account + [
+                'is_free_tier' => true,
+                'is_management_key' => false,
+                'is_provisioning_key' => false,
+                'free_model_daily_requests' => ['limit' => 50, 'used' => 45, 'remaining' => 5],
+            ]]),
+            'https://openrouter.ai/api/v1/models*' => function ($request) {
+                // The model is free but has no current ZDR endpoint.
+                return Http::response(['data' => str_contains($request->url(), 'zdr=true') ? [] : [
+                    ['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0', 'request' => '0']],
+                ]]);
+            },
+        ]);
+
+        $this->getJson('/api/modelfabric/v1/models', [
+            'Authorization' => 'Bearer '.$this->token(),
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Request-Digest' => str_repeat('a', 64),
+        ])->assertOk()->assertJsonPath('modelfabric.native_admission', null);
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request): bool => $request->method() === 'GET'
+            && str_contains($request->url(), '/models?')
+            && str_contains($request->url(), 'max_price=0')
+            && str_contains($request->url(), 'zdr=true'));
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
     public function test_native_ticket_consume_rechecks_private_source_consent_on_stale_token(): void
     {
         $this->evidenced('vendor/model:free', 'no-training-documented', [
