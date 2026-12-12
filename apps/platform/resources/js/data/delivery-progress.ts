@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-native-zdr-preflight-20261212',
+        title: 'ModelFabric: fresh zero-retention native admission',
+        state: 'active',
+        detail: 'SOURCE ONLY: native OpenRouter preflight requests a zero-price and ZDR-filtered catalog before ticket issuance or structured dispatch. Exact pricing, quota, owner consent and independent dispatch restrictions remain mandatory.',
+        evidence:
+            'PR #1445 adds a regression denying a free model absent from the ZDR-filtered catalog. Owner read-only diagnostics found ten zero-price discovered models but no matching free ZDR endpoints. Fresh exact-head CI and independent review remain required; no live coding, provider inference or production activation is claimed.',
+    },
+    {
         id: 'modelfabric-exact-openrouter-evidence-20261212',
         title: 'ModelFabric: exact OpenRouter secure coding evidence',
         state: 'active',
