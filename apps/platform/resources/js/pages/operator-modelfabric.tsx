@@ -1103,6 +1103,9 @@ export default function OperatorModelFabric({
         setRuleConfirmed(false);
         setCreditAttested(false);
         setPicked([]);
+        setCostClass('free');
+        setHandling('unknown');
+        setCaps(['chat']);
         setUrl(
             PRICING_HINTS[providers.find((p) => p.id === id)?.preset ?? ''] ??
                 '',
@@ -1810,13 +1813,16 @@ export default function OperatorModelFabric({
                                                     isExactOpenRouterFree(id),
                                             )
                                             .map((name) => (
-                                                <option key={name} value={name} />
+                                                <option
+                                                    key={name}
+                                                    value={name}
+                                                />
                                             ))}
                                     </datalist>
                                     {model !== '' && !modelKnown ? (
                                         <span className="text-xs text-amber-600 dark:text-amber-300">
-                                            Not in the last discovery: pick a
-                                            listed model or run Test connection.
+                                            Pick an eligible exact model from
+                                            discovery or run Test connection.
                                         </span>
                                     ) : null}
                                 </label>
@@ -1996,7 +2002,7 @@ export default function OperatorModelFabric({
                                         model serve the coding worker.
                                     </p>
                                 </fieldset>
-                                {listedModels.length > 1 ? (
+                                {isAllowlist && listedModels.length > 1 ? (
                                     <fieldset className="text-sm md:col-span-2">
                                         <legend className="font-medium">
                                             Approve several at once (tick only

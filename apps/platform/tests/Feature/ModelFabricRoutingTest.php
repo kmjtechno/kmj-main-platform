@@ -162,6 +162,18 @@ final class ModelFabricRoutingTest extends TestCase
         $this->confirmed($this->owner)->post(self::BASE.'/evidence', $this->evidenceInput($provider, [
             'model_id' => 'vendor/model:free',
         ]))->assertSessionHasErrors('attest_pricing');
+        $this->confirmed($this->owner)->post(self::BASE.'/evidence', $this->evidenceInput($provider, [
+            'model_id' => 'vendor/model:free',
+            'cost_class' => 'credit-limited',
+            'credit_daily_cap' => 10,
+            'credit_hard_cap_attested' => true,
+            'attest_pricing' => true,
+        ]))->assertSessionHasErrors('model_id');
+        $this->confirmed($this->owner)->post(self::BASE.'/evidence/bulk', [
+            ...$this->evidenceInput($provider),
+            'model_ids' => ['vendor/model:free'],
+            'attest_pricing' => true,
+        ])->assertSessionHasErrors('model_ids');
         $this->assertSame(0, AiModelEvidence::query()->count());
     }
 
