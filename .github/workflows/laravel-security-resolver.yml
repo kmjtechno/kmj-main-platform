@@ -1,13 +1,6 @@
-name: Laravel and CommonMark audited security resolver (source only)
+name: Laravel 13.44.1 security resolver (source only)
 
 on:
-  push:
-    branches:
-      - fix/p0-laravel-security-resolver-20261204
-    paths:
-      - '.github/workflows/laravel-security-resolver.yml'
-      - 'apps/platform/composer.json'
-      - 'apps/platform/composer.lock'
   pull_request:
     types: [opened, synchronize, reopened]
     branches: [main]
@@ -20,31 +13,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: laravel-security-resolver-${{ github.event.pull_request.head.ref || github.ref }}
+  group: laravel-security-resolver-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   resolve:
-    name: Prepare audited Laravel 13.46.0 and CommonMark 2.10.12 dependency files
-    if: >-
-      (github.event_name == 'push' &&
-       github.repository == 'kmjtechno/kmj-main-platform' &&
-       github.ref == 'refs/heads/fix/p0-laravel-security-resolver-20261204') ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.draft == true &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204')
+    name: Prepare audited Laravel 13.44.1 dependency files
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-      PR_NUMBER: ${{ github.event.pull_request.number || '0' }}
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      # The original isolated draft resolver remains the only mutating mode.
+      RESOLVE_ALLOWED: ${{ github.event.pull_request.draft == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/p0-laravel-security-resolver-20261204' }}
     steps:
       - name: Checkout exact PR head without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Set up PHP 8.4 and Composer 2
         uses: shivammathur/setup-php@87d00bde2555f25eb54fedf940384e99cbdc55ef
@@ -53,7 +40,28 @@ jobs:
           extensions: mbstring, xml, curl, zip, pdo_sqlite, sqlite3, sodium
           coverage: none
           tools: composer:v2
+      - name: Verify the committed dependency lock without resolution
+        if: env.RESOLVE_ALLOWED != 'true'
+        shell: bash
+        env:
+          COMPOSER_NO_AUDIT: ''
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          export COMPOSER_HOME="$(mktemp -d "$RUNNER_TEMP/laravel-lock-audit.XXXXXX")"
+          export COMPOSER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/laravel-lock-cache.XXXXXX")"
+          cd apps/platform
+          composer --no-interaction --no-plugins --no-scripts --no-ansi validate --strict --check-lock
+          composer --no-interaction --no-plugins --no-scripts --no-ansi check-platform-reqs --lock --no-dev
+          composer --no-interaction --no-plugins --no-scripts --no-ansi audit --locked --no-dev --format=summary
+          cd ../..
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "COMMITTED_DEPENDENCY_LOCK_AUDIT=PASS"
       - name: Resolve only the fixed Laravel security update
+        if: env.RESOLVE_ALLOWED == 'true'
         id: resolve
         shell: bash
         env:
@@ -93,10 +101,10 @@ jobs:
           lock = json.loads((platform / 'composer.lock').read_bytes())
           if manifest.get('name') != 'kmjtechno/kmj-main-platform':
               raise SystemExit('Wrong Composer project')
-          if manifest['require']['laravel/framework'] not in ('^13.43.0', '^13.44.1', '^13.46.0'):
+          if manifest['require']['laravel/framework'] not in ('^13.43.0', '^13.44.1'):
               raise SystemExit('Unexpected Laravel requirement; no downgrade permitted')
           versions = [p['version'] for p in lock['packages'] if p['name'] == 'laravel/framework']
-          if len(versions) != 1 or versions[0] not in ('v13.43.0', 'v13.44.1', 'v13.46.0'):
+          if len(versions) != 1 or versions[0] not in ('v13.43.0', 'v13.44.1'):
               raise SystemExit('Unexpected locked Laravel version; resolution refused')
           config = manifest.get('config', {})
           if any(key in config for key in ('audit', 'policy', 'platform', 'disable-tls')):
@@ -112,20 +120,16 @@ jobs:
           PY
           cd apps/platform
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            require 'laravel/framework:^13.46.0' --no-update
+            require 'laravel/framework:^13.44.1' --no-update
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            update 'laravel/framework:13.46.0' \
-            'league/commonmark:2.10.12' \
-            'spomky-labs/cbor-php:^3.4.3' \
-            'spomky-labs/pki-framework:^1.6.4' \
-            'web-auth/webauthn-lib:5.3.19' --with-all-dependencies \
+            update 'laravel/framework:13.44.1' --with-all-dependencies \
             --minimal-changes --no-install --no-progress
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             validate --strict --check-lock
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             check-platform-reqs --lock --no-dev
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
-            audit --locked --no-dev --format=table
+            audit --locked --no-dev --format=summary
           cd ../..
           git diff --check
           python3 -I - <<'PY'
@@ -157,32 +161,19 @@ jobs:
                   raise SystemExit('Generated dependency files must be regular files')
               after[path] = file.read_bytes()
           expected = json.loads(before[paths[0]])
-          expected['require']['laravel/framework'] = '^13.46.0'
+          expected['require']['laravel/framework'] = '^13.44.1'
           if json.loads(after[paths[0]]) != expected:
               raise SystemExit('Manifest changed beyond the Laravel minimum version')
           old_lock = json.loads(before[paths[1]])
           new_lock = json.loads(after[paths[1]])
           framework = [p for p in new_lock['packages'] if p['name'] == 'laravel/framework']
-          release_commit = '7129f8a374a0fa604800440050edb827a3d9113e'
-          if len(framework) != 1 or framework[0]['version'] != 'v13.46.0':
+          release_commit = '8a8c4a84852869e13190d89f9da873cd9a70f14c'
+          if len(framework) != 1 or framework[0]['version'] != 'v13.44.1':
               raise SystemExit('Composer did not lock the fixed Laravel release')
           if (framework[0]['source']['url'] != 'https://github.com/laravel/framework.git'
                   or framework[0]['source']['reference'] != release_commit
                   or framework[0]['dist']['reference'] != release_commit):
               raise SystemExit('Locked Laravel source differs from the official release')
-          commonmark = [p for p in new_lock['packages'] if p['name'] == 'league/commonmark']
-          commonmark_ref = 'a5f8f142e6c17e01da2a1df5b4da00488cc77f47'
-          if (len(commonmark) != 1 or commonmark[0]['version'] != '2.10.12'
-                  or commonmark[0]['source']['url'] != 'https://github.com/thephpleague/commonmark.git'
-                  or commonmark[0]['source']['reference'] != commonmark_ref
-                  or commonmark[0]['dist']['reference'] != commonmark_ref):
-              raise SystemExit('Locked CommonMark differs from the official security release')
-          webauthn = [p for p in new_lock['packages'] if p['name'] == 'web-auth/webauthn-lib']
-          if (len(webauthn) != 1 or webauthn[0]['version'] != '5.3.19'
-                  or webauthn[0]['source']['url'] != 'https://github.com/web-auth/webauthn-lib.git'
-                  or webauthn[0]['source']['reference'] != '5fb645912480c0bb4d33b4c3fe5895dc97f83237'
-                  or webauthn[0]['dist']['reference'] != '5fb645912480c0bb4d33b4c3fe5895dc97f83237'):
-              raise SystemExit('Locked WebAuthn differs from the official tag')
           changes = []
           for section in ('packages', 'packages-dev'):
               old = {p['name']: p for p in old_lock.get(section, [])}
@@ -206,9 +197,8 @@ jobs:
               'workflow_blob': git('rev-parse', source_sha + ':.github/workflows/laravel-security-resolver.yml').decode().strip(),
               'php_version': subprocess.check_output(['php', '-r', 'echo PHP_VERSION;']).decode(),
               'composer_version': subprocess.check_output(['composer', '--no-plugins', '--no-scripts', '--no-ansi', '--version']).decode().strip(),
-              'target': {'package': 'laravel/framework', 'requirement': '^13.46.0', 'version': 'v13.46.0', 'source_reference': release_commit},
+              'target': {'package': 'laravel/framework', 'requirement': '^13.44.1', 'version': 'v13.44.1', 'source_reference': release_commit},
               'checks': {'validate_strict_check_lock': 'PASS', 'locked_production_platform': 'PASS', 'locked_production_audit': 'PASS', 'diff_check': 'PASS'},
-              'commonmark_target': {'version': '2.10.12', 'source_reference': commonmark_ref},
               'changed_packages': changes,
               'files': {path: {
                   'original_sha256': hashlib.sha256(before[path]).hexdigest(),
@@ -225,15 +215,16 @@ jobs:
           if {path.name for path in artifact.iterdir()} != {'composer.json', 'composer.lock', 'resolution-evidence.json'}:
               raise SystemExit('Unexpected artifact entry')
           print('SOURCE_SHA=' + source_sha)
-          print('RESOLVED_LARAVEL=13.46.0; SOURCE_ONLY=YES')
+          print('RESOLVED_LARAVEL=13.44.1; SOURCE_ONLY=YES')
           for path, hashes in evidence['files'].items():
               print(path + ' ORIGINAL_SHA256=' + hashes['original_sha256'] + ' RESULT_SHA256=' + hashes['result_sha256'])
           PY
           printf 'artifact_dir=%s\n' "$RESOLVER_ARTIFACT_DIR" >> "$GITHUB_OUTPUT"
       - name: Retain only the two dependency files and resolution evidence
+        if: env.RESOLVE_ALLOWED == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: laravel-13.46.0-source-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          name: laravel-13.44.1-source-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
           path: |
             ${{ steps.resolve.outputs.artifact_dir }}/composer.json
             ${{ steps.resolve.outputs.artifact_dir }}/composer.lock
@@ -242,95 +233,3 @@ jobs:
           if-no-files-found: error
           include-hidden-files: false
           overwrite: false
-
-  publish_audited_blobs:
-    name: Publish verified composer blobs without moving Git refs
-    needs: [resolve]
-    if: >-
-      github.event_name == 'push' &&
-      github.repository == 'kmjtechno/kmj-main-platform' &&
-      github.ref == 'refs/heads/fix/p0-laravel-security-resolver-20261204'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - name: Download only current-run audited source artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: laravel-13.46.0-source-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/kmj-laravel-audited
-      - name: Publish only exact audited content-addressed blobs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -I - <<'PY'
-          import base64, hashlib, json, os, urllib.request
-          from pathlib import Path
-          directory=Path(os.environ['RUNNER_TEMP'])/'kmj-laravel-audited'
-          names={'composer.json':'apps/platform/composer.json',
-                 'composer.lock':'apps/platform/composer.lock'}
-          if {p.name for p in directory.iterdir()}!=set(names)|{'resolution-evidence.json'}:
-              raise SystemExit('AUDITED_ARTIFACT_FILES_MISMATCH')
-          evidence=json.loads((directory/'resolution-evidence.json').read_bytes())
-          if (evidence.get('schema')!='kmj-laravel-security-resolution-v1'
-              or evidence.get('scope')!='SOURCE ONLY; requires review, import and existing CI gates'
-              or evidence.get('repository')!='kmjtechno/kmj-main-platform'
-              or evidence.get('source_sha')!=os.environ['GITHUB_SHA']
-              or evidence.get('target')!={'package':'laravel/framework',
-                   'requirement':'^13.46.0','version':'v13.46.0',
-                   'source_reference':'7129f8a374a0fa604800440050edb827a3d9113e'}
-              or evidence.get('commonmark_target')!={'version':'2.10.12',
-                   'source_reference':'a5f8f142e6c17e01da2a1df5b4da00488cc77f47'}
-              or set(evidence.get('checks',{}).values())!={'PASS'}
-              or set(evidence.get('files',{}))!=set(names.values())):
-              raise SystemExit('AUDITED_PROVENANCE_REFUSED')
-          baselines={'composer.json':'a1f02b0b798ff83ef202887b573b300c3080fa22',
-                     'composer.lock':'b79c2bf59f486645871d15f5248f359e776125be'}
-          doc=json.loads((directory/'composer.json').read_bytes())
-          lock=json.loads((directory/'composer.lock').read_bytes())
-          pkgs={p['name']:p['version'] for p in lock['packages']}
-          required={'laravel/framework':'v13.46.0',
-                    'league/commonmark':'2.10.12',
-                    'spomky-labs/pki-framework':'1.6.4',
-                    'web-auth/webauthn-lib':'5.3.19'}
-          if (doc.get('name')!='kmjtechno/kmj-main-platform'
-              or doc['require']['laravel/framework']!='^13.46.0'
-              or any(pkgs.get(n)!=v for n,v in required.items())
-              or pkgs.get('spomky-labs/cbor-php') not in ('3.4.3','3.5.0')):
-              raise SystemExit('AUDITED_PACKAGE_VERSIONS_REFUSED')
-          commonmark=[p for p in lock['packages'] if p['name']=='league/commonmark']
-          if (len(commonmark)!=1 or commonmark[0]['source']['url']!='https://github.com/thephpleague/commonmark.git'
-              or commonmark[0]['source']['reference']!='a5f8f142e6c17e01da2a1df5b4da00488cc77f47'
-              or commonmark[0]['dist']['reference']!='a5f8f142e6c17e01da2a1df5b4da00488cc77f47'):
-              raise SystemExit('AUDITED_COMMONMARK_SOURCE_REFUSED')
-          webauthn=[p for p in lock['packages'] if p['name']=='web-auth/webauthn-lib']
-          if (len(webauthn)!=1 or webauthn[0]['source']['url']!='https://github.com/web-auth/webauthn-lib.git'
-              or webauthn[0]['source']['reference']!='5fb645912480c0bb4d33b4c3fe5895dc97f83237'
-              or webauthn[0]['dist']['reference']!='5fb645912480c0bb4d33b4c3fe5895dc97f83237'):
-              raise SystemExit('AUDITED_WEBAUTHN_SOURCE_REFUSED')
-          for name,path in names.items():
-              raw=(directory/name).read_bytes();h=evidence['files'][path]
-              gitblob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
-              if (h['original_git_blob']!=baselines[name]
-                  or h['result_git_blob']!=gitblob
-                  or h['result_sha256']!=hashlib.sha256(raw).hexdigest()):
-                  raise SystemExit('AUDITED_BLOB_DIGEST_REFUSED')
-              payload=json.dumps({'content':base64.b64encode(raw).decode(),
-                                  'encoding':'base64'}).encode()
-              url='https://api.github.com/repos/kmjtechno/kmj-main-platform/git/blobs'
-              req=urllib.request.Request(url,data=payload,method='POST',headers={
-                  'Authorization':'Bearer '+os.environ['GITHUB_TOKEN'],
-                  'Accept':'application/vnd.github+json',
-                  'X-GitHub-Api-Version':'2022-11-28',
-                  'Content-Type':'application/json'})
-              with urllib.request.urlopen(req,timeout=25) as response:
-                  result=json.load(response)
-              if result.get('sha')!=gitblob:
-                  raise SystemExit('AUDITED_GITHUB_BLOB_IDENTITY_REFUSED')
-              print('AUDITED_SOURCE_BLOB_PUBLISHED=PASS '+path+' '+gitblob)
-          print('PUBLIC_RELEASE=NOT_REQUESTED; GIT_BRANCH_UNCHANGED=YES')
-          PY
