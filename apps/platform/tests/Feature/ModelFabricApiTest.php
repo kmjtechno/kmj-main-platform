@@ -540,6 +540,58 @@ final class ModelFabricApiTest extends TestCase
         Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
     }
 
+    public function test_native_ticket_reserves_last_five_percent_of_account_quota(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('unused', 'stop', 2);
+        $this->getJson('/api/modelfabric/v1/models', [
+            'Authorization' => 'Bearer '.$this->token(),
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Request-Digest' => str_repeat('a', 64),
+        ])->assertOk()->assertJsonPath('modelfabric.native_admission', null);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_ticket_prefers_connection_with_more_account_headroom(): void
+    {
+        foreach (['A OpenRouter' => 'key-a', 'B OpenRouter' => 'key-b'] as $name => $key) {
+            $this->evidenced('vendor/model:free', 'no-training-documented', [
+                'name' => $name, 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1',
+                'models_cache' => ['vendor/model:free'], 'api_key' => $key,
+            ]);
+        }
+        $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => function ($request) use ($account) {
+                $remaining = $request->hasHeader('Authorization', 'Bearer key-a') ? 5 : 40;
+
+                return Http::response(['data' => $account + [
+                    'is_free_tier' => true,
+                    'is_management_key' => false,
+                    'is_provisioning_key' => false,
+                    'free_model_daily_requests' => ['limit' => 50, 'used' => 50 - $remaining, 'remaining' => $remaining],
+                ]]);
+            },
+            'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0']]]]),
+        ]);
+        $plain = $this->token();
+        $digest = str_repeat('a', 64);
+        $response = $this->getJson('/api/modelfabric/v1/models', [
+            'Authorization' => 'Bearer '.$plain,
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Request-Digest' => $digest,
+        ])->assertOk()->assertJsonPath('modelfabric.native_admission.requests_remaining', 40);
+        $ticket = $response->json('modelfabric.native_admission.ticket');
+        $this->assertIsString($ticket);
+        $route = app(NativeCodingAdmissionTicket::class)->consume(AiModelToken::query()->firstOrFail(), $ticket, $digest);
+        $this->assertSame(AiProvider::query()->where('name', 'B OpenRouter')->sole()->id, $route['provider_id'] ?? null);
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
     public function test_native_ticket_is_bound_to_request_token_and_consumed_once(): void
     {
         $this->evidenced('vendor/model:free', 'no-training-documented', [

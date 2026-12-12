@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-native-account-headroom-20261212',
+        title: 'ModelFabric: preemptive native coding account quota headroom',
+        state: 'active',
+        detail: 'SOURCE ONLY: rank independently admitted connections by fresh account quota, prefer an alternative at 80 percent use and stop issuing new native tickets when the final 5 percent remains. Shared model quotas are not independent budgets. Existing hourly, daily and monthly owner caps, exact source binding and zero-price privacy gates remain mandatory.',
+        evidence:
+            'Regression covers final quota reserve and selection of an eligible connection with more headroom before binding the request ticket. Exact-head CI, independent review and live eligible route proof remain required. No new account, paid inference, private-source transfer or production activation is claimed.',
+    },
+    {
         id: 'modelfabric-native-zdr-preflight-20261212',
         title: 'ModelFabric: fresh zero-retention native admission',
         state: 'active',
