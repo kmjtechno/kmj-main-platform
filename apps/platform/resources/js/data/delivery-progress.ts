@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-exact-openrouter-evidence-20261212',
+        title: 'ModelFabric: exact OpenRouter secure coding evidence',
+        state: 'active',
+        detail: 'SOURCE ONLY: individually attest discovered OpenRouter :free models through the owner UI. Paid models, aliases, credits and wildcard or bulk approvals remain blocked. Real account pricing, quota, no-training evidence and source consent remain independent gates.',
+        evidence:
+            'PR #1443 adds positive and negative route-planning regression coverage, preserves exact provider origin checks, and updates CommonMark to a security-fixed patch release. CI, independent review, protected staging and signed production rollout remain required; no live inference or billing verification is claimed.',
+    },
+    {
         id: 'cloudos-paid-evidence-sequence-20261209',
         title: 'Commerce: exact ordered paid-term ledger evidence',
         state: 'active',

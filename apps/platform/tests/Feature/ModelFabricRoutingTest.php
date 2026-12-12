@@ -145,6 +145,10 @@ final class ModelFabricRoutingTest extends TestCase
         $this->assertSame('ROUTE_AVAILABLE', $plan['status']);
         $this->assertSame(['vendor/model:free'], array_column($plan['routes'], 'model'));
 
+        $provider->update(['base_url' => 'https://api.example.test/v1']);
+        $this->assertSame('NO_FREE_ROUTE_AVAILABLE', app(ModelFabricRouter::class)->plan($this->org, 'code', true, true)['status']);
+        $provider->update(['base_url' => 'https://openrouter.ai/api/v1']);
+
         $row = AiModelEvidence::query()->firstOrFail();
         $this->confirmed($this->owner)->delete(self::BASE.'/evidence/'.$row->id)->assertSessionHasNoErrors();
         $this->assertSame('NO_FREE_ROUTE_AVAILABLE', app(ModelFabricRouter::class)->plan($this->org, 'code', true, true)['status']);
@@ -269,7 +273,7 @@ final class ModelFabricRoutingTest extends TestCase
             'name' => $name,
             'preset' => $preset,
             'kind' => 'openai-compatible',
-            'base_url' => 'https://api.example.test/v1',
+            'base_url' => $preset === 'openrouter' ? 'https://openrouter.ai/api/v1' : 'https://api.example.test/v1',
             'api_key' => 'sk-test-secret-key',
             'key_last4' => '-key',
             'enabled' => true,
