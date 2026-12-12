@@ -194,10 +194,12 @@ final class ProviderManager
         $tier = $this->presets()[$provider->preset]['free_tier'] ?? 'none';
         $allowlist = $tier === 'catalog-free' && $provider->preset === 'kilo-free'
             ? array_values($provider->models_cache ?? []) : $this->allowlist($provider, $tier);
+        $ownerExcluded = $this->ownerExcludedAutoModels($provider, $tier);
 
         return array_values(array_filter(
             $provider->models_cache ?? [],
             fn (string $model): bool => ($provider->preset !== 'kilo-free' || OpenAiCompatibleAdapter::kiloPublicModel($model))
+                && ! isset($ownerExcluded[$model])
                 && FreePolicy::inferenceAllowed($tier, $model, $allowlist),
         ));
     }
@@ -236,6 +238,33 @@ final class ProviderManager
         $allowlist = $tier === 'catalog-free' && $provider->preset === 'kilo-free'
             ? array_values($provider->models_cache ?? []) : $this->allowlist($provider, $tier);
         FreePolicy::assertInferenceAllowed($tier, $model, $allowlist);
+        // Explicit owner revocation and expired evidence override even a
+        // provider's native :free suffix or verified-zero public catalog.
+        if (isset($this->ownerExcludedAutoModels($provider, $tier)[$model])) {
+            throw new InvalidArgumentException('zero_spend_blocked');
+        }
+    }
+
+    /**
+     * @return array<string, true>
+     */
+    private function ownerExcludedAutoModels(AiProvider $provider, string $tier): array
+    {
+        if (! in_array($tier, ['model-suffix', 'catalog-free'], true)) {
+            return [];
+        }
+
+        $excluded = [];
+        foreach (AiModelEvidence::query()
+            ->where('ai_provider_id', $provider->id)
+            ->where('organization_id', $provider->organization_id)
+            ->get(['model_id', 'revoked_at', 'expires_at', 'cost_class']) as $proof) {
+            if (! $proof->isCurrent() || $proof->cost_class !== 'free') {
+                $excluded[$proof->model_id] = true;
+            }
+        }
+
+        return $excluded;
     }
 
     /**
@@ -272,9 +301,11 @@ final class ProviderManager
      * There is no paid or fallback route: a refusal is returned as an error code.
      *
      * @param  list<array{role: string, content: string}>  $messages
+     * @param  array<string, mixed>|null  $structuredSchema
+     * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
      */
-    public function complete(AiProvider $provider, string $model, array $messages, ?int $strictCodingTokens = null, ?AiModelRequest $attempt = null, bool $publicPromptsConfirmed = false, bool $privateData = false): array
+    public function complete(AiProvider $provider, string $model, array $messages, ?int $strictCodingTokens = null, ?AiModelRequest $attempt = null, bool $publicPromptsConfirmed = false, bool $privateData = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
     {
         try {
             $this->assertInferenceAllowed($provider, $model);
@@ -298,7 +329,7 @@ final class ProviderManager
             return ['ok' => false, 'content' => null, 'error_code' => 'gateway_reservation_required'];
         }
 
-        return $this->adapter->complete($provider->base_url, $provider->api_key, $this->approvedHosts(), $model, $messages, $strictCodingTokens, $privateData);
+        return $this->adapter->complete($provider->base_url, $provider->api_key, $this->approvedHosts(), $model, $messages, $strictCodingTokens, $privateData, $structuredSchema, $dispatchAllowed);
     }
 
     /** @return array<string, mixed> */

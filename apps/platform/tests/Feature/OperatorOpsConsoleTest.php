@@ -25,6 +25,10 @@ final class OperatorOpsConsoleTest extends TestCase
 
     public function test_passkey_enabled_platform_owner_can_read_real_ops_snapshot(): void
     {
+        // The host may publish a genuine root-owned release receipt (e.g. on
+        // KMJ-elite). This no-receipt fixture must never read the host's state.
+        config()->set('kmj.ops.release_receipt_path', '');
+
         $owner = $this->platformOwner();
 
         $this->actingAs($owner)
@@ -40,6 +44,8 @@ final class OperatorOpsConsoleTest extends TestCase
                 ->where('snapshot.database.status', 'healthy')
                 ->has('eliteRelease.status')
                 ->where('eliteRelease.status', 'unavailable')
+                ->where('eliteRelease.reason', 'NO_TRUSTED_ROOT_RECEIPT')
+                ->where('eliteRelease.source', 'unobserved')
                 ->where('eliteRelease.deploy_triggered', false)
                 ->has('readiness.deployment.status')
                 ->has('readiness.backups.daily.status')

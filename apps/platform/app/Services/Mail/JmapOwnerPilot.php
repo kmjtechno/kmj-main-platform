@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Mail;
 
 use App\Models\User;
-use App\Services\PlatformOwnerAccess;
 use RuntimeException;
 
 final class JmapOwnerPilot
 {
     public function __construct(
-        private readonly PlatformOwnerAccess $ownerAccess,
+        private readonly MailEngineAccessPolicy $mailEngineAccess,
         private readonly JmapReadOnlyTransport $transport,
     ) {}
 
@@ -55,7 +54,7 @@ final class JmapOwnerPilot
 
         // Re-read the current persisted authority. Do not trust a stale model.
         $current = User::query()->find($ownerId);
-        if (! $current instanceof User || ! $this->ownerAccess->allows($current)) {
+        if (! $current instanceof User || ! $this->mailEngineAccess->allows($current, 'mail.admin')) {
             throw new RuntimeException('KMJ mail pilot unavailable.');
         }
 

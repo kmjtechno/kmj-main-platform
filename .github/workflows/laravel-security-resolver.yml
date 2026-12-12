@@ -1,4 +1,4 @@
-name: Laravel 13.46.0 security resolver (source only)
+name: Laravel and CommonMark audited security resolver (source only)
 
 on:
   push:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   resolve:
-    name: Prepare audited Laravel 13.46.0 dependency files
+    name: Prepare audited Laravel 13.46.0 and CommonMark 2.10.12 dependency files
     if: >-
       (github.event_name == 'push' &&
        github.repository == 'kmjtechno/kmj-main-platform' &&
@@ -115,6 +115,7 @@ jobs:
             require 'laravel/framework:^13.46.0' --no-update
           composer --no-interaction --no-plugins --no-scripts --no-ansi \
             update 'laravel/framework:13.46.0' \
+            'league/commonmark:2.10.12' \
             'spomky-labs/cbor-php:^3.4.3' \
             'spomky-labs/pki-framework:^1.6.4' \
             'web-auth/webauthn-lib:^5.3.18' --with-all-dependencies \
@@ -169,6 +170,13 @@ jobs:
                   or framework[0]['source']['reference'] != release_commit
                   or framework[0]['dist']['reference'] != release_commit):
               raise SystemExit('Locked Laravel source differs from the official release')
+          commonmark = [p for p in new_lock['packages'] if p['name'] == 'league/commonmark']
+          commonmark_ref = 'a5f8f142e6c17e01da2a1df5b4da00488cc77f47'
+          if (len(commonmark) != 1 or commonmark[0]['version'] != '2.10.12'
+                  or commonmark[0]['source']['url'] != 'https://github.com/thephpleague/commonmark.git'
+                  or commonmark[0]['source']['reference'] != commonmark_ref
+                  or commonmark[0]['dist']['reference'] != commonmark_ref):
+              raise SystemExit('Locked CommonMark differs from the official security release')
           changes = []
           for section in ('packages', 'packages-dev'):
               old = {p['name']: p for p in old_lock.get(section, [])}
@@ -194,6 +202,7 @@ jobs:
               'composer_version': subprocess.check_output(['composer', '--no-plugins', '--no-scripts', '--no-ansi', '--version']).decode().strip(),
               'target': {'package': 'laravel/framework', 'requirement': '^13.46.0', 'version': 'v13.46.0', 'source_reference': release_commit},
               'checks': {'validate_strict_check_lock': 'PASS', 'locked_production_platform': 'PASS', 'locked_production_audit': 'PASS', 'diff_check': 'PASS'},
+              'commonmark_target': {'version': '2.10.12', 'source_reference': commonmark_ref},
               'changed_packages': changes,
               'files': {path: {
                   'original_sha256': hashlib.sha256(before[path]).hexdigest(),
@@ -268,15 +277,18 @@ jobs:
               or evidence.get('target')!={'package':'laravel/framework',
                    'requirement':'^13.46.0','version':'v13.46.0',
                    'source_reference':'7129f8a374a0fa604800440050edb827a3d9113e'}
+              or evidence.get('commonmark_target')!={'version':'2.10.12',
+                   'source_reference':'a5f8f142e6c17e01da2a1df5b4da00488cc77f47'}
               or set(evidence.get('checks',{}).values())!={'PASS'}
               or set(evidence.get('files',{}))!=set(names.values())):
               raise SystemExit('AUDITED_PROVENANCE_REFUSED')
-          baselines={'composer.json':'4940a0e2df5e6c410eadee0779c8191d878dcf1b',
-                     'composer.lock':'520e282534bb0acfec9a49a94b1f1eb610f4b944'}
+          baselines={'composer.json':'a1f02b0b798ff83ef202887b573b300c3080fa22',
+                     'composer.lock':'b79c2bf59f486645871d15f5248f359e776125be'}
           doc=json.loads((directory/'composer.json').read_bytes())
           lock=json.loads((directory/'composer.lock').read_bytes())
           pkgs={p['name']:p['version'] for p in lock['packages']}
           required={'laravel/framework':'v13.46.0',
+                    'league/commonmark':'2.10.12',
                     'spomky-labs/pki-framework':'1.6.4',
                     'web-auth/webauthn-lib':'5.3.18'}
           if (doc.get('name')!='kmjtechno/kmj-main-platform'
@@ -284,6 +296,11 @@ jobs:
               or any(pkgs.get(n)!=v for n,v in required.items())
               or pkgs.get('spomky-labs/cbor-php') not in ('3.4.3','3.5.0')):
               raise SystemExit('AUDITED_PACKAGE_VERSIONS_REFUSED')
+          commonmark=[p for p in lock['packages'] if p['name']=='league/commonmark']
+          if (len(commonmark)!=1 or commonmark[0]['source']['url']!='https://github.com/thephpleague/commonmark.git'
+              or commonmark[0]['source']['reference']!='a5f8f142e6c17e01da2a1df5b4da00488cc77f47'
+              or commonmark[0]['dist']['reference']!='a5f8f142e6c17e01da2a1df5b4da00488cc77f47'):
+              raise SystemExit('AUDITED_COMMONMARK_SOURCE_REFUSED')
           for name,path in names.items():
               raw=(directory/name).read_bytes();h=evidence['files'][path]
               gitblob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()

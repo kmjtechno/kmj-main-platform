@@ -100,7 +100,7 @@ def main():
             result = command([*php_args, str(helper), 'probe', str(app), kind],
                              cwd=app, env=php_env if env is None else env, success=False)
             if passes:
-                kinds = ['health', 'fixture', 'error'] if kind == 'all' else [kind]
+                kinds = ['health', 'fixture', 'error', 'inertia'] if kind == 'all' else [kind]
                 expected = '\n'.join('STAGING_BLADE_' + item.upper() + '=PASS' for item in kinds)
                 need(result.returncode == 0 and result.stdout.strip() == expected,
                      'Expected successful render: ' + result.stdout + result.stderr)
@@ -140,6 +140,8 @@ def main():
         probe('fixture', True)
         probe('health', False)
         print('CANONICAL_ONLY_HEALTH_RENDER=FAIL_AS_EXPECTED')
+        probe('inertia', False)
+        print('MISSING_INLINE_INERTIA_CACHE=FAIL_AS_EXPECTED')
 
         def snapshot():
             directory = views.lstat()
@@ -174,6 +176,8 @@ def main():
         need(compiled.stdout.strip() == 'STAGING_BLADE_COMPILE=PASS'
              and fixture.stat().st_mtime_ns == source_mtime, 'Compiler changed protected source')
         install(correct)
+        need(len(list(views.glob('*.blade.php'))) == 2,
+             'Expected exactly two immutable inline Inertia templates')
         before = snapshot()
         probe('all', True)
         probe('all', True)  # A fresh process again; no warmed compiler state may mask a write.
@@ -184,6 +188,7 @@ def main():
              'Inherited probe cache override accepted')
         need(snapshot() == before, 'Rejected probe changed the cache')
         print('FINAL_PATH_HTML_HEALTH_FIXTURE_ERROR=PASS')
+        print('FINAL_PATH_INLINE_INERTIA_RENDER=PASS')
         print('IMMUTABLE_CACHE_AND_TRACKED_MARKER=UNCHANGED')
         print('SOURCE_SHA=' + head)
         print('PRODUCTION_OR_STAGING_DEPLOYMENT=NONE')

@@ -61,6 +61,12 @@ void test('one canonical Licensing Hub is shown in the owner sidebar', () => {
     assert.equal((groups.match(/href: '\/operator\/kslp'/g) ?? []).length, 1);
     assert.match(groups, /label: 'KMJ Licensing Hub'/);
     assert.doesNotMatch(groups, /href: '\/developer\/apps'/);
+    // The sole Licensing Hub link uses the normal exact-route active state.
+    // A stale label comparison hid its aria-current indicator.
+    assert.doesNotMatch(
+        shell,
+        /href === '\/operator\/kslp'\s*\?\s*label\s*===/,
+    );
     assert.doesNotMatch(groups, /label: 'Subscriptions & Plans'/);
     const hub = read('resources/js/pages/operator-kslp.tsx');
     assert.match(hub, /<DeveloperAppsWorkspace\s[\s\S]*?embedded/);
@@ -204,6 +210,12 @@ void test('focused mail composer preserves recipients, removes old thread underl
     assert.match(page, /data-compose-focus=/);
     assert.match(page, /sendBlockReason/);
     assert.match(page, /aria-describedby="kmj-mail-send-status"/);
-    assert.match(page, /if \(view !== 'compose'\) startCompose\(\)/);
-    assert.match(page, /Close without saving/);
+    assert.match(page, /if \(view !== 'compose' && !startCompose\(\)\) return/);
+    assert.match(page, /if \(!canLeaveComposer\(\)\) return false/);
+    assert.match(page, /attachments\.isRunning\(\)/);
+    assert.match(page, /canLeaveComposer/);
+    assert.match(page, /draftAutosave\.dirty/);
+    assert.match(page, /window\.confirm\(/);
+    assert.match(page, /Unsaved edits may be lost/);
+    assert.match(page, /beforeunload/);
 });

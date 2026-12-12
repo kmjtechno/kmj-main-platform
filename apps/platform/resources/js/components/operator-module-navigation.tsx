@@ -11,6 +11,7 @@ import {
     ShoppingCart,
     Users,
     Globe,
+    Monitor,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -72,6 +73,13 @@ const modules = [
         help: 'One device dashboard; owner licensing linked inside',
     },
     {
+        key: 'omnidesk',
+        label: 'OmniDesk',
+        href: '/operator/omnidesk/relay',
+        icon: Monitor,
+        help: 'Owner-managed Internet relay discovery settings',
+    },
+    {
         key: 'operations',
         label: 'Operations',
         href: '/operator/ops',
@@ -124,7 +132,7 @@ export default function OperatorModuleNavigation({
                             KMJ TECHNO · Owner Workspace
                         </p>
                         <p className="text-muted-foreground mt-0.5 text-xs">
-                            Ten connected modules. Every privileged action
+                            Eleven connected modules. Every privileged action
                             remains authorization-gated.
                         </p>
                     </div>

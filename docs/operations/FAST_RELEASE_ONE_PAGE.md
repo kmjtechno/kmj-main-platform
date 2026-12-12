@@ -64,3 +64,17 @@ verdict and what was **not** verified. Post the result to the CodeBridge coordin
 No force-merge, no branch-protection or repository-setting change, no merging someone else's PR without the owner,
 no activation without the exact line, no DNS/billing/signing-key/secret action, no claim of "released" or
 "production ready" without reading the live release pointer and the live site and holding `RELEASE_GATE.md` evidence.
+
+## Universal Release OS convergence
+
+Keep one owner-facing release controller. The existing preapproval rehearsal has a bounded prestage mode for
+an exact root-sealed, inactive staging candidate. It checks the current main and staging-approved refs,
+previous stage and live identities, installed runner bytes and candidate seal before and after an isolated
+backup-based PG18 rollback rehearsal. It does not consume, set, or substitute any approval; the active-stage
+receipt collector continues to require its original approval and scope. This breaks the circular dependency
+between staging activation and rollback evidence without weakening either admission gate.
+
+This is a source contract, not installation or proof of rollback. The enrolled Universal Release OS adapter
+must invoke this phase before authorizing staging and independently verify all later receipts. Do not retire
+old installed release paths until the reviewed replacement has completed a real staged release, live readback
+and rollback verification. Keep the immutable artifact, receipts and previous known-good implementation.

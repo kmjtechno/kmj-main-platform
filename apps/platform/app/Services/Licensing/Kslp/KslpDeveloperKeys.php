@@ -168,9 +168,13 @@ final class KslpDeveloperKeys
                 'l.product as license_product', 'l.issuer_organization_id',
             ]);
 
+        // Older delegated rows may carry a bootstrap key for a KMJ-owned
+        // product. Reject before the public activation/challenge route creates
+        // a nonce or exposes first-party license/product metadata.
         if ($record === null
             || $record->product_code !== $record->license_product
-            || $record->organization_id !== $record->issuer_organization_id) {
+            || $record->organization_id !== $record->issuer_organization_id
+            || KslpLicenseControlPlane::isReservedFirstPartyCode((string) $record->product_code)) {
             throw new DomainException('KSLP_LICENSE_KEY_INVALID');
         }
 

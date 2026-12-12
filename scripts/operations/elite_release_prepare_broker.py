@@ -36,7 +36,7 @@ from pathlib import Path
 HOST = "KMJ-elite"
 OWNER_USER = "kmjprod"
 REPO = "kmjtechno/kmj-main-platform"
-HELPER_SHA256 = "325b24d32ebcf01b42994276a7beb550ed72c69cb044f8ffab03db6f1e218cec"
+HELPER_SHA256 = "0e36c257575fc2d747fea12ae3418b8752d5637895c891811c04caedf1b8f129"
 HELPER_PATH = "scripts/operations/owner-release-main-platform.sh"
 OPS_DIR = Path("/home/kmjprod/shared/storage/app/private/ops")
 INTENT = OPS_DIR / "release-prepare-request.json"

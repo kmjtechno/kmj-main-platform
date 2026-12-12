@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AiProvider;
 use App\Models\User;
+use App\Services\AiProviders\ModelFabricAutoSelector;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\OpenRouterConnect;
 use App\Services\AiProviders\ProviderManager;
@@ -26,6 +27,7 @@ final class AiProviderController extends Controller
         private readonly ResolvesAiProviderScope $scope,
         private readonly ProviderManager $manager,
         private readonly OpenRouterConnect $openRouter,
+        private readonly ModelFabricAutoSelector $selector,
         private readonly PlatformOwnerAccess $access,
     ) {}
 
@@ -94,10 +96,8 @@ final class AiProviderController extends Controller
             return back()->with('status', 'Provider saved, but connection not verified: '.$tested->health.'. No inference enabled.');
         }
 
-        $free = $this->verifiedFreeModels($tested);
-        if ($free !== []) {
-            $this->manager->update($tested, ['default_model' => $free[0]]);
-        }
+        $this->selector->reconcile($tested);
+        $free = $this->manager->admittedFreeModels($tested);
 
         return back()->with('status', 'Provider connection verified. '.count($free).' approved free model(s) found.'
             .($free === [] ? ' Inference remains blocked until free-model admission is configured.' : ' Default free model selected.'));
@@ -124,6 +124,7 @@ final class AiProviderController extends Controller
         }
 
         $tested = $this->manager->test($provider);
+        $this->selector->reconcile($tested);
         $count = count($this->manager->admittedFreeModels($tested));
 
         return back()->with('status', $tested->health === 'ok'
@@ -265,35 +266,11 @@ final class AiProviderController extends Controller
             return $index->with('status', 'OpenRouter account authorized and key stored securely. Free-model verification is pending: '.$tested->health.'. No inference enabled.');
         }
 
-        $free = $this->verifiedFreeModels($tested);
-        if ($free !== []) {
-            $this->manager->update($tested, ['default_model' => $free[0]]);
-        }
+        $this->selector->reconcile($tested);
+        $free = $this->manager->admittedFreeModels($tested);
 
         return $index->with('status', 'OpenRouter account connected. '.count($free).' ":free" model(s) discovered.'
             .($free === [] ? ' No inference admitted until a free model is verified.' : ' First verified-free model selected.'));
-    }
-
-    /**
-     * Count only discovered IDs that the existing provider zero-spend policy
-     * allows. GET /models is not proof of pricing or available credits.
-     *
-     * @return list<string>
-     */
-    private function verifiedFreeModels(AiProvider $provider): array
-    {
-        $tier = $this->manager->presets()[$provider->preset]['free_tier'] ?? 'none';
-        $models = array_values(array_filter((array) ($provider->models_cache ?? []), 'is_string'));
-        if ($tier === 'model-suffix') {
-            return array_values(array_filter($models, static fn (string $model): bool => str_ends_with($model, ':free')));
-        }
-        if ($tier === 'allowlist') {
-            $allowed = (array) config('ai_providers.free_models.'.$provider->preset, []);
-
-            return array_values(array_filter($models, static fn (string $model): bool => in_array($model, $allowed, true)));
-        }
-
-        return [];
     }
 
     private function freeName(string $organizationId, string $base): string
@@ -316,6 +293,7 @@ final class AiProviderController extends Controller
         }
 
         $applied = $rules->apply($tested);
+        $this->selector->reconcile($tested);
         $admitted = $this->manager->admittedFreeModels($tested);
 
         return back()->with('status', 'Connection verified; '.count($tested->models_cache ?? []).' models discovered; '

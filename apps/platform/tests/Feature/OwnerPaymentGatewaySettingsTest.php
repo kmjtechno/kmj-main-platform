@@ -102,6 +102,137 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         self::assertStringNotContainsString($secret, json_encode($audit->metadata, JSON_THROW_ON_ERROR));
     }
 
+    public function test_capture_receipt_is_owner_only_current_vault_bound_and_never_settles(): void
+    {
+        $owner = $this->owner();
+        $url = '/operator/payments/gateways/razorpay/verify-capture';
+        $input = ['order_id' => 'order_TEST1', 'payment_id' => 'pay_TEST1', 'amount_minor' => 11800];
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.razorpay.com/v1/payments/pay_TEST1' => Http::response([
+                'entity' => 'payment',
+                'id' => 'pay_TEST1',
+                'order_id' => 'order_TEST1',
+                'status' => 'captured',
+                'captured' => true,
+                'currency' => 'INR',
+                'amount' => 11800,
+                'amount_refunded' => 0,
+            ]),
+        ]);
+        $regular = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($regular)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson($url, $input)->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->put('/operator/payments/gateways/razorpay', [
+                ...$this->payload(),
+                'client_id' => 'rzp_test_captureKey',
+                'client_secret' => 'test-capture-secret',
+                'webhook_secret' => 'test-capture-webhook',
+            ])->assertRedirect('/operator/payments');
+        $this->postJson($url, [...$input, 'amount_minor' => 11801])->assertUnprocessable();
+        $this->assertDatabaseMissing('operator_action_audits', ['action' => 'payment_gateway.sandbox_capture_proof']);
+        $this->postJson($url, $input)->assertOk()
+            ->assertJsonPath('verified', true)
+            ->assertJsonPath('settlement_verified', false)
+            ->assertJsonPath('commercial_order_confirmed', false)
+            ->assertJsonPath('live_charging_enabled', false);
+        $audit = OperatorActionAudit::query()->where('action', 'payment_gateway.sandbox_capture_proof')->firstOrFail();
+        self::assertSame(hash('sha256', 'razorpay|pay_TEST1'), $audit->metadata['payment_sha256']);
+        self::assertFalse($audit->metadata['settlement_verified']);
+        self::assertStringNotContainsString('test-capture-secret', json_encode($audit->metadata, JSON_THROW_ON_ERROR));
+        $readiness = app(PaymentGatewayReadiness::class)->snapshot()['providers'][0];
+        self::assertNotNull($readiness['sandbox_capture_proof_at']);
+        self::assertFalse($readiness['sandbox_settlement_verified']);
+        $this->assertDatabaseCount('commerce_orders', 0);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+
+        $this->put('/operator/payments/gateways/razorpay', [
+            ...$this->payload(),
+            'client_id' => 'rzp_test_rotatedKey',
+            'client_secret' => 'test-rotated-secret',
+        ])->assertRedirect('/operator/payments');
+        self::assertNull(app(PaymentGatewayReadiness::class)->snapshot()['providers'][0]['sandbox_capture_proof_at']);
+    }
+
+    public function test_settlement_report_is_current_vault_bound_and_not_bank_credit(): void
+    {
+        $owner = $this->owner();
+        $url = '/operator/payments/gateways/razorpay/verify-settlement-report';
+        $input = [
+            'order_id' => 'order_TEST1', 'payment_id' => 'pay_TEST1',
+            'amount_minor' => 11800, 'settlement_date' => now('Asia/Kolkata')->format('Y-m-d'),
+        ];
+        $rotate = false;
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.razorpay.com/v1/payments/pay_TEST1' => Http::response([
+                'entity' => 'payment', 'id' => 'pay_TEST1', 'order_id' => 'order_TEST1',
+                'status' => 'captured', 'captured' => true, 'currency' => 'INR',
+                'amount' => 11800, 'amount_refunded' => 0,
+            ]),
+            'https://api.razorpay.com/v1/settlements/recon/combined*' => Http::response([
+                'entity' => 'collection', 'count' => 1, 'items' => [[
+                    'entity_id' => 'pay_TEST1', 'type' => 'payment', 'order_id' => 'order_TEST1',
+                    'currency' => 'INR', 'amount' => 11800, 'debit' => 0, 'credit' => 11564,
+                    'fee' => 236, 'tax' => 36, 'settled' => true, 'on_hold' => false,
+                    'dispute_id' => null, 'settled_at' => now()->getTimestamp(),
+                    'settlement_id' => 'setl_TEST1', 'settlement_utr' => 'SECRETUTR123',
+                ]],
+            ]),
+            'https://api.razorpay.com/v1/disputes*' => Http::response(['entity' => 'collection', 'has_more' => false]),
+            'https://api.razorpay.com/v1/settlements/setl_TEST1' => function () use (&$rotate) {
+                if ($rotate) {
+                    DB::table('payment_gateway_settings')->where('provider', 'razorpay')->update([
+                        'encrypted_client_secret' => Crypt::encryptString('rotated-settlement-secret'),
+                    ]);
+                }
+
+                return Http::response([
+                    'id' => 'setl_TEST1', 'entity' => 'settlement', 'currency' => 'INR',
+                    'status' => 'processed', 'utr' => 'SECRETUTR123', 'amount' => 11564,
+                ]);
+            },
+        ]);
+        $regular = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($regular)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson($url, $input)->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->put('/operator/payments/gateways/razorpay', [
+                ...$this->payload(),
+                'client_id' => 'rzp_test_settlementKey',
+                'client_secret' => 'test-settlement-secret',
+                'webhook_secret' => 'test-settlement-webhook',
+            ])->assertRedirect('/operator/payments');
+        $this->postJson($url, $input)->assertOk()
+            ->assertJsonPath('verified', true)
+            ->assertJsonPath('bank_credit_verified', false)
+            ->assertJsonPath('settlement_verified', false)
+            ->assertJsonPath('commercial_order_confirmed', false)
+            ->assertJsonPath('live_charging_enabled', false);
+        $audit = OperatorActionAudit::query()->where('action', 'payment_gateway.sandbox_settlement_report')->firstOrFail();
+        self::assertSame(11564, $audit->metadata['net_minor']);
+        self::assertSame(hash('sha256', 'razorpay|SECRETUTR123'), $audit->metadata['utr_sha256']);
+        self::assertStringNotContainsString('SECRETUTR123', json_encode($audit->metadata, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('test-settlement-secret', json_encode($audit->metadata, JSON_THROW_ON_ERROR));
+        $readiness = app(PaymentGatewayReadiness::class)->snapshot()['providers'][0];
+        self::assertNotNull($readiness['sandbox_settlement_report_at']);
+        self::assertFalse($readiness['sandbox_settlement_verified']);
+
+        $rotate = true;
+        $this->postJson($url, $input)->assertUnprocessable();
+        self::assertSame(1, OperatorActionAudit::query()->where('action', 'payment_gateway.sandbox_settlement_report')->count());
+        self::assertNull(app(PaymentGatewayReadiness::class)->snapshot()['providers'][0]['sandbox_settlement_report_at']);
+        $this->assertDatabaseCount('commerce_orders', 0);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     public function test_last_changed_is_sent_as_explicit_utc_so_the_console_can_show_ist(): void
     {
         $owner = $this->owner();
@@ -550,6 +681,44 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         $providers = collect(app(PaymentGatewayReadiness::class)->snapshot()['providers'])->keyBy('id');
         self::assertNotNull($providers['razorpay']['sandbox_order_probe_at']);
         self::assertNull($providers['cashfree']['sandbox_order_probe_at']);
+    }
+
+    public function test_probe_evidence_does_not_survive_credential_rotation_or_revocation(): void
+    {
+        $owner = $this->owner();
+        $settings = app(OwnerPaymentGatewaySettings::class);
+        $readiness = app(PaymentGatewayReadiness::class);
+        $keys = [
+            ...$this->payload(),
+            'client_id' => 'rzp_test_ABC123',
+            'client_secret' => 'synthetic_sandbox_secret',
+        ];
+        $settings->save($owner, 'razorpay', $keys);
+        $revision = $settings->sandboxCredentialSnapshot('razorpay')['revision'];
+        OperatorActionAudit::query()->create([
+            'actor_user_id' => $owner->getKey(),
+            'action' => 'payment_gateway.sandbox_order_probe',
+            'outcome' => 'sandbox_order_created_only',
+            'metadata' => [
+                'provider' => 'razorpay',
+                'credential_revision' => $revision,
+                'charged' => false,
+                'entitlement_issued' => false,
+            ],
+        ]);
+        self::assertNotNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+
+        // Metadata-only changes retain the encrypted pair and its proof.
+        $settings->save($owner, 'razorpay', $this->payload());
+        self::assertNotNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+
+        // Re-entering the same plaintext still writes a new encrypted revision.
+        $settings->save($owner, 'razorpay', $keys);
+        self::assertNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+
+        $settings->revoke($owner, 'razorpay');
+        self::assertNull($readiness->snapshot()['providers'][0]['sandbox_order_probe_at']);
+        self::assertFalse($readiness->snapshot()['live_charging_enabled']);
     }
 
     public function test_owner_cashfree_probe_requires_authorized_phone_and_never_creates_a_live_payment(): void

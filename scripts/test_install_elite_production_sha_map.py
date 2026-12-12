@@ -24,6 +24,50 @@ class InstallerContractTests(unittest.TestCase):
                              for _, path, _, _ in m.STAGE))
         self.assertEqual(len(m.ENABLE), 2)
 
+    def test_refresh_upgrade_only_accepts_known_old_bytes_and_rolls_back(self):
+        snapshot = ("a" * 40, {})
+        old, new = b"old reviewed refresh", b"new reviewed refresh"
+        entry = ("refresh.py", m.REFRESH, m.blob(new), 0o500)
+        for qualify_fails in (False, True):
+            with self.subTest(qualify_fails=qualify_fails), tempfile.TemporaryDirectory() as folder:
+                state = [old]
+                backup = Path(folder) / "backup"
+                backup.mkdir()
+                def write(path, data, mode):
+                    self.assertEqual(path, m.REFRESH)
+                    self.assertEqual(mode, 0o500)
+                    state[0] = data
+                with patch.object(m, "OLD_REFRESH", m.blob(old)), \
+                        patch.object(m, "fetch", return_value=new), \
+                        patch.object(m, "read_existing", side_effect=lambda *_: state[0]), \
+                        patch.object(m, "guard_live", return_value=snapshot), \
+                        patch.object(m.tempfile, "mkdtemp", return_value=str(backup)), \
+                        patch.object(m, "replace", side_effect=write), \
+                        patch.object(m, "fixed"), \
+                        patch.object(m, "qualify_service", side_effect=ValueError("BLOCKED_TEST") if qualify_fails else None) as qualify:
+                    if qualify_fails:
+                        with self.assertRaisesRegex(ValueError, "BLOCKED_TEST"):
+                            m.apply((entry,), snapshot, upgrade_refresh=True)
+                        self.assertEqual(state[0], old)
+                    else:
+                        m.apply((entry,), snapshot, upgrade_refresh=True)
+                        self.assertEqual(state[0], new)
+                    qualify.assert_called_once_with(snapshot)
+                    self.assertEqual((backup / ("0-" + m.REFRESH.name)).read_bytes(), old)
+
+    def test_refresh_upgrade_refuses_unknown_installed_bytes(self):
+        entry = ("refresh.py", m.REFRESH, m.blob(b"new"), 0o500)
+        for installed in (b"unknown", None):
+            with self.subTest(installed=installed), \
+                    patch.object(m, "fetch", return_value=b"new"), \
+                    patch.object(m, "read_existing", return_value=installed), \
+                    patch.object(m, "replace") as write, \
+                    patch.object(m, "qualify_service") as qualify:
+                with self.assertRaises(ValueError):
+                    m.apply((entry,), ("a" * 40, {}), upgrade_refresh=True)
+                write.assert_not_called()
+                qualify.assert_not_called()
+
     def test_qualification_requires_actual_new_execution(self):
         snapshot = ("a" * 40, {})
         with tempfile.TemporaryDirectory() as folder:

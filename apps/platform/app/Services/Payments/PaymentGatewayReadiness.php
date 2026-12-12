@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use InvalidArgumentException;
 
 final class PaymentGatewayReadiness
 {
@@ -42,7 +43,12 @@ final class PaymentGatewayReadiness
                 && (bool) ($record['client_secret_stored'] ?? false);
             // The readiness indicator must use the exact same signing-secret
             // authority as webhook verification (including owner revocation).
-            $webhookSecretStored = $gatewaySettings->webhookSecret($provider) !== null;
+            $verification = $gatewaySettings->webhookVerificationSnapshot($provider);
+            $webhookSecretStored = $verification !== null;
+            $currentProof = $inbox !== null && $verification !== null
+                && Schema::hasColumn('payment_webhook_events', 'verifier_revision')
+                && (clone $inbox)->where('processing_status', '!=', 'conflict')
+                    ->where('verifier_revision', $verification['revision'])->exists();
 
             $providers[] = [
                 'id' => $provider,
@@ -52,14 +58,18 @@ final class PaymentGatewayReadiness
                 'sandbox_credentials_present' => $keysPresent,
                 'webhook_secret_stored' => $webhookSecretStored,
                 // A stored secret alone proves nothing: this turns true only after the live receiver
-                // has accepted at least one provider-signed event for this provider.
-                'webhook_verification_configured' => $webhookSecretStored && $eventsReceived > 0,
+                // has accepted an event under the current verifier revision.
+                'webhook_verification_configured' => $currentProof,
                 'webhook_receiver_url' => url('/webhooks/payments/'.$provider),
                 'webhook_events_received' => $eventsReceived,
+                'webhook_conflicts_recorded' => $inbox === null ? 0 : (clone $inbox)->where('processing_status', 'conflict')->count(),
                 'webhook_last_received_at' => $this->iso($lastReceived),
                 // Last time the owner-only INR 1 sandbox order was accepted by the provider. This proves
                 // the test keys work; it is not a payment, a webhook match or a license.
-                'sandbox_order_probe_at' => $this->lastSandboxProbe($provider),
+                'sandbox_order_probe_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings) : null,
+                'sandbox_capture_proof_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings, 'payment_gateway.sandbox_capture_proof', 'capture_verified_read_only') : null,
+                'sandbox_settlement_report_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings, 'payment_gateway.sandbox_settlement_report', 'provider_report_matched_read_only') : null,
+                'sandbox_settlement_verified' => false,
                 'recent_events' => $recentEvents,
                 'international_approval_recorded' => ($settings['international_approved'] ?? false) === true,
                 'live_transaction_verified' => false,
@@ -117,22 +127,35 @@ final class PaymentGatewayReadiness
         return array_values($rows);
     }
 
-    private function lastSandboxProbe(string $provider): ?string
-    {
+    private function lastSandboxProbe(
+        string $provider,
+        OwnerPaymentGatewaySettings $settings,
+        string $action = 'payment_gateway.sandbox_order_probe',
+        string $outcome = 'sandbox_order_created_only',
+    ): ?string {
         if (! Schema::hasTable('operator_action_audits')) {
             return null;
         }
 
+        try {
+            $revision = $settings->sandboxCredentialSnapshot($provider)['revision'];
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
         $rows = DB::table('operator_action_audits')
-            ->where('action', 'payment_gateway.sandbox_order_probe')
-            ->where('outcome', 'sandbox_order_created_only')
+            ->where('action', $action)
+            ->where('outcome', $outcome)
             ->orderByDesc('id')
             ->limit(50)
             ->get(['metadata', 'created_at']);
 
         foreach ($rows as $row) {
             $metadata = is_string($row->metadata) ? json_decode($row->metadata, true) : null;
-            if (is_array($metadata) && ($metadata['provider'] ?? null) === $provider) {
+            if (is_array($metadata)
+                && ($metadata['provider'] ?? null) === $provider
+                && is_string($metadata['credential_revision'] ?? null)
+                && hash_equals($revision, $metadata['credential_revision'])) {
                 return $this->iso($row->created_at);
             }
         }

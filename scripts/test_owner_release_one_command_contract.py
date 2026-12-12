@@ -43,6 +43,24 @@ class OwnerReleaseOneCommandContract(unittest.TestCase):
         self.assertIn("sha256sum -c -", SOURCE)
         self.assertLess(SOURCE.index('get "$APPROVAL_URL"'), SOURCE.index('bash stage.sh "$SHA"'))
 
+    def test_committed_helper_pins_match_exact_downloaded_source_bytes(self):
+        downloads = re.findall(
+            r'^get "\$MP/([^"/]+)" [a-z.]+ "\$(PIN_[A-Z]+)"$', SOURCE, re.M
+        )
+        self.assertEqual(len(downloads), 4)
+        self.assertEqual({name for name, _ in downloads}, {
+            "stage-fast-main-candidate-no-activation.sh",
+            "main_platform_storage_switch.py",
+            "materialize-main-platform-candidate-runtime.sh",
+            "prepare-main-platform-local-recovery-exact.sh",
+        })
+        for name, pin_name in downloads:
+            with self.subTest(helper=name):
+                pins = re.findall(rf"^{pin_name}=([a-f0-9]{{64}})$", SOURCE, re.M)
+                self.assertEqual(len(pins), 1)
+                digest = hashlib.sha256((SCRIPT.parent / name).read_bytes()).hexdigest()
+                self.assertEqual(pins[0], digest, "downloaded helper would fail its hash check")
+
     def test_it_never_activates_production_or_pipes_the_network_into_a_shell(self):
         self.assertNotRegex(SOURCE, r"curl[^\n]*\|\s*(ba)?sh")
         self.assertNotIn("production_activate", SOURCE)
@@ -50,6 +68,20 @@ class OwnerReleaseOneCommandContract(unittest.TestCase):
         self.assertNotIn("rm -rf /", SOURCE)
         self.assertIn("set -Eeuo pipefail", SOURCE)
         self.assertIn("ALREADY_LIVE", SOURCE)
+
+    def test_documented_helper_pins_match_the_reviewed_source(self):
+        root = SCRIPT.parents[2]
+        for filename in ("FAST_RELEASE_GUIDE_ELITE.md", "ELITE_RELEASE_RUNBOOK_20261121.md"):
+            document = (root / "docs/operations" / filename).read_text()
+            for helper in (
+                "stage-fast-main-candidate-no-activation.sh", "main_platform_storage_switch.py",
+                "materialize-main-platform-candidate-runtime.sh", "prepare-main-platform-local-recovery-exact.sh",
+            ):
+                with self.subTest(document=filename, helper=helper):
+                    pins = re.findall(
+                        rf"\| `?(?:scripts/operations/)?{re.escape(helper)}`? \| `([a-f0-9]{{64}})` \|", document
+                    )
+                    self.assertEqual(pins, [hashlib.sha256((SCRIPT.parent / helper).read_bytes()).hexdigest()])
 
     def test_live_release_is_derived_and_validated_not_typed(self):
         self.assertIn('readlink -f "$ROOT/current"', SOURCE)

@@ -117,6 +117,32 @@ final class OmniDeskEntitlementIssuerTest extends TestCase
         app(OmniDeskEntitlementIssuer::class)->issue($claims, $this->vectorSigner());
     }
 
+    public function test_not_before_time_bounds_agree_with_rust_verifier(): void
+    {
+        $issuer = app(OmniDeskEntitlementIssuer::class);
+        $signer = $this->vectorSigner();
+
+        // A scheduled lease can become valid after issuance, but before expiry.
+        $scheduled = $this->claims();
+        $scheduled['nbf'] = $scheduled['iat'] + 60;
+        $signed = $issuer->issue($scheduled, $signer);
+        self::assertSame('Ed25519', $signed['algorithm']);
+
+        foreach ([
+            $scheduled['iat'] - 1,
+            $scheduled['lease_expires_at'],
+        ] as $badNotBefore) {
+            $claims = $this->claims();
+            $claims['nbf'] = $badNotBefore;
+            try {
+                $issuer->issue($claims, $signer);
+                self::fail('Invalid not-before bound must be rejected.');
+            } catch (DomainException $exception) {
+                self::assertSame('OMNIDESK_ENTITLEMENT_PAYLOAD_INVALID', $exception->getMessage());
+            }
+        }
+    }
+
     public function test_invalid_signature_length_from_signer_is_rejected(): void
     {
         $signer = new class implements OmniDeskSigner

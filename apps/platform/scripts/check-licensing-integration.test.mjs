@@ -290,11 +290,15 @@ void test('customer renewal guidance distinguishes real license states and block
     assert.ok(customer.includes('renewalAttention = licenses.filter'));
     assert.ok(customer.includes("['RENEWAL_DUE', 'GRACE']"));
     assert.ok(customer.includes('accessReview = licenses.filter'));
-    assert.ok(customer.includes("['REVOKED', 'RESTRICTED']"));
+    assert.match(customer, /!isUsableLicenseState\(license.state\)/);
+    assert.match(customer, /license.state !== 'NOT_STARTED'/);
     assert.ok(customer.includes('renewalAttention.map'));
     assert.ok(customer.includes('accessReview.map'));
     assert.ok(customer.includes('Ask about renewal · no payment here'));
-    assert.match(customer, /cannot bypass\s+revocation/);
+    assert.match(
+        customer,
+        /Buying another plan does not change this\s+license record/,
+    );
     assert.ok(customer.includes('license.grace_until'));
     assert.ok(customer.includes('license.starts_at'));
     assert.ok(customer.includes('licenses_truncated &&'));

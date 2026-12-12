@@ -51,8 +51,11 @@ def verify(path: Path, expected: str) -> bool:
             if (not stat.S_ISREG(before_path.st_mode) or
                     before_path.st_nlink != 1 or before_path.st_size <= 0):
                 return False
-            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
-                         dir_fd=parent_fd)
+            # A regular pathname can be replaced with a FIFO between stat
+            # and open. Nonblocking open prevents hanging before fstat can
+            # reject the substituted inode; regular files are unaffected.
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                         | os.O_CLOEXEC, dir_fd=parent_fd)
             with os.fdopen(fd, "rb") as stream:
                 opened = os.fstat(stream.fileno())
                 if fingerprint(before_path) != fingerprint(opened):

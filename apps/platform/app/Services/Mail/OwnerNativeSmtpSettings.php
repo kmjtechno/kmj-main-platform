@@ -46,8 +46,19 @@ final class OwnerNativeSmtpSettings
 
     public function ready(string $profile): bool
     {
-        if (config('services.kmj_native_external_mail.enabled', false) !== true
-            || config('services.kmj_native_external_mail.transport') !== 'loopback_smtp'
+        if (config('services.kmj_native_external_mail.enabled', false) !== true) {
+            return false;
+        }
+
+        // Public KMJ native submission is a distinct, owner-gated authority.
+        // Do not tie it to the transactional MAIL_MAILER, which may still be
+        // log-only, nor silently fall back to legacy loopback/Brevo.
+        if ($profile === 'native') {
+            return config('services.kmj_native_external_mail.transport') === 'native_smtps'
+                && NativeSmtpProfile::ready(config('mail.mailers.kmj_native_mail'), config('mail.from.address'));
+        }
+
+        if (config('services.kmj_native_external_mail.transport') !== 'loopback_smtp'
             || ! $this->readiness->canAttemptDelivery()) {
             return false;
         }
@@ -91,6 +102,7 @@ final class OwnerNativeSmtpSettings
         return match ($profile) {
             'loopback' => 'kmj_native_loopback',
             'brevo' => 'kmj_brevo',
+            'native' => 'kmj_native_mail',
             default => null,
         };
     }
@@ -119,6 +131,7 @@ final class OwnerNativeSmtpSettings
             'active' => $this->activeProfile(),
             'loopback_ready' => $this->ready('loopback'),
             'brevo_ready' => $this->ready('brevo'),
+            'native_ready' => $this->ready('native'),
             'brevo_credentials_stored' => $row !== null && is_string($row->brevo_login_ciphertext) && is_string($row->brevo_password_ciphertext),
             'brevo_server_approved' => config('mail.mailers.kmj_brevo.kmj_activation_confirmed') === true,
             'tested_profile' => $row->tested_profile ?? null,
@@ -299,7 +312,9 @@ final class OwnerNativeSmtpSettings
         if ($mailer === null) {
             throw new \RuntimeException('SMTP route is unavailable.');
         }
-        if ($profile === 'loopback') {
+        if ($profile === 'loopback' || $profile === 'native') {
+            // Native uses ONLY the fixed, server-injected mailer and public
+            // SMTPS certificate; no provider fallback or credential override.
             return Mail::mailer($mailer)->to($recipient)->send($message);
         }
 
@@ -325,7 +340,11 @@ final class OwnerNativeSmtpSettings
 
     private function fingerprint(string $profile): string
     {
-        $name = $profile === 'loopback' ? 'kmj_native_loopback' : 'kmj_brevo';
+        $name = match ($profile) {
+            'loopback' => 'kmj_native_loopback',
+            'native' => 'kmj_native_mail',
+            default => 'kmj_brevo',
+        };
 
         return hash_hmac('sha256', json_encode([
             config('mail.mailers.'.$name),

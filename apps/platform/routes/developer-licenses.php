@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Services\AuthorityBootstrapper;
+use App\Services\Licensing\Kslp\KslpDeveloperKeyDirectoryExport;
+use App\Services\Licensing\Kslp\KslpDeveloperKeyDirectoryQuery;
 use App\Services\Licensing\Kslp\KslpDeveloperKeys;
 use App\Services\Licensing\Kslp\KslpDeveloperWorkspaceQuery;
 use App\Services\Licensing\Kslp\KslpIssuerSubscriptionAuthority;
@@ -13,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCapabilityContext;
 
@@ -36,13 +39,70 @@ Route::middleware(['auth', 'verified'])->prefix('developer')->name('developer.')
             return redirect('/operator/kslp#developer-workspace');
         }
 
-        return Inertia::render('developer-apps', [
+        $response = Inertia::render('developer-apps', [
             ...$workspace->forUser($actor),
             'canAccessOwnerHub' => false,
             'newKey' => $request->session()->get('developer_license_key'),
             'newKeys' => $request->session()->get('developer_license_batch'),
-        ]);
+        ])->toResponse($request);
+        // This response can contain one-time plaintext bootstrap keys.
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     })->name('apps.index');
+
+    // Read-only historical key directory. Fixed-size paging and exact customer
+    // reference filters cannot expand the tenant/application authorization scope.
+    Route::get('apps/{app}/keys/directory', function (
+        Request $request,
+        string $app,
+        OrganizationCapabilityContext $capabilities,
+        KslpDeveloperKeyDirectoryQuery $directory,
+    ) {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        abort_unless(Str::isUuid($app), 404);
+        abort_unless(Schema::hasTable('kslp_license_keys'), 503);
+
+        $data = $request->validate([
+            'customer' => ['sometimes', 'string', 'min:1', 'max:128'],
+            'page' => ['sometimes', 'integer', 'between:1,'.KslpDeveloperKeyDirectoryQuery::MAX_PAGE],
+        ]);
+
+        $product = DB::table('kslp_licensed_products')->where('id', $app)
+            ->first(['id', 'organization_id']);
+        abort_unless($product !== null, 404);
+        abort_unless($capabilities->allows($actor->id, $product->organization_id, 'license.manage'), 404);
+
+        return response()->json($directory->browse(
+            (string) $product->organization_id,
+            $app,
+            $data['customer'] ?? null,
+            (int) ($data['page'] ?? 1),
+        ))->header('Cache-Control', 'private, no-store')
+            ->header('X-Content-Type-Options', 'nosniff');
+    })->whereUuid('app')->middleware(['password.confirm', 'throttle:30,1'])
+        ->name('keys.directory');
+
+    // Export durable directory metadata, never recoverable bootstrap secrets.
+    Route::get('apps/{app}/keys/export', function (
+        Request $request,
+        string $app,
+        OrganizationCapabilityContext $capabilities,
+        KslpDeveloperKeyDirectoryExport $export,
+    ) {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        abort_unless(Str::isUuid($app), 404);
+        abort_unless(Schema::hasTable('kslp_license_keys'), 503);
+
+        $product = DB::table('kslp_licensed_products')->where('id', $app)
+            ->first(['id', 'organization_id']);
+        abort_unless($product !== null, 404);
+        abort_unless($capabilities->allows($actor->id, $product->organization_id, 'license.manage'), 404);
+
+        return $export->download((string) $product->organization_id, $app);
+    })->whereUuid('app')->middleware(['password.confirm', 'throttle:3,1'])->name('keys.export');
 
     Route::post('organizations', function (
         Request $request,

@@ -167,6 +167,15 @@ else
   echo 'PG18_FULL_LARAVEL_FEATURE_SUITE=FAIL_OR_SKIPPED'
   failures=$((failures + 1))
 fi
+# Separate, nonproduction populated-prior-schema rehearsal is independent of
+# a fresh migrate + Feature pass. Never report a historical upgrade from
+# running migrations on an empty database alone.
+if [[ "$failures" == 0 ]] && bash "$repo/scripts/ci/verify-postgres18-populated-upgrade.sh" "$sha" "$container_name" "$socket"; then
+  echo 'PG18_POPULATED_UPGRADE_ISOLATED=PASS'
+else
+  echo 'PG18_POPULATED_UPGRADE_ISOLATED=FAIL_OR_SKIPPED'
+  failures=$((failures + 1))
+fi
 if php artisan migrate:rollback --force --no-interaction --no-ansi &&
   [[ "$(query "$check_sql")" == 0 ]]; then
   echo 'PG18_LARAVEL_ROLLBACK=PASS'

@@ -1,0 +1,30 @@
+name: Staging Artwork Recovery QA
+
+on:
+  pull_request:
+    paths:
+      - "scripts/operations/verify-elite-stage-artwork-recovery.py"
+      - "scripts/operations/verify-elite-local-upload-restore-20261119.py"
+      - "scripts/operations/verify-elite-staging-shared-continuity-20261128.py"
+      - "scripts/test_verify_elite_stage_artwork_recovery.py"
+      - ".github/workflows/staging-artwork-recovery-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-artwork-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact artwork recovery and negative cases
+        run: |
+          set -Eeuo pipefail
+          python3 -B -m unittest discover -s scripts -p 'test_verify_elite_stage_artwork_recovery.py' -v
+          echo "STAGING_ARTWORK_RECOVERY_OFFLINE_QA=PASS"
+          echo "ROOT_RUNTIME=NOT_EXECUTED"
+          echo "PRODUCTION_RELEASE=UNCHANGED"

@@ -7,6 +7,12 @@ on:
       - 'apps/platform/resources/js/pages/**'
       - 'apps/platform/resources/js/components/ai-provider-connect-hub.tsx'
       - 'apps/platform/resources/js/components/operator-command-os.tsx'
+      - 'apps/platform/resources/js/components/sandbox-settlement-evidence.tsx'
+      - 'apps/platform/resources/js/hooks/use-mail-draft-autosave.ts'
+      - 'apps/platform/resources/js/hooks/use-private-draft-attachments.ts'
+      - 'apps/platform/resources/js/components/submitted-mail-attachments.tsx'
+      - 'apps/platform/visual/mail-workspace.tsx'
+      - 'apps/platform/resources/js/components/mail-html-preview.tsx'
       - 'apps/platform/scripts/check-owner-design-parity.test.mjs'
       - 'apps/platform/scripts/check-modelfabric.test.mjs'
       - 'apps/platform/scripts/check-owner-product-editor-state.test.mjs'
@@ -35,6 +41,8 @@ jobs:
             resources/css/owner-module-shell.css \
             resources/js/layouts/owner-module-shell.tsx \
             resources/js/pages/operator-modelfabric.tsx \
+            resources/js/pages/operator-omnidesk-relay.tsx \
+            resources/js/data/delivery-progress.ts \
             scripts/check-modelfabric.test.mjs \
             resources/js/pages/services/ai-providers.tsx \
             resources/js/components/ai-provider-connect-hub.tsx \
@@ -42,8 +50,16 @@ jobs:
             resources/js/pages/services/codebridge.tsx \
             scripts/check-owner-design-parity.test.mjs \
             resources/js/pages/operator-products.tsx \
+            resources/js/pages/operator-payments.tsx \
+            resources/js/components/sandbox-settlement-evidence.tsx \
             resources/js/pages/operator-mail-smtp.tsx \
+            resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
+            resources/js/hooks/use-mail-draft-autosave.ts \
+            resources/js/hooks/use-private-draft-attachments.ts \
+            resources/js/components/submitted-mail-attachments.tsx \
+            visual/mail-workspace.tsx \
+            resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
             scripts/mail-workspace-browser-verify.mjs \
@@ -54,6 +70,8 @@ jobs:
             resources/css/owner-module-shell.css \
             resources/js/layouts/owner-module-shell.tsx \
             resources/js/pages/operator-modelfabric.tsx \
+            resources/js/pages/operator-omnidesk-relay.tsx \
+            resources/js/data/delivery-progress.ts \
             scripts/check-modelfabric.test.mjs \
             resources/js/pages/services/ai-providers.tsx \
             resources/js/components/ai-provider-connect-hub.tsx \
@@ -61,8 +79,16 @@ jobs:
             resources/js/pages/services/codebridge.tsx \
             scripts/check-owner-design-parity.test.mjs \
             resources/js/pages/operator-products.tsx \
+            resources/js/pages/operator-payments.tsx \
+            resources/js/components/sandbox-settlement-evidence.tsx \
             resources/js/pages/operator-mail-smtp.tsx \
+            resources/js/pages/operator-mail-engine.tsx \
             resources/js/pages/mail-center.tsx \
+            resources/js/hooks/use-mail-draft-autosave.ts \
+            resources/js/hooks/use-private-draft-attachments.ts \
+            resources/js/components/submitted-mail-attachments.tsx \
+            visual/mail-workspace.tsx \
+            resources/js/components/mail-html-preview.tsx \
             resources/js/components/mail-ai-copilot.tsx \
             resources/css/kmj-mail-approved.css \
             scripts/mail-workspace-browser-verify.mjs \

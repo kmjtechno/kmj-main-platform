@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use DateTimeImmutable;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use KMJ\MainPlatform\Catalog\Services\ProductCatalog;
@@ -84,6 +85,44 @@ final class AuthorityCoreTest extends TestCase
             'organization_id' => $organization->getKey(),
             'event_type' => 'entitlement.revoked',
         ]);
+    }
+
+    public function test_explicit_entitlement_term_preserves_instants_and_rejects_changed_replay(): void
+    {
+        $user = User::factory()->create();
+        $organization = app(OrganizationCreator::class)->create('Term Buyer', $user->id);
+        $product = app(ProductCatalog::class)->ensureSandboxProduct('term-sandbox', 'Term Sandbox');
+        $policy = app(EntitlementPolicyRegistry::class)->ensure($product->getKey(), 'sandbox.term', 'sandbox.product.access');
+        $issuer = app(EntitlementIssuer::class);
+        $start = new DateTimeImmutable('2027-01-31T12:00:00+05:30');
+        $end = new DateTimeImmutable('2027-02-28T12:00:00+05:30');
+        $first = $issuer->issueForTerm($organization->getKey(), $policy, 'term-request', $start, $end);
+        $retry = $issuer->issueForTerm($organization->getKey(), $policy, 'term-request', $start, $end);
+
+        $this->assertSame($first->getKey(), $retry->getKey());
+        $this->assertSame($start->getTimestamp(), $retry->starts_at->getTimestamp());
+        $this->assertSame($end->getTimestamp(), $retry->ends_at->getTimestamp());
+        $this->assertDatabaseCount('entitlements', 1);
+        $this->assertDatabaseCount('entitlement_ledger', 1);
+
+        $this->expectException(DomainException::class);
+        $issuer->issueForTerm($organization->getKey(), $policy, 'term-request', $start, $end->modify('+1 day'));
+    }
+
+    public function test_revoked_term_cannot_be_replayed_as_active(): void
+    {
+        $user = User::factory()->create();
+        $organization = app(OrganizationCreator::class)->create('Term Revocation Buyer', $user->id);
+        $product = app(ProductCatalog::class)->ensureSandboxProduct('term-revoke', 'Term Revocation');
+        $policy = app(EntitlementPolicyRegistry::class)->ensure($product->getKey(), 'sandbox.term.revoke', 'sandbox.product.access');
+        $issuer = app(EntitlementIssuer::class);
+        $start = new DateTimeImmutable('2027-01-31T06:30:00Z');
+        $end = $start->modify('+30 days');
+        $first = $issuer->issueForTerm($organization->getKey(), $policy, 'term-revoke-request', $start, $end);
+        app(EntitlementRevoker::class)->revoke($first->getKey());
+
+        $this->expectException(DomainException::class);
+        $issuer->issueForTerm($organization->getKey(), $policy, 'term-revoke-request', $start, $end);
     }
 
     public function test_inactive_policy_cannot_issue_an_entitlement(): void

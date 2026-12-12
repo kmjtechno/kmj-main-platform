@@ -67,11 +67,22 @@ final class ModelFabricGateway
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array{provider_id: string, model: string}|null  $selectedRoute
      * @param  array{provider_id: string, model: string}|null  $nativeRoute
+     * @param  array<string, mixed>|null  $structuredSchema
+     * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int}
      */
-    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false): array
+    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
     {
         $profile = $this->profiler->classify($messages, $capability);
+        if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
+            return $this->fail('public_cloud_consent_required', 0, $profile);
+        }
+        // The preceding public-cloud admission already rejects private
+        // payloads, non-chat capabilities and absent consent before routing.
+        if ($structuredSchema !== null && ! $verifiedPublicCloudOnly) {
+            return $this->fail('structured_policy_required', 0, $profile);
+        }
+
         // Two distinct, consent-gated private workflows:
         // 1. Source-code generation requires strict-free-cloud and a consumed
         //    native ticket bound to the exact authenticated request.
@@ -93,9 +104,23 @@ final class ModelFabricGateway
         if ($strictFreeCloud && ($capability !== 'code' || ! $privateSource || ($maxCodingTokens !== null && ($maxCodingTokens < 1 || $maxCodingTokens > 4096)))) {
             return $this->fail('invalid_coding_policy', 0, $profile);
         }
-        $plan = $this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed);
+        $plan = $this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly);
         if ($plan['status'] === ModelFabricRouter::NO_ROUTE) {
             return $this->fail(ModelFabricRouter::NO_ROUTE, 0, $profile);
+        }
+        if ($structuredSchema !== null) {
+            // ModelFabric's structured product facts cannot be sent to a
+            // generic, local, credited or non-schema provider as a fallback.
+            $approved = AiProvider::query()->where('organization_id', $organizationId)
+                ->where('preset', 'openrouter')
+                ->where('base_url', 'https://openrouter.ai/api/v1')->pluck('id')->all();
+            $plan['routes'] = array_values(array_filter($plan['routes'],
+                static fn (array $route): bool => in_array($route['provider_id'], $approved, true)
+                    && preg_match('/\A[a-z0-9][a-z0-9._-]{0,62}\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free\z/', (string) $route['model']) === 1
+            ));
+            if ($plan['routes'] === []) {
+                return $this->fail(ModelFabricRouter::NO_ROUTE, 0, $profile);
+            }
         }
         if ($nativeRoute !== null) {
             if (! $strictFreeCloud) {
@@ -112,11 +137,29 @@ final class ModelFabricGateway
                 return $this->fail(ModelFabricRouter::NO_ROUTE, 0, $profile);
             }
         }
+        // Never discard a message to fit a different model. Reject only routes
+        // with an independently evidenced context window too small for the
+        // entire canonical message set and reserved output budget.
+        $plan['routes'] = array_values(array_filter($plan['routes'], static fn (array $route): bool => ModelFabricContextBudget::fits(
+            $messages,
+            is_int($route['context_limit'] ?? null) ? $route['context_limit'] : null,
+            $maxCodingTokens ?? 1024,
+        )));
+        if ($plan['routes'] === []) {
+            return $this->fail('CONTEXT_TOO_LARGE', 0, $profile);
+        }
+
         $limits = $this->providerLimits($organizationId);
+        // Existing metadata ledger, scoped to this tenant and a bounded recent
+        // window; no new provider inference or untrusted quality claims.
+        $reliability = app(ModelFabricReliability::class)->recent($organizationId, $plan['routes']);
         $plan['routes'] = $this->scorer->order($plan['routes'], $profile, fn (string $id, string $model): array => [
-            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearDailyCap($limits[$id] ?? null),
+            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearOwnerCap($limits[$id] ?? null),
             'fails' => (int) Cache::get($this->failKey($id), 0),
             'priority' => (int) ($limits[$id]['priority'] ?? 100),
+            'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
+            'success_pct' => $reliability[$id.'|'.$model]['success_pct'] ?? null,
+            'p95_latency_ms' => $reliability[$id.'|'.$model]['p95_latency_ms'] ?? null,
         ]);
 
         // Count every local attempt against the most conservative current credit cap for a connection.
@@ -156,16 +199,16 @@ final class ModelFabricGateway
                     continue;
                 }
             }
-            // Owner's daily cap: skip before the provider's own limit can be hit.
-            if (($limits[$providerId]['cap'] ?? null) !== null && $limits[$providerId]['used'] >= $limits[$providerId]['cap']) {
-                $last = 'daily_cap_reached';
+            // Local owner caps are independent of provider billing and reset windows.
+            if (($limits[$providerId]['owner_exhausted'] ?? null) !== null) {
+                $last = $limits[$providerId]['owner_exhausted'];
 
                 continue;
             }
             // Reserve the attempt BEFORE the outbound request. A short database
             // transaction serializes reservations for the same provider, including
             // across PHP workers. A crash consumes the reservation conservatively.
-            $reservation = $this->reserveAttempt($organizationId, $providerId, (string) $route['model'], $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed);
+            $reservation = $this->reserveAttempt($organizationId, $providerId, (string) $route['model'], $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly);
             if ($reservation['error'] !== null) {
                 $last = $reservation['error'];
 
@@ -176,7 +219,7 @@ final class ModelFabricGateway
 
             $attempts++;
             $started = hrtime(true);
-            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource);
+            $result = $this->manager->complete($provider, (string) $route['model'], $messages, $strictFreeCloud ? ($maxCodingTokens ?? 1024) : null, $attempt, $publicPromptsConfirmed, $privateSource, $structuredSchema, $dispatchAllowed);
             $latency = (int) ((hrtime(true) - $started) / 1_000_000);
 
             $attempt->update([
@@ -204,6 +247,13 @@ final class ModelFabricGateway
 
             $last = (string) ($result['error_code'] ?? 'unknown');
             $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
+            // Public non-streaming chat has not exposed the rejected reply, so
+            // the existing bounded verified-free fallback can carry the full
+            // original messages to another eligible model. Private-source and
+            // structured work must not silently replay an ambiguous response.
+            if ($structuredSchema !== null || $privateSource || $last === 'response_too_large') {
+                break;
+            }
         }
 
         // A retry hint is emitted only when a CURRENT, already-admitted
@@ -231,23 +281,20 @@ final class ModelFabricGateway
     /**
      * Owner priority/cap plus today's routed attempts (UTC day) per provider of this organization.
      *
-     * @return array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool}>
+     * @return array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
      */
     private function providerLimits(string $organizationId): array
     {
-        $used = AiModelRequest::query()
-            ->where('organization_id', $organizationId)
-            ->where('created_at', '>=', now()->utc()->startOfDay())
-            ->selectRaw('ai_provider_id, count(*) as c')
-            ->groupBy('ai_provider_id')
-            ->pluck('c', 'ai_provider_id');
-
+        $used = ModelFabricOwnerQuota::usage($organizationId);
         $out = [];
-        foreach (AiProvider::query()->where('organization_id', $organizationId)->get(['id', 'preset', 'priority', 'daily_request_cap']) as $provider) {
+        foreach (AiProvider::query()->where('organization_id', $organizationId)->get(['id', 'preset', 'priority', 'hourly_request_cap', 'daily_request_cap', 'monthly_request_cap']) as $provider) {
+            $pressure = ModelFabricOwnerQuota::pressure($provider, $used[$provider->id] ?? null);
             $out[$provider->id] = [
                 'priority' => (int) $provider->priority,
                 'cap' => $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap,
-                'used' => (int) ($used[$provider->id] ?? 0),
+                'used' => $used[$provider->id]['daily'] ?? 0,
+                'owner_near' => $pressure['near'],
+                'owner_exhausted' => $pressure['exhausted'],
                 // Groq publishes per-model rate limits; unknown providers remain account-scoped.
                 'model_scoped' => $provider->preset === 'groq',
                 'keyless_near' => $provider->preset === 'kilo-free' && self::kiloHourlyUsage() >= 160,
@@ -296,7 +343,7 @@ final class ModelFabricGateway
      *
      * @param  list<array<string, mixed>>  $routes
      * @param  array<string, int>  $creditUsed
-     * @param  array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool}>  $limits
+     * @param  array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
      * @return list<array<string, mixed>>
      */
     private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits): array
@@ -310,7 +357,7 @@ final class ModelFabricGateway
             $used = $creditUsed[$providerId] ?? 0;
             $limit = $limits[$providerId] ?? null;
             $nearCreditCap = ($route['cost_class'] ?? 'free') === 'credit-limited' && $cap > 0 && $used * 10 >= $cap * 8;
-            if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearDailyCap($limit)
+            if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearOwnerCap($limit)
                 || $this->nearLimit($providerId, (string) $route['model'], (bool) ($limit['model_scoped'] ?? false))) {
                 $near[] = $route;
             } else {
@@ -352,10 +399,10 @@ final class ModelFabricGateway
         return [...$first, ...$rest];
     }
 
-    /** @param  array{priority: int, cap: ?int, used: int}|null  $limit */
-    private function nearDailyCap(?array $limit): bool
+    /** @param  array{owner_near: bool}|null  $limit */
+    private function nearOwnerCap(?array $limit): bool
     {
-        return $limit !== null && $limit['cap'] !== null && $limit['cap'] > 0 && $limit['used'] * 10 >= $limit['cap'] * 8;
+        return $limit['owner_near'] ?? false;
     }
 
     /**
@@ -373,18 +420,18 @@ final class ModelFabricGateway
             || $this->dailyQuotaExhausted($provider->id, $model, $provider->preset === 'groq')) {
             return false;
         }
-        if ($provider->daily_request_cap !== null) {
-            $used = AiModelRequest::query()
-                ->where('organization_id', $provider->organization_id)
-                ->where('ai_provider_id', $provider->id)
-                ->where('created_at', '>=', now()->utc()->startOfDay())
-                ->count();
-            if ($used >= (int) $provider->daily_request_cap) {
-                return false;
-            }
-        }
+        $usage = ModelFabricOwnerQuota::usage($provider->organization_id, $provider->id);
 
-        return true;
+        return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['exhausted'] === null;
+    }
+
+    /** Advisory ranking only; it does not grant native admission. */
+    public function nativeQuotaNear(AiProvider $provider, string $model): bool
+    {
+        $usage = ModelFabricOwnerQuota::usage($provider->organization_id, $provider->id);
+
+        return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['near']
+            || $this->nearLimit($provider->id, $model, $provider->preset === 'groq');
     }
 
     /** Unix time until which the provider is skipped, or null when it may be used. */
@@ -459,7 +506,17 @@ final class ModelFabricGateway
             if (! is_array($observed) && ! is_array($daily) && $cooling === 0) {
                 continue;
             }
+            // Forecast is advisory only, not proof of price, billing credit,
+            // upstream global capacity or a permitted inference route.
+            $forecast = ModelFabricQuotaRadar::forecast(
+                is_array($observed) ? $observed : null,
+                is_array($daily) ? $daily : null,
+            );
             $observations[] = [
+                'pressure_status' => $forecast['status'],
+                'near_limit' => $forecast['near_limit'],
+                'request_headroom' => $forecast['request_headroom'],
+                'pressure_reasons' => $forecast['reasons'],
                 'cooling_until' => $cooling > 0 ? date('c', $cooling) : null,
                 'cooldown_scope' => $cooling === 0 ? null : ($modelCooling !== null && $modelCooling >= ($providerCooling ?? 0) ? 'model' : 'provider'),
                 'model' => $model,
@@ -479,19 +536,12 @@ final class ModelFabricGateway
     private function nearLimit(string $providerId, string $model, bool $modelScoped): bool
     {
         $daily = $modelScoped ? Cache::get($this->dailyRateKey($providerId, $model)) : null;
-        if (is_array($daily) && $daily['limit'] >= $daily['remaining'] * 5) {
-            return true;
-        }
         $seen = Cache::get($this->rateKey($providerId, $model, $modelScoped));
-        if (! is_array($seen)) {
-            return false;
-        }
-        $requests = $seen['requests'] ?? null;
-        $max = (int) ($seen['max_requests'] ?? 0);
-        $tokens = $seen['tokens'] ?? null;
-        $lowRequests = is_int($requests) && ($requests <= 2 || ($max >= 20 && $requests * 10 <= $max));
 
-        return $lowRequests || (is_int($tokens) && $tokens <= 2000);
+        return ModelFabricQuotaRadar::forecast(
+            is_array($seen) ? $seen : null,
+            is_array($daily) ? $daily : null,
+        )['near_limit'];
     }
 
     /** @param array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}|null $rate */
@@ -569,9 +619,9 @@ final class ModelFabricGateway
     /**
      * @return array{provider: ?AiProvider, attempt: ?AiModelRequest, error: ?string}
      */
-    private function reserveAttempt(string $organizationId, string $providerId, string $model, string $capability, bool $privateSource, bool $strictFreeCloud, bool $publicPromptsConfirmed): array
+    private function reserveAttempt(string $organizationId, string $providerId, string $model, string $capability, bool $privateSource, bool $strictFreeCloud, bool $publicPromptsConfirmed, bool $verifiedPublicCloudOnly): array
     {
-        return DB::transaction(function () use ($organizationId, $providerId, $model, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed): array {
+        return DB::transaction(function () use ($organizationId, $providerId, $model, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly): array {
             $deny = static fn (string $code): array => ['provider' => null, 'attempt' => null, 'error' => $code];
             $provider = AiProvider::query()->where('organization_id', $organizationId)->whereKey($providerId)->lockForUpdate()->first();
             if ($provider === null) {
@@ -594,7 +644,7 @@ final class ModelFabricGateway
             // Re-evaluate the current plan under the reservation lock. Never
             // reserve a previously admitted but now revoked or expired route.
             $current = null;
-            foreach ($this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed)['routes'] as $candidate) {
+            foreach ($this->router->plan($organizationId, $capability, $privateSource, $strictFreeCloud, $publicPromptsConfirmed, $verifiedPublicCloudOnly)['routes'] as $candidate) {
                 if ($candidate['provider_id'] === $providerId && $candidate['model'] === $model) {
                     $current = $candidate;
                     break;
@@ -615,8 +665,10 @@ final class ModelFabricGateway
                 ->where('organization_id', $organizationId)
                 ->where('ai_provider_id', $providerId)
                 ->where('created_at', '>=', now()->utc()->startOfDay());
-            if ($provider->daily_request_cap !== null && (clone $today)->count() >= (int) $provider->daily_request_cap) {
-                return $deny('daily_cap_reached');
+            $usage = ModelFabricOwnerQuota::usage($organizationId, $providerId);
+            $exhausted = ModelFabricOwnerQuota::pressure($provider, $usage[$providerId] ?? null)['exhausted'];
+            if ($exhausted !== null) {
+                return $deny($exhausted);
             }
             if (($current['cost_class'] ?? 'free') === 'credit-limited') {
                 $cap = $this->sharedCreditCap($organizationId, $providerId, (int) ($current['credit_daily_cap'] ?? 0));

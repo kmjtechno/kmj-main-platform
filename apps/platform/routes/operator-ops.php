@@ -308,6 +308,14 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     $validated['confirmation'],
                 );
             } catch (RuntimeException $exception) {
+                // Inertia expects a redirect with validation errors, not an HTML
+                // exception page. Preserve the conflict for non-Inertia clients.
+                if ($request->header('X-Inertia') === 'true') {
+                    return redirect()->route('operator.ops.index')->withErrors([
+                        'release_intent' => 'Request not queued. A request may already be pending or the trusted release state may have changed. Check release readiness before retrying.',
+                    ]);
+                }
+
                 abort(409, 'Trusted release preflight or pending request must be reconciled.');
             }
 
@@ -340,6 +348,14 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     true,
                 );
             } catch (RuntimeException $exception) {
+                // Inertia expects a redirect with validation errors, not an HTML
+                // exception page. Preserve the conflict for non-Inertia clients.
+                if ($request->header('X-Inertia') === 'true') {
+                    return redirect()->route('operator.ops.index')->withErrors([
+                        'release_intent' => 'Request not queued. A request may already be pending or the trusted release state may have changed. Check release readiness before retrying.',
+                    ]);
+                }
+
                 abort(409, 'Trusted release preflight or pending request must be reconciled.');
             }
 
@@ -366,6 +382,12 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             try {
                 $queue->enqueue($user, $validated['approved_sha'], $validated['confirmation'], true, true);
             } catch (RuntimeException $exception) {
+                if ($request->header('X-Inertia') === 'true') {
+                    return redirect()->route('operator.ops.index')->withErrors([
+                        'release_intent' => 'Prepare request not queued. The candidate may have changed or a prepare request may already be pending. Check release readiness before retrying.',
+                    ]);
+                }
+
                 abort(409, 'The shown SHA is stale or a prepare request is already pending.');
             }
 

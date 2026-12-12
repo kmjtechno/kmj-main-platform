@@ -7,6 +7,7 @@ namespace Tests\Feature\Mail;
 use App\Models\User;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\JmapReadOnlyTransport;
+use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\PlatformOwnerAccess;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -50,6 +51,18 @@ final class JmapOwnerPilotTest extends TestCase
         self::assertSame([], $history);
     }
 
+    public function test_changed_configured_owner_cannot_read_pilot_data(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $pilot = $this->pilot($history);
+        $this->configure($owner);
+        config()->set('kmj-super-admin.owner_email', 'another-owner@example.invalid');
+
+        $this->assertDenied($pilot, $owner);
+        self::assertSame([], $history);
+    }
+
     public function test_invalid_principal_or_missing_secret_is_denied(): void
     {
         $owner = $this->owner();
@@ -73,6 +86,46 @@ final class JmapOwnerPilotTest extends TestCase
 
         self::assertSame([], $pilot->mailboxes($owner));
         self::assertCount(2, $history);
+    }
+
+    public function test_engine_connection_check_uses_scoped_pilot_and_discloses_only_status(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->app->instance(JmapOwnerPilot::class, $this->pilot($history));
+        $this->configure($owner);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail-engine/connection/check')
+            ->assertRedirect('/operator/mail-engine')
+            ->assertSessionHas('status', 'Owner JMAP account and read-only connection verified. Runtime, restart and public delivery are not verified by this check.');
+        self::assertCount(2, $history);
+
+        $this->post('/operator/mail-engine/connection/check', [
+            'endpoint' => 'https://example.invalid',
+        ])->assertUnprocessable();
+        self::assertCount(2, $history);
+    }
+
+    public function test_engine_connection_check_default_off_and_nonowner_make_no_requests(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->app->instance(JmapOwnerPilot::class, $this->pilot($history));
+        $this->configure($owner);
+        config()->set('kmj-mail-engine.pilot_enabled', false);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail-engine/connection/check')
+            ->assertRedirect('/operator/mail-engine')
+            ->assertSessionHasErrors('connection');
+        self::assertSame([], $history);
+
+        $member = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($member)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/mail-engine/connection/check')
+            ->assertForbidden();
+        self::assertSame([], $history);
     }
 
     private function configure(User $owner): void
@@ -110,7 +163,7 @@ final class JmapOwnerPilotTest extends TestCase
         ]));
         $stack->push(Middleware::history($history));
 
-        return new JmapOwnerPilot(new PlatformOwnerAccess, new JmapReadOnlyTransport(new Client(['handler' => $stack])));
+        return new JmapOwnerPilot(new MailEngineAccessPolicy(new PlatformOwnerAccess), new JmapReadOnlyTransport(new Client(['handler' => $stack])));
     }
 
     private function owner(): User
@@ -128,6 +181,8 @@ final class JmapOwnerPilotTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
 
         return $owner;
     }

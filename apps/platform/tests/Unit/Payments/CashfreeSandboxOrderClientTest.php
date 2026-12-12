@@ -107,6 +107,30 @@ final class CashfreeSandboxOrderClientTest extends TestCase
         }
     }
 
+    public function test_idempotency_key_is_stable_uuid_and_fractional_minor_units_are_refused(): void
+    {
+        $keys = [];
+        $amount = 1999.00;
+        Http::fake(['sandbox.cashfree.com/pg/orders' => function (Request $request) use (&$keys, &$amount) {
+            $keys[] = $request->header('x-idempotency-key')[0];
+
+            return Http::response([
+                'order_id' => 'kmj_test_order_001',
+                'order_currency' => 'INR',
+                'order_amount' => $amount,
+                'payment_session_id' => 'session_1234567890EXAMPLE',
+            ]);
+        }]);
+        $this->create();
+        $this->create();
+        self::assertMatchesRegularExpression('/\\A[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\z/D', $keys[0]);
+        self::assertSame($keys[0], $keys[1]);
+
+        $amount = '1999.001';
+        $this->expectExceptionMessage('CASHFREE_SANDBOX_ORDER_MISMATCH');
+        $this->create();
+    }
+
     public function test_provider_server_failure_does_not_return_payment_session(): void
     {
         Http::fake(['sandbox.cashfree.com/pg/orders' => Http::response(['message' => 'unavailable'], 503)]);

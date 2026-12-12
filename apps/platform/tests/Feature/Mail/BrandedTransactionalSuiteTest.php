@@ -304,6 +304,34 @@ final class BrandedTransactionalSuiteTest extends TestCase
         Notification::assertCount(1);
     }
 
+    public function test_sandbox_confirmation_never_queues_customer_payment_mail(): void
+    {
+        $this->enableTestDelivery();
+        config()->set('services.kmj_transactional_mail.send_payment_receipts', true);
+        Notification::fake();
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Sandbox Mail QA', $user->id);
+        $product = Product::query()->create([
+            'slug' => 'mail-sandbox-order',
+            'name' => 'Sandbox Mail Product',
+            'status' => 'preview',
+        ]);
+        $service = app(CommercialOrderService::class);
+        $order = $service->request($organization->getKey(), $product->getKey(), $user->id, 'sandbox-mail-order');
+        $service->confirm((string) $order->getKey(), $user->id, 'INR', 129900, 'razorpay:pay_SANDBOXMAIL');
+
+        $stored = DomainOutboxMessage::query()
+            ->where('event_type', 'commerce.order.confirmed')
+            ->where('aggregate_id', (string) $order->getKey())
+            ->firstOrFail();
+
+        self::assertTrue(app(OutboxDispatcher::class)->publishOne(
+            (string) $stored->getKey(), app(LaravelEventOutboxPublisher::class),
+        ));
+        Notification::assertNothingSent();
+    }
+
     private function enableTestDelivery(): void
     {
         // Notification::fake prevents a real send. Config is test-only.

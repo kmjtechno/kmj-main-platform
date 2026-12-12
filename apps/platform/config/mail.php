@@ -68,6 +68,32 @@ return [
          * SMTPS/465 uses implicit TLS. Do not send production credentials over
          * port 25 or an unverified STARTTLS endpoint.
          */
+        /*
+         * KMJ-owned native mail engine, separate from legacy Postfix and
+         * temporary Brevo. NEVER enable before the exact owner-signed native
+         * public SMTP handoff, independent external inbox delivery and TLS QA.
+         * SMTPS verifies the public mail hostname on port 465; no fallback
+         * to Postfix, Brevo or a log-only transport is configured here.
+         */
+        'kmj_native_mail' => [
+            'transport' => 'smtp',
+            'scheme' => 'smtps',
+            'host' => 'mail.kmjtechno.com',
+            'port' => 465,
+            'username' => env('KMJ_NATIVE_MAIL_SMTP_LOGIN'),
+            'password' => env('KMJ_NATIVE_MAIL_SMTP_PASSWORD'),
+            'timeout' => 10,
+            'local_domain' => 'kmjtechno.com',
+            'kmj_requires_credentials' => true,
+            'kmj_required_sender_domain' => 'kmjtechno.com',
+            'kmj_required_host' => 'mail.kmjtechno.com',
+            'kmj_requires_external_delivery_proof' => true,
+            'kmj_external_delivery_verified' => env('KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false),
+            'kmj_activation_confirmed' => env('KMJ_NATIVE_MAIL_ACTIVATED', false),
+            'verify_peer' => true,
+            'url' => null,
+        ],
+
         'kmj_billionmail' => [
             'transport' => 'smtp',
             'scheme' => 'smtps',

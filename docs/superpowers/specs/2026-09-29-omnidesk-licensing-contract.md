@@ -4,7 +4,7 @@
 
 ## Authority
 
-KMJ Main Platform is the **billing and licensing control plane only** for KMJ OmniDesk. Its OmniDesk responsibilities are limited to plans/subscriptions, payment reconciliation, entitlements, license issuance, licensing-bound device activation, lease renewal, revocation, commercial audit, and signing-key custody.
+KMJ Main Platform is the **commercial licensing control plane** for KMJ OmniDesk. Its responsibilities are plans/subscriptions, payment reconciliation, entitlements, license issuance, licensing-bound device activation, lease renewal, revocation, commercial audit, signing-key custody, and **owner-managed public relay endpoint discovery settings only**. The latter is anonymous static WSS URL/enable/lite-mode metadata; Main Platform never connects devices or handles their traffic.
 
 It is explicitly **not** an OmniDesk runtime or remote-session backend.
 
@@ -31,7 +31,7 @@ The following responsibilities are forbidden in KMJ Main Platform for OmniDesk:
 - media encoding/decoding;
 - OmniDesk device/session runtime.
 
-Those responsibilities belong outside Main Platform. No future OmniDesk feature may expand Main Platform beyond the billing/licensing control plane merely for implementation convenience.
+Those responsibilities belong outside Main Platform. The only network-adjacent control-plane exception is publishing the operator-approved **nonsecret relay URL and disabled-by-default flag** in the versioned `/api/v1/omnidesk/settings` response. This is not a relay service, authorization authority or certificate/health attestation. No other OmniDesk runtime feature may expand into Main Platform merely for implementation convenience.
 
 ## Production signing boundary
 

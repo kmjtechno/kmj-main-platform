@@ -76,6 +76,29 @@ class IndependentCipherWitnessTests(unittest.TestCase):
         os.link(self.cipher, p)
         self.check(p, self.digest, False)
 
+    def test_open_rejects_fifo_substituted_after_regular_file_stat(self):
+        import importlib.util
+        from unittest import mock
+        spec = importlib.util.spec_from_file_location("cipher_witness", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        original_open = os.open
+        observed = []
+
+        def swap_before_open(path, flags, *args, **kwargs):
+            if path == self.cipher.name and kwargs.get("dir_fd") is not None:
+                observed.append(flags)
+                # Assert before opening a FIFO so the regression cannot hang
+                # even if the nonblocking guard is removed.
+                self.assertTrue(flags & os.O_NONBLOCK)
+                self.cipher.unlink()
+                os.mkfifo(self.cipher)
+            return original_open(path, flags, *args, **kwargs)
+
+        with mock.patch.object(mod.os, "open", side_effect=swap_before_open):
+            self.assertFalse(mod.verify(self.cipher, self.digest))
+        self.assertEqual(len(observed), 1)
+
     def test_invalid_witness_format_rejected(self):
         for digest in ("", "bad", "a"*63, "a"*65,
                        self.digest.upper(), self.digest + "\n",

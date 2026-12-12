@@ -6,6 +6,7 @@ use App\Models\LicenseAuditEvent;
 use App\Models\User;
 use App\Services\Commerce\CloudOSProductCatalog;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Commerce\OrderRefundRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -163,6 +164,7 @@ final class PlatformOwnerConsoleTest extends TestCase
         $response->assertInertia(fn (Assert $page) => $page
             ->component('operator')
             ->where('metrics.users', 1)
+            ->where('metrics.customers', 0)
             ->where('metrics.organizations', 0)
             ->where('metrics.entitlements', 0)
             ->where('metrics.orders', 0)
@@ -191,7 +193,8 @@ final class PlatformOwnerConsoleTest extends TestCase
             ->has('catalogProducts.0.lifecycle')
             ->has('catalogProducts.0.is_public')
             ->has('catalogProducts.0.purchase_enabled')
-            ->has('catalogProducts.0.licensing_enabled'));
+            ->has('catalogProducts.0.licensing_enabled')
+            ->has('catalogProducts.0.image_path'));
     }
 
     public function test_customer_dashboard_separates_public_catalog_from_owned_entitlements(): void
@@ -280,6 +283,58 @@ final class PlatformOwnerConsoleTest extends TestCase
                 ->where('metrics.confirmed_orders', 22)
                 ->where('metrics.confirmed_inr_revenue_minor', 12000)
                 ->has('recentOrders', 20));
+    }
+
+    public function test_recorded_revenue_reconciles_multiple_refunds_without_double_counting_gross(): void
+    {
+        $owner = $this->createPasskeyOwner();
+        [$order, $organization, $product] = $this->createReadyOrder($owner);
+        $recorder = app(OrderRefundRecorder::class);
+        $recorder->record($owner->id, (string) $order->getKey(), 1000, 'partial', 'revenue-refund-1');
+        $recorder->record($owner->id, (string) $order->getKey(), 900, 'partial', 'revenue-refund-2');
+
+        $orders = app(CommercialOrderService::class);
+        $sandbox = $orders->request($organization->getKey(), $product->getKey(), $owner->id, 'revenue-sandbox-order');
+        $orders->confirm($sandbox->getKey(), $owner->id, 'INR', 50000, 'razorpay:pay_SANDBOX_SUMMARY');
+        $foreign = $orders->request($organization->getKey(), $product->getKey(), $owner->id, 'revenue-usd-order');
+        $orders->confirm($foreign->getKey(), $owner->id, 'USD', 50000, 'revenue-usd-confirmation');
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_inr_revenue_minor', 9900)
+                ->where('metrics.confirmed_inr_refunds_minor', 1900)
+                ->where('metrics.confirmed_inr_net_recorded_minor', 8000)
+                ->where('metrics.confirmed_inr_refund_review_orders', 0));
+
+        DB::table('commerce_order_refund_records')->where('request_key', 'revenue-refund-2')
+            ->update(['currency' => 'USD']);
+
+        $this->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.confirmed_inr_revenue_minor', 9900)
+                ->where('metrics.confirmed_inr_refunds_minor', 1000)
+                ->where('metrics.confirmed_inr_net_recorded_minor', null)
+                ->where('metrics.confirmed_inr_refund_review_orders', 1));
+    }
+
+    public function test_corrupt_refund_ledger_blocks_fulfillment_and_sandbox_handoff(): void
+    {
+        $owner = $this->createPasskeyOwner();
+        [$order] = $this->createReadyOrder($owner);
+        app(OrderRefundRecorder::class)->record($owner->id, (string) $order->getKey(), 100, 'partial', 'fulfill-review-001');
+        DB::table('commerce_order_refund_records')->where('request_key', 'fulfill-review-001')
+            ->update(['currency' => 'USD']);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('recentOrders.0.fulfillment_state', 'blocked_refund_review')
+                ->where('recentOrders.0.refund_ledger_review_required', true));
+        $url = '/operator/orders/'.$order->getKey();
+        $this->post($url.'/fulfill')->assertStatus(409);
+        $this->post($url.'/sandbox-license')->assertStatus(409);
+        $this->assertDatabaseCount('entitlements', 0);
     }
 
     public function test_passkey_owner_can_idempotently_fulfill_ready_order(): void

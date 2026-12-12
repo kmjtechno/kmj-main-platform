@@ -3,6 +3,8 @@
 
 Stage installs only the two new helpers and fixed unit. Enable separately,
 after a real already-live service witness, with no pending owner intent.
+The explicit refresh-only upgrade accepts only the reviewed old/new helper,
+qualifies its real already-live service, and restores old bytes on failure.
 Never starts production, changes approval/admission, or enables a timer.
 """
 import argparse
@@ -19,7 +21,7 @@ import subprocess
 import tempfile
 import urllib.request
 
-SOURCE = "0ea9f019fcfeeeb64bad9ad6714e650a8947264b"
+SOURCE = "01df32c55c0d4638a6152e13b771e1affa599e5b"
 BASE = "https://raw.githubusercontent.com/kmjtechno/kmj-main-platform/" + SOURCE + "/"
 DEST = Path("/opt/kmj-main-platform-release-evidence")
 UNIT_DIR = Path("/etc/systemd/system")
@@ -28,14 +30,17 @@ QUALIFICATION = Path("/run/kmj-production-sha-map-qualification")
 BROKER = "elite_admission_broker.py"
 DROP = "kmj-elite-release-admission-broker.service.d/20-production-sha-map.conf"
 OLD_BROKER = "71f4eae8588441f08dd6f17a84d3c512226d7df5"
+OLD_REFRESH = "989c55dc74dc4b1e8f0535561ac358e62d22adb3"
+REFRESH = DEST / "refresh_production_release_sha_map.py"
 APPROVAL = Path("/etc/kmj-codebridge/main-platform-production-release.json")
 INTENTS = (
     Path("/home/kmjprod/shared/storage/app/private/ops/release-admission-request.json"),
     Path("/home/kmjprod/shared/storage/app/private/ops/production-activation-request.json"),
+    Path("/home/kmjprod/shared/storage/app/private/ops/release-prepare-request.json"),
 )
 STAGE = (
     ("scripts/operations/production_release_sha_map.py", DEST / "production_release_sha_map.py", "7e04e9eb8a4aeeed5067518d3e5dc4b2e29df4c2", 0o500),
-    ("scripts/operations/refresh_production_release_sha_map.py", DEST / "refresh_production_release_sha_map.py", "989c55dc74dc4b1e8f0535561ac358e62d22adb3", 0o500),
+    ("scripts/operations/refresh_production_release_sha_map.py", REFRESH, "f95f250efcbc3a25bea1daf6b8147147140ed0ae", 0o500),
     ("infra/server/systemd/" + UNIT, UNIT_DIR / UNIT, "fdc0d295f353bae8864b5d617d571f1a7d3e7d29", 0o644),
 )
 ENABLE = (
@@ -120,7 +125,7 @@ def guard_live():
             "BLOCKED_LIVE_WITNESS")
     return target, approval
 
-def apply(entries, live_snapshot):
+def apply(entries, live_snapshot, *, upgrade_refresh=False):
     prepared = []
     for entry in entries:
         _, path, pin, mode = entry
@@ -128,9 +133,11 @@ def apply(entries, live_snapshot):
         old = read_existing(path, mode)
         if old is not None:
             allowed = {pin, OLD_BROKER} if path == DEST / BROKER else {pin}
+            if upgrade_refresh and path == REFRESH:
+                allowed.add(OLD_REFRESH)
             require(blob(old) in allowed, "BLOCKED_UNKNOWN_INSTALLED_VERSION")
-        elif path == DEST / BROKER:
-            raise ValueError("BLOCKED_EXISTING_BROKER_MISSING")
+        elif path == DEST / BROKER or upgrade_refresh:
+            raise ValueError("BLOCKED_EXISTING_COMPONENT_MISSING")
         prepared.append((path, data, old, mode))
     require(guard_live() == live_snapshot, "BLOCKED_LIVE_DRIFT")
     backup = Path(tempfile.mkdtemp(prefix="kmj-map-install-backup-", dir="/root"))
@@ -142,14 +149,21 @@ def apply(entries, live_snapshot):
                 continue
             if old is not None:
                 copy = backup / (str(i) + "-" + path.name)
-                copy.write_bytes(old)
-                copy.chmod(0o400)
+                with copy.open("xb") as handle:
+                    os.fchmod(handle.fileno(), 0o400)
+                    handle.write(old)
+                    handle.flush()
+                    os.fsync(handle.fileno())
             changed.append((path, old, mode))
             replace(path, data, mode)
             require(read_existing(path, mode) == data, "BLOCKED_INSTALL_READBACK")
         fixed("/usr/bin/systemd-analyze", "verify", str(UNIT_DIR / UNIT))
         fixed("/usr/bin/systemctl", "daemon-reload")
         require(guard_live() == live_snapshot, "BLOCKED_LIVE_DRIFT")
+        if upgrade_refresh:
+            qualify_service(live_snapshot)
+            for path, data, _, mode in prepared:
+                require(read_existing(path, mode) == data, "BLOCKED_UPGRADE_READBACK")
     except BaseException:
         for path, old, mode in reversed(changed):
             if old is None:
@@ -216,6 +230,8 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--inspect", action="store_true")
     modes.add_argument("--stage", action="store_true")
+    modes.add_argument("--upgrade-refresh-helper", action="store_true",
+                       help="Upgrade only the known installed refresh helper and qualify the fixed service; rollback on failure.")
     modes.add_argument("--enable-admission-dependency", action="store_true")
     args = parser.parse_args()
     require(os.geteuid() == 0 and socket.gethostname().split(".")[0] == "KMJ-elite", "BLOCKED_HOST")
@@ -234,6 +250,18 @@ def main():
     elif args.stage:
         apply(STAGE, snapshot)
         print("SHA_MAP_STAGE=PASS ADMISSION_DEPENDENCY=UNCHANGED")
+    elif args.upgrade_refresh_helper:
+        # Never modify the broker, drop-in or unit in this mode. All must
+        # already be the reviewed installed versions, and LIVE must pass.
+        for _, path, pin, mode in STAGE + ENABLE:
+            if path == REFRESH:
+                continue
+            data = read_existing(path, mode)
+            require(data is not None and blob(data) == pin,
+                    "BLOCKED_UPGRADE_PREREQUISITE")
+        apply(tuple(entry for entry in STAGE if entry[1] == REFRESH),
+              snapshot, upgrade_refresh=True)
+        print("SHA_MAP_REFRESH_UPGRADE=PASS")
     else:
         for _, path, pin, mode in STAGE:
             data = read_existing(path, mode)

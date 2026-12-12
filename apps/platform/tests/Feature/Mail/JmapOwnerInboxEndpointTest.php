@@ -7,6 +7,7 @@ namespace Tests\Feature\Mail;
 use App\Models\User;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\JmapReadOnlyTransport;
+use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\PlatformOwnerAccess;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -157,7 +158,7 @@ final class JmapOwnerInboxEndpointTest extends TestCase
         $stack = HandlerStack::create(new MockHandler($responses));
         $stack->push(Middleware::history($history));
         $this->app->instance(JmapOwnerPilot::class, new JmapOwnerPilot(
-            new PlatformOwnerAccess,
+            new MailEngineAccessPolicy(new PlatformOwnerAccess),
             new JmapReadOnlyTransport(new Client(['handler' => $stack])),
         ));
     }
@@ -177,6 +178,8 @@ final class JmapOwnerInboxEndpointTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        config()->set('kmj-super-admin.owner_email', (string) $owner->email);
 
         return $owner;
     }

@@ -1,6 +1,7 @@
 import asyncio
 import importlib.util
 import json
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
@@ -60,7 +61,8 @@ class WorkerPatchPreflightTests(unittest.TestCase):
         )
 
         with (
-            patch("controller.persistent_worker.FreeCloudRouter", return_value=router),
+            patch.dict(os.environ, {"KMJ_MODELFABRIC_ONLY": "true"}),
+            patch("controller.persistent_worker.ModelFabricOnlyClient", return_value=router),
             patch("controller.persistent_worker.run", check_runner),
         ):
             payload, _ = asyncio.run(

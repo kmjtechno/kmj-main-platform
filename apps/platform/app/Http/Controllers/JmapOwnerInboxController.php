@@ -6,18 +6,18 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Mail\JmapOwnerPilot;
-use App\Services\PlatformOwnerAccess;
+use App\Services\Mail\MailEngineAccessPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
 
 final class JmapOwnerInboxController
 {
-    public function __invoke(Request $request, PlatformOwnerAccess $access, JmapOwnerPilot $pilot): JsonResponse
+    public function __invoke(Request $request, MailEngineAccessPolicy $access, JmapOwnerPilot $pilot): JsonResponse
     {
         $headers = ['Cache-Control' => 'private, no-store, max-age=0', 'Pragma' => 'no-cache'];
         $actor = $request->user();
-        if (! $actor instanceof User || ! $access->allows($actor)
+        if (! $actor instanceof User || ! $access->allows($actor, 'mail.admin')
             || $actor->customerProfile()->exists()
             || config('kmj-mail-engine.pilot_enabled') !== true
             || $actor->getKey() !== config('kmj-mail-engine.pilot_owner_id')) {

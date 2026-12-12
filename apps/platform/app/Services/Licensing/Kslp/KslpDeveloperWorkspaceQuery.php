@@ -138,7 +138,15 @@ final class KslpDeveloperWorkspaceQuery
         $storageReady = Schema::hasTable('kslp_license_keys');
         $keys = ($storageReady && $tenantIds !== [])
             ? DB::table('kslp_license_keys as k')
-                ->join('kslp_licenses as l', 'l.id', '=', 'k.license_id')
+                ->join('kslp_licenses as l', function ($join): void {
+                    $join->on('l.id', '=', 'k.license_id')
+                        ->on('l.issuer_organization_id', '=', 'k.organization_id');
+                })
+                ->join('kslp_licensed_products as product', function ($join): void {
+                    $join->on('product.id', '=', 'k.licensed_product_id')
+                        ->on('product.organization_id', '=', 'k.organization_id')
+                        ->on('product.product_code', '=', 'l.product');
+                })
                 ->leftJoinSub($bindingCounts, 'bindings', fn ($join) => $join->on('bindings.license_id', '=', 'l.id'))
                 ->whereIn('k.organization_id', $tenantIds)
                 ->orderBy('k.created_at', 'desc')

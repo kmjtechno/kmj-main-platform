@@ -223,7 +223,7 @@ void test('owner-configured product imagery never displays an unrelated product 
             target: ts.ScriptTarget.ES2022,
         },
     }).outputText;
-    const { productImageForSlug } = await import(
+    const { ownerProductImageForSlug, productImageForSlug } = await import(
         'data:text/javascript;charset=utf-8,' + encodeURIComponent(compiled)
     );
 
@@ -255,6 +255,23 @@ void test('owner-configured product imagery never displays an unrelated product 
         '/assets/products/kmj-omnidesk.webp?token=secret',
     ])
         assert.equal(productImageForSlug('kmj-omnidesk', bad), null, bad);
+
+    const uploaded =
+        '/product-artwork/01234567-89ab-4cde-8fab-0123456789ab.webp';
+    assert.equal(ownerProductImageForSlug('kmj-omnidesk', uploaded), uploaded);
+    assert.equal(productImageForSlug('kmj-omnidesk', uploaded), null);
+    for (const bad of [
+        uploaded + '?token=secret',
+        uploaded + '#fragment',
+        uploaded.replace('.webp', '.svg'),
+        '/product-artwork/../private.png',
+        'https://example.com' + uploaded,
+        '//example.com' + uploaded,
+        '/product-artwork/not-a-uuid.png',
+        '/assets/products/kmj-cloudos.webp',
+    ]) {
+        assert.equal(ownerProductImageForSlug('kmj-omnidesk', bad), null);
+    }
 
     const detail = readFileSync(
         'resources/js/components/public/product-visual.tsx',

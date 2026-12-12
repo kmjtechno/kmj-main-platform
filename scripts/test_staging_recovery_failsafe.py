@@ -10,7 +10,12 @@ pinned = (ROOT / ".github/workflows/staging-tls-repair-execute.yml").read_text(e
 assert "pull_request:" not in recovery
 assert "github.event.workflow_run.run_attempt < 3" in recovery
 assert "if: ${{ steps.classify.outputs.tls_repair == 'true' }}" in recovery
-assert "if: ${{ steps.classify.outputs.tls_repair == 'false' }}" in recovery
+assert "if: ${{ steps.classify.outputs.tls_repair == 'false' && steps.classify.outputs.owner_sha_mismatch == 'false' }}" in recovery
+assert "if: ${{ steps.classify.outputs.owner_sha_mismatch == 'true' }}" in recovery
+assert "STAGING_RECOVERY=BLOCKED UNAPPROVED_OWNER_SHA" in recovery
+assert "STAGING_RETRY=SKIPPED UNAPPROVED_OWNER_SHA" in recovery
+assert "owner_sha_mismatch=true" in recovery
+assert "owner_sha_mismatch=false" in recovery
 assert "STAGING_CERT_RECOVERY=BLOCKED AWAIT_PINNED_OPERATOR_REPAIR" in recovery
 assert "STAGING_RETRY=SKIPPED TERMINAL_TLS_ERROR" in recovery
 assert "exit 1" in recovery.split("name: Preserve TLS blocker", 1)[1].split("name: Re-run failed staging deployment jobs", 1)[0], "unresolved certificate must fail recovery job"

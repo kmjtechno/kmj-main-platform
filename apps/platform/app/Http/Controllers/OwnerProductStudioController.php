@@ -9,6 +9,7 @@ use App\Services\ProductStudio\FreeCloudProductDraftGenerator;
 use App\Services\ProductStudio\FreeCloudRateLimited;
 use App\Services\ProductStudio\IncompleteCloudDraft;
 use App\Services\ProductStudio\LocalProductDraftTemplate;
+use App\Services\ProductStudio\ModelFabricProductDraftGenerator;
 use App\Services\ProductStudio\ProductArtworkStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,16 +27,26 @@ use Throwable;
 
 final class OwnerProductStudioController extends Controller
 {
-    public function draft(Request $request, PlatformOwnerAccess $access, FreeCloudProductDraftGenerator $generator): JsonResponse
+    public function draft(Request $request, PlatformOwnerAccess $access, FreeCloudProductDraftGenerator $generator, ModelFabricProductDraftGenerator $modelFabric): JsonResponse
     {
         $this->authorizeOwner($request, $access);
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:160'],
             'category' => ['sometimes', 'string', 'max:60'],
             'context' => ['nullable', 'string', 'max:8000'],
+            'public_facts_confirmed' => ['sometimes', 'boolean'],
         ]);
+        $usingModelFabric = config('product_studio.modelfabric.enabled') === true;
+        if ($usingModelFabric && ! $request->boolean('public_facts_confirmed')) {
+            return response()->json([
+                'code' => 'PUBLIC_CLOUD_CONSENT_REQUIRED',
+                'message' => 'Confirm these are public product facts before sending them to ModelFabric. Nothing was sent or saved.',
+            ], 422);
+        }
         try {
-            $draft = $generator->draft($data['name'], $data['category'] ?? 'other', $data['context'] ?? '');
+            $draft = $usingModelFabric
+                ? $modelFabric->draft($data['name'], $data['category'] ?? 'other', $data['context'] ?? '', true)
+                : $generator->draft($data['name'], $data['category'] ?? 'other', $data['context'] ?? '');
         } catch (IncompleteCloudDraft $error) {
             return response()->json(['code' => $error->getMessage(), 'message' => 'The cloud model returned an incomplete or invalid draft. Nothing was applied or saved. Keep your current fields and try a shorter set of public facts later.'], 422);
         } catch (FreeCloudRateLimited $error) {
@@ -44,10 +55,10 @@ final class OwnerProductStudioController extends Controller
             return response()->json(['code' => 'GENERATION_UNAVAILABLE', 'message' => 'Verified-free cloud generation is unavailable, quota-limited or returned an invalid draft. Your current fields have not changed.'], 503);
         }
 
-        return response()->json(['draft' => $draft, 'provider' => 'verified-free-cloud', 'saved' => false]);
+        return response()->json(['draft' => $draft, 'provider' => $usingModelFabric ? 'model-fabric' : 'verified-free-cloud', 'saved' => false]);
     }
 
-    public function createDraft(Request $request, PlatformOwnerAccess $access, FreeCloudProductDraftGenerator $generator, AdminProductManager $manager): JsonResponse
+    public function createDraft(Request $request, PlatformOwnerAccess $access, FreeCloudProductDraftGenerator $generator, ModelFabricProductDraftGenerator $modelFabric, AdminProductManager $manager): JsonResponse
     {
         $this->authorizeOwner($request, $access);
         $data = $request->validate([
@@ -55,6 +66,7 @@ final class OwnerProductStudioController extends Controller
             'category' => ['required', Rule::in(AdminProductManager::CATEGORIES)],
             'offering_type' => ['required', 'in:product,service'],
             'context' => ['nullable', 'string', 'max:7900'],
+            'public_facts_confirmed' => ['sometimes', 'boolean'],
         ]);
         $slug = Str::slug($data['name']);
         if ($slug === '' || strlen($slug) > 96) {
@@ -69,7 +81,7 @@ final class OwnerProductStudioController extends Controller
                 throw ValidationException::withMessages(['name' => 'This product or service already exists. Edit its existing catalog entry.']);
             }
             $request->merge(['context' => 'Offering type: '.$data['offering_type']."\n".($data['context'] ?? '')]);
-            $response = $this->draft($request, $access, $generator);
+            $response = $this->draft($request, $access, $generator, $modelFabric);
             if ($response->getStatusCode() !== 200) {
                 return $response;
             }
@@ -82,14 +94,15 @@ final class OwnerProductStudioController extends Controller
         }
     }
 
-    public function fromBrief(Request $request, PlatformOwnerAccess $access, FreeCloudProductDraftGenerator $generator, LocalProductDraftTemplate $local, AdminProductManager $manager): JsonResponse
+    public function fromBrief(Request $request, PlatformOwnerAccess $access, FreeCloudProductDraftGenerator $generator, ModelFabricProductDraftGenerator $modelFabric, LocalProductDraftTemplate $local, AdminProductManager $manager): JsonResponse
     {
         $this->authorizeOwner($request, $access);
-        $data = $request->validate(['brief' => ['required', 'string', 'min:20', 'max:3000'], 'request_id' => ['required', 'uuid'], 'local_only' => ['sometimes', 'boolean']]);
+        $data = $request->validate(['brief' => ['required', 'string', 'min:20', 'max:3000'], 'request_id' => ['required', 'uuid'], 'local_only' => ['sometimes', 'boolean'], 'public_facts_confirmed' => ['sometimes', 'boolean']]);
         $localOnly = (bool) ($data['local_only'] ?? false);
-        $mode = $localOnly ? 'local-template' : 'verified-free-cloud';
+        $usingModelFabric = config('product_studio.modelfabric.enabled') === true;
+        $mode = $localOnly ? 'local-template' : ($usingModelFabric ? 'model-fabric' : 'verified-free-cloud');
         $key = 'product-studio-brief:'.$request->user()?->getAuthIdentifier().':'.$data['request_id'];
-        $fingerprint = hash('sha256', trim($data['brief']).($localOnly ? '|explicit-local-template' : ''));
+        $fingerprint = hash('sha256', trim($data['brief']).'|'.$mode);
         $lock = Cache::lock($key.':lock', 120);
         if (! $lock->get()) {
             return response()->json(['message' => 'This description is already being prepared. Wait before retrying.'], 409);
@@ -109,7 +122,17 @@ final class OwnerProductStudioController extends Controller
                 return response()->json(['saved' => true, 'product' => $existing, 'artwork' => 'existing-brand-fallback', 'generation_mode' => $receipt['generation_mode'] ?? 'verified-free-cloud']);
             }
             try {
-                $draft = $localOnly ? $local->fromBrief(trim($data['brief'])) : $generator->fromBrief(trim($data['brief']));
+                if (! $localOnly && $usingModelFabric && ! $request->boolean('public_facts_confirmed')) {
+                    return response()->json([
+                        'code' => 'PUBLIC_CLOUD_CONSENT_REQUIRED',
+                        'message' => 'Confirm your description contains public product facts only. No prompt was sent to ModelFabric.',
+                    ], 422);
+                }
+                $draft = $localOnly
+                    ? $local->fromBrief(trim($data['brief']))
+                    : ($usingModelFabric
+                        ? $modelFabric->fromBrief(trim($data['brief']), true)
+                        : $generator->fromBrief(trim($data['brief'])));
             } catch (IncompleteCloudDraft $error) {
                 return response()->json(['code' => $error->getMessage(), 'message' => 'The cloud draft was incomplete. Your description is preserved and no product was saved.'], 422);
             } catch (FreeCloudRateLimited $error) {

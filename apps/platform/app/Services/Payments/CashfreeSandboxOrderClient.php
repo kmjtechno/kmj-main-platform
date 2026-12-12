@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use DomainException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Ramsey\Uuid\Uuid;
 
 final class CashfreeSandboxOrderClient
 {
@@ -40,24 +42,29 @@ final class CashfreeSandboxOrderClient
             throw new DomainException('CASHFREE_SANDBOX_INVALID_ORDER');
         }
 
-        $response = Http::acceptJson()
-            ->timeout(10)
-            ->connectTimeout(5)
-            ->withHeaders([
-                'x-client-id' => $clientId,
-                'x-client-secret' => $clientSecret,
-                'x-api-version' => '2025-01-01',
-                'x-idempotency-key' => hash('sha256', 'kmj-cashfree-sandbox:'.$serverOrderId),
-            ])
-            ->post(self::ENDPOINT, [
-                'order_id' => $serverOrderId,
-                'order_amount' => round($amountMinor / 100, 2),
-                'order_currency' => $currency,
-                'customer_details' => [
-                    'customer_id' => $customerId,
-                    'customer_phone' => $customerPhone,
-                ],
-            ]);
+        try {
+            $response = Http::acceptJson()
+                ->timeout(10)
+                ->connectTimeout(5)
+                ->withoutRedirecting()
+                ->withHeaders([
+                    'x-client-id' => $clientId,
+                    'x-client-secret' => $clientSecret,
+                    'x-api-version' => '2025-01-01',
+                    'x-idempotency-key' => Uuid::uuid5(Uuid::NAMESPACE_URL, 'https://kmjtechno.com/payments/cashfree/sandbox/'.$serverOrderId)->toString(),
+                ])
+                ->post(self::ENDPOINT, [
+                    'order_id' => $serverOrderId,
+                    'order_amount' => round($amountMinor / 100, 2),
+                    'order_currency' => $currency,
+                    'customer_details' => [
+                        'customer_id' => $customerId,
+                        'customer_phone' => $customerPhone,
+                    ],
+                ]);
+        } catch (ConnectionException) {
+            throw new DomainException('CASHFREE_SANDBOX_PROVIDER_UNAVAILABLE');
+        }
 
         if (! $response->successful()) {
             throw new DomainException('CASHFREE_SANDBOX_PROVIDER_UNAVAILABLE');
@@ -67,8 +74,7 @@ final class CashfreeSandboxOrderClient
         if (! is_array($body)
             || ($body['order_id'] ?? null) !== $serverOrderId
             || ($body['order_currency'] ?? null) !== $currency
-            || ! is_numeric($body['order_amount'] ?? null)
-            || (int) round(((float) $body['order_amount']) * 100) !== $amountMinor
+            || $this->minor($body['order_amount'] ?? null) !== $amountMinor
             || ! is_string($body['payment_session_id'] ?? null)
             || strlen($body['payment_session_id']) < 16
             || strlen($body['payment_session_id']) > 4096) {
@@ -79,5 +85,18 @@ final class CashfreeSandboxOrderClient
             'order_id' => $serverOrderId,
             'payment_session_id' => $body['payment_session_id'],
         ];
+    }
+
+    private function minor(mixed $amount): ?int
+    {
+        if (! is_int($amount) && ! is_float($amount) && ! is_string($amount)) {
+            return null;
+        }
+
+        if (! preg_match('/\\A([0-9]{1,7})(?:\\.([0-9]{1,2}))?\\z/D', (string) $amount, $matches)) {
+            return null;
+        }
+
+        return (int) $matches[1] * 100 + (int) str_pad($matches[2] ?? '', 2, '0');
     }
 }

@@ -55,7 +55,12 @@ final class NativeOpenRouterAdmission
 
     public static function accountEligible(mixed $account): bool
     {
-        if (! is_array($account) || ($account['is_free_tier'] ?? null) !== true
+        // The documented /key API can report is_free_tier=false even when
+        // free-model requests retain a positive 50/day or 1000/day quota.
+        // Tier identity is not proof of billing for this exact :free route.
+        // Do not weaken the independent all-zero usage, actual remaining
+        // quota, non-management key and exact catalog price requirements.
+        if (! is_array($account) || ! is_bool($account['is_free_tier'] ?? null)
             || ($account['is_management_key'] ?? null) !== false || ($account['is_provisioning_key'] ?? null) !== false) {
             return false;
         }

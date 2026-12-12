@@ -78,11 +78,11 @@ return [
     'presentation' => [
         'locale' => 'en-IN',
         'timezone' => 'Asia/Kolkata',
-        'date_pattern' => 'DD/MM/YYYY',
-        'date_format' => 'd/m/Y',
+        'date_pattern' => 'DDMMYYYY',
+        'date_format' => 'dmY',
         'compact_date_pattern' => 'DDMMYYYY',
         'compact_date_format' => 'dmY',
-        'datetime_format' => 'd/m/Y H:i:s',
+        'datetime_format' => 'dmY H:i:s',
         'currency' => 'INR',
     ],
 

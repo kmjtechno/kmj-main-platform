@@ -10,11 +10,13 @@ use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\NativeCodingAdmissionTicket;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 final class ModelFabricApiTest extends TestCase
@@ -249,7 +251,8 @@ final class ModelFabricApiTest extends TestCase
             && $request['provider']['max_price']['completion'] === 0
             && $request['provider']['allow_fallbacks'] === false
             && $request['provider']['data_collection'] === 'deny'
-            && $request['provider']['zdr'] === true);
+            && $request['provider']['zdr'] === true
+            && $request['usage']['include'] === true);
     }
 
     public function test_strict_coding_rejects_incomplete_provider_output(): void
@@ -286,6 +289,43 @@ final class ModelFabricApiTest extends TestCase
 
         $this->postJson('/api/modelfabric/v1/chat/completions', $body, [...$headers, 'X-ModelFabric-Admission-Ticket' => $ticket])
             ->assertOk()->assertJsonPath('choices.0.message.content', $content);
+        Http::assertSentCount(5);
+    }
+
+    public function test_native_coding_rejects_nonzero_reported_charge_after_upstream_completion(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter',
+            'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        // Even an underflow-shaped amount must not be accepted as exact zero.
+        $this->fakeNativeOpenRouter('do not apply patch', 'stop', 5, '1e-9999');
+        $plain = $this->token();
+        $body = ['messages' => [['role' => 'user', 'content' => 'synthetic patch']], 'max_tokens' => 1024];
+        $ticket = $this->nativeTicket($plain, $body);
+        $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
+            'Authorization' => 'Bearer '.$plain,
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Admission-Ticket' => $ticket,
+        ])->assertStatus(502)->assertJsonPath('error.code', 'RESPONSE_COST_REPORTED_NONZERO');
+        Http::assertSentCount(5);
+    }
+
+    public function test_native_coding_requires_a_provider_cost_receipt_or_denies_completion(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter',
+            'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('do not apply unknown-cost patch', 'stop', 5, null);
+        $plain = $this->token();
+        $body = ['messages' => [['role' => 'user', 'content' => 'synthetic patch']], 'max_tokens' => 1024];
+        $ticket = $this->nativeTicket($plain, $body);
+        $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
+            'Authorization' => 'Bearer '.$plain,
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Admission-Ticket' => $ticket,
+        ])->assertStatus(502)->assertJsonPath('error.code', 'RESPONSE_COST_NOT_VERIFIED_ZERO');
         Http::assertSentCount(5);
     }
 
@@ -512,6 +552,14 @@ final class ModelFabricApiTest extends TestCase
         $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$token."\n".json_encode($body, JSON_THROW_ON_ERROR));
         $response = $this->getJson('/api/modelfabric/v1/models', [...$headers, 'X-ModelFabric-Request-Digest' => $digest])->assertOk()
             ->assertJsonPath('modelfabric.native_admission.source', 'kmj_native_provider_admission')
+            ->assertJsonPath('modelfabric.native_admission.route_model', 'modelfabric-auto')
+            ->assertJsonPath('modelfabric.native_admission.route_kind', 'verified-free-cloud')
+            ->assertJsonPath('modelfabric.native_admission.account_no_charge_verified', true)
+            ->assertJsonPath('modelfabric.native_admission.exact_route_binding_verified', true)
+            ->assertJsonPath('modelfabric.native_admission.no_paid_fallback', true)
+            ->assertJsonPath('modelfabric.native_admission.private_source_approved', true)
+            ->assertJsonPath('modelfabric.native_admission.input_price_usd_per_token', 0)
+            ->assertJsonPath('modelfabric.native_admission.output_price_usd_per_token', 0)
             ->assertJsonPath('modelfabric.native_admission.request_digest', $digest)
             ->assertJsonPath('modelfabric.native_admission.requests_remaining', 5);
         $ticket = $response->json('modelfabric.native_admission.ticket');
@@ -636,6 +684,82 @@ final class ModelFabricApiTest extends TestCase
         Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
     }
 
+    public function test_native_admission_cannot_attest_nonzero_catalog_price(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
+        Http::fake([
+            'https://openrouter.ai/api/v1/key' => Http::response(['data' => $account + [
+                'is_free_tier' => true,
+                'is_management_key' => false,
+                'is_provisioning_key' => false,
+                'free_model_daily_requests' => ['limit' => 50, 'used' => 45, 'remaining' => 5],
+            ]]),
+            'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [
+                ['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0.01', 'request' => '0']],
+            ]]),
+        ]);
+        $this->getJson('/api/modelfabric/v1/models', [
+            'Authorization' => 'Bearer '.$this->token(),
+            'X-ModelFabric-Policy' => 'strict-free-cloud',
+            'X-ModelFabric-Request-Digest' => str_repeat('a', 64),
+        ])->assertOk()->assertJsonPath('modelfabric.native_admission', null);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_ticket_consume_rechecks_private_source_consent_on_stale_token(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('unused');
+        $plain = $this->token();
+        $stale = AiModelToken::query()->firstOrFail();
+        $body = ['model' => 'modelfabric-auto', 'messages' => [['role' => 'user', 'content' => 'synthetic patch']]];
+        $ticket = $this->nativeTicket($plain, $body);
+        $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
+        AiModelToken::query()->whereKey($stale->id)->update(['private_source' => false]);
+        $this->assertTrue($stale->private_source);
+        $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($stale, $ticket, $digest));
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
+    public function test_native_ticket_is_not_admitted_when_cache_consumption_fails(): void
+    {
+        $this->evidenced('vendor/model:free', 'no-training-documented', [
+            'name' => 'OpenRouter', 'preset' => 'openrouter', 'base_url' => 'https://openrouter.ai/api/v1', 'models_cache' => ['vendor/model:free'],
+        ]);
+        $this->fakeNativeOpenRouter('unused');
+        $plain = $this->token();
+        $token = AiModelToken::query()->firstOrFail();
+        $body = ['model' => 'modelfabric-auto', 'messages' => [['role' => 'user', 'content' => 'synthetic patch']]];
+        $ticket = $this->nativeTicket($plain, $body);
+        $digest = hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
+        $key = 'modelfabric:native-ticket:'.hash('sha256', $ticket);
+        $entry = Cache::get($key);
+        $this->assertIsArray($entry);
+        $cache = Cache::getFacadeRoot();
+        $lock = Mockery::mock(Lock::class);
+        $lock->shouldReceive('get')->once()->andReturnUsing(static fn (callable $callback) => $callback());
+
+        try {
+            Cache::shouldReceive('lock')->once()->with($key.':lock', 10)->andReturn($lock);
+            Cache::shouldReceive('get')->once()->with($key)->andReturn($entry);
+            Cache::shouldReceive('forget')->once()->with($key)->andReturn(false);
+
+            $this->assertNull(app(NativeCodingAdmissionTicket::class)->consume($token, $ticket, $digest));
+        } finally {
+            Cache::swap($cache);
+        }
+
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
+    }
+
     /** @param array<string, mixed> $body */
     private function nativeTicket(string $plain, array $body): string
     {
@@ -651,7 +775,7 @@ final class ModelFabricApiTest extends TestCase
         return $ticket;
     }
 
-    private function fakeNativeOpenRouter(string $content, string $finish = 'stop', int $remaining = 5): void
+    private function fakeNativeOpenRouter(string $content, string $finish = 'stop', int $remaining = 5, int|string|null $reportedCost = 0): void
     {
         $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
         Http::fake([
@@ -662,7 +786,10 @@ final class ModelFabricApiTest extends TestCase
                 'free_model_daily_requests' => ['limit' => 50, 'used' => 50 - $remaining, 'remaining' => $remaining],
             ]]),
             'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/model:free', 'pricing' => ['prompt' => '0', 'completion' => '0', 'request' => '0']]]]),
-            'https://openrouter.ai/api/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => $content], 'finish_reason' => $finish]]]),
+            'https://openrouter.ai/api/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => $content], 'finish_reason' => $finish]],
+                'usage' => ['cost' => $reportedCost],
+            ]),
         ]);
     }
 

@@ -30,6 +30,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $last_error_code
  * @property int $priority
  * @property int|null $daily_request_cap
+ * @property int|null $hourly_request_cap
+ * @property int|null $monthly_request_cap
  * @property array<string, mixed>|null $rate_limit
  * @property int|null $created_by
  */
@@ -55,6 +57,9 @@ final class AiProvider extends Model
             'fallback_models' => 'array',
             'models_cache' => 'array',
             'rate_limit' => 'array',
+            'hourly_request_cap' => 'integer',
+            'daily_request_cap' => 'integer',
+            'monthly_request_cap' => 'integer',
             'models_checked_at' => 'datetime',
             'health_checked_at' => 'datetime',
         ];

@@ -238,4 +238,32 @@ final class EliteActivationIntentTest extends TestCase
             ->assertStatus(409);
         $this->assertTrue(is_link($this->requestPath));
     }
+
+    public function test_inertia_duplicate_and_already_live_conflicts_return_inline_errors(): void
+    {
+        $this->installSyntheticTrustedProof();
+        $owner = $this->owner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->post('/operator/ops/actions/release-activation-intent', $this->request())
+            ->assertRedirect(route('operator.ops.index'));
+
+        $old = File::get($this->requestPath);
+        $this->withHeader('X-Inertia', 'true')
+            ->post('/operator/ops/actions/release-activation-intent', $this->request())
+            ->assertRedirect(route('operator.ops.index'))
+            ->assertSessionHasErrors('release_intent');
+        $this->assertSame($old, File::get($this->requestPath));
+        $this->assertDatabaseCount('operator_action_audits', 1);
+
+        File::delete($this->requestPath);
+        $this->installSyntheticTrustedProof([
+            'decision' => 'ALREADY_LIVE',
+            'current_release' => 'platform-'.str_repeat('a', 12),
+        ]);
+        $this->post('/operator/ops/actions/release-activation-intent', $this->request())
+            ->assertRedirect(route('operator.ops.index'))
+            ->assertSessionHasErrors('release_intent');
+        $this->assertFileDoesNotExist($this->requestPath);
+        $this->assertDatabaseCount('operator_action_audits', 1);
+    }
 }

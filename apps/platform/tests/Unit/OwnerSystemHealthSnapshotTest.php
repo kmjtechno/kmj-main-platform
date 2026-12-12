@@ -31,6 +31,22 @@ final class OwnerSystemHealthSnapshotTest extends TestCase
         $this->assertSame('unverified', $rows['backup']['status']);
     }
 
+    public function test_log_only_staging_reports_private_mail_without_claiming_delivery(): void
+    {
+        $now = CarbonImmutable::parse('2026-11-29T10:00:00Z');
+        $snapshot = OwnerSystemHealthSnapshot::summarize([], [], false, null, 'staging', $now, ['status' => 'verified'], true);
+        $mail = $snapshot['rows']['mail'];
+        $this->assertSame('partial', $mail['status']);
+        $this->assertSame('Private engine verified', $mail['label']);
+        $this->assertStringContainsString('no delivery claimed', $mail['detail']);
+
+        $snapshot = OwnerSystemHealthSnapshot::summarize([], [], false, null, 'staging', $now, [], true);
+        $this->assertSame('disabled', $snapshot['rows']['mail']['status']);
+
+        $snapshot = OwnerSystemHealthSnapshot::summarize([], [], false, null, 'production', $now, ['status' => 'verified'], true);
+        $this->assertSame('degraded', $snapshot['rows']['mail']['status']);
+    }
+
     public function test_stale_cross_environment_and_future_runtime_are_not_healthy(): void
     {
         $now = CarbonImmutable::parse('2026-11-29T10:00:00Z');

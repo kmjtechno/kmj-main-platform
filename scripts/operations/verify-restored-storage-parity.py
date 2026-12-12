@@ -40,6 +40,14 @@ def archive_inventory(source: Path) -> tuple[dict[str, tuple[int, str]], set[str
     directories = {"storage", "storage/app"}
     seen: set[str] = set()
     total = 0
+
+    def add_directory(name: str) -> None:
+        directories.add(name)
+        if len(files) + len(directories) > MAX_ENTRIES:
+            fail()
+
+    if len(directories) > MAX_ENTRIES:
+        fail()
     with tarfile.open(source, "r:gz") as archive:
         for item in archive:
             raw = item.name.rstrip("/")
@@ -53,14 +61,14 @@ def archive_inventory(source: Path) -> tuple[dict[str, tuple[int, str]], set[str
                 fail()
             seen.add(raw)
             for length in range(1, len(parts)):
-                directories.add("/".join(parts[:length]))
+                add_directory("/".join(parts[:length]))
             if item.isdir():
-                directories.add(raw)
+                add_directory(raw)
                 continue
             if raw == "storage/app" or raw in directories:
                 fail()
             total += item.size
-            if total > MAX_FILE_BYTES:
+            if len(files) + len(directories) >= MAX_ENTRIES or total > MAX_FILE_BYTES:
                 fail()
             payload = archive.extractfile(item)
             if payload is None:
@@ -133,17 +141,25 @@ def restored_inventory(root: Path) -> tuple[dict[str, tuple[int, str]], set[str]
             rel_parent = Path(parent)
             rel_key = rel_parent.as_posix()
             parent_info = os.fstat(dirfd)
-            if not stat.S_ISDIR(parent_info.st_mode) or rel_key in directory_inodes:
+            if (not stat.S_ISDIR(parent_info.st_mode)
+                or parent_info.st_dev != pinned_root.st_dev
+                or rel_key in directory_inodes):
                 fail()
             directory_inodes[rel_key] = (parent_info.st_dev, parent_info.st_ino)
             for name in subdirs:
                 info = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
-                if not stat.S_ISDIR(info.st_mode):
+                if (not stat.S_ISDIR(info.st_mode)
+                    or info.st_dev != pinned_root.st_dev):
                     fail()
                 directories.add((rel_parent / name).as_posix())
+                if len(files) + len(directories) > MAX_ENTRIES:
+                    fail()
             for name in filenames:
                 before_path = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
-                if not stat.S_ISREG(before_path.st_mode):
+                if (not stat.S_ISREG(before_path.st_mode)
+                    or before_path.st_dev != pinned_root.st_dev
+                    or len(files) + len(directories) >= MAX_ENTRIES
+                    or total + before_path.st_size > MAX_FILE_BYTES):
                     fail()
                 fd = os.open(
                     name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
@@ -192,6 +208,7 @@ def restored_inventory(root: Path) -> tuple[dict[str, tuple[int, str]], set[str]
             key = Path(parent).as_posix()
             info = os.fstat(dirfd)
             if (key in seen_dirs or not stat.S_ISDIR(info.st_mode)
+                or info.st_dev != pinned_root.st_dev
                 or directory_inodes.get(key) != (info.st_dev, info.st_ino)):
                 fail()
             seen_dirs.add(key)
@@ -204,6 +221,7 @@ def restored_inventory(root: Path) -> tuple[dict[str, tuple[int, str]], set[str]
                 except OSError:
                     fail()
                 if (not stat.S_ISDIR(child.st_mode)
+                    or child.st_dev != pinned_root.st_dev
                     or (Path(parent) / name).as_posix() not in directories):
                     fail()
             for name in filenames:
@@ -216,6 +234,7 @@ def restored_inventory(root: Path) -> tuple[dict[str, tuple[int, str]], set[str]
                 except OSError:
                     fail()
                 if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_dev != pinned_root.st_dev
                     or file_metadata.get(rel) != (
                         info.st_dev, info.st_ino, info.st_size,
                         info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)):

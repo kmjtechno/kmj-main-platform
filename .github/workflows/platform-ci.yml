@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - implementation/runtime-bootstrap
+      # Source-only one-release feature branch; no production deploy hooks.
+      - integration/main-platform-all-features-20261205
     paths:
       - 'apps/platform/**'
       - 'bootstrap/runtime-source.yaml'

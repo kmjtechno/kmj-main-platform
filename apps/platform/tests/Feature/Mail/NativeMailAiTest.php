@@ -167,6 +167,42 @@ final class NativeMailAiTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('tone');
     }
 
+    public function test_staff_ai_has_independent_quota_but_remains_rate_limited(): void
+    {
+        Http::fake();
+        Mail::fake();
+        $owner = $this->owner();
+        $staff = User::factory()->create(['email_verified_at' => now()]);
+        $this->addStaffPasskey($staff);
+        $this->authenticated($owner)->post('/operator/mail-engine/staff', [
+            'target_user_id' => $staff->id,
+        ])->assertRedirect();
+
+        // Both administrative aliases share one budget; none may grant access
+        // to a staff member or consume that member's dedicated AI quota.
+        $this->authenticated($staff);
+        for ($i = 0; $i < 6; $i++) {
+            $url = $i % 2 === 0 ? '/operator/mail-engine/staff' : '/operator/mail/staff';
+            $this->postJson($url, ['target_user_id' => $owner->id])->assertForbidden();
+        }
+        $this->postJson('/operator/mail/staff', ['target_user_id' => $owner->id])->assertTooManyRequests();
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->postJson('/team/mail/ai/generate', [
+                'mode' => 'compose',
+                'instruction' => 'Write a professional email.',
+            ])->assertUnprocessable()->assertJsonValidationErrors('consent_to_ai_processing');
+        }
+        $this->postJson('/team/mail/ai/generate', [
+            'mode' => 'compose',
+            'instruction' => 'Write a professional email.',
+        ])->assertTooManyRequests();
+
+        Http::assertNothingSent();
+        Mail::assertNothingOutgoing();
+        $this->assertDatabaseCount('kmj_mail_messages', 0);
+    }
+
     public function test_no_entitled_private_free_route_returns_error_without_sending_mail(): void
     {
         Mail::fake();

@@ -2,11 +2,14 @@
 
 namespace App\Services\ProductStudio;
 
+use App\Models\AiProvider;
+use App\Services\AiProviders\ModelFabricRouter;
 use App\Services\Commerce\AdminProductManager;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use JsonException;
 use RuntimeException;
@@ -21,17 +24,82 @@ final class FreeCloudProductDraftGenerator
         return [
             'text_configured' => $this->configured('text'),
             'image_configured' => $this->configured('image'),
+            'modelfabric_enabled' => config('product_studio.modelfabric.enabled') === true,
         ];
     }
 
     public function configured(string $kind): bool
     {
         if ($kind === 'image') {
+            if (! app()->environment('testing')) {
+                // Retired direct-provider artwork may run only as isolated
+                // historical contract QA; staging/production require a new
+                // independently attested ModelFabric image capability.
+                return false;
+            }
+            if (config('product_studio.modelfabric.enabled') === true) {
+                // An independently qualified ModelFabric image adapter is
+                // required; never reuse the old direct Workers inference path.
+                return false;
+            }
+
             return config('product_studio.image.enabled') === true
                 && config('product_studio.image.free_account_attested') === true
                 && (bool) preg_match('/^[a-f0-9]{32}$/D', (string) config('product_studio.image.account_id', ''))
                 && trim((string) config('product_studio.image.api_token', '')) !== '';
         }
+        if ($kind === 'text' && config('product_studio.modelfabric.enabled') === true) {
+            $organizationId = (string) config('product_studio.modelfabric.organization_id', '');
+            if (! Str::isUuid($organizationId)) {
+                return false;
+            }
+
+            // A configured organization is NOT evidence of a usable free route.
+            // Perform a read-only policy plan, with no token, model invocation,
+            // quota reservation or outbound request. The execution gateway still
+            // rechecks account/price/quota and billed cost on the real request.
+            try {
+                $plan = app(ModelFabricRouter::class)->plan(
+                    $organizationId,
+                    capability: 'chat',
+                    privateSource: false,
+                    strictFreeCloud: false,
+                    publicPromptsConfirmed: true,
+                    verifiedPublicCloudOnly: true,
+                );
+
+                // Structured Product Studio responses have a narrower
+                // contract than generic public chat: only the native fixed
+                // OpenRouter endpoint and exact :free model IDs qualify.
+                // Match the gateway's structuredSchema admission; a Kilo,
+                // custom or other free chat route must not light this button.
+                $openRouterIds = AiProvider::query()
+                    ->where('organization_id', $organizationId)
+                    ->where('preset', 'openrouter')
+                    ->where('base_url', 'https://openrouter.ai/api/v1')
+                    ->pluck('id')->all();
+
+                foreach ($plan['routes'] as $route) {
+                    if (in_array($route['provider_id'], $openRouterIds, true)
+                        && preg_match('/\\A[a-z0-9][a-z0-9._-]{0,62}\\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}:free\\z/', (string) $route['model']) === 1) {
+                        return true;
+                    }
+                }
+
+                return false;
+            } catch (\Throwable) {
+                // Missing database tables or incomplete provider configuration
+                // must disable the button, not activate a legacy provider path.
+                return false;
+            }
+        }
+
+        if (! app()->environment('testing')) {
+            // Never allow the legacy direct OpenRouter path in a deployed
+            // application, even with old environment variables configured.
+            return false;
+        }
+
         $model = (string) config('product_studio.text.model', '');
 
         return $kind === 'text'
@@ -89,7 +157,7 @@ final class FreeCloudProductDraftGenerator
             throw new RuntimeException('PRICE_NOT_VERIFIED_ZERO');
         }
         foreach ($pricing as $price) {
-            if (! is_numeric($price) || (float) $price !== 0.0) {
+            if (! self::isExactZero($price)) {
                 throw new RuntimeException('PRICE_NOT_VERIFIED_ZERO');
             }
         }
@@ -156,6 +224,19 @@ final class FreeCloudProductDraftGenerator
         if (! is_array($draft)) {
             throw new RuntimeException('INVALID_CLOUD_DRAFT');
         }
+
+        return self::validateDraft($draft, $fromBrief);
+    }
+
+    /**
+     * Shared structured-draft contract for legacy source-only QA and the
+     * ModelFabric-only transition. Never trusts provider publication flags.
+     *
+     * @param  array<string, mixed>  $draft
+     * @return array<string, mixed>
+     */
+    public static function validateDraft(array $draft, bool $fromBrief): array
+    {
         $allowed = array_intersect_key($draft, array_flip(['summary', 'headline', 'description', 'features', 'faqs', 'photo_prompt', 'banner_prompt', ...($fromBrief ? ['name', 'category', 'offering_type'] : ['suggested_name'])]));
         $rules = [
             'summary' => ['required', 'string', 'max:600'],
@@ -195,7 +276,7 @@ final class FreeCloudProductDraftGenerator
     {
         $inlineCost = $response->json('usage.cost');
         if (is_numeric($inlineCost)) {
-            if ((float) $inlineCost !== 0.0) {
+            if (! self::isExactZero($inlineCost)) {
                 throw new RuntimeException('RESPONSE_COST_REPORTED_NONZERO');
             }
 
@@ -235,7 +316,7 @@ final class FreeCloudProductDraftGenerator
             if (! is_numeric($cost) || ($usage !== null && ! is_numeric($usage))) {
                 throw new RuntimeException('RESPONSE_COST_NOT_VERIFIED_ZERO');
             }
-            if ((float) $cost !== 0.0 || ($usage !== null && (float) $usage !== 0.0)) {
+            if (! self::isExactZero($cost) || ($usage !== null && ! self::isExactZero($usage))) {
                 throw new RuntimeException('RESPONSE_COST_REPORTED_NONZERO');
             }
 
@@ -245,8 +326,21 @@ final class FreeCloudProductDraftGenerator
         throw new RuntimeException('RESPONSE_COST_NOT_VERIFIED_ZERO');
     }
 
+    /**
+     * Provider decimal strings must be mathematically zero, not merely round
+     * to zero in a PHP double (e.g. a nonzero "1e-9999" underflows to 0.0).
+     */
+    private static function isExactZero(mixed $value): bool
+    {
+        if (is_string($value)) {
+            return preg_match('/\A[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?[0-9]+)?\z/', $value) === 1;
+        }
+
+        return $value === 0 || $value === 0.0;
+    }
+
     /** @return array<string, mixed> */
-    private static function draftSchema(bool $fromBrief): array
+    public static function draftSchema(bool $fromBrief): array
     {
         $text = fn (int $maximum): array => ['type' => 'string', 'minLength' => 1, 'maxLength' => $maximum];
         $properties = [

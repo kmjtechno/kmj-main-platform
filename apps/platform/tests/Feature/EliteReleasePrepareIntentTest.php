@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\Operations\EliteReleasePrepareIntentQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,12 @@ final class EliteReleasePrepareIntentTest extends TestCase
         } else {
             File::delete($this->requestPath);
         }
-        File::delete($this->statusPath);
+        if (is_link($this->statusPath)) {
+            unlink($this->statusPath);
+        } else {
+            File::delete($this->statusPath);
+        }
+        File::delete($this->statusPath.'.linked');
         parent::tearDown();
     }
 
@@ -212,13 +218,28 @@ final class EliteReleasePrepareIntentTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('releasePrepare.main_head', $this->sha)
-                ->where('releasePrepare.status.state', 'prepared_awaiting_activation'));
+                ->where('releasePrepare.status.state', 'prepared_awaiting_activation')
+                ->where('releasePrepare.status.approved_sha', $this->sha));
+
+        $historical = array_replace($valid, [
+            'approved_sha' => str_repeat('b', 40),
+            'updated_at_unix' => time() - 3600,
+        ]);
+        File::put($this->statusPath, json_encode($historical, JSON_THROW_ON_ERROR));
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/ops')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('releasePrepare.main_head', $this->sha)
+                ->where('releasePrepare.status.approved_sha', str_repeat('b', 40)));
 
         foreach ([
             array_replace($valid, ['state' => 'released_everything']),
             array_replace($valid, ['approved_sha' => 'x']),
             array_replace($valid, ['schema' => 'other']),
             array_replace($valid, ['detail' => str_repeat('x', 121)]),
+            array_replace($valid, ['updated_at_unix' => 0]),
+            array_replace($valid, ['updated_at_unix' => time() + 3600]),
             $valid + ['extra' => 1],
         ] as $bad) {
             File::put($this->statusPath, json_encode($bad, JSON_THROW_ON_ERROR));
@@ -227,5 +248,60 @@ final class EliteReleasePrepareIntentTest extends TestCase
                 ->assertOk()
                 ->assertInertia(fn ($page) => $page->where('releasePrepare.status', null));
         }
+    }
+
+    public function test_release_prepare_status_refuses_links_world_writable_files_and_nonregular_nodes(): void
+    {
+        $queue = app(EliteReleasePrepareIntentQueue::class);
+        $payload = json_encode([
+            'schema' => 'kmj.elite.release-prepare-status.v1',
+            'state' => 'prepared_awaiting_activation',
+            'approved_sha' => $this->sha,
+            'detail' => 'broker reported, not a release',
+            'updated_at_unix' => time(),
+        ], JSON_THROW_ON_ERROR);
+        File::put($this->statusPath, $payload);
+        chmod($this->statusPath, 0644);
+        $this->assertSame('prepared_awaiting_activation', $queue->status()['state']);
+
+        chmod($this->statusPath, 0666);
+        $this->assertNull($queue->status());
+        chmod($this->statusPath, 0644);
+
+        $linkedSource = $this->statusPath.'.linked';
+        File::put($linkedSource, $payload);
+        File::delete($this->statusPath);
+        $this->assertTrue(link($linkedSource, $this->statusPath));
+        $this->assertNull($queue->status(), 'Hardlinked broker status must be refused');
+        File::delete($this->statusPath);
+
+        $this->assertTrue(symlink($linkedSource, $this->statusPath));
+        $this->assertNull($queue->status(), 'Symlinked broker status must be refused');
+        unlink($this->statusPath);
+
+        if (function_exists('posix_mkfifo')) {
+            $this->assertTrue(posix_mkfifo($this->statusPath, 0600));
+            // The stable-inode reader must refuse FIFO before fopen (no hang).
+            $this->assertNull($queue->status());
+            unlink($this->statusPath);
+        }
+
+        File::put($this->statusPath, $payload);
+        chmod($this->statusPath, 0644);
+        $this->assertSame($this->sha, $queue->status()['approved_sha']);
+    }
+
+    public function test_inertia_prepare_conflict_preserves_pending_request_and_reports_inline_error(): void
+    {
+        $owner = $this->owner();
+        File::put($this->requestPath, 'pending');
+
+        $this->withHeader('X-Inertia', 'true');
+        $this->submit($owner, $this->request())
+            ->assertRedirect(route('operator.ops.index'))
+            ->assertSessionHasErrors('release_intent');
+
+        $this->assertSame('pending', File::get($this->requestPath));
+        $this->assertDatabaseCount('operator_action_audits', 0);
     }
 }

@@ -96,6 +96,31 @@ def exact_pointer(path, target):
         return False
 
 
+def require_effective_unit():
+    """Disk bytes alone cannot attest systemd's loaded fragment or drop-ins."""
+    result = subprocess.run(
+        ["/usr/bin/systemctl", "show", ELITE_UNIT.name,
+         "-p", "LoadState", "-p", "ActiveState", "-p", "FragmentPath",
+         "-p", "DropInPaths", "-p", "NeedDaemonReload"],
+        env=ENV, cwd="/root", capture_output=True, text=True,
+        timeout=20, check=True,
+    )
+    fields = {}
+    for line in result.stdout.splitlines():
+        key, sep, value = line.partition("=")
+        require(bool(sep) and key not in fields, "EFFECTIVE_UNIT_OUTPUT")
+        fields[key] = value
+    require(set(fields) == {"LoadState", "ActiveState", "FragmentPath",
+                            "DropInPaths", "NeedDaemonReload"},
+            "EFFECTIVE_UNIT_OUTPUT")
+    require(fields["LoadState"] == "loaded"
+            and fields["ActiveState"] in ("inactive", "failed")
+            and fields["FragmentPath"] == str(ELITE_UNIT)
+            and fields["DropInPaths"] == ""
+            and fields["NeedDaemonReload"] == "no",
+            "EFFECTIVE_UNIT_DRIFT")
+
+
 def verify_live_inputs(approved, expected_current, production_release):
     require(os.geteuid() == 0 and socket.gethostname().split(".")[0] == "KMJ-elite", "ELITE_ROOT")
     require(re.fullmatch(r"platform-[a-f0-9]{12}", production_release), "LIVE_RELEASE_FORMAT")
@@ -104,11 +129,17 @@ def verify_live_inputs(approved, expected_current, production_release):
     require(exact_pointer(STAGE, stage_target), "STAGE_POINTER_DRIFT")
     require(exact_pointer(PROD, prod_target), "PRODUCTION_POINTER_DRIFT")
     require(remote_approved() == approved, "REMOTE_APPROVED_SHA_DRIFT")
+    require_effective_unit()
     runner = pinned_bytes(ELITE_RUNNER, RUNNER_BLOB)
     unit = pinned_bytes(ELITE_UNIT, UNIT_BLOB)
     require(exact_pointer(STAGE, stage_target) and exact_pointer(PROD, prod_target),
             "POINTER_DRIFT_DURING_INSPECTION")
     require(remote_approved() == approved, "REMOTE_APPROVED_SHA_DRIFT")
+    require_effective_unit()
+    require(pinned_bytes(ELITE_RUNNER, RUNNER_BLOB) == runner
+            and pinned_bytes(ELITE_UNIT, UNIT_BLOB) == unit, "INSTALLED_SOURCE_DRIFT")
+    require(exact_pointer(STAGE, stage_target) and exact_pointer(PROD, prod_target),
+            "POINTER_DRIFT_DURING_INSPECTION")
     return runner, unit
 
 

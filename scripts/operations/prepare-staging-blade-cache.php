@@ -35,7 +35,7 @@ try {
         putenv('VIEW_COMPILED_PATH='.$argument);
         $_ENV['VIEW_COMPILED_PATH'] = $argument;
         $_SERVER['VIEW_COMPILED_PATH'] = $argument;
-    } elseif (! in_array($argument, ['all', 'health', 'fixture', 'error'], true)) {
+    } elseif (! in_array($argument, ['all', 'health', 'fixture', 'error', 'inertia'], true)) {
         throw new RuntimeException('Unexpected fixed probe');
     }
     umask(0077);
@@ -54,6 +54,11 @@ try {
     // Match HealthCheck's View::file path exactly: realpath would select another key.
     $health = dirname((new ReflectionClass(HealthCheck::class))->getFileName())
         .'/../resources/health-up.blade.php';
+
+    // Inertia's two locked class components return constant inline Blade.
+    // Their raw templates and final-path compiled keys must exist before the
+    // web worker enters the root-owned, read-only view directory.
+    $inlineClasses = [\Inertia\View\Components\Head::class, \Inertia\View\Components\App::class];
 
     if ($mode === 'compile') {
         $phase = 'COMPILE_SCOPE';
@@ -112,9 +117,69 @@ try {
                 throw new RuntimeException('Compiled view is not fresh');
             }
         }
+        $phase = 'COMPILE_INLINE_COMPONENTS';
+        $inline = [];
+        foreach ($inlineClasses as $class) {
+            // render() is constant for these locked components. Do not invoke
+            // their constructors (which can dispatch SSR).
+            $raw = (new ReflectionClass($class))->newInstanceWithoutConstructor()->render();
+            if (! is_string($raw) || $raw === '' || strlen($raw) > 65536) {
+                throw new RuntimeException('Unexpected inline component template');
+            }
+            $name = hash('xxh128', $raw).'.blade.php';
+            $rawPath = $argument.'/'.$name;
+            $finalPath = $application.'/storage/framework/views/'.$name;
+            $handle = fopen($rawPath, 'x');
+            if ($handle === false) {
+                throw new RuntimeException('Inline template already exists');
+            }
+            try {
+                if (fwrite($handle, $raw) !== strlen($raw) || ! fflush($handle)) {
+                    throw new RuntimeException('Inline template write failed');
+                }
+            } finally {
+                fclose($handle);
+            }
+            $inline[] = [$rawPath, $finalPath, $raw];
+        }
+        clearstatcache();
+        $inlineLatest = max(array_map(fn ($entry) => filemtime($entry[0]), $inline));
+        $deadline = hrtime(true) + 2_000_000_000;
+        while (time() <= $inlineLatest) {
+            if (hrtime(true) >= $deadline) {
+                throw new RuntimeException('Inline source clock did not advance');
+            }
+            usleep(20_000);
+        }
+        foreach ($inline as [$rawPath, $finalPath, $raw]) {
+            // The compiler is configured to emit into private scratch, but
+            // the hash and source comment must name the immutable final path.
+            $compiler->setPath($finalPath);
+            $compiled = $compiler->compileString($raw);
+            $compiled = (new ReflectionMethod($compiler, 'appendFilePath'))->invoke($compiler, $compiled);
+            $destination = $compiler->getCompiledPath($finalPath);
+            if (dirname($destination) !== $argument || file_exists($destination)) {
+                throw new RuntimeException('Inline compiled path collision');
+            }
+            $handle = fopen($destination, 'x');
+            if ($handle === false) {
+                throw new RuntimeException('Inline compiled file already exists');
+            }
+            try {
+                if (fwrite($handle, $compiled) !== strlen($compiled) || ! fflush($handle)) {
+                    throw new RuntimeException('Inline compiled write failed');
+                }
+            } finally {
+                fclose($handle);
+            }
+            clearstatcache();
+            if (filemtime($destination) <= filemtime($rawPath)) {
+                throw new RuntimeException('Inline compiled view is not fresh');
+            }
+        }
         echo "STAGING_BLADE_COMPILE=PASS\n";
     } else {
-        foreach ($argument === 'all' ? ['health', 'fixture', 'error'] : [$argument] as $probe) {
+        foreach ($argument === 'all' ? ['health', 'fixture', 'error', 'inertia'] : [$argument] as $probe) {
             $phase = 'PROBE_'.strtoupper($probe);
             if ($probe === 'health') {
                 $request = Request::create(rtrim((string) config('app.url'), '/').'/up', 'GET',
@@ -129,6 +194,30 @@ try {
                 $html = $app->make('view')->make('staging-cache-probe', ['probe' => '<final-path>'])->render();
                 if (trim($html) !== 'KMJ_STAGING_BLADE_PROBE=&lt;final-path&gt;') {
                     throw new RuntimeException('Ordinary Blade render failed');
+                }
+            } elseif ($probe === 'inertia') {
+                // Exercise actual Component::resolveView and compiled
+                // rendering in a fresh process, without dispatching SSR.
+                foreach ($inlineClasses as $class) {
+                    $component = (new ReflectionClass($class))->newInstanceWithoutConstructor();
+                    $raw = $component->render();
+                    $path = $expected.'/'.hash('xxh128', $raw).'.blade.php';
+                    if (! is_file($path) || file_get_contents($path) !== $raw
+                        || $compiler->isExpired($path)) {
+                        throw new RuntimeException('Missing or expired immutable inline template');
+                    }
+                    $name = $component->resolveView();
+                    $html = $app->make('view')->make($name, [
+                        'response' => null,
+                        'slot' => 'KMJ_INLINE_HEAD_PROBE',
+                        'pageJson' => '{"component":"KMJInlineProbe"}',
+                        'id' => 'kmj-inline-probe',
+                    ])->render();
+                    $needle = $class === \Inertia\View\Components\Head::class
+                        ? 'KMJ_INLINE_HEAD_PROBE' : 'data-page="kmj-inline-probe"';
+                    if (! str_contains($html, $needle)) {
+                        throw new RuntimeException('Inline component render failed');
+                    }
                 }
             } else {
                 (new RegisterErrorViewPaths)();

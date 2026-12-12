@@ -1,0 +1,28 @@
+name: Elite Cache Only Candidate Attach QA
+
+on:
+  pull_request:
+    paths:
+      - "scripts/operations/elite-cache-only-candidate-attach.py"
+      - "scripts/test_elite_cache_only_candidate_attach.py"
+      - ".github/workflows/elite-cache-only-candidate-attach-qa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-cache-attach-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test strict inventory and atomic exchange in disposable directories
+        run: |
+          set -Eeuo pipefail
+          python3 -B -m unittest discover -s scripts -p 'test_elite_cache_only_candidate_attach.py' -v
+          echo "CACHE_ONLY_CANDIDATE_ATTACH_OFFLINE_QA=PASS"
+          echo "ELITE_ROOT_APPLY=NOT_EXECUTED"
+          echo "PRODUCTION_RELEASE=UNCHANGED"

@@ -73,6 +73,69 @@ class OnepassOwnerAuditTests(unittest.TestCase):
                                                "platform-574e443a2c75"),
                          "SCHEMA_INVALID")
 
+    def test_old_live_target_does_not_reenable_stale_protected_approval(self):
+        previous = "platform-72e7c9ada190"
+        live = "platform-457481eb652f"
+        old_target = {
+            "approvedSha": "457481eb652f92cfa016aee022f43fe64c4396b3",
+            "expectedCurrentRelease": previous,
+            "backupVerified": True, "rollbackVerified": True,
+        }
+        self.assertEqual(audit.approval_status(old_target, "production", live),
+                         "STALE_CURRENT")
+        self.assertEqual(audit.approved_target_relation(old_target, live),
+                         "APPROVED_SHA_PREFIX_ALREADY_LIVE_HINT_ONLY")
+        self.assertEqual(audit.approved_target_relation(
+            {**old_target, "approvedSha": "e" * 40}, live),
+            "APPROVED_SHA_PREFIX_DIFFERS_HINT_ONLY")
+        # The 12-char prefix is a diagnostic hint, never a signed witness
+        # permitting a subsequent deployment or claiming restored backups.
+        self.assertNotEqual(audit.approval_status(old_target, "production", live),
+                            "PASS")
+
+    def test_target_relation_rejects_missing_bad_schema_and_invalid_pointer(self):
+        live = "platform-457481eb652f"
+        record = {
+            "approvedSha": "457481eb652f92cfa016aee022f43fe64c4396b3",
+            "expectedCurrentRelease": "platform-72e7c9ada190",
+            "backupVerified": True, "rollbackVerified": True,
+        }
+        self.assertEqual(audit.approved_target_relation(None, live),
+                         "APPROVAL_MISSING_OR_UNTRUSTED")
+        self.assertEqual(audit.approved_target_relation(
+            {**record, "bad": "injection"}, live), "APPROVAL_MISSING_OR_UNTRUSTED")
+        self.assertEqual(audit.approved_target_relation(
+            {**record, "backupVerified": "yes"}, live),
+            "APPROVAL_MISSING_OR_UNTRUSTED")
+        self.assertEqual(audit.approved_target_relation(record, "NONCANONICAL_LINK"),
+                         "LIVE_POINTER_UNVERIFIED")
+        self.assertEqual(audit.approved_target_relation(record, ""),
+                         "LIVE_POINTER_UNVERIFIED")
+
+    def test_onepass_report_target_advisory_does_not_change_protected_gate(self):
+        record = {
+            "approvedSha": "457481eb652f92cfa016aee022f43fe64c4396b3",
+            "expectedCurrentRelease": "platform-72e7c9ada190",
+            "backupVerified": True, "rollbackVerified": True,
+        }
+        with patch.object(audit, "pointer",
+                          side_effect=["platform-457481eb652f", "a" * 40]), \
+             patch.object(audit, "protected_json", side_effect=[record, None]), \
+             patch.object(audit, "property", return_value=None), \
+             patch.object(audit, "offsite_status",
+                          return_value=("NOT_EXIT_255", "NOT_APPLICABLE")), \
+             patch.object(audit, "offsite_timer_state", return_value="TIMER_INACTIVE"), \
+             patch.object(audit, "offsite_unit_source_hint",
+                          return_value="EXECSTART_NOT_PROVEN"), \
+             patch.object(audit, "quarantine_root_readonly_hints",
+                          return_value=("UNVERIFIED", "UNVERIFIED")):
+            result = audit.report()
+        self.assertEqual(result["PRODUCTION_TARGET_RELATION"],
+                         "APPROVED_SHA_PREFIX_ALREADY_LIVE_HINT_ONLY")
+        self.assertEqual(result["PRODUCTION_APPROVAL"], "STALE_CURRENT")
+        self.assertEqual(result["BACKUP_RESTORE"], "NOT_ATTESTED_BY_READONLY_AUDIT")
+        self.assertEqual(result["PRODUCTION_MUTATION"], "NONE")
+
     def test_staging_approval_must_have_all_signed_provenance(self):
         record = {
             "schema": "kmj.main-platform.staging-approval.v1",
@@ -95,11 +158,111 @@ class OnepassOwnerAuditTests(unittest.TestCase):
                                                "platform-574e443a2c75"),
                          "SCHEMA_INVALID")
 
+    def test_stale_staging_approval_reports_historical_pin_without_current_attestation(self):
+        import hashlib
+        old, current = "platform-574e443a2c75", "platform-457481eb652f"
+        runner = b"reviewed runner"
+        unit = b"old unit"
+        record = {
+            "schema": "kmj.main-platform.staging-approval.v1",
+            "approvedSha": "b" * 40, "expectedCurrentSha": "a" * 40,
+            "expectedProductionRelease": old,
+            "runnerSha256": hashlib.sha256(runner).hexdigest(),
+            "unitSha256": hashlib.sha256(unit).hexdigest(),
+            "backupVerified": True, "rollbackVerified": True,
+            "storageVerified": True, "zeroAdditionalCostVerified": True,
+        }
+        with patch.object(audit, "protected_bytes", side_effect=lambda path, _limit:
+                          runner if path == audit.RUNNER else b"changed unit"), \
+             patch.object(audit, "pointer", side_effect=[current, "a" * 40]), \
+             patch.object(audit, "protected_json", side_effect=[None, record]), \
+             patch.object(audit, "property", return_value=None), \
+             patch.object(audit, "offsite_status", return_value=("NOT_EXIT_255", "NOT_APPLICABLE")), \
+             patch.object(audit, "offsite_unit_source_hint", return_value="EXECSTART_NOT_PROVEN"), \
+             patch.object(audit, "quarantine_root_readonly_hints", return_value=("UNVERIFIED", "UNVERIFIED")):
+            result = audit.report()
+        self.assertEqual(result["STAGING_APPROVAL"], "STALE_PRODUCTION")
+        self.assertEqual(result["STAGING_RUNNER"], "UNVERIFIABLE_APPROVAL")
+        self.assertEqual(result["STAGING_UNIT_FILE"], "UNVERIFIABLE_APPROVAL")
+        self.assertEqual(result["STAGING_POINTER_MATCH"], "UNVERIFIABLE_APPROVAL")
+        self.assertEqual(result["STAGING_RUNNER_HISTORICAL_PIN"], "MATCH_HISTORICAL_PIN_ONLY")
+        self.assertEqual(result["STAGING_UNIT_HISTORICAL_PIN"], "DIFFERS_FROM_HISTORICAL_PIN")
+        self.assertEqual(result["BACKUP_RESTORE"], "NOT_ATTESTED_BY_READONLY_AUDIT")
+        self.assertEqual(result["PRODUCTION_MUTATION"], "NONE")
+        with patch.object(audit, "installed_digest_state", side_effect=AssertionError("invalid pin")):
+            for bad in (None, {**record, "backupVerified": False},
+                        {**record, "runnerSha256": "z" * 64}, {**record, "extra": True}):
+                self.assertEqual(audit.historical_staging_pin_state(
+                    audit.RUNNER, bad, "runnerSha256", current), "NOT_APPLICABLE")
+            self.assertEqual(audit.historical_staging_pin_state(
+                audit.RUNNER, record, "runnerSha256", old), "NOT_APPLICABLE")
+        with patch.object(audit, "protected_bytes", return_value=None):
+            self.assertEqual(audit.historical_staging_pin_state(
+                audit.RUNNER, record, "runnerSha256", current), "MISSING_OR_UNTRUSTED")
+
+    def test_protected_file_open_is_nonblocking_before_inode_validation(self):
+        # A FIFO at a protected path must not block before fstat can reject it.
+        from types import SimpleNamespace
+        import stat
+        parent = SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0)
+        with patch.object(audit.os, "lstat", return_value=parent), \
+             patch.object(audit.os, "open", return_value=42) as opened, \
+             patch.object(audit.os, "fstat", return_value=SimpleNamespace(st_mode=stat.S_IFIFO)), \
+             patch.object(audit.os, "close") as closed:
+            self.assertIsNone(audit.protected_bytes(audit.RUNNER))
+        self.assertTrue(opened.call_args.args[1] & os.O_NONBLOCK)
+        closed.assert_called_once_with(42)
+
     def test_duplicate_protected_json_rejected(self):
         with self.assertRaises(ValueError):
             json.loads('{"a":1,"a":2}', object_pairs_hook=audit.unique_pairs)
         with self.assertRaises(ValueError):
             json.loads('{"state":NaN}', parse_constant=audit.reject_constant)
+
+    def test_offsite_timer_inactive_is_visible_even_when_one_shot_succeeded(self):
+        cases = (
+            ({"LoadState": "loaded", "ActiveState": "inactive", "UnitFileState": "enabled"},
+             "TIMER_INACTIVE"),
+            ({"LoadState": "loaded", "ActiveState": "active", "UnitFileState": "disabled"},
+             "TIMER_ENABLE_NOT_PROVEN"),
+            ({"LoadState": "loaded", "ActiveState": "active", "UnitFileState": "enabled-runtime"},
+             "TIMER_ENABLE_NOT_PROVEN"),
+            ({"LoadState": "loaded", "ActiveState": "active", "UnitFileState": "enabled"},
+             "SCHEDULE_ACTIVE_NOT_REMOTE_VERIFIED"),
+            ({"LoadState": "not-found", "ActiveState": "active", "UnitFileState": "enabled"},
+             "TIMER_MISSING_OR_UNVERIFIED"),
+            ({"LoadState": "loaded", "ActiveState": "ACTIVE\\nLEAK=SECRET",
+              "UnitFileState": "enabled"}, "TIMER_ACTIVE_NOT_PROVEN"),
+        )
+        for properties, expected in cases:
+            with self.subTest(expected=expected), patch.object(
+                audit, "property",
+                side_effect=lambda unit, key: properties.get(key)
+                if unit == audit.OFFSITE_TIMER_UNIT else None,
+            ):
+                self.assertEqual(audit.offsite_timer_state(), expected)
+                self.assertNotIn("SECRET", audit.offsite_timer_state())
+
+    def test_fixed_timer_property_cannot_read_arbitrary_unit_or_secret_key(self):
+        with patch.object(audit.subprocess, "run",
+                          side_effect=AssertionError("no unknown units or keys")):
+            self.assertIsNone(audit.property("/tmp/caller-controlled.timer", "ActiveState"))
+            self.assertIsNone(audit.property(audit.OFFSITE_TIMER_UNIT, "ExecStart"))
+            self.assertIsNone(audit.property(audit.OFFSITE_TIMER_UNIT, "Environment"))
+            self.assertIsNone(audit.property(audit.OFFSITE_UNIT, "UnitFileState"))
+
+    def test_report_does_not_confuse_timer_with_remote_restore_attestation(self):
+        with patch.object(audit, "pointer", return_value="MISSING_OR_NOT_LINK"), \
+             patch.object(audit, "protected_json", return_value=None), \
+             patch.object(audit, "property", return_value=None), \
+             patch.object(audit, "offsite_status", return_value=("NOT_EXIT_255", "NOT_APPLICABLE")), \
+             patch.object(audit, "offsite_timer_state", return_value="TIMER_INACTIVE"), \
+             patch.object(audit, "offsite_unit_source_hint", return_value="EXECSTART_NOT_PROVEN"), \
+             patch.object(audit, "quarantine_root_readonly_hints", return_value=("UNVERIFIED", "UNVERIFIED")):
+            report = audit.report()
+        self.assertEqual(report["OFFSITE_TIMER_SCHEDULE"], "TIMER_INACTIVE")
+        self.assertEqual(report["BACKUP_RESTORE"], "NOT_ATTESTED_BY_READONLY_AUDIT")
+        self.assertEqual(report["PRODUCTION_MUTATION"], "NONE")
 
     def test_runtime_ssh_diagnostics_never_emit_journal_raw_values(self):
         payload = "Access denied! TOKEN=SECRET Permission denied (publickey)"

@@ -46,6 +46,13 @@ final class RegistrationMailReadiness
             return false;
         }
 
+        if ($name === 'kmj_native_mail') {
+            // Native SMTP must be the sole transactional route, never a
+            // child of a failover or round-robin transport.
+            return count($seen) === 1
+                && NativeSmtpProfile::ready($mailer, Config::get('mail.from.address'));
+        }
+
         $transport = $mailer['transport'] ?? null;
 
         if (! is_string($transport)) {
@@ -75,6 +82,14 @@ final class RegistrationMailReadiness
         }
 
         if ($transport === 'smtp') {
+            // A native public release without independent external delivery
+            // proof must not enable registration, even when the SMTP password
+            // and owner activation flag happen to be present.
+            if (($mailer['kmj_requires_external_delivery_proof'] ?? false) === true
+                && ($mailer['kmj_external_delivery_verified'] ?? false) !== true) {
+                return false;
+            }
+
             // Credential-based free relay is opt-in, unlike a bare remote
             // SMTP hostname. This prevents a nonexistent SMTP key or a
             // non-verified sender domain from unblocking registration.
@@ -109,6 +124,16 @@ final class RegistrationMailReadiness
             $host = trim((string) ($mailer['host'] ?? ''));
 
             if ($host === '') {
+                return false;
+            }
+
+            // The owner-gated native transport must never accept an
+            // administrator-supplied unrelated peer or silent provider swap.
+            // This does not prove inbox delivery; the native signed release
+            // and external recipient proof remain separate gates.
+            $requiredHost = $mailer['kmj_required_host'] ?? null;
+            if ($requiredHost !== null && (! is_string($requiredHost)
+                || strtolower($host) !== strtolower(trim($requiredHost)))) {
                 return false;
             }
 

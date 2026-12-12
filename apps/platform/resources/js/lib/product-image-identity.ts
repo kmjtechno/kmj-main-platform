@@ -26,3 +26,26 @@ export function productImageForSlug(
     const stem = image.slice('/assets/products/'.length, -'.webp'.length);
     return stem === slug || stem.startsWith(slug + '-') ? image : null;
 }
+
+/**
+ * Owner-only dashboard image selection. Product Studio writes UUID-named
+ * artwork paths to the product record, and the server independently checks
+ * owner access for unpublished artwork. Keep public static identity strict.
+ */
+const managedOwnerArtwork =
+    /^\/product-artwork\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|webp)$/;
+
+export function ownerProductImageForSlug(
+    slug: string,
+    configuredImage: string | null | undefined,
+): string | null {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+        return null;
+    }
+    const image = configuredImage?.trim();
+    if (image && managedOwnerArtwork.test(image)) {
+        return image;
+    }
+
+    return productImageForSlug(slug, configuredImage);
+}

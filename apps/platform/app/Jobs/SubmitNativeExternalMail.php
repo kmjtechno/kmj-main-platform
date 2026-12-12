@@ -7,8 +7,10 @@ namespace App\Jobs;
 use App\Mail\NativeExternalMailMessage;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
+use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\OwnerNativeSmtpSettings;
+use App\Services\Mail\PrivateDraftAttachmentStore;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -30,7 +32,7 @@ final class SubmitNativeExternalMail implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 30;
+    public int $timeout = 60;
 
     public function __construct(public readonly int $messageId) {}
 
@@ -56,10 +58,35 @@ final class SubmitNativeExternalMail implements ShouldQueue
             return;
         }
 
+        // Revalidate the immutable sender-private envelope before any transport.
+        try {
+            $recipients = ExternalRecipientSet::fromStored((string) $message->recipient_email, $message->external_recipient_extras);
+        } catch (Throwable) {
+            $this->transition('queued', 'blocked', 'recipient_metadata_invalid');
+
+            return;
+        }
+
+        try {
+            $files = app(PrivateDraftAttachmentStore::class)->submissionFiles($actor, $this->messageId, $message->attachment_manifest_sha256 ?? null);
+        } catch (Throwable) {
+            $this->transition('queued', 'blocked', 'attachment_verification_failed');
+
+            return;
+        }
+
+        // Scanning can take time. Recheck the live sender authorization before claiming.
+        $fresh = $actor->fresh();
+        if (! $fresh instanceof User || ! $policy->senderStillAuthorized($fresh, $message->sender_email)) {
+            $this->transition('queued', 'blocked', 'authorization_lost');
+
+            return;
+        }
         $settings = app(OwnerNativeSmtpSettings::class);
         $profile = (string) ($message->native_smtp_profile ?? 'loopback');
         $mailer = $settings->mailer($profile);
-        if ($mailer === null || $settings->activeProfile() !== $profile) {
+        if ($mailer === null || $settings->activeProfile() !== $profile
+            || ($files !== [] && ($profile !== 'loopback' || config('kmj-mail-attachments.external_delivery_enabled') !== true))) {
             $this->transition('queued', 'blocked', 'smtp_profile_changed');
 
             return;
@@ -68,7 +95,7 @@ final class SubmitNativeExternalMail implements ShouldQueue
         // One worker claims this message, preventing competing queue jobs from
         // sending twice. A crash after this point needs manual reconciliation.
         $claimed = DB::table('kmj_mail_messages')
-            ->where('id', $this->messageId)->where('delivery_state', 'queued')
+            ->where('id', $this->messageId)->where('folder', 'sent')->where('delivery_state', 'queued')
             ->update([
                 'delivery_state' => 'submitting',
                 'transport_attempted_at' => now(),
@@ -85,32 +112,53 @@ final class SubmitNativeExternalMail implements ShouldQueue
                 (string) $message->subject,
                 (string) $message->body,
                 (string) $message->sender_email,
+                $recipients,
+                $files,
             ));
-
-            // A canceled Laravel MessageSending event can return no receipt
-            // without throwing. Never report a submission that was not confirmed.
-            if ($receipt === null) {
-                $this->transition('submitting', 'failed', 'transport_receipt_missing');
-                $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_failed', 'failed');
-
-                return;
-            }
-
-            // This means SMTP transport acceptance, NOT recipient delivery.
+        } catch (Throwable) {
+            // An SMTP exception may occur AFTER DATA was accepted but before
+            // the client observed its final 250 reply. Marking this as failed
+            // would invite a duplicate on retry. Leave the claimed state
+            // non-retryable and require a human to reconcile the MTA queue,
+            // external recipient and signed delivery evidence.
             DB::table('kmj_mail_messages')->where('id', $this->messageId)
                 ->where('delivery_state', 'submitting')
                 ->update([
-                    'delivery_state' => 'mta_accepted',
-                    'transport_accepted_at' => now(),
+                    'delivery_error_code' => 'transport_outcome_unknown',
                     'updated_at' => now(),
                 ]);
-            $this->audit((int) $message->sender_user_id, 'kmj_mail_mta_accepted', 'accepted');
-        } catch (Throwable) {
-            // Do not put SMTP exception text, recipient address or message body
-            // into a user-visible error, audit row or job log.
-            $this->transition('submitting', 'failed', 'transport_error');
-            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_failed', 'failed');
+            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_uncertain', 'manual_reconciliation_required');
+
+            return;
         }
+
+        // A canceled Laravel MessageSending event can return no receipt
+        // without throwing. That definitive no-submission outcome is safe
+        // to classify as a failed transport attempt.
+        if ($receipt === null) {
+            $this->transition('submitting', 'failed', 'transport_receipt_missing');
+            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_failed', 'failed');
+
+            return;
+        }
+
+        // This means SMTP transport acceptance, NOT recipient delivery.
+        $accepted = DB::table('kmj_mail_messages')->where('id', $this->messageId)
+            ->where('delivery_state', 'submitting')
+            ->update([
+                'delivery_state' => 'mta_accepted',
+                'transport_accepted_at' => now(),
+                'updated_at' => now(),
+            ]);
+        if ($accepted !== 1) {
+            // A concurrent status change must not be recorded as a confirmed
+            // MTA acceptance by this worker. Preserve the existing state and
+            // require reconciliation of the already-sent transport outcome.
+            $this->audit((int) $message->sender_user_id, 'kmj_mail_transport_uncertain', 'manual_reconciliation_required');
+
+            return;
+        }
+        $this->audit((int) $message->sender_user_id, 'kmj_mail_mta_accepted', 'accepted');
     }
 
     private function transition(string $from, string $to, string $reason): void

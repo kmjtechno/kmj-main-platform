@@ -59,16 +59,31 @@ final class WorkspaceCompletionReceiptReadiness
             return $this->notProven();
         }
 
-        $events = DB::table('codebridge_workspace_job_events')
+        $journal = DB::table('codebridge_workspace_job_events')
             ->where('job_id', $jobId)
             ->orderBy('seq')
             ->limit(1001)
-            ->pluck('kind')
-            ->map(static fn ($kind): string => (string) $kind)
-            ->all();
+            ->get(['seq', 'kind', 'created_at']);
+        if ($journal->count() > 1000) {
+            return $this->notProven();
+        }
 
-        if (count($events) > 1000
-            || array_slice($events, 0, 3) !== ['queued', 'claimed', 'started']
+        $events = [];
+        $previousAt = null;
+        foreach ($journal as $index => $entry) {
+            // A deleted event must not turn an incomplete journal into proof.
+            if ((int) $entry->seq !== $index + 1 || $entry->created_at === null) {
+                return $this->notProven();
+            }
+            $at = Carbon::parse((string) $entry->created_at);
+            if ($previousAt !== null && $at->lt($previousAt)) {
+                return $this->notProven();
+            }
+            $previousAt = $at;
+            $events[] = (string) $entry->kind;
+        }
+
+        if (array_slice($events, 0, 3) !== ['queued', 'claimed', 'started']
             || array_pop($events) !== $status
             || array_diff(array_slice($events, 3), ['progress']) !== []) {
             return $this->notProven();

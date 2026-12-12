@@ -32,6 +32,7 @@ final class KslpCustomerWorkspaceQuery
 
         ['licenses' => $safeLicenses, 'total' => $total] = $this->licenseRecords($userId, $organizationNames);
 
+        $now = Carbon::now();
         $entitlements = $organizationNames === [] ? [] :
             DB::table('entitlements as e')
                 ->join('products as p', 'p.id', '=', 'e.product_id')
@@ -42,16 +43,19 @@ final class KslpCustomerWorkspaceQuery
                     'e.id', 'e.organization_id', 'e.capability', 'e.status',
                     'e.starts_at', 'e.ends_at', 'p.name as product_name',
                     'p.slug as product_slug',
-                ])->map(function ($entitlement) use ($organizationNames): array {
+                ])->map(function ($entitlement) use ($organizationNames, $now): array {
                     return [
                         'id' => (string) $entitlement->id,
                         'organization_name' => $organizationNames[(string) $entitlement->organization_id],
                         'product_name' => (string) $entitlement->product_name,
                         'product_slug' => (string) $entitlement->product_slug,
                         'capability' => (string) $entitlement->capability,
-                        'status' => $entitlement->status === 'active' && $entitlement->ends_at !== null && Carbon::parse($entitlement->ends_at)->isPast()
-                            ? 'expired'
-                            : (string) $entitlement->status,
+                        'status' => self::accessStatus(
+                            (string) $entitlement->status,
+                            (string) $entitlement->starts_at,
+                            $entitlement->ends_at === null ? null : (string) $entitlement->ends_at,
+                            $now,
+                        ),
                         'starts_at' => $entitlement->starts_at,
                         'ends_at' => $entitlement->ends_at,
                         'signed_license_issued' => false,
@@ -89,6 +93,22 @@ final class KslpCustomerWorkspaceQuery
         $userId = (int) $actor->getKey();
 
         return $this->licenseRecords($userId, $this->organizationNames($userId));
+    }
+
+    /** Display only: never changes the grant or the authorization decision. */
+    private static function accessStatus(string $status, string $startsAt, ?string $endsAt, Carbon $now): string
+    {
+        if ($status !== 'active') {
+            return $status;
+        }
+        if ($endsAt !== null && $now->gte(Carbon::parse($endsAt))) {
+            return 'expired';
+        }
+        if ($now->lt(Carbon::parse($startsAt))) {
+            return 'scheduled';
+        }
+
+        return 'active';
     }
 
     /** @return array<string, string> */

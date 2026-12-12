@@ -62,8 +62,15 @@ final class KslpActivationProof
 
     private function unb64(string $v): string
     {
+        // PHP accepts non-zero unused Base64 pad bits and non-URL variants.
+        // Native verifiers reject those aliases. Enforce one canonical
+        // representation before persisting a key or consuming a challenge.
+        if ($v === '' || preg_match('/\A[A-Za-z0-9_-]+\z/D', $v) !== 1) {
+            throw new DomainException('KSLP_ACTIVATION_PROOF_INVALID');
+        }
+
         $x = base64_decode(strtr($v, '-_', '+/'), true);
-        if ($x === false) {
+        if ($x === false || ! hash_equals($v, $this->b64($x))) {
             throw new DomainException('KSLP_ACTIVATION_PROOF_INVALID');
         }
 

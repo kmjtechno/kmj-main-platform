@@ -103,15 +103,73 @@ final class OmniDeskRenewalChallengeStore
     /** @return array<string, mixed> */
     private function lockedBinding(string $activationId, string $organizationId): array
     {
+        $preview = DB::table('omnidesk_activation_bindings')
+            ->where('activation_id', $activationId)
+            ->where('organization_id', $organizationId)
+            ->first(['entitlement_id']);
+        $activationPreview = DB::table('kslp_activations')
+            ->where('id', $activationId)
+            ->first(['license_id']);
+        if ($preview === null || $activationPreview === null) {
+            throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');
+        }
+
+        $license = DB::table('kslp_licenses')
+            ->where('id', $activationPreview->license_id)
+            ->where('customer_id', $organizationId)
+            ->where('product', OmniDeskLicenseContract::PRODUCT_ID)
+            ->lockForUpdate()
+            ->first();
+        if ($license === null
+            || (string) $license->status !== 'active'
+            || $license->revoked_at !== null
+            || now()->lt($license->starts_at)
+            || now()->gte($license->expires_at)) {
+            throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');
+        }
+
+        $activation = DB::table('kslp_activations')
+            ->where('id', $activationId)
+            ->where('license_id', $license->id)
+            ->whereNull('deactivated_at')
+            ->lockForUpdate()
+            ->first();
+        if ($activation === null) {
+            throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');
+        }
+
+        $product = DB::table('products')
+            ->where('slug', OmniDeskLicenseContract::PRODUCT_SLUG)
+            ->first(['id']);
+        if ($product === null) {
+            throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');
+        }
+
+        $entitlement = DB::table('entitlements')
+            ->where('id', $preview->entitlement_id)
+            ->where('organization_id', $organizationId)
+            ->where('product_id', $product->id)
+            ->where('capability', OmniDeskLicenseContract::CAPABILITY)
+            ->where('status', 'active')
+            ->where('starts_at', '<=', now())
+            ->where(static function ($query): void {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
+            })
+            ->lockForUpdate()
+            ->first();
+        if ($entitlement === null) {
+            throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');
+        }
+
         $row = DB::table('omnidesk_activation_bindings')
             ->where('activation_id', $activationId)
             ->where('organization_id', $organizationId)
+            ->where('entitlement_id', $entitlement->id)
             ->lockForUpdate()
             ->first();
         if ($row === null) {
             throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');
         }
-
         $binding = (array) $row;
         if ($binding['current_jti'] === null || (int) $binding['current_sequence'] < 1) {
             throw new DomainException('OMNIDESK_RENEWAL_CHALLENGE_DENIED');

@@ -140,6 +140,58 @@ void test('temporary free relay is explicitly disabled, requires SMTPS credentia
     assert.doesNotMatch(mailConfig, /[a-zA-Z0-9]{20,}@smtp-brevo\.com/);
 });
 
+void test('native SMTPS requires owner activation and delivery proof', () => {
+    const mailRequired = [
+        "'kmj_native_mail' => [",
+        "'KMJ_NATIVE_MAIL_ACTIVATED', false",
+        "'KMJ_NATIVE_MAIL_EXTERNAL_DELIVERY_VERIFIED', false",
+        "'KMJ_NATIVE_MAIL_SMTP_LOGIN'",
+        "'KMJ_NATIVE_MAIL_SMTP_PASSWORD'",
+        "'kmj_required_host' => 'mail.kmjtechno.com'",
+        "'default' => env('MAIL_MAILER', 'log')",
+    ];
+    for (const item of mailRequired) {
+        assert.ok(mailConfig.includes(item), item);
+    }
+    const readinessRequired = [
+        'kmj_requires_external_delivery_proof',
+        'kmj_external_delivery_verified',
+        "'kmj_required_host'",
+    ];
+    for (const item of readinessRequired) {
+        assert.ok(readiness.includes(item), item);
+    }
+    assert.ok(doctor.includes('native_kmj_smtps_owner_gated'));
+});
+
+void test('owner mail profile preserves legacy routing separation', () => {
+    const owner = read('app/Services/Mail/OwnerNativeSmtpSettings.php');
+    const controller = read(
+        'app/Http/Controllers/OwnerNativeSmtpController.php',
+    );
+    const settingsUi = read('resources/js/pages/operator-mail-smtp.tsx');
+    const nativeProfile = read('app/Services/Mail/NativeSmtpProfile.php');
+    const ownerRequired = [
+        "'native' => 'kmj_native_mail'",
+        'native_smtps',
+        'NativeSmtpProfile::ready',
+    ];
+    for (const item of ownerRequired) {
+        assert.ok(owner.includes(item), item);
+    }
+    assert.ok(readiness.includes('NativeSmtpProfile::ready'));
+    for (const item of [
+        'kmj_external_delivery_verified',
+        'mail.kmjtechno.com',
+        "'verify_peer' => true",
+    ]) {
+        assert.ok(nativeProfile.includes(item), item);
+    }
+    assert.ok(controller.includes('in:loopback,brevo,native'));
+    assert.ok(settingsUi.includes('native_ready'));
+    assert.ok(settingsUi.includes('KMJ Native SMTPS'));
+});
+
 void test('customer signup collects only essential service contact and business context with server validation', () => {
     const profile = read('app/Models/CustomerProfile.php');
     const migration = read(

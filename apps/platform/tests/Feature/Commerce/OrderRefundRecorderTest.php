@@ -71,6 +71,72 @@ final class OrderRefundRecorderTest extends TestCase
         $recorder->record($owner->id, $orderId, 30000, 'goodwill', 'refund-key-idem1');
     }
 
+    public function test_refund_replay_requires_identical_reason_and_provider_reference(): void
+    {
+        [$owner, $orderId] = $this->fixture();
+        $recorder = app(OrderRefundRecorder::class);
+        $recorder->record($owner->id, $orderId, 25000, 'goodwill', 'refund-key-bound1', 'rfnd_original');
+
+        foreach ([['changed reason', 'rfnd_original'], ['goodwill', 'rfnd_changed'], ['goodwill', null]] as [$reason, $reference]) {
+            try {
+                $recorder->record($owner->id, $orderId, 25000, $reason, 'refund-key-bound1', $reference);
+                self::fail('Changed refund replay must be rejected');
+            } catch (DomainException $e) {
+                self::assertSame('REFUND_RECORD_KEY_REUSED', $e->getMessage());
+            }
+        }
+
+        $this->assertDatabaseCount('commerce_order_refund_records', 1);
+        $this->assertDatabaseHas('commerce_order_refund_records', [
+            'request_key' => 'refund-key-bound1',
+            'provider_refund_reference' => 'rfnd_original',
+            'reason' => 'goodwill',
+        ]);
+    }
+
+    public function test_same_provider_refund_reference_cannot_be_counted_under_another_key(): void
+    {
+        [$owner, $orderId] = $this->fixture();
+        $recorder = app(OrderRefundRecorder::class);
+        $first = $recorder->record($owner->id, $orderId, 25000, 'goodwill', 'refund-key-ref01', 'rfnd_same');
+        $retry = $recorder->record($owner->id, $orderId, 25000, 'goodwill', 'refund-key-ref01', 'rfnd_same');
+        self::assertSame($first['id'], $retry['id']);
+        self::assertTrue($retry['reused']);
+
+        try {
+            $recorder->record($owner->id, $orderId, 25000, 'duplicate', 'refund-key-ref02', 'rfnd_same');
+            self::fail('Duplicate external refund reference must be rejected');
+        } catch (DomainException $e) {
+            self::assertSame('REFUND_RECORD_REFERENCE_REUSED', $e->getMessage());
+        }
+
+        $this->assertDatabaseCount('commerce_order_refund_records', 1);
+        $this->assertDatabaseHas('commerce_order_refund_records', [
+            'order_id' => $orderId,
+            'amount_minor' => 25000,
+        ]);
+    }
+
+    public function test_inconsistent_historical_refund_ledger_blocks_new_records_and_replays(): void
+    {
+        [$owner, $orderId] = $this->fixture();
+        $recorder = app(OrderRefundRecorder::class);
+        $recorder->record($owner->id, $orderId, 25000, 'partial', 'refund-ledger-001');
+        DB::table('commerce_order_refund_records')->where('request_key', 'refund-ledger-001')
+            ->update(['currency' => 'USD']);
+
+        foreach (['refund-ledger-001', 'refund-ledger-002'] as $key) {
+            try {
+                $recorder->record($owner->id, $orderId, 25000, 'partial', $key);
+                self::fail('A corrupt ledger must require explicit review');
+            } catch (DomainException $e) {
+                self::assertSame('REFUND_RECORD_LEDGER_REVIEW_REQUIRED', $e->getMessage());
+            }
+        }
+
+        $this->assertDatabaseCount('commerce_order_refund_records', 1);
+    }
+
     public function test_only_platform_owner_may_record_and_unconfirmed_orders_are_refused(): void
     {
         [$owner, $orderId, $pendingId] = $this->fixture();

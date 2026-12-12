@@ -7,6 +7,7 @@ namespace App\Services\Mail;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -154,13 +155,15 @@ final class NativeMailService
             ->where('mailbox_user_id', (int) $user->getKey())->where('id', $messageId)->first();
         abort_if($anchor === null, 404);
 
+        $attachmentColumns = Schema::hasColumn('kmj_mail_messages', 'attachment_manifest_sha256')
+            ? ['attachment_manifest_sha256'] : [];
         $rows = DB::table('kmj_mail_messages')
             ->where('mailbox_user_id', (int) $user->getKey())
             ->where('thread_id', (string) $anchor->thread_id)
             ->orderBy('id')->limit(100)
-            ->get(['id', 'sender_user_id', 'recipient_user_id', 'folder',
-                'subject', 'body', 'recipient_email', 'sender_email', 'delivery_state', 'is_starred',
-                'sent_at', 'created_at']);
+            ->get(['id', 'sender_user_id', 'recipient_user_id', 'folder', 'thread_id',
+                'subject', 'body', 'recipient_email', 'sender_email', 'delivery_state', 'is_starred', 'external_recipient_extras', 'mailbox_user_id',
+                'sent_at', 'created_at', ...$attachmentColumns]);
 
         DB::table('kmj_mail_messages')
             ->where('mailbox_user_id', (int) $user->getKey())
@@ -181,26 +184,118 @@ final class NativeMailService
                 'folder' => (string) $row->folder,
                 'subject' => (string) $row->subject,
                 'body' => (string) $row->body,
+                'draft_revision' => $row->folder === 'drafts' ? self::draftRevision($row) : null,
+                'recipient_extras' => self::senderRecipientExtras($row),
+                'has_submitted_attachments' => (int) $row->mailbox_user_id === (int) $row->sender_user_id
+                    && $row->recipient_email !== null && $row->delivery_state !== null
+                    && in_array($row->folder, ['sent', 'archive', 'trash'], true)
+                    && ($row->attachment_manifest_sha256 ?? null) !== null,
                 'at' => (string) ($row->sent_at ?? $row->created_at),
             ])->values()->all()),
         ];
     }
 
-    public function saveDraft(User $user, ?int $draftId, ?int $recipientId, string $subject, string $body): int
+    /**
+     * @return array{cc:list<string>,bcc:list<string>}
+     */
+    private static function senderRecipientExtras(object $row): array
+    {
+        $fields = get_object_vars($row);
+        if ((int) $fields['mailbox_user_id'] !== (int) $fields['sender_user_id']
+            || ! is_string($fields['recipient_email']) || $fields['external_recipient_extras'] === null) {
+            return ['cc' => [], 'bcc' => []];
+        }
+        $recipients = ExternalRecipientSet::fromStored($fields['recipient_email'], (string) $fields['external_recipient_extras']);
+
+        return ['cc' => $recipients->cc, 'bcc' => $recipients->bcc];
+    }
+
+    /** Fingerprint the saved draft, not the browser's unsaved text. */
+    public static function draftRevision(object $row): string
+    {
+        $fields = get_object_vars($row);
+
+        return hash('sha256', json_encode([
+            (int) $fields['id'],
+            (string) $fields['folder'],
+            (string) $fields['thread_id'],
+            $fields['recipient_user_id'] === null ? null : (int) $fields['recipient_user_id'],
+            $fields['recipient_email'],
+            $fields['external_recipient_extras'] ?? null,
+            (string) $fields['subject'],
+            (string) $fields['body'],
+        ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+    }
+
+    /**
+     * Resolve the original conversation only from a message in this actor's
+     * mailbox with the exact same correspondent. Never trust a client thread ID.
+     */
+    public function replyThreadId(User $user, int $replyToId, ?int $recipientId, ?string $recipientEmail): string
+    {
+        $this->requireAllowed($user);
+        $actorId = (int) $user->getKey();
+        $anchor = DB::table('kmj_mail_messages')->where('mailbox_user_id', $actorId)
+            ->where('id', $replyToId)->whereIn('folder', ['inbox', 'sent', 'archive'])->first();
+        abort_if($anchor === null, 404);
+
+        if ($recipientEmail !== null) {
+            abort_unless($recipientId === null && $anchor->recipient_user_id === null
+                && (int) $anchor->sender_user_id === $actorId
+                && $anchor->recipient_email === $recipientEmail, 403);
+        } else {
+            abort_unless($recipientId !== null && $anchor->recipient_email === null
+                && (((int) $anchor->sender_user_id === $actorId && (int) $anchor->recipient_user_id === $recipientId)
+                    || ((int) $anchor->recipient_user_id === $actorId && (int) $anchor->sender_user_id === $recipientId)), 403);
+        }
+
+        return (string) $anchor->thread_id;
+    }
+
+    /** Resolve and lock a draft's conversation inside its save transaction. */
+    public function draftThreadId(User $user, ?int $draftId, ?int $recipientId, ?string $recipientEmail, ?int $replyToId, ?string $recipientExtras = null): string
+    {
+        $this->requireAllowed($user);
+        $thread = $replyToId === null ? null : $this->replyThreadId($user, $replyToId, $recipientId, $recipientEmail);
+        if ($draftId === null) {
+            return $thread ?? (string) Str::uuid();
+        }
+
+        $draft = DB::table('kmj_mail_messages')->where('mailbox_user_id', (int) $user->getKey())
+            ->where('sender_user_id', (int) $user->getKey())->where('id', $draftId)
+            ->where('folder', 'drafts')->lockForUpdate()->first();
+        abort_if($draft === null, 404);
+        $sameRecipient = ($draft->recipient_user_id === null ? null : (int) $draft->recipient_user_id) === $recipientId
+            && $draft->recipient_email === $recipientEmail
+            && $draft->external_recipient_extras === $recipientExtras;
+
+        if ($thread !== null) {
+            abort_unless($sameRecipient && $draft->thread_id === $thread, 409);
+
+            return $thread;
+        }
+
+        // A changed correspondent starts a separate conversation, even when
+        // reopening an earlier reply draft without its original anchor ID.
+        return $sameRecipient ? (string) $draft->thread_id : (string) Str::uuid();
+    }
+
+    public function saveDraft(User $user, ?int $draftId, ?int $recipientId, string $subject, string $body, ?int $replyToId = null): int
     {
         $this->requireAllowed($user);
         if ($recipientId !== null) {
             $this->validRecipient($recipientId);
         }
 
-        return DB::transaction(function () use ($user, $draftId, $recipientId, $subject, $body): int {
+        return DB::transaction(function () use ($user, $draftId, $recipientId, $subject, $body, $replyToId): int {
+            $thread = $this->draftThreadId($user, $draftId, $recipientId, null, $replyToId);
             $now = now();
             if ($draftId !== null) {
                 $updated = DB::table('kmj_mail_messages')
                     ->where('id', $draftId)->where('mailbox_user_id', (int) $user->getKey())
                     ->where('folder', 'drafts')
-                    ->update(['recipient_user_id' => $recipientId,
-                        'recipient_email' => null, 'sender_email' => null,
+                    ->update(['recipient_user_id' => $recipientId, 'thread_id' => $thread,
+                        'recipient_email' => null, 'sender_email' => null, 'external_recipient_extras' => null,
                         'delivery_state' => null,
                         'subject' => $subject, 'body' => $body, 'updated_at' => $now]);
                 abort_unless($updated === 1, 404);
@@ -212,7 +307,7 @@ final class NativeMailService
                 'mailbox_user_id' => (int) $user->getKey(),
                 'sender_user_id' => (int) $user->getKey(),
                 'recipient_user_id' => $recipientId,
-                'thread_id' => (string) Str::uuid(),
+                'thread_id' => $thread,
                 'folder' => 'drafts',
                 'subject' => $subject,
                 'body' => $body,
@@ -233,7 +328,7 @@ final class NativeMailService
             $existing = DB::table('kmj_mail_messages')
                 ->where('mailbox_user_id', $senderId)->where('client_key', $clientKey)->first();
             if ($existing !== null) {
-                if ($existing->recipient_email !== null
+                if ($existing->folder !== 'sent' || $existing->recipient_email !== null
                     || (int) $existing->recipient_user_id !== $recipientId
                     || $existing->subject !== $subject || $existing->body !== $body) {
                     throw ValidationException::withMessages(['client_key' => 'This submission key was already used for a different message.']);
@@ -242,18 +337,9 @@ final class NativeMailService
                 return (int) $existing->id;
             }
 
-            $thread = (string) Str::uuid();
-            if ($replyToId !== null) {
-                $anchor = DB::table('kmj_mail_messages')
-                    ->where('mailbox_user_id', $senderId)->where('id', $replyToId)->first();
-                abort_if($anchor === null, 404);
-                abort_unless(
-                    (int) $anchor->sender_user_id === $recipientId
-                    || (int) $anchor->recipient_user_id === $recipientId,
-                    403,
-                );
-                $thread = (string) $anchor->thread_id;
-            }
+            $thread = $replyToId === null
+                ? (string) Str::uuid()
+                : $this->replyThreadId($sender, $replyToId, $recipientId, null);
 
             $now = now();
             $data = [
@@ -301,6 +387,7 @@ final class NativeMailService
                 return $draftId; // Idempotent retry: never duplicate inbox delivery.
             }
             abort_unless($draft->folder === 'drafts', 409);
+            PrivateDraftAttachmentStore::blockUnsupportedSend($senderId, $draftId);
             abort_if($draft->recipient_email !== null || $draft->recipient_user_id === null, 422);
             $recipientId = (int) $draft->recipient_user_id;
             $this->validRecipient($recipientId);

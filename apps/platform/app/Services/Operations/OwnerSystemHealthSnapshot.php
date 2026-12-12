@@ -2,6 +2,7 @@
 
 namespace App\Services\Operations;
 
+use App\Services\Mail\PrivateMailHealthReceipt;
 use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Payments\PaymentGatewayReadiness;
 use Carbon\CarbonImmutable;
@@ -15,6 +16,7 @@ final class OwnerSystemHealthSnapshot
         $server = [];
         $readiness = [];
         $mail = null;
+        $privateMail = [];
         $payments = null;
 
         try {
@@ -31,12 +33,21 @@ final class OwnerSystemHealthSnapshot
         }
 
         try {
+            $privateMail = app(PrivateMailHealthReceipt::class)->snapshot();
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        try {
             $payments = app(PaymentGatewayReadiness::class)->snapshot();
         } catch (Throwable $exception) {
             report($exception);
         }
 
-        return self::summarize($server, $readiness, $mail, $payments, app()->environment(), CarbonImmutable::now());
+        $stageLogOnly = app()->environment('staging')
+            && in_array(config('mail.default'), ['log', 'array'], true);
+
+        return self::summarize($server, $readiness, $mail, $payments, app()->environment(), CarbonImmutable::now(), $privateMail, $stageLogOnly);
     }
 
     /**
@@ -45,9 +56,10 @@ final class OwnerSystemHealthSnapshot
      * @param  array<string, mixed>  $server
      * @param  array<string, mixed>  $readiness
      * @param  array<string, mixed>|null  $payments
+     * @param  array<string, mixed>  $privateMail
      * @return array<string, mixed>
      */
-    public static function summarize(array $server, array $readiness, ?bool $mail, ?array $payments, string $environment, CarbonImmutable $now): array
+    public static function summarize(array $server, array $readiness, ?bool $mail, ?array $payments, string $environment, CarbonImmutable $now, array $privateMail = [], bool $stageLogOnly = false): array
     {
         $rows = [];
         $add = function (string $id, string $status, string $label, string $detail, ?string $at = null) use (&$rows): void {
@@ -85,11 +97,23 @@ final class OwnerSystemHealthSnapshot
         }
         $add('codebridge', 'unverified', 'Gateway unverified', 'No trusted live gateway and agent observation is available to this dashboard.');
 
-        match ($mail) {
-            true => $add('mail', 'partial', 'Configured', 'Delivery prerequisites passed; SMTP acceptance and recipient delivery are not verified.', $captured),
-            false => $add('mail', 'degraded', 'Not ready', 'Application delivery prerequisites are not satisfied.', $captured),
-            default => $add('mail', 'unverified', 'Not verified', 'Mail readiness observation unavailable.'),
-        };
+        // Root receipt proves private native process/listener health only.
+        // It never proves a public cutover or successful email delivery.
+        $nativeVerified = ($privateMail['status'] ?? null) === 'verified';
+        $nativeDetail = $nativeVerified
+            ? ' Private native engine process/listeners verified; public cutover not attested.'
+            : ' Private native engine health is not verified.';
+        if ($environment === 'staging' && $stageLogOnly) {
+            $add('mail', $nativeVerified ? 'partial' : 'disabled',
+                $nativeVerified ? 'Private engine verified' : 'Staging send off',
+                'Staging external mail intentionally disabled; no delivery claimed.'.$nativeDetail, $captured);
+        } else {
+            match ($mail) {
+                true => $add('mail', 'partial', 'Configured', 'Delivery prerequisites passed; SMTP acceptance and recipient delivery are not verified.'.$nativeDetail, $captured),
+                false => $add('mail', 'degraded', 'Not ready', 'Application delivery prerequisites are not satisfied.'.$nativeDetail, $captured),
+                default => $add('mail', 'unverified', 'Not verified', 'Mail readiness observation unavailable.'.$nativeDetail),
+            };
+        }
 
         if (($payments['live_charging_enabled'] ?? null) === false) {
             $add('payments', 'disabled', 'Live charging off', 'Live charging is disabled; sandbox readiness is not settlement evidence.', $captured);

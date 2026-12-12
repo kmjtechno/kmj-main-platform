@@ -1,6 +1,13 @@
 <?php
 
 return [
+    // One trusted organization and the canonical ModelFabric gateway for all
+    // product text inference. No feature-level API key or model override.
+    // Disabled until verified-free provider evidence and owner QA qualify.
+    'modelfabric' => [
+        'enabled' => (bool) env('KMJ_PRODUCT_MODELFABRIC_ENABLED', false),
+        'organization_id' => env('KMJ_PRODUCT_MODELFABRIC_ORGANIZATION_ID', ''),
+    ],
     // ADR-004: cloud-only, fresh zero-price evidence, never a paid fallback.
     'text' => [
         'enabled' => (bool) env('KMJ_PRODUCT_TEXT_ENABLED', false),

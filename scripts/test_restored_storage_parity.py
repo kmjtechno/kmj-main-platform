@@ -84,6 +84,47 @@ class RestoredStorageParityTests(unittest.TestCase):
         self.assertLess(content.index("--capacity-check"),
                         content.index('tar -xzf "$tmp/extracted/storage.tar.gz"'))
 
+    def test_directory_only_archive_cannot_exceed_inventory_limit(self):
+        from unittest import mock
+        with tarfile.open(self.tar, "w:gz") as archive:
+            for name in ("storage/app", "storage/app/one/two/three"):
+                item = tarfile.TarInfo(name)
+                item.type = tarfile.DIRTYPE
+                archive.addfile(item)
+        with mock.patch.object(module, "MAX_ENTRIES", 4):
+            with self.assertRaises(module.StorageParityError):
+                module.archive_inventory(self.tar)
+            with self.assertRaises(module.StorageParityError):
+                module.storage_capacity_preflight(self.tar, module.MIN_FREE_RESERVE)
+
+    def test_restored_directory_only_tree_cannot_exceed_inventory_limit(self):
+        from unittest import mock
+        (self.output / "storage/app/public/picture.png").unlink()
+        (self.output / "storage/app/one/two/three").mkdir(parents=True)
+        with mock.patch.object(module, "MAX_ENTRIES", 4):
+            with self.assertRaises(module.StorageParityError):
+                module.restored_inventory(self.output)
+
+    def test_exact_inventory_limit_allows_matching_tree(self):
+        from unittest import mock
+        with mock.patch.object(module, "MAX_ENTRIES", 4):
+            self.assertEqual(module.verify(self.tar, self.output), 1)
+
+    def test_restored_foreign_device_entry_is_not_independent_scratch(self):
+        from unittest import mock
+        from types import SimpleNamespace
+        original_stat = module.os.stat
+
+        def foreign_stat(path, *args, **kwargs):
+            info = original_stat(path, *args, **kwargs)
+            if path in ("public", "picture.png") and kwargs.get("dir_fd") is not None:
+                return SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev + 1,
+                                       st_ino=info.st_ino, st_size=info.st_size)
+            return info
+
+        with mock.patch.object(module.os, "stat", side_effect=foreign_stat):
+            self.assert_rejected()
+
     def test_changed_upload_rejected(self):
         (self.output / "storage/app/public/picture.png").write_bytes(b"tampered upload")
         self.assert_rejected()

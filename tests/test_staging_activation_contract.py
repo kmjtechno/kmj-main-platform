@@ -73,12 +73,50 @@ class LiveProposalContract(unittest.TestCase):
              patch.object(m.socket, "gethostname", return_value="KMJ-elite"), \
              patch.object(m, "exact_pointer", return_value=True), \
              patch.object(m, "remote_approved", return_value=NEW), \
-             patch.object(m, "pinned_bytes", side_effect=[b"runner", b"unit"]):
+             patch.object(m, "require_effective_unit"), \
+             patch.object(m, "pinned_bytes", side_effect=[b"runner", b"unit", b"runner", b"unit"]):
             p = m.proposal(NEW, OLD, PROD, inspect_elite=True)
         self.assertEqual(set(p), KEYS)
         self.assertEqual(p["runnerSha256"], hashlib.sha256(b"runner").hexdigest())
         self.assertEqual(p["unitSha256"], hashlib.sha256(b"unit").hexdigest())
         self.assertTrue(all(p[k] is False for k in KEYS if k.endswith("Verified")))
+
+    def test_live_proposal_rejects_effective_unit_drift(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        m = self.mod
+        good = ("LoadState=loaded\nActiveState=inactive\nFragmentPath=" + str(m.ELITE_UNIT)
+                + "\nDropInPaths=\nNeedDaemonReload=no\n")
+        with patch.object(m.subprocess, "run", return_value=SimpleNamespace(stdout=good)):
+            m.require_effective_unit()
+        for bad in (good.replace("inactive", "active"),
+                    good.replace("NeedDaemonReload=no", "NeedDaemonReload=yes"),
+                    good.replace("DropInPaths=\n", "DropInPaths=/run/override.conf\n"),
+                    good.replace(str(m.ELITE_UNIT), "/run/wrong.service"),
+                    good.replace("LoadState=loaded", "LoadState=not-found"),
+                    good + "ActiveState=inactive\n",
+                    good.replace("DropInPaths=\n", "")):
+            with self.subTest(output=bad):
+                with patch.object(m.subprocess, "run", return_value=SimpleNamespace(stdout=bad)):
+                    with self.assertRaisesRegex(SystemExit, "EFFECTIVE_UNIT"):
+                        m.require_effective_unit()
+
+    def test_live_proposal_rechecks_effective_unit_and_source(self):
+        from unittest.mock import patch
+        m = self.mod
+        with patch.object(m.os, "geteuid", return_value=0), \
+             patch.object(m.socket, "gethostname", return_value="KMJ-elite"), \
+             patch.object(m, "exact_pointer", return_value=True), \
+             patch.object(m, "remote_approved", return_value=NEW):
+            with patch.object(m, "require_effective_unit",
+                              side_effect=[None, SystemExit("BLOCKED_EFFECTIVE_UNIT_DRIFT")]), \
+                 patch.object(m, "pinned_bytes", return_value=b"verified"):
+                with self.assertRaisesRegex(SystemExit, "EFFECTIVE_UNIT_DRIFT"):
+                    m.proposal(NEW, OLD, PROD, inspect_elite=True)
+            with patch.object(m, "require_effective_unit"), \
+                 patch.object(m, "pinned_bytes", side_effect=[b"runner", b"unit", b"changed"]):
+                with self.assertRaisesRegex(SystemExit, "INSTALLED_SOURCE_DRIFT"):
+                    m.proposal(NEW, OLD, PROD, inspect_elite=True)
 
     def test_live_inspection_rejects_pointer_and_ref_drift(self):
         from unittest.mock import patch
@@ -90,6 +128,7 @@ class LiveProposalContract(unittest.TestCase):
                     m.proposal(NEW, OLD, PROD, inspect_elite=True)
             with patch.object(m, "exact_pointer", return_value=True), \
                  patch.object(m, "remote_approved", side_effect=[NEW, OLD]), \
+                 patch.object(m, "require_effective_unit"), \
                  patch.object(m, "pinned_bytes", return_value=b"verified"):
                 with self.assertRaisesRegex(SystemExit, "REMOTE_APPROVED_SHA_DRIFT"):
                     m.proposal(NEW, OLD, PROD, inspect_elite=True)
@@ -105,6 +144,7 @@ class LiveProposalContract(unittest.TestCase):
              patch.object(m.socket, "gethostname", return_value="KMJ-elite"), \
              patch.object(m, "exact_pointer", return_value=True), \
              patch.object(m, "remote_approved", return_value=NEW), \
+             patch.object(m, "require_effective_unit"), \
              patch.object(m, "pinned_bytes", side_effect=SystemExit("BLOCKED_INSTALLED_SOURCE_PIN")):
             with self.assertRaisesRegex(SystemExit, "INSTALLED_SOURCE_PIN"):
                 m.proposal(NEW, OLD, PROD, inspect_elite=True)

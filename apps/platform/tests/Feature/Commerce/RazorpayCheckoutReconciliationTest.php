@@ -96,6 +96,40 @@ final class RazorpayCheckoutReconciliationTest extends TestCase
         ]);
     }
 
+    public function test_quoted_checkout_requires_requester_acceptance_and_exact_total_before_http(): void
+    {
+        $this->vault();
+        $this->fakeProvider();
+        $order = $this->commercialOrder('request:rzp-checkout:quote-bound');
+        $orders = app(CommercialOrderService::class);
+        $orders->approveQuote($order->getKey(), (int) $order->requester_user_id, 200000, 49900);
+        $service = app(RazorpayCheckoutOrders::class);
+
+        try {
+            $service->open($order->getKey(), self::AMOUNT);
+            $this->fail('An unaccepted quote cannot open a provider order.');
+        } catch (DomainException $exception) {
+            $this->assertSame('RAZORPAY_ACCEPTED_QUOTE_REQUIRED', $exception->getMessage());
+        }
+        Http::assertNothingSent();
+
+        $orders->acceptQuote($order->getKey(), (int) $order->requester_user_id, self::AMOUNT);
+
+        try {
+            $service->open($order->getKey(), self::AMOUNT + 100);
+            $this->fail('A changed amount cannot open a provider order.');
+        } catch (DomainException $exception) {
+            $this->assertSame('RAZORPAY_ACCEPTED_QUOTE_REQUIRED', $exception->getMessage());
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('commerce_provider_order_intents', 0);
+
+        $created = $service->open($order->getKey(), self::AMOUNT);
+        $this->assertSame(self::AMOUNT, $created['amount_minor']);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_open_creates_one_sandbox_order_link_and_is_idempotent(): void
     {
         $this->vault();
@@ -321,6 +355,97 @@ final class RazorpayCheckoutReconciliationTest extends TestCase
         // Already processed rows are never picked up again.
         $again = app(RazorpayWebhookReconciler::class)->reconcilePending();
         $this->assertSame(['reconciled' => 0, 'unmatched' => 0, 'rejected' => 0, 'retry_later' => 0], $again);
+    }
+
+    public function test_changed_provider_link_during_capture_read_cannot_confirm_order(): void
+    {
+        $this->vault();
+        $order = $this->commercialOrder('request:rzp-checkout:link-changed');
+        $depth = DB::transactionLevel();
+        Http::fake([
+            'api.razorpay.com/v1/orders' => fn (Request $request) => Http::response([
+                'id' => 'order_TEST1',
+                'receipt' => $request['receipt'],
+                'currency' => 'INR',
+                'amount' => $request['amount'],
+                'status' => 'created',
+                'amount_paid' => 0,
+                'amount_due' => $request['amount'],
+            ]),
+            'api.razorpay.com/v1/payments/*' => function () use ($order, $depth) {
+                $this->assertSame($depth, DB::transactionLevel());
+                DB::table('commerce_provider_orders')->where('commercial_order_id', $order->getKey())
+                    ->update(['environment' => 'live']);
+
+                return Http::response([
+                    'id' => 'pay_ABC123',
+                    'order_id' => 'order_TEST1',
+                    'status' => 'captured',
+                    'captured' => true,
+                    'currency' => 'INR',
+                    'amount' => self::AMOUNT,
+                    'amount_refunded' => 0,
+                ]);
+            },
+        ]);
+        app(RazorpayCheckoutOrders::class)->open($order->getKey(), self::AMOUNT);
+        $this->inbox('evt_link_changed');
+
+        $result = app(RazorpayWebhookReconciler::class)->reconcilePending();
+
+        $this->assertSame(1, $result['rejected']);
+        $this->assertSame('requested', $order->refresh()->status);
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'event_id' => 'evt_link_changed',
+            'processing_status' => 'rejected',
+            'processing_note' => 'LINK_CHANGED_REVIEW_REQUIRED',
+        ]);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
+    public function test_capture_read_with_rotated_credentials_is_retried_without_confirmation(): void
+    {
+        $this->vault();
+        $order = $this->commercialOrder('request:rzp-checkout:rotated-credentials');
+        Http::fake([
+            'api.razorpay.com/v1/orders' => fn (Request $request) => Http::response([
+                'id' => 'order_TEST1',
+                'receipt' => $request['receipt'],
+                'currency' => 'INR',
+                'amount' => $request['amount'],
+                'status' => 'created',
+                'amount_paid' => 0,
+                'amount_due' => $request['amount'],
+            ]),
+            'api.razorpay.com/v1/payments/*' => function () {
+                DB::table('payment_gateway_settings')->where('provider', 'razorpay')
+                    ->update(['encrypted_client_secret' => Crypt::encryptString('rotated-sandbox-secret')]);
+
+                return Http::response([
+                    'id' => 'pay_ABC123',
+                    'order_id' => 'order_TEST1',
+                    'status' => 'captured',
+                    'captured' => true,
+                    'currency' => 'INR',
+                    'amount' => self::AMOUNT,
+                    'amount_refunded' => 0,
+                ]);
+            },
+        ]);
+        app(RazorpayCheckoutOrders::class)->open($order->getKey(), self::AMOUNT);
+        $this->inbox('evt_rotated_credentials');
+
+        $result = app(RazorpayWebhookReconciler::class)->reconcilePending();
+
+        $this->assertSame(1, $result['retry_later']);
+        $this->assertSame('requested', $order->refresh()->status);
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'event_id' => 'evt_rotated_credentials',
+            'processing_status' => 'received',
+        ]);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
     }
 
     public function test_event_for_unknown_provider_order_retries_then_expires_without_confirmation(): void

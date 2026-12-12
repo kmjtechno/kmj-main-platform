@@ -103,6 +103,31 @@ class PlatformVerificationContractTests(unittest.TestCase):
         self.assertIn("types-check", events)
         self.assertNotIn("Platform verification PASS", result.stdout)
 
+    def test_one_release_push_ci_is_exact_feature_branch_and_read_only(self):
+        workflows = ROOT / ".github" / "workflows"
+        foundation = (workflows / "verify.yml").read_text(encoding="utf-8")
+        runtime = (workflows / "platform-ci.yml").read_text(encoding="utf-8")
+        source_branch = "integration/main-platform-all-features-20261205"
+        self.assertIn("  push:\n    branches:\n      - main\n", foundation)
+        self.assertIn("      - " + source_branch + "\n", foundation)
+        self.assertIn("      - implementation/runtime-bootstrap\n", runtime)
+        self.assertIn("      - " + source_branch + "\n", runtime)
+        for text in (foundation, runtime):
+            self.assertIn("permissions:\n  contents: read", text)
+            self.assertIn("  pull_request:", text)
+            self.assertNotIn("pull_request_target:", text)
+            self.assertNotIn("contents: write", text)
+        # The push path still checks changes against the preceding source
+        # commit rather than silently skipping the delivery milestone gate.
+        self.assertIn(
+            "KMJ_PROGRESS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}",
+            foundation,
+        )
+        self.assertIn(
+            "KMJ_PROGRESS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}",
+            foundation,
+        )
+
     def test_database_outside_ci_checkout_is_rejected(self):
         result, events = self.run_pipeline(database_matches=False)
         self.assertNotEqual(result.returncode, 0)

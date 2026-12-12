@@ -45,35 +45,72 @@ snap="$DAILY/$stamp"
 # The snapshot must match its own checksums before it is sealed.
 ( cd "$snap" && sha256sum -c --quiet SHA256SUMS ) >/dev/null 2>&1 || fail SNAPSHOT_CHECKSUM_MISMATCH 5
 
-mkdir -p "$OUT"
-chmod 700 "$OUT"
+# The vault is owner-private. Refuse a symlink BEFORE modifying its mode;
+# never chmod the target of a user-controlled link.
 [[ ! -L "$OUT" ]] || fail VAULT_DIR_IS_SYMLINK 4
+if [[ ! -e "$OUT" ]]; then
+  mkdir -m 700 -- "$OUT" || fail VAULT_DIR_CREATE_FAILED 4
+fi
+[[ -d "$OUT" && ! -L "$OUT" ]] || fail VAULT_DIR_UNSAFE 4
+[[ "$(stat -c '%u:%a' -- "$OUT")" == "$(id -u):700" ]] || fail VAULT_DIR_OWNER_OR_MODE_UNSAFE 4
 
 name="$stamp.tar.age"
-if [[ -e "$OUT/$name" ]]; then
-  echo "OWNER_VAULT=ALREADY_PRESENT"
+cipher="$OUT/$name"
+sidecar="$cipher.sha256"
+
+# An existing cipher is only considered complete after its paired one-line
+# sidecar, ownership, mode, link count and actual ciphertext SHA all agree.
+# This is local integrity, never owner-key decryption or independent restore.
+verify_pair() {
+  local digest line stored
+  [[ -f "$cipher" && ! -L "$cipher" && -f "$sidecar" && ! -L "$sidecar" ]] ||
+    fail EXISTING_PAIR_INCOMPLETE 7
+  for part in "$cipher" "$sidecar"; do
+    [[ "$(stat -c '%u:%a:%h' -- "$part")" == "$(id -u):600:1" ]] ||
+      fail EXISTING_PAIR_UNTRUSTED 7
+  done
+  [[ "$(stat -c %s -- "$cipher")" -gt 21 ]] || fail EXISTING_CIPHER_EMPTY 7
+  [[ "$(head -c 21 -- "$cipher")" == "age-encryption.org/v1" ]] ||
+    fail EXISTING_CIPHER_HEADER_INVALID 7
+  [[ "$(wc -l < "$sidecar")" -eq 1 ]] || fail EXISTING_SIDECAR_FORMAT 7
+  digest="$(sha256sum -- "$cipher" | cut -d' ' -f1)"
+  line="$(cat -- "$sidecar")"
+  [[ "$line" == "$digest  $name" ]] || fail EXISTING_PAIR_DIGEST_MISMATCH 7
+}
+
+# A partial or tampered previous run is a hard failure, not ALREADY_PRESENT.
+# Include broken links: test -e alone misses them.
+if [[ -e "$cipher" || -L "$cipher" || -e "$sidecar" || -L "$sidecar" ]]; then
+  verify_pair
+  echo "OWNER_VAULT=ALREADY_PRESENT_VERIFIED"
   echo "STAMP=$stamp"
+  echo "RESTORE_PROVEN=NO"
   exit 0
 fi
 
-tmp="$OUT/.tmp-$stamp.$$"
-trap 'rm -f "$tmp" "$tmp.sha256"' EXIT
-tar -C "$DAILY" -cf - "$stamp" | age -r "$recipient" -o "$tmp"
+# mktemp uses O_EXCL: a fixed PID pathname must never be truncated or reused.
+tmp="$(mktemp "$OUT/.tmp-$stamp.XXXXXXXX")" || fail TEMP_CREATE_FAILED 6
+trap 'rm -f -- "$tmp" "$tmp.sha256"' EXIT
+tar -C "$DAILY" -cf - "$stamp" | age -r "$recipient" > "$tmp"
 
 [[ -s "$tmp" ]] || fail CIPHER_EMPTY 6
-[[ "$(head -c 21 "$tmp")" == "age-encryption.org/v1" ]] || fail CIPHER_HEADER_INVALID 6
+[[ "$(head -c 21 -- "$tmp")" == "age-encryption.org/v1" ]] || fail CIPHER_HEADER_INVALID 6
 
-sum="$(sha256sum "$tmp" | cut -d' ' -f1)"
+sum="$(sha256sum -- "$tmp" | cut -d' ' -f1)"
 printf '%s  %s\n' "$sum" "$name" > "$tmp.sha256"
 chmod 600 "$tmp" "$tmp.sha256"
 
-# No-clobber, sidecar first so a cipher never exists without its digest.
-mv -n "$tmp.sha256" "$OUT/$name.sha256"
-mv -n "$tmp" "$OUT/$name"
-[[ -s "$OUT/$name" && -s "$OUT/$name.sha256" ]] || fail PUBLISH_INCOMPLETE 7
+# Atomic create-if-absent hardlinks; unlike 'mv -n', ln returns a failure on
+# collision. Crash after the sidecar step leaves a visible incomplete pair
+# which the next run refuses; it is never silently replaced or called PASS.
+ln -- "$tmp.sha256" "$sidecar" || fail SIDECAR_PUBLISH_CONFLICT 7
+rm -f -- "$tmp.sha256"
+ln -- "$tmp" "$cipher" || fail CIPHER_PUBLISH_CONFLICT 7
+rm -f -- "$tmp"
+verify_pair
 
 echo "OWNER_VAULT=PASS"
 echo "STAMP=$stamp"
 echo "CIPHER_SHA256=$sum"
-echo "CIPHER_BYTES=$(stat -c %s "$OUT/$name")"
-echo "RESTORE_PROVEN=NO (decrypt on the owner PC and run pg_restore --list)"
+echo "CIPHER_BYTES=$(stat -c %s -- "$cipher")"
+echo "RESTORE_PROVEN=NO (decrypt on the owner PC and run a real isolated restore)"

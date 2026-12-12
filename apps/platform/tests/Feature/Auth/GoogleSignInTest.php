@@ -97,6 +97,35 @@ class GoogleSignInTest extends TestCase
         $this->actingAs($user)->get('/onboarding/profile')->assertRedirect(route('dashboard'));
     }
 
+    public function test_platform_owner_cannot_create_or_overwrite_customer_onboarding_profile(): void
+    {
+        $owner = User::factory()->create([
+            'email_verified_at' => now(),
+            'is_platform_owner' => true,
+            'platform_owner_granted_at' => now(),
+        ]);
+        $payload = [
+            'account_type' => 'individual',
+            'phone' => '+91 99999 99999',
+            'country' => 'India',
+        ];
+
+        $this->actingAs($owner)->get('/onboarding/profile')->assertRedirect(route('dashboard'));
+        $this->actingAs($owner)->post('/onboarding/profile', $payload)->assertRedirect(route('dashboard'));
+        $this->assertDatabaseMissing('customer_profiles', ['user_id' => $owner->getKey()]);
+
+        $owner->customerProfile()->create([
+            'account_type' => 'individual',
+            'phone' => '+91 88888 88888',
+            'country' => 'India',
+        ]);
+        $this->actingAs($owner)->post('/onboarding/profile', $payload)->assertRedirect(route('dashboard'));
+        $this->assertDatabaseHas('customer_profiles', [
+            'user_id' => $owner->getKey(),
+            'phone' => '+91 88888 88888',
+        ]);
+    }
+
     public function test_unverified_email_from_google_is_refused(): void
     {
         $state = $this->startFlow();

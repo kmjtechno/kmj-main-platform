@@ -76,8 +76,14 @@ export default function LicensingHub({
     const renewalAttention = licenses.filter((license) =>
         ['RENEWAL_DUE', 'GRACE'].includes(license.state),
     );
-    const accessReview = licenses.filter((license) =>
-        ['REVOKED', 'RESTRICTED'].includes(license.state),
+    const accessReview = licenses.filter(
+        (license) =>
+            !isUsableLicenseState(license.state) &&
+            license.state !== 'NOT_STARTED',
+    );
+
+    const hasActiveProductAccess = product_entitlements.some(
+        (access) => access.status === 'active',
     );
 
     const nextStep =
@@ -100,15 +106,19 @@ export default function LicensingHub({
                       title:
                           usableLicenses.length > 0
                               ? 'Nothing to do right now'
-                              : 'Your license has not started yet',
+                              : 'Review your license dates',
                       detail: 'Your license dates are listed below.',
                       href: '#my-licenses',
                       action: 'View my licenses',
                   }
                 : product_entitlements.length > 0
                   ? {
-                        title: 'You have product access',
-                        detail: 'There is no separate license record on this account.',
+                        title: hasActiveProductAccess
+                            ? 'You have product access'
+                            : 'No product access is switched on',
+                        detail: hasActiveProductAccess
+                            ? 'There is no separate license record on this account.'
+                            : 'Check access dates and status below.',
                         href: '#my-products',
                         action: 'View my product access',
                     }
@@ -216,8 +226,8 @@ export default function LicensingHub({
                                     <p className="text-muted-foreground mt-1">
                                         Email info@kmjtechno.com and quote
                                         reference {license.id.slice(0, 8)}.
-                                        Buying another plan cannot bypass
-                                        revocation or a restriction.
+                                        Buying another plan does not change this
+                                        license record.
                                     </p>
                                 </li>
                             ))}
@@ -350,6 +360,9 @@ export default function LicensingHub({
                                     </p>
                                     <p className="mt-2">
                                         {accessStatusLabel(access.status)}
+                                        {access.status === 'scheduled' &&
+                                            access.starts_at &&
+                                            ` · Starts ${readableDate(access.starts_at)}`}
                                         {access.ends_at &&
                                             ` · Ends ${readableDate(access.ends_at)}`}
                                     </p>
