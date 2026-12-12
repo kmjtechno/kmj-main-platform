@@ -1,0 +1,27 @@
+name: KMJ P520 exact candidate recovery sealer QA
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/operations/seal-main-platform-p520-bfb920ec-20261209.py'
+      - 'scripts/operations/test_p520_bfb920ec_sealer_20261209.py'
+      - '.github/workflows/kmj-p520-bfb920ec-sealer-qa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-sealer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Verify exact head and test synthetic backup sanitization
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          python3 -I -B scripts/operations/test_p520_bfb920ec_sealer_20261209.py -v
