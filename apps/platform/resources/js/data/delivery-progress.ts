@@ -674,6 +674,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Issue #945: historical report and timestamp regressions plus an unknown-main browser scenario; exact-head CI, independent review and real installed release acceptance pending.',
     },
     {
+        id: 'kslp-key-display-cache-protection-20261202',
+        title: 'Licensing Hub: private key-display responses',
+        state: 'active',
+        detail: 'SOURCE ONLY: owner and developer Licensing Hub responses explicitly prevent HTTP caching of one-time key and batch displays. Existing tenant scope, password confirmation, rollout policy and digest-only key storage remain unchanged.',
+        evidence:
+            'PR #1332: single-key, batch and owner response header regressions; exact-head CI, independent review and authenticated acceptance pending.',
+    },
+    {
         id: 'modelfabric-device-provisioning-identity-20261129',
         title: 'ModelFabric: verified device identity for automatic provisioning',
         state: 'active',
