@@ -141,6 +141,7 @@ final class JmapOwnerInboxEndpointTest extends TestCase
             ->assertJsonPath('inbox.total', 1)
             ->assertJsonPath('inbox.position', 0)
             ->assertJsonMissingPath('inbox.messages.0.bodyValues')
+            ->assertJsonMissingPath('inbox.messages.0.mailboxIds')
             ->assertDontSee('synthetic-token');
 
         self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
@@ -187,6 +188,26 @@ final class JmapOwnerInboxEndpointTest extends TestCase
             ->postJson(route('kmj-mail.jmap-inbox'), ['folder' => 'starred'])
             ->assertStatus(503)->assertExactJson(['status' => 'unavailable'])
             ->assertDontSee('Stale starred message');
+
+        self::assertCount(4, $history);
+    }
+
+    public function test_moved_inbox_message_is_denied_before_any_metadata_leaks(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->configure($owner);
+        $this->installPilot($history, [
+            $this->jmapSessionResponse(),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1}],"notFound":[]},"mailboxes"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":["e1"],"total":1},"inbox-query"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s2","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Moved confidential message","from":[],"keywords":{},"mailboxIds":{"sent1":true},"hasAttachment":false}],"notFound":[]},"inbox-metadata"]]}'),
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson(route('kmj-mail.jmap-inbox'), ['folder' => 'inbox'])
+            ->assertStatus(503)->assertExactJson(['status' => 'unavailable'])
+            ->assertDontSee('Moved confidential message');
 
         self::assertCount(4, $history);
     }
