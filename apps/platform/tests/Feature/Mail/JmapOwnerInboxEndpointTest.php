@@ -157,7 +157,7 @@ final class JmapOwnerInboxEndpointTest extends TestCase
             $this->jmapSessionResponse(),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1}],"notFound":[]},"mailboxes"]]}'),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":["e1"],"total":1},"inbox-query"]]}'),
-            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s1","list":[{"id":"e1","mailboxIds":{"inbox1":true},"textBody":[{"partId":"1","type":"text/plain"}],"bodyValues":{"1":{"value":"Synthetic private preview","isTruncated":false,"isEncodingProblem":false}}}],"notFound":[]},"plain-preview"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s1","list":[{"id":"e1","mailboxIds":{"inbox1":true},"keywords":{},"textBody":[{"partId":"1","type":"text/plain"}],"bodyValues":{"1":{"value":"Synthetic private preview","isTruncated":false,"isEncodingProblem":false}}}],"notFound":[]},"plain-preview"]]}'),
         ]);
 
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
@@ -169,6 +169,78 @@ final class JmapOwnerInboxEndpointTest extends TestCase
         $request = json_decode((string) $history[3]['request']->getBody(), true, 32, JSON_THROW_ON_ERROR);
         self::assertSame('Email/get', $request['methodCalls'][0][0]);
         self::assertSame(['e1'], $request['methodCalls'][0][1]['ids']);
+    }
+
+    public function test_native_starred_preview_is_account_bound_and_flagged(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->configure($owner);
+        $this->installPilot($history, $this->starredPreviewResponses(true));
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson(route('kmj-mail.jmap-inbox'), [
+                'folder' => 'starred',
+                'position' => 0,
+                'preview_index' => 0,
+                'expected_id' => 'e1',
+            ])
+            ->assertOk()->assertJsonPath('folder', 'starred')
+            ->assertJsonPath('message.text', 'Flagged private preview');
+
+        self::assertCount(4, $history);
+        $query = json_decode((string) $history[2]['request']->getBody(), true, 32, JSON_THROW_ON_ERROR);
+        self::assertSame(['hasKeyword' => '$flagged'], $query['methodCalls'][0][1]['filter']);
+        self::assertSame('a1', $query['methodCalls'][0][1]['accountId']);
+        $get = json_decode((string) $history[3]['request']->getBody(), true, 32, JSON_THROW_ON_ERROR);
+        self::assertContains('keywords', $get['methodCalls'][0][1]['properties']);
+        self::assertFalse($get['methodCalls'][0][1]['fetchHTMLBodyValues']);
+    }
+
+    public function test_native_starred_preview_rejects_removed_flag(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->configure($owner);
+        $this->installPilot($history, $this->starredPreviewResponses(false));
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson(route('kmj-mail.jmap-inbox'), [
+                'folder' => 'starred',
+                'preview_index' => 0,
+                'expected_id' => 'e1',
+            ])
+            ->assertStatus(503)->assertExactJson(['status' => 'unavailable']);
+
+        self::assertCount(4, $history);
+    }
+
+    /** @return list<Response> */
+    private function starredPreviewResponses(bool $flagged): array
+    {
+        return [
+            $this->jmapSessionResponse(),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1}],"notFound":[]},"mailboxes"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":["e1"],"total":1},"inbox-query"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], json_encode([
+                'methodResponses' => [
+                    ['Email/get', [
+                        'accountId' => 'a1',
+                        'state' => 's1',
+                        'list' => [[
+                            'id' => 'e1',
+                            'mailboxIds' => ['inbox1' => true],
+                            'keywords' => $flagged ? ['$flagged' => true] : new \stdClass,
+                            'textBody' => [['partId' => '1', 'type' => 'text/plain']],
+                            'bodyValues' => [
+                                '1' => ['value' => 'Flagged private preview', 'isTruncated' => false, 'isEncodingProblem' => false],
+                            ],
+                        ]],
+                        'notFound' => [],
+                    ], 'plain-preview'],
+                ],
+            ], JSON_THROW_ON_ERROR)),
+        ];
     }
 
     public function test_stale_preview_selection_never_fetches_message_body(): void
