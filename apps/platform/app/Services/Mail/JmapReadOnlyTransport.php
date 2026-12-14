@@ -87,11 +87,11 @@ final class JmapReadOnlyTransport
             throw new UnexpectedValueException('Native message selection changed.');
         }
 
-        $mailboxId = $payload['methodCalls'][0][1]['filter']['inMailbox'];
+        $mailboxId = $folder === 'starred' ? null : $payload['methodCalls'][0][1]['filter']['inMailbox'];
         $preview = new JmapPlainMessage;
         $response = $this->request('POST', $account['apiUrl'], $token, $preview->request($session, $id));
 
-        return $preview->parse($session, $id, $mailboxId, $response);
+        return $preview->parse($session, $id, $mailboxId, $response, $folder === 'starred');
     }
 
     /** @return array<string, mixed> */
