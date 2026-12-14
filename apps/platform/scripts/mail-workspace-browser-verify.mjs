@@ -151,11 +151,10 @@ try {
                     name: 'Native mail engine ' + label,
                 });
                 await region.getByText('Not loaded.').waitFor();
-                assert.equal(
-                    nativeRequests.length,
-                    folder === 'inbox' ? 0 : 1,
-                );
-                await region.getByRole('button', { name: 'Load latest' }).click();
+                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : 1);
+                await region
+                    .getByRole('button', { name: 'Load latest' })
+                    .click();
                 await region.getByText('0 messages in ' + label).waitFor();
                 assert.deepEqual(nativeRequests.at(-1), {
                     position: 0,
