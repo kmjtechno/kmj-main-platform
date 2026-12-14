@@ -15,7 +15,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'SOURCE ONLY: owner-confirmed preview re-queries the current authenticated folder and verifies the selected page index, exact message identity and current membership. Only bounded plain text is returned; HTML, attachments, provider credentials and native writes are excluded.',
         evidence:
-            'Unit and endpoint regressions cover foreign accounts, moved messages, stale selection and safe text projection. Frontend reader binding, exact-head CI, review and real native acceptance remain required.',
+            'Unit and endpoint regressions cover foreign accounts, moved messages, stale selection and safe text projection. The existing reading pane now renders explicit native previews as text; synthetic browser coverage checks remote markup remains inert. Exact-head CI, review and real native acceptance remain required.',
     },
     {
         id: 'mail-native-folder-readback-20261214',
