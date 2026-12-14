@@ -125,15 +125,48 @@ try {
             await page.route('**/operator/mail/jmap/inbox', async (route) => {
                 const input = route.request().postDataJSON();
                 nativeRequests.push(input);
+                if (input.preview_index !== undefined) {
+                    await route.fulfill({
+                        json: {
+                            status: 'available',
+                            folder: input.folder,
+                            message: {
+                                id: 'native-e1',
+                                text: '<img src="https://example.invalid/tracker"> Synthetic native body',
+                                truncated: true,
+                            },
+                        },
+                    });
+                    return;
+                }
+                const messages =
+                    input.folder === 'inbox'
+                        ? [
+                              {
+                                  id: 'native-e1',
+                                  subject: 'Synthetic native subject',
+                                  from: [
+                                      {
+                                          name: 'Synthetic sender',
+                                          email: 'sender@example.invalid',
+                                      },
+                                  ],
+                                  receivedAt: '2026-12-14T00:00:00Z',
+                                  isRead: false,
+                                  isFlagged: false,
+                                  hasAttachment: false,
+                              },
+                          ]
+                        : [];
                 await route.fulfill({
                     json: {
                         status: 'available',
                         folder: input.folder,
                         inbox: {
-                            messages: [],
+                            messages,
                             missing: [],
                             position: input.position,
-                            total: 0,
+                            total: messages.length,
                         },
                     },
                 });
@@ -151,15 +184,35 @@ try {
                     name: 'Native mail engine ' + label,
                 });
                 await region.getByText('Not loaded.').waitFor();
-                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : 1);
+                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : 2);
                 await region
                     .getByRole('button', { name: 'Load latest' })
                     .click();
-                await region.getByText('0 messages in ' + label).waitFor();
+                await region
+                    .getByText((folder === 'inbox' ? '1' : '0') + ' messages in ' + label)
+                    .waitFor();
                 assert.deepEqual(nativeRequests.at(-1), {
                     position: 0,
                     folder,
                 });
+                if (folder === 'inbox') {
+                    await region
+                        .getByRole('button', { name: 'Synthetic native subject' })
+                        .click();
+                    const nativeReader = page.locator('.kmj-mail-reader');
+                    await nativeReader
+                        .getByText('Synthetic native body', { exact: false })
+                        .waitFor();
+                    assert.equal(await nativeReader.locator('img').count(), 0);
+                    assert.deepEqual(nativeRequests.at(-1), {
+                        position: 0,
+                        folder,
+                        preview_index: 0,
+                        expected_id: 'native-e1',
+                    });
+                    await nativeReader.getByRole('button', { name: 'Close preview' }).click();
+                    assert.equal(await nativeReader.getByText('Synthetic native body', { exact: false }).count(), 0);
+                }
                 assert.ok(
                     (await page.evaluate(
                         () => document.documentElement.scrollWidth - innerWidth,
