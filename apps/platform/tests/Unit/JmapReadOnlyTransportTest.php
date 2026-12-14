@@ -110,7 +110,7 @@ final class JmapReadOnlyTransportTest extends TestCase
             $this->session(),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1}],"notFound":[]},"mailboxes"]]}'),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":["e1"],"total":1},"inbox-query"]]}'),
-            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s1","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Test","from":[{"name":"Sender","email":"sender@example.test"}],"keywords":{"$seen":true},"hasAttachment":false}],"notFound":[]},"inbox-metadata"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s1","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Test","from":[{"name":"Sender","email":"sender@example.test"}],"keywords":{"$seen":true},"mailboxIds":{"inbox1":true},"hasAttachment":false}],"notFound":[]},"inbox-metadata"]]}'),
         ]));
         $stack->push(Middleware::history($history));
         $transport = new JmapReadOnlyTransport(new Client(['handler' => $stack]));
