@@ -75,6 +75,9 @@ function NativeFolderTransitionHarness() {
             <button type="button" onClick={() => setNativeFolder('sent')}>
                 Switch to Sent
             </button>
+            <button type="button" onClick={() => setNativeFolder('inbox')}>
+                Switch to Inbox
+            </button>
             <JmapOwnerInbox folder={nativeFolder} onPreview={setPreview} />
             <output aria-label="Native preview identity">
                 {preview?.id ?? 'No preview'}
