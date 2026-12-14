@@ -169,6 +169,12 @@ try {
             await page.goto(new URL('/mail-workspace.html', base).href, {
                 waitUntil: 'networkidle',
             });
+            const brandGlobe = page.locator('.kmj-mail-globe');
+            assert.equal(await brandGlobe.getAttribute('aria-hidden'), 'true');
+            assert.equal(
+                await brandGlobe.locator('.kmj-mail-globe-k').innerText(),
+                'K',
+            );
             const reader = page.locator('.kmj-mail-reader');
             const ai = page.locator('#kmj-ai-copilot');
             await reader
