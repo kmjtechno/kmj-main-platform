@@ -36,7 +36,8 @@ export type NativeFolder =
     | 'drafts'
     | 'archive'
     | 'junk'
-    | 'trash';
+    | 'trash'
+    | 'starred';
 
 const folderLabels: Record<NativeFolder, string> = {
     inbox: 'Inbox',
@@ -45,6 +46,7 @@ const folderLabels: Record<NativeFolder, string> = {
     archive: 'Archive',
     junk: 'Spam',
     trash: 'Trash',
+    starred: 'Starred',
 };
 
 export default function JmapOwnerInbox({
