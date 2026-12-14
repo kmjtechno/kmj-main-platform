@@ -83,6 +83,44 @@ final class JmapOwnerInboxEndpointTest extends TestCase
         self::assertSame([], $history);
     }
 
+    public function test_untrusted_folder_identifier_is_rejected_before_engine_access(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->installPilot($history);
+        $this->configure($owner);
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+
+        foreach (['foreign-id', 'Sent', null, ['sent']] as $folder) {
+            $this->postJson(route('kmj-mail.jmap-inbox'), ['folder' => $folder])
+                ->assertUnprocessable()->assertJsonPath('status', 'invalid_folder');
+        }
+
+        self::assertSame([], $history);
+    }
+
+    public function test_sent_folder_query_is_account_bound_and_read_only(): void
+    {
+        $owner = $this->owner();
+        $history = [];
+        $this->configure($owner);
+        $this->installPilot($history, [
+            $this->jmapSessionResponse(),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1},{"id":"sent1","name":"Sent","parentId":null,"role":"sent","sortOrder":1,"totalEmails":0,"unreadEmails":0}],"notFound":[]},"mailboxes"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":[],"total":0},"inbox-query"]]}'),
+        ]);
+
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->postJson(route('kmj-mail.jmap-inbox'), ['folder' => 'sent'])
+            ->assertOk()->assertJsonPath('folder', 'sent')->assertJsonPath('inbox.total', 0);
+
+        self::assertCount(3, $history);
+        $query = json_decode((string) $history[2]['request']->getBody(), true, 32, JSON_THROW_ON_ERROR);
+        self::assertSame('Email/query', $query['methodCalls'][0][0]);
+        self::assertSame(['inMailbox' => 'sent1'], $query['methodCalls'][0][1]['filter']);
+        self::assertSame('a1', $query['methodCalls'][0][1]['accountId']);
+    }
+
     public function test_confirmed_bound_owner_receives_only_summary_with_private_cache_policy(): void
     {
         $owner = $this->owner();
