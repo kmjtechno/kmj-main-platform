@@ -166,6 +166,10 @@ void test('locked KMJ Mail reference uses real four-pane UI and functional contr
     assert.match(page, /kmj-mail-hero/);
     assert.match(page, /mailMetrics\.total_messages/);
     assert.match(page, /mailMetrics\.mail_text_bytes/);
+    assert.match(page, /Team Recipients/);
+    assert.match(page, /Storage Used/);
+    assert.match(page, /defaultDesktopExpanded=\{isOwner\}/);
+    assert.match(css, /grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
     assert.match(page, /kmj-mail-workspace-grid/);
     assert.match(page, /kmj-mail-tabs/);
     assert.match(page, /visibleItems\.map/);
@@ -199,6 +203,8 @@ void test('mail folder reader never substitutes Sent previews and AI is opt-in',
     assert.match(page, /View Sent/);
     assert.match(controller, /'recentSent' => null/);
     assert.match(ai, /\[expanded, setExpanded\] = useState\(false\)/);
+    assert.match(ai, /defaultDesktopExpanded/);
+    assert.match(ai, /window\.matchMedia\('\(min-width: 1351px\)'\)/);
     assert.match(ai, /aria-expanded=\{expanded\}/);
     assert.match(ai, /hidden=\{!expanded\}/);
     assert.match(ai, /consent_to_ai_processing: consent/);

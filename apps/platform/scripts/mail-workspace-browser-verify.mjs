@@ -24,7 +24,7 @@ try {
         chromiumSandbox: true,
         executablePath: process.env.KMJ_CHROMIUM_EXECUTABLE,
     });
-    for (const width of [390, 768, 1170, 1536, 1920]) {
+    for (const width of [390, 768, 1170, 1536, 1648, 1920]) {
         const page = await browser.newPage({
             viewport: { width, height: 960 },
             reducedMotion: 'reduce',
@@ -248,10 +248,24 @@ try {
                     .count(),
                 0,
             );
-            assert.equal(await ai.getAttribute('data-expanded'), 'false');
+            const desktopExpanded = width >= 1351;
+            await ai
+                .locator('button[aria-expanded="' + desktopExpanded + '"]')
+                .first()
+                .waitFor();
+            assert.equal(
+                await ai.getAttribute('data-expanded'),
+                String(desktopExpanded),
+            );
             assert.equal(
                 await page.locator('#kmj-mail-ai-content').isVisible(),
-                false,
+                desktopExpanded,
+            );
+            assert.equal(
+                await page
+                    .locator('.kmj-mail-metrics .kmj-mail-metric')
+                    .count(),
+                5,
             );
             assert.equal(
                 await reader
@@ -297,7 +311,11 @@ try {
                 path: out + '/inbox-' + width + '.png',
                 fullPage: true,
             });
-            await ai.getByRole('button', { name: 'Open AI Assistant' }).click();
+            if (!desktopExpanded) {
+                await ai
+                    .getByRole('button', { name: 'Open AI Assistant' })
+                    .click();
+            }
             assert.equal(await ai.getAttribute('data-expanded'), 'true');
             assert.equal(
                 await page.locator('#kmj-mail-ai-content').isVisible(),
@@ -528,5 +546,5 @@ try {
         JSON.stringify(results, null, 2) + '\n',
     );
 }
-assert.equal(results.length, 5);
-console.log('MAIL_WORKSPACE_REAL_COMPONENT=PASS samples=20 SMTP_SEND=NONE');
+assert.equal(results.length, 6);
+console.log('MAIL_WORKSPACE_REAL_COMPONENT=PASS samples=24 SMTP_SEND=NONE');

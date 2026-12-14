@@ -311,7 +311,7 @@
 .kmj-mail-approved-shell .kmj-mail-metrics {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 8px;
     margin-top: 9px;
 }
@@ -1258,5 +1258,34 @@
     }
     .kmj-mail-approved-shell .kmj-mail-reader > .kmj-mail-html-preview {
         margin: 8px;
+    }
+}
+
+/* Restore the owner's 23 November locked desktop composition.
+ * Preserve on-demand collapse, consent, responsive layout and real data. */
+@media (min-width: 1351px) {
+    .kmj-mail-approved-shell .kmj-mail-hero {
+        background: linear-gradient(
+            113deg,
+            #091422 7%,
+            #08101d 48%,
+            #151022 79%,
+            #06111d 100%
+        );
+    }
+    .kmj-mail-approved-shell .kmj-mail-globe {
+        opacity: 0.85;
+    }
+    .kmj-mail-approved-shell .kmj-mail-copilot[data-expanded='true'] {
+        align-self: stretch;
+        border-color: #763556;
+        background: linear-gradient(180deg, #1c1727, #101626 60%, #191426);
+    }
+    .kmj-mail-approved-shell .kmj-mail-metrics {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .kmj-mail-approved-shell .kmj-mail-metric small {
+        white-space: normal;
+        line-height: 1.2;
     }
 }
