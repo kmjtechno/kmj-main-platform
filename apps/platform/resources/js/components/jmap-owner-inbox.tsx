@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type Summary = {
     id: string;
@@ -22,13 +22,40 @@ type InboxPage = {
     total: number;
 };
 
-export default function JmapOwnerInbox() {
+export type NativeFolder =
+    | 'inbox'
+    | 'sent'
+    | 'drafts'
+    | 'archive'
+    | 'junk'
+    | 'trash';
+
+const folderLabels: Record<NativeFolder, string> = {
+    inbox: 'Inbox',
+    sent: 'Sent',
+    drafts: 'Drafts',
+    archive: 'Archive',
+    junk: 'Spam',
+    trash: 'Trash',
+};
+
+export default function JmapOwnerInbox({
+    folder = 'inbox',
+}: {
+    folder?: NativeFolder;
+}) {
     const [page, setPage] = useState<InboxPage | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const request = useRef<AbortController | null>(null);
+    const label = folderLabels[folder];
+
+    useEffect(() => () => request.current?.abort(), []);
 
     async function load(position: number) {
-        if (busy) return;
+        if (request.current) return;
+        const controller = new AbortController();
+        request.current = controller;
         setBusy(true);
         setError('');
         setPage(null);
@@ -50,45 +77,53 @@ export default function JmapOwnerInbox() {
                         ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) }
                         : {}),
                 },
-                body: JSON.stringify({ position }),
+                signal: controller.signal,
+                body: JSON.stringify({ position, folder }),
             });
             if (!response.ok) {
                 setError(
                     response.status === 423 || response.status === 419
                         ? 'Confirm your session again before loading mail.'
-                        : 'Inbox unavailable. No messages were loaded.',
+                        : 'Native folder unavailable. No messages were loaded.',
                 );
                 return;
             }
             const result = (await response.json()) as {
                 status: string;
+                folder: NativeFolder;
                 inbox: InboxPage;
             };
             if (
                 result.status !== 'available' ||
+                result.folder !== folder ||
+                !Number.isSafeInteger(result.inbox?.total) ||
+                result.inbox.total < 0 ||
                 !Array.isArray(result.inbox?.messages) ||
                 !Array.isArray(result.inbox?.missing) ||
                 result.inbox.position !== position
             ) {
                 throw new Error('Invalid inbox response');
             }
-            setPage(result.inbox);
+            if (!controller.signal.aborted) setPage(result.inbox);
         } catch {
-            setError('Inbox unavailable. No messages were loaded.');
+            if (!controller.signal.aborted) {
+                setError('Native folder unavailable. No messages were loaded.');
+            }
         } finally {
-            setBusy(false);
+            if (request.current === controller) request.current = null;
+            if (!controller.signal.aborted) setBusy(false);
         }
     }
 
     return (
         <section
-            aria-label="Native mail engine Inbox"
+            aria-label={`Native mail engine ${label}`}
             className="mt-4 rounded-xl border p-4"
         >
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 className="text-sm font-semibold">
-                        Native mail engine · Inbox pilot
+                        Native mail engine · {label}
                     </h3>
                     <p className="text-muted-foreground mt-1 text-xs">
                         Read-only summaries. No message bodies or attachments.
@@ -106,9 +141,9 @@ export default function JmapOwnerInbox() {
             <div role="status" aria-live="polite" className="mt-2 text-xs">
                 {error ||
                     (busy
-                        ? 'Loading private inbox summaries…'
+                        ? 'Loading private folder summaries…'
                         : page
-                          ? page.total + ' messages in Inbox'
+                          ? page.total + ' messages in ' + label
                           : 'Not loaded.')}
             </div>
             {page && (
