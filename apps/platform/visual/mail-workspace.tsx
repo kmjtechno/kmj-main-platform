@@ -21,9 +21,10 @@ const sentItem = {
     at: '2026-11-25T09:00:00Z',
 };
 
+const requestedFolder = new URLSearchParams(location.search).get('folder');
 const folder =
-    new URLSearchParams(location.search).get('folder') === 'sent'
-        ? 'sent'
+    requestedFolder === 'sent' || requestedFolder === 'starred'
+        ? requestedFolder
         : 'inbox';
 
 const props: ComponentProps<typeof MailCenter> = {
