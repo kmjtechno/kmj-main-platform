@@ -167,6 +167,9 @@ void test('locked KMJ Mail reference uses real four-pane UI and functional contr
     assert.match(page, /mailMetrics\.total_messages/);
     assert.match(page, /mailMetrics\.mail_text_bytes/);
     assert.match(page, /Team Recipients/);
+    assert.match(page, /Authorized directory entries/);
+    assert.match(page, /kmj-mail-globe-k/);
+    assert.match(css, /kmj-mail-globe-k/);
     assert.match(page, /Storage Used/);
     assert.match(page, /defaultDesktopExpanded=\{isOwner\}/);
     assert.match(css, /grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
