@@ -136,13 +136,22 @@ try {
                 0,
             );
             const desktopExpanded = width >= 1351;
-            await ai.locator('button[aria-expanded="' + desktopExpanded + '"]').first().waitFor();
-            assert.equal(await ai.getAttribute('data-expanded'), String(desktopExpanded));
+            await ai
+                .locator('button[aria-expanded="' + desktopExpanded + '"]')
+                .first()
+                .waitFor();
+            assert.equal(
+                await ai.getAttribute('data-expanded'),
+                String(desktopExpanded),
+            );
             assert.equal(
                 await page.locator('#kmj-mail-ai-content').isVisible(),
                 desktopExpanded,
             );
-            assert.equal(await page.locator('.kmj-mail-metrics .kmj-mail-metric').count(), 5);
+            assert.equal(
+                await page.locator('.kmj-mail-metrics .kmj-mail-metric').count(),
+                5,
+            );
             assert.equal(
                 await reader
                     .getByRole('button', { name: 'View Sent' })
