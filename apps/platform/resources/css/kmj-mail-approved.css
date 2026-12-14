@@ -1305,7 +1305,9 @@
     line-height: 1;
     letter-spacing: -0.13em;
     opacity: 0.74;
-    text-shadow: 0 0 26px #ed1b5170, 1px 2px 1px #7d143b;
+    text-shadow:
+        0 0 26px #ed1b5170,
+        1px 2px 1px #7d143b;
     transform: rotate(-12deg) skewX(-11deg);
     user-select: none;
 }
