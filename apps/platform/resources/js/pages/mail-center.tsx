@@ -1,6 +1,8 @@
 import { INDIA_DISPLAY_LOCALE } from '@/lib/india-region.mjs';
 import { Head, router, usePage } from '@inertiajs/react';
-import JmapOwnerInbox from '@/components/jmap-owner-inbox';
+import JmapOwnerInbox, {
+    type NativePreview,
+} from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
 import SubmittedMailAttachments from '@/components/submitted-mail-attachments';
@@ -186,6 +188,7 @@ export default function MailCenter({
     const isOwner = audience === 'owner';
     const base = isOwner ? '/operator/mail' : '/team/mail';
     const [view, setView] = useState<View>('mail');
+    const [nativePreview, setNativePreview] = useState<NativePreview | null>(null);
     const [mailTab, setMailTab] = useState<
         'primary' | 'team' | 'updates' | 'system'
     >('primary');
@@ -328,6 +331,7 @@ export default function MailCenter({
         nextPage = 1,
     ) => {
         if (!canLeaveComposer()) return;
+        setNativePreview(null);
         setView('mail');
         setSelectedIds([]);
         if (nextFolder !== folder) setMailTab('primary');
@@ -1212,8 +1216,9 @@ export default function MailCenter({
                                     folder !== 'starred' &&
                                     view === 'mail' && (
                                         <JmapOwnerInbox
-                                            key={folder}
+                                            key={page.url}
                                             folder={folder}
+                                            onPreview={setNativePreview}
                                         />
                                     )}
                                 {folder === 'inbox' && externalInbox && (
@@ -1242,6 +1247,7 @@ export default function MailCenter({
                                                 onClick={() => {
                                                     if (!canLeaveComposer())
                                                         return;
+                                                    setNativePreview(null);
                                                     setView('mail');
                                                     setSelectedIds([]);
                                                     router.get(
@@ -2281,6 +2287,39 @@ export default function MailCenter({
                                     kind={activeTemplate.kind}
                                 />
                             </>
+                        ) : nativePreview && view === 'mail' ? (
+                            <div className="p-5">
+                                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
+                                    <span className="text-xs font-bold text-red-400">
+                                        NATIVE MAIL · READ ONLY
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setNativePreview(null)}
+                                        className="rounded-lg border px-3 py-2 text-xs"
+                                    >
+                                        Close preview
+                                    </button>
+                                </div>
+                                <h2 className="my-4 text-2xl font-bold break-words">
+                                    {nativePreview.subject}
+                                </h2>
+                                <p className="text-muted-foreground text-sm break-all">
+                                    From: {nativePreview.sender}
+                                </p>
+                                <div className="mt-5 rounded-xl border border-slate-700 p-4 text-sm leading-7 whitespace-pre-wrap break-words">
+                                    {nativePreview.text ??
+                                        'No plain-text body is available.'}
+                                </div>
+                                {nativePreview.truncated && (
+                                    <p className="mt-3 text-xs text-amber-300">
+                                        Preview truncated to the safe size limit.
+                                    </p>
+                                )}
+                                <p className="text-muted-foreground mt-4 text-xs">
+                                    HTML and attachments are not loaded.
+                                </p>
+                            </div>
                         ) : externalInbox?.selected ? (
                             <div className="p-5">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-4">
@@ -2788,7 +2827,7 @@ export default function MailCenter({
                     </section>
                     <MailAiCopilot
                         base={base}
-                        selectedMessageId={selected?.id ?? null}
+                        selectedMessageId={nativePreview ? null : (selected?.id ?? null)}
                         onUseCompose={(suggestedSubject, suggestedBody) => {
                             if (view !== 'compose' && !startCompose()) return;
                             setComposerMinimized(false);
@@ -2796,7 +2835,7 @@ export default function MailCenter({
                             setBody(suggestedBody);
                         }}
                         onUseReply={(suggestedBody) => {
-                            if (!selected) return;
+                            if (nativePreview || !selected) return;
                             if (!startReply()) return;
                             setBody(suggestedBody);
                         }}
