@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-native-starred-query-20261214',
+        title: 'KMJ Mail: authenticated native Starred readback',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing Starred folder uses the fixed JMAP $flagged query across the authenticated personal account. Server-only message selection, live flagged keyword and nonempty mailbox membership are revalidated on plain-text preview; unflagged results fail closed. No native star mutations, external send, HTML or attachment fetch.',
+        evidence:
+            'Dependent source branch adds allowlist, query, same-account preview and negative unit/browser coverage. Independent review, exact-head combined CI and live authenticated host readback are required.',
+    },
+    {
         id: 'mail-native-plain-preview-20261214',
         title: 'KMJ Mail: bounded native message preview',
         state: 'active',
