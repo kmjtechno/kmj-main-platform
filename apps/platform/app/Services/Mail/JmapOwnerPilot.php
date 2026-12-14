@@ -36,11 +36,11 @@ final class JmapOwnerPilot
     }
 
     /** @return array{messages: list<array<string, mixed>>, missing: list<string>, position: int, total: int} */
-    public function inboxSummary(User $actor, int $position = 0): array
+    public function inboxSummary(User $actor, int $position = 0, string $folder = 'inbox'): array
     {
         $grant = $this->grant($actor);
 
-        return $this->transport->inboxSummary($grant['username'], $grant['token'], $position);
+        return $this->transport->inboxSummary($grant['username'], $grant['token'], $position, $folder);
     }
 
     /** @return array{username: string, token: string} */

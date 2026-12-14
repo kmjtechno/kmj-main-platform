@@ -14,6 +14,8 @@ import type { DraftFields } from '@/hooks/use-mail-draft-autosave';
 import { usePrivateDraftAttachments } from '@/hooks/use-private-draft-attachments';
 import {
     Archive,
+    Cloud,
+    Users,
     Mail,
     SlidersHorizontal,
     Sparkles,
@@ -750,17 +752,35 @@ export default function MailCenter({
                         </div>
                         <div className="kmj-mail-metric">
                             <span className="kmj-mail-metric-icon">
-                                <MailOpen size={22} />
+                                <Users size={22} />
                             </span>
                             <div>
-                                <small>External Inbox</small>
-                                <strong className="kmj-mail-metric-status">
-                                    {isOwner
-                                        ? externalInboundPilotConfigured
-                                            ? 'Pilot configured'
-                                            : 'Not activated'
-                                        : 'Owner managed'}
+                                <small>Team Recipients</small>
+                                <strong>
+                                    {directory
+                                        .filter(
+                                            (contact) =>
+                                                contact.id !== myUserId,
+                                        )
+                                        .length.toLocaleString(
+                                            INDIA_DISPLAY_LOCALE,
+                                        )}
                                 </strong>
+                            </div>
+                        </div>
+                        <div className="kmj-mail-metric">
+                            <span className="kmj-mail-metric-icon">
+                                <Cloud size={22} />
+                            </span>
+                            <div>
+                                <small>Storage Used</small>
+                                <strong title="Approximate stored mail text only">
+                                    {mailMetrics.mail_text_bytes.toLocaleString(
+                                        INDIA_DISPLAY_LOCALE,
+                                    )}{' '}
+                                    B
+                                </strong>
+                                <em>Approx. mail text</em>
                             </div>
                         </div>
                         <div className="kmj-mail-metric">
@@ -1209,8 +1229,13 @@ export default function MailCenter({
                                 )}
                                 {isOwner &&
                                     jmapOwnerInboxEnabled &&
-                                    folder === 'inbox' &&
-                                    view === 'mail' && <JmapOwnerInbox />}
+                                    folder !== 'starred' &&
+                                    view === 'mail' && (
+                                        <JmapOwnerInbox
+                                            key={folder}
+                                            folder={folder}
+                                        />
+                                    )}
                                 {folder === 'inbox' && externalInbox && (
                                     <section
                                         id="kmj-external-inbox"
@@ -2782,6 +2807,7 @@ export default function MailCenter({
                         )}
                     </section>
                     <MailAiCopilot
+                        defaultDesktopExpanded={isOwner}
                         base={base}
                         selectedMessageId={selected?.id ?? null}
                         onUseCompose={(suggestedSubject, suggestedBody) => {

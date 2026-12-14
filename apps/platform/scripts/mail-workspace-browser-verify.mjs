@@ -24,7 +24,7 @@ try {
         chromiumSandbox: true,
         executablePath: process.env.KMJ_CHROMIUM_EXECUTABLE,
     });
-    for (const width of [390, 768, 1170, 1536, 1920]) {
+    for (const width of [390, 768, 1170, 1536, 1648, 1920]) {
         const page = await browser.newPage({
             viewport: { width, height: 960 },
             reducedMotion: 'reduce',
@@ -121,6 +121,51 @@ try {
             await route.continue();
         });
         try {
+            const nativeRequests = [];
+            await page.route('**/operator/mail/jmap/inbox', async (route) => {
+                const input = route.request().postDataJSON();
+                nativeRequests.push(input);
+                await route.fulfill({
+                    json: {
+                        status: 'available',
+                        folder: input.folder,
+                        inbox: {
+                            messages: [],
+                            missing: [],
+                            position: input.position,
+                            total: 0,
+                        },
+                    },
+                });
+            });
+            for (const folder of ['inbox', 'sent']) {
+                await page.goto(
+                    new URL(
+                        '/mail-workspace.html?native=1&folder=' + folder,
+                        base,
+                    ).href,
+                    { waitUntil: 'networkidle' },
+                );
+                const label = folder === 'inbox' ? 'Inbox' : 'Sent';
+                const region = page.getByRole('region', {
+                    name: 'Native mail engine ' + label,
+                });
+                await region.getByText('Not loaded.').waitFor();
+                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : 1);
+                await region
+                    .getByRole('button', { name: 'Load latest' })
+                    .click();
+                await region.getByText('0 messages in ' + label).waitFor();
+                assert.deepEqual(nativeRequests.at(-1), {
+                    position: 0,
+                    folder,
+                });
+                assert.ok(
+                    (await page.evaluate(
+                        () => document.documentElement.scrollWidth - innerWidth,
+                    )) <= 1,
+                );
+            }
             await page.goto(new URL('/mail-workspace.html', base).href, {
                 waitUntil: 'networkidle',
             });
@@ -135,10 +180,24 @@ try {
                     .count(),
                 0,
             );
-            assert.equal(await ai.getAttribute('data-expanded'), 'false');
+            const desktopExpanded = width >= 1351;
+            await ai
+                .locator('button[aria-expanded="' + desktopExpanded + '"]')
+                .first()
+                .waitFor();
+            assert.equal(
+                await ai.getAttribute('data-expanded'),
+                String(desktopExpanded),
+            );
             assert.equal(
                 await page.locator('#kmj-mail-ai-content').isVisible(),
-                false,
+                desktopExpanded,
+            );
+            assert.equal(
+                await page
+                    .locator('.kmj-mail-metrics .kmj-mail-metric')
+                    .count(),
+                5,
             );
             assert.equal(
                 await reader
@@ -184,7 +243,11 @@ try {
                 path: out + '/inbox-' + width + '.png',
                 fullPage: true,
             });
-            await ai.getByRole('button', { name: 'Open AI Assistant' }).click();
+            if (!desktopExpanded) {
+                await ai
+                    .getByRole('button', { name: 'Open AI Assistant' })
+                    .click();
+            }
             assert.equal(await ai.getAttribute('data-expanded'), 'true');
             assert.equal(
                 await page.locator('#kmj-mail-ai-content').isVisible(),
@@ -415,5 +478,5 @@ try {
         JSON.stringify(results, null, 2) + '\n',
     );
 }
-assert.equal(results.length, 5);
-console.log('MAIL_WORKSPACE_REAL_COMPONENT=PASS samples=20 SMTP_SEND=NONE');
+assert.equal(results.length, 6);
+console.log('MAIL_WORKSPACE_REAL_COMPONENT=PASS samples=24 SMTP_SEND=NONE');
