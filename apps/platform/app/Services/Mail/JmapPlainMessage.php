@@ -30,7 +30,7 @@ final class JmapPlainMessage
                 ['Email/get', [
                     'accountId' => $account['accountId'],
                     'ids' => [$id],
-                    'properties' => ['id', 'mailboxIds', 'textBody', 'bodyValues'],
+                    'properties' => ['id', 'mailboxIds', 'keywords', 'textBody', 'bodyValues'],
                     'bodyProperties' => ['partId', 'type'],
                     'fetchTextBodyValues' => true,
                     'fetchHTMLBodyValues' => false,
@@ -46,10 +46,15 @@ final class JmapPlainMessage
      * @param  array<string, mixed>  $response
      * @return array{id: string, text: ?string, truncated: bool}
      */
-    public function parse(array $session, string $id, string $mailboxId, array $response): array
+    public function parse(array $session, string $id, ?string $mailboxId, array $response, bool $requireFlagged = false): array
     {
         $this->identifier($id);
-        $this->identifier($mailboxId);
+        if ($mailboxId === null && ! $requireFlagged) {
+            throw new UnexpectedValueException('Missing native preview membership.');
+        }
+        if ($mailboxId !== null) {
+            $this->identifier($mailboxId);
+        }
         $account = (new JmapMailboxContract)->primaryMailAccount($session);
         $calls = $response['methodResponses'] ?? null;
         if (! is_array($calls) || ! array_is_list($calls) || count($calls) !== 1) {
@@ -72,10 +77,13 @@ final class JmapPlainMessage
 
         $entry = $list[0];
         $memberships = $entry['mailboxIds'] ?? null;
+        $keywords = $entry['keywords'] ?? null;
         $parts = $entry['textBody'] ?? null;
         $values = $entry['bodyValues'] ?? null;
         if (($entry['id'] ?? null) !== $id || ! is_array($memberships)
-            || ($memberships[$mailboxId] ?? null) !== true
+            || $memberships === [] || ! is_array($keywords)
+            || ($mailboxId !== null && ($memberships[$mailboxId] ?? null) !== true)
+            || ($requireFlagged && ($keywords['$flagged'] ?? null) !== true)
             || ! is_array($parts) || ! array_is_list($parts) || count($parts) > 32
             || ! is_array($values) || count($values) > 32) {
             throw new UnexpectedValueException('Native message changed or unavailable.');
