@@ -264,7 +264,9 @@ try {
             });
             await transitionSent.getByText('Not loaded.').waitFor();
             assert.equal(
-                await transitionSent.getByText('Synthetic native subject').count(),
+                await transitionSent
+                    .getByText('Synthetic native subject')
+                    .count(),
                 0,
             );
             assert.equal(nativeRequests.length, 5);
@@ -274,7 +276,9 @@ try {
             });
             await reopenedInbox.getByText('Not loaded.').waitFor();
             assert.equal(
-                await reopenedInbox.getByText('Synthetic native subject').count(),
+                await reopenedInbox
+                    .getByText('Synthetic native subject')
+                    .count(),
                 0,
             );
             assert.equal(nativeRequests.length, 5);
@@ -304,15 +308,18 @@ try {
                                 status: 'available',
                                 folder: 'inbox',
                                 inbox: {
-                                    messages: [{
-                                        id: 'stale-native-e2',
-                                        subject: 'Cross-folder private result',
-                                        from: [],
-                                        receivedAt: '2026-12-14T00:00:00Z',
-                                        isRead: false,
-                                        isFlagged: false,
-                                        hasAttachment: false,
-                                    }],
+                                    messages: [
+                                        {
+                                            id: 'stale-native-e2',
+                                            subject:
+                                                'Cross-folder private result',
+                                            from: [],
+                                            receivedAt: '2026-12-14T00:00:00Z',
+                                            isRead: false,
+                                            isFlagged: false,
+                                            hasAttachment: false,
+                                        },
+                                    ],
                                     missing: [],
                                     position: 0,
                                     total: 1,
@@ -328,14 +335,18 @@ try {
                     .getByRole('button', { name: 'Load latest' })
                     .click();
                 await requestStarted;
-                await page.getByRole('button', { name: 'Switch to Sent' }).click();
+                await page
+                    .getByRole('button', { name: 'Switch to Sent' })
+                    .click();
                 const afterAbort = page.getByRole('region', {
                     name: 'Native mail engine Sent',
                 });
                 await afterAbort.getByText('Not loaded.').waitFor();
                 await new Promise((resolve) => setTimeout(resolve, 150));
                 assert.equal(
-                    await afterAbort.getByText('Cross-folder private result').count(),
+                    await afterAbort
+                        .getByText('Cross-folder private result')
+                        .count(),
                     0,
                 );
                 await page.unroute('**/operator/mail/jmap/inbox', lateHandler);
