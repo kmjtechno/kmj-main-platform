@@ -242,6 +242,38 @@ try {
                     )) <= 1,
                 );
             }
+            // Test preserved React component identity, not just a full page reload.
+            await page.goto(
+                new URL('/mail-workspace.html?nativeTransition=1', base).href,
+                { waitUntil: 'networkidle' },
+            );
+            const transitionInbox = page.getByRole('region', {
+                name: 'Native mail engine Inbox',
+            });
+            await transitionInbox.getByText('Not loaded.').waitFor();
+            await transitionInbox
+                .getByRole('button', { name: 'Load latest' })
+                .click();
+            await transitionInbox
+                .getByRole('button', { name: 'Synthetic native subject' })
+                .waitFor();
+            assert.equal(nativeRequests.length, 5);
+            await page.getByRole('button', { name: 'Switch to Sent' }).click();
+            const transitionSent = page.getByRole('region', {
+                name: 'Native mail engine Sent',
+            });
+            await transitionSent.getByText('Not loaded.').waitFor();
+            assert.equal(
+                await transitionSent.getByText('Synthetic native subject').count(),
+                0,
+            );
+            assert.equal(nativeRequests.length, 5);
+            assert.equal(
+                await page
+                    .getByRole('status', { name: 'Native preview identity' })
+                    .textContent(),
+                'No preview',
+            );
             await page.goto(new URL('/mail-workspace.html', base).href, {
                 waitUntil: 'networkidle',
             });
