@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-native-folder-readback-20261214',
+        title: 'KMJ Mail: account-bound native folder readback',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing confirmed owner mailbox navigation requests allowlisted folder roles, resolved from the authenticated JMAP account. Explicit loading, request cancellation, folder response binding and read-only summaries preserve separate legacy records. No native writes or automatic mail delivery.',
+        evidence:
+            'PR #1448 adds role and account isolation regressions and synthetic browser Inbox/Sent checks. Actual native folder availability, custom archive, message bodies, exact-head CI, independent review and protected staging remain required.',
+    },
+    {
         id: 'modelfabric-native-account-headroom-20261212',
         title: 'ModelFabric: preemptive native coding account quota headroom',
         state: 'active',
