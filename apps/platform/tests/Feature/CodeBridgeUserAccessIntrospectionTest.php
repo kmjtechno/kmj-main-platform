@@ -128,6 +128,52 @@ final class CodeBridgeUserAccessIntrospectionTest extends TestCase
             ->assertJsonPath('memberships.0.devices', []);
     }
 
+    public function test_verified_platform_owner_gets_fleet_entitlement_only_for_active_owner_plan(): void
+    {
+        $user = User::factory()->create([
+            'email_verified_at' => now(),
+            'is_platform_owner' => true,
+            'platform_owner_granted_at' => now(),
+        ]);
+        DB::table('passkeys')->insert([
+            'user_id' => $user->id,
+            'name' => 'Owner passkey',
+            'credential_id' => 'owner-fleet-'.Str::uuid(),
+            'credential' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $ownerTenant = $this->tenant($user, 'owner', 'owner-device', 'owner-project');
+        $customerTenant = $this->tenant($user, 'owner', 'customer-device', 'customer-project');
+        $foreignTenant = $this->tenant(User::factory()->create(), 'owner', 'foreign-device', 'foreign-project');
+        DB::table('kslp_licenses')->whereIn('customer_id', [$ownerTenant, $foreignTenant])->update(['plan' => 'owner']);
+        $token = $this->accessToken($user);
+        $memberships = collect($this->withToken($token)->postJson(self::URL)->assertOk()->json('memberships'))->keyBy('tenant_id');
+
+        self::assertTrue($memberships[$ownerTenant]['owner_fleet']);
+        self::assertSame(['owner-device' => ['owner-project']], $memberships[$ownerTenant]['devices']);
+        self::assertSame(['read', 'write'], $memberships[$ownerTenant]['permissions']);
+        self::assertArrayNotHasKey('owner_fleet', $memberships[$customerTenant]);
+        self::assertFalse($memberships->has($foreignTenant));
+
+        DB::table('kslp_licenses')->where('customer_id', $ownerTenant)->update(['plan' => 'professional']);
+        $memberships = collect($this->withToken($token)->postJson(self::URL)->assertOk()->json('memberships'))->keyBy('tenant_id');
+        self::assertArrayNotHasKey('owner_fleet', $memberships[$ownerTenant]);
+    }
+
+    public function test_customer_and_unverified_platform_owner_cannot_receive_owner_fleet_entitlement(): void
+    {
+        $user = User::factory()->create(['is_platform_owner' => false, 'email_verified_at' => now()]);
+        $tenant = $this->tenant($user, 'owner', 'my-device', 'my-project');
+        DB::table('kslp_licenses')->where('customer_id', $tenant)->update(['plan' => 'owner']);
+        $token = $this->accessToken($user);
+
+        $this->withToken($token)->postJson(self::URL)->assertOk()->assertJsonMissingPath('memberships.0.owner_fleet');
+
+        $user->forceFill(['is_platform_owner' => true, 'platform_owner_granted_at' => now()])->save();
+        $this->withToken($token)->postJson(self::URL)->assertOk()->assertJsonMissingPath('memberships.0.owner_fleet');
+    }
+
     public function test_api_disabled_fails_closed(): void
     {
         $user = User::factory()->create();
