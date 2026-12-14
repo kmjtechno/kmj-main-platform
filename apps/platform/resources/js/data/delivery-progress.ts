@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-native-plain-preview-20261214',
+        title: 'KMJ Mail: bounded native message preview',
+        state: 'active',
+        detail: 'SOURCE ONLY: owner-confirmed preview re-queries the current authenticated folder and verifies the selected page index, exact message identity and current membership. Only bounded plain text is returned; HTML, attachments, provider credentials and native writes are excluded.',
+        evidence:
+            'Unit and endpoint regressions cover foreign accounts, moved messages, stale selection and safe text projection. Frontend reader binding, exact-head CI, review and real native acceptance remain required.',
+    },
+    {
         id: 'mail-native-folder-readback-20261214',
         title: 'KMJ Mail: account-bound native folder readback',
         state: 'active',
