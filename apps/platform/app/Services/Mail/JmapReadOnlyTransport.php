@@ -66,6 +66,34 @@ final class JmapReadOnlyTransport
         return $summary + ['position' => $page['position'], 'total' => $page['total']];
     }
 
+    /** @return array{id: string, text: ?string, truncated: bool} */
+    public function messagePreview(string $expectedUsername, #[\SensitiveParameter] string $token, int $position, string $folder, int $index, string $expectedId): array
+    {
+        if (! in_array($folder, JmapInboxQuery::FOLDERS, true)
+            || $index < 0 || $index >= JmapInboxQuery::PAGE_SIZE
+            || preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $expectedId) !== 1) {
+            throw new UnexpectedValueException('Invalid native preview selection.');
+        }
+
+        $session = $this->inboxSession($expectedUsername, $token, $position);
+        $contract = new JmapMailboxContract;
+        $account = $contract->primaryMailAccount($session);
+        $mailboxes = $this->request('POST', $account['apiUrl'], $token, $contract->mailboxGet($session));
+        $query = new JmapInboxQuery;
+        $payload = $query->request($session, $mailboxes, $position, $folder);
+        $page = $query->parse($session, $this->request('POST', $account['apiUrl'], $token, $payload), $position);
+        $id = $page['ids'][$index] ?? null;
+        if ($id === null || $id !== $expectedId) {
+            throw new UnexpectedValueException('Native message selection changed.');
+        }
+
+        $mailboxId = $payload['methodCalls'][0][1]['filter']['inMailbox'];
+        $preview = new JmapPlainMessage;
+        $response = $this->request('POST', $account['apiUrl'], $token, $preview->request($session, $id));
+
+        return $preview->parse($session, $id, $mailboxId, $response);
+    }
+
     /** @return array<string, mixed> */
     private function inboxSession(string $expectedUsername, #[\SensitiveParameter] string $token, int $position): array
     {
