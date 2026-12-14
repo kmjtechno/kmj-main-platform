@@ -188,7 +188,9 @@ export default function MailCenter({
     const isOwner = audience === 'owner';
     const base = isOwner ? '/operator/mail' : '/team/mail';
     const [view, setView] = useState<View>('mail');
-    const [nativePreview, setNativePreview] = useState<NativePreview | null>(null);
+    const [nativePreview, setNativePreview] = useState<NativePreview | null>(
+        null,
+    );
     const [mailTab, setMailTab] = useState<
         'primary' | 'team' | 'updates' | 'system'
     >('primary');
@@ -2307,13 +2309,14 @@ export default function MailCenter({
                                 <p className="text-muted-foreground text-sm break-all">
                                     From: {nativePreview.sender}
                                 </p>
-                                <div className="mt-5 rounded-xl border border-slate-700 p-4 text-sm leading-7 whitespace-pre-wrap break-words">
+                                <div className="mt-5 rounded-xl border border-slate-700 p-4 text-sm leading-7 break-words whitespace-pre-wrap">
                                     {nativePreview.text ??
                                         'No plain-text body is available.'}
                                 </div>
                                 {nativePreview.truncated && (
                                     <p className="mt-3 text-xs text-amber-300">
-                                        Preview truncated to the safe size limit.
+                                        Preview truncated to the safe size
+                                        limit.
                                     </p>
                                 )}
                                 <p className="text-muted-foreground mt-4 text-xs">
@@ -2827,7 +2830,9 @@ export default function MailCenter({
                     </section>
                     <MailAiCopilot
                         base={base}
-                        selectedMessageId={nativePreview ? null : (selected?.id ?? null)}
+                        selectedMessageId={
+                            nativePreview ? null : (selected?.id ?? null)
+                        }
                         onUseCompose={(suggestedSubject, suggestedBody) => {
                             if (view !== 'compose' && !startCompose()) return;
                             setComposerMinimized(false);
