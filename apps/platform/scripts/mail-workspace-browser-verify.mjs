@@ -171,7 +171,7 @@ try {
                     },
                 });
             });
-            for (const folder of ['inbox', 'sent']) {
+            for (const folder of ['inbox', 'sent', 'starred']) {
                 await page.goto(
                     new URL(
                         '/mail-workspace.html?native=1&folder=' + folder,
@@ -179,12 +179,12 @@ try {
                     ).href,
                     { waitUntil: 'networkidle' },
                 );
-                const label = folder === 'inbox' ? 'Inbox' : 'Sent';
+                const label = folder === 'inbox' ? 'Inbox' : folder === 'sent' ? 'Sent' : 'Starred';
                 const region = page.getByRole('region', {
                     name: 'Native mail engine ' + label,
                 });
                 await region.getByText('Not loaded.').waitFor();
-                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : 2);
+                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : folder === 'sent' ? 2 : 3);
                 await region
                     .getByRole('button', { name: 'Load latest' })
                     .click();
