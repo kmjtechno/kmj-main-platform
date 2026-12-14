@@ -190,7 +190,8 @@ export default function JmapOwnerInbox({
                         Native mail engine · {label}
                     </h3>
                     <p className="text-muted-foreground mt-1 text-xs">
-                        Read-only native mail. Plain-text preview; no attachment downloads.
+                        Read-only native mail. Plain-text preview; no attachment
+                        downloads.
                     </p>
                 </div>
                 <button
