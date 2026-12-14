@@ -759,7 +759,8 @@ export default function MailCenter({
                                 <strong>
                                     {directory
                                         .filter(
-                                            (contact) => contact.id !== myUserId,
+                                            (contact) =>
+                                                contact.id !== myUserId,
                                         )
                                         .length.toLocaleString(
                                             INDIA_DISPLAY_LOCALE,
