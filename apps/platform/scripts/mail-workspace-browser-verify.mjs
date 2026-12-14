@@ -189,7 +189,11 @@ try {
                     .getByRole('button', { name: 'Load latest' })
                     .click();
                 await region
-                    .getByText((folder === 'inbox' ? '1' : '0') + ' messages in ' + label)
+                    .getByText(
+                        (folder === 'inbox' ? '1' : '0') +
+                            ' messages in ' +
+                            label,
+                    )
                     .waitFor();
                 assert.deepEqual(nativeRequests.at(-1), {
                     position: 0,
@@ -197,7 +201,9 @@ try {
                 });
                 if (folder === 'inbox') {
                     await region
-                        .getByRole('button', { name: 'Synthetic native subject' })
+                        .getByRole('button', {
+                            name: 'Synthetic native subject',
+                        })
                         .click();
                     const nativeReader = page.locator('.kmj-mail-reader');
                     await nativeReader
@@ -210,8 +216,17 @@ try {
                         preview_index: 0,
                         expected_id: 'native-e1',
                     });
-                    await nativeReader.getByRole('button', { name: 'Close preview' }).click();
-                    assert.equal(await nativeReader.getByText('Synthetic native body', { exact: false }).count(), 0);
+                    await nativeReader
+                        .getByRole('button', { name: 'Close preview' })
+                        .click();
+                    assert.equal(
+                        await nativeReader
+                            .getByText('Synthetic native body', {
+                                exact: false,
+                            })
+                            .count(),
+                        0,
+                    );
                 }
                 assert.ok(
                     (await page.evaluate(
