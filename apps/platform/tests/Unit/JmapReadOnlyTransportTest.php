@@ -123,6 +123,7 @@ final class JmapReadOnlyTransportTest extends TestCase
         self::assertSame('Email/get', $request['methodCalls'][0][0]);
         self::assertSame(['e1'], $request['methodCalls'][0][1]['ids']);
         self::assertSame('a1', $request['methodCalls'][0][1]['accountId']);
+        self::assertContains('mailboxIds', $request['methodCalls'][0][1]['properties']);
     }
 
     public function test_empty_inbox_summary_does_not_request_metadata(): void
