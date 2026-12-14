@@ -429,5 +429,5 @@ try {
         JSON.stringify(results, null, 2) + '\n',
     );
 }
-assert.equal(results.length, 5);
-console.log('MAIL_WORKSPACE_REAL_COMPONENT=PASS samples=20 SMTP_SEND=NONE');
+assert.equal(results.length, 6);
+console.log('MAIL_WORKSPACE_REAL_COMPONENT=PASS samples=24 SMTP_SEND=NONE');
