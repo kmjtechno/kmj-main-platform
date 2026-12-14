@@ -1289,3 +1289,34 @@
         line-height: 1.2;
     }
 }
+
+/* 23112026 owner-locked red dotted globe carries the original K motif.
+ * Pure decorative branding; the actual KMJ wordmark above is unchanged. */
+.kmj-mail-approved-shell .kmj-mail-globe-k {
+    position: absolute;
+    z-index: 1;
+    top: 15%;
+    left: 37%;
+    pointer-events: none;
+    color: #ef2855;
+    font-size: clamp(76px, 10vw, 144px);
+    font-weight: 900;
+    font-style: italic;
+    line-height: 1;
+    letter-spacing: -0.13em;
+    opacity: 0.74;
+    text-shadow: 0 0 26px #ed1b5170, 1px 2px 1px #7d143b;
+    transform: rotate(-12deg) skewX(-11deg);
+    user-select: none;
+}
+@media (min-width: 1351px) {
+    .kmj-mail-approved-shell .kmj-mail-globe {
+        opacity: 0.68;
+    }
+}
+@media (max-width: 700px) {
+    .kmj-mail-approved-shell .kmj-mail-globe-k {
+        font-size: 80px;
+        opacity: 0.4;
+    }
+}
