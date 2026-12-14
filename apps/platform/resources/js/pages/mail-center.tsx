@@ -758,8 +758,12 @@ export default function MailCenter({
                                 <small>Team Recipients</small>
                                 <strong>
                                     {directory
-                                        .filter((contact) => contact.id !== myUserId)
-                                        .length.toLocaleString(INDIA_DISPLAY_LOCALE)}
+                                        .filter(
+                                            (contact) => contact.id !== myUserId,
+                                        )
+                                        .length.toLocaleString(
+                                            INDIA_DISPLAY_LOCALE,
+                                        )}
                                 </strong>
                             </div>
                         </div>
