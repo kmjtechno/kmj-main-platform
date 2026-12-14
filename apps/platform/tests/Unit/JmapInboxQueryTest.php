@@ -48,6 +48,13 @@ final class JmapInboxQueryTest extends TestCase
         }
     }
 
+    public function test_starred_query_uses_fixed_flagged_keyword_not_mailbox_id(): void
+    {
+        $request = (new JmapInboxQuery)->request($this->session(), $this->mailboxes(), 0, 'starred');
+        self::assertSame(['hasKeyword' => '$flagged'], $request['methodCalls'][0][1]['filter']);
+        self::assertSame('a1', $request['methodCalls'][0][1]['accountId']);
+    }
+
     public function test_missing_inbox_is_denied(): void
     {
         $response = $this->mailboxes();
