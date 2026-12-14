@@ -59,8 +59,15 @@ export default function JmapOwnerInbox({
     const [page, setPage] = useState<InboxPage | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [pageFolder, setPageFolder] = useState<NativeFolder | null>(null);
+    const [busyFolder, setBusyFolder] = useState<NativeFolder | null>(null);
+    const [errorFolder, setErrorFolder] = useState<NativeFolder | null>(null);
     const request = useRef<AbortController | null>(null);
     const label = folderLabels[folder];
+    // Never show a previous folder's private response after preserved navigation.
+    const activePage = pageFolder === folder ? page : null;
+    const activeBusy = busyFolder === folder && busy;
+    const activeError = errorFolder === folder ? error : '';
 
     useEffect(
         () => () => {
@@ -68,7 +75,7 @@ export default function JmapOwnerInbox({
             request.current = null;
             onPreview(null);
         },
-        [onPreview],
+        [folder, onPreview],
     );
 
     async function load(
@@ -78,7 +85,9 @@ export default function JmapOwnerInbox({
         if (request.current) return;
         const controller = new AbortController();
         request.current = controller;
+        setBusyFolder(folder);
         setBusy(true);
+        setErrorFolder(folder);
         setError('');
         onPreview(null);
         if (!selection) setPage(null);
@@ -166,7 +175,10 @@ export default function JmapOwnerInbox({
             ) {
                 throw new Error('Invalid inbox response');
             }
-            if (!controller.signal.aborted) setPage(result.inbox);
+            if (!controller.signal.aborted) {
+                setPageFolder(folder);
+                setPage(result.inbox);
+            }
         } catch {
             if (!controller.signal.aborted) {
                 setError(
@@ -198,31 +210,31 @@ export default function JmapOwnerInbox({
                 </div>
                 <button
                     type="button"
-                    disabled={busy}
+                    disabled={activeBusy}
                     onClick={() => void load(0)}
                     className="min-h-10 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50"
                 >
-                    {busy ? 'Loading…' : 'Load latest'}
+                    {activeBusy ? 'Loading…' : 'Load latest'}
                 </button>
             </div>
             <div role="status" aria-live="polite" className="mt-2 text-xs">
-                {error ||
-                    (busy
+                {activeError ||
+                    (activeBusy
                         ? 'Loading private native mail…'
-                        : page
-                          ? page.total + ' messages in ' + label
+                        : activePage
+                          ? activePage.total + ' messages in ' + label
                           : 'Not loaded.')}
             </div>
-            {page && (
+            {activePage && (
                 <>
                     <ul className="mt-2 divide-y">
-                        {page.messages.map((message, index) => (
+                        {activePage.messages.map((message, index) => (
                             <li key={message.id} className="py-3">
                                 <button
                                     type="button"
-                                    disabled={busy || page.missing.length > 0}
+                                    disabled={activeBusy || activePage.missing.length > 0}
                                     onClick={() =>
-                                        void load(page.position, {
+                                        void load(activePage.position, {
                                             message,
                                             index,
                                         })
@@ -245,12 +257,12 @@ export default function JmapOwnerInbox({
                             </li>
                         ))}
                     </ul>
-                    {page.messages.length === 0 && (
+                    {activePage.messages.length === 0 && (
                         <p className="text-muted-foreground mt-2 text-xs">
                             No messages on this page.
                         </p>
                     )}
-                    {page.missing.length > 0 && (
+                    {activePage.missing.length > 0 && (
                         <p className="mt-2 text-xs">
                             Some messages changed. Refresh to update.
                         </p>
@@ -258,9 +270,9 @@ export default function JmapOwnerInbox({
                     <div className="mt-3 flex flex-wrap gap-2">
                         <button
                             type="button"
-                            disabled={busy || page.position === 0}
+                            disabled={activeBusy || activePage.position === 0}
                             onClick={() =>
-                                void load(Math.max(0, page.position - 40))
+                                void load(Math.max(0, activePage.position - 40))
                             }
                             className="min-h-10 rounded-lg border px-3 text-xs disabled:opacity-50"
                         >
@@ -269,18 +281,18 @@ export default function JmapOwnerInbox({
                         <button
                             type="button"
                             disabled={
-                                busy ||
-                                page.position + 40 >= page.total ||
-                                page.position + 40 > 40000
+                                activeBusy ||
+                                activePage.position + 40 >= activePage.total ||
+                                activePage.position + 40 > 40000
                             }
-                            onClick={() => void load(page.position + 40)}
+                            onClick={() => void load(activePage.position + 40)}
                             className="min-h-10 rounded-lg border px-3 text-xs disabled:opacity-50"
                         >
                             Next
                         </button>
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={activeBusy}
                             onClick={() => {
                                 onPreview(null);
                                 setPage(null);
