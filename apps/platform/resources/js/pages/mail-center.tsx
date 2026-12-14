@@ -1237,7 +1237,7 @@ export default function MailCenter({
                                     jmapOwnerInboxEnabled &&
                                     view === 'mail' && (
                                         <JmapOwnerInbox
-                                            key={page.url}
+                                            key={`${page.url}:${folder}`}
                                             folder={folder}
                                             onPreview={setNativePreview}
                                         />
