@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-locked-globe-directory-parity-20261214',
+        title: 'KMJ Mail: locked globe identity and truthful team metric',
+        state: 'active',
+        detail: 'SOURCE ONLY: restore the owner-approved K motif inside the red dotted globe without changing the real KMJ logo. Team recipients metric explicitly identifies the authorized limited directory entries, not an invented organization-wide population. Existing data, AI consent, mailbox access, and public delivery gates are unchanged.',
+        evidence:
+            'Static and synthetic browser regressions added. Exact-head CI, independent review, owner visual comparison and protected deployment remain required. No fictional quota, mail count, provider connection or rendered AI content.',
+    },
+    {
         id: 'mail-native-folder-readback-20261214',
         title: 'KMJ Mail: account-bound native folder readback',
         state: 'active',
