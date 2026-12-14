@@ -43,7 +43,7 @@ final class JmapReadOnlyTransport
     {
         $session = $this->inboxSession($expectedUsername, $token, $position);
 
-        return $this->queryInbox($session, $token, $position);
+        return $this->queryInbox($session, $token, $position)['page'];
     }
 
     /** @return array{messages: list<array<string, mixed>>, missing: list<string>, position: int, total: int} */
@@ -54,13 +54,14 @@ final class JmapReadOnlyTransport
         }
 
         $session = $this->inboxSession($expectedUsername, $token, $position);
-        $page = $this->queryInbox($session, $token, $position, $folder);
+        $selection = $this->queryInbox($session, $token, $position, $folder);
+        $page = $selection['page'];
         $summary = ['messages' => [], 'missing' => []];
         if ($page['ids'] !== []) {
             $account = (new JmapMailboxContract)->primaryMailAccount($session);
             $metadata = new JmapInboxMetadata;
             $response = $this->request('POST', $account['apiUrl'], $token, $metadata->request($session, $page['ids']));
-            $summary = $metadata->parse($session, $page['ids'], $response);
+            $summary = $metadata->parse($session, $page['ids'], $response, $selection['mailboxId']);
             if ($folder === 'starred') {
                 // A keyword may be removed after Email/query. Do not display
                 // a stale Starred list from a newer Email/get snapshot.
@@ -115,7 +116,7 @@ final class JmapReadOnlyTransport
 
     /**
      * @param  array<string, mixed>  $session
-     * @return array{ids: list<string>, position: int, total: int}
+     * @return array{page: array{ids: list<string>, position: int, total: int}, mailboxId: ?string}
      */
     private function queryInbox(array $session, #[\SensitiveParameter] string $token, int $position, string $folder = 'inbox'): array
     {
@@ -123,9 +124,16 @@ final class JmapReadOnlyTransport
         $account = $contract->primaryMailAccount($session);
         $mailboxes = $this->request('POST', $account['apiUrl'], $token, $contract->mailboxGet($session));
         $query = new JmapInboxQuery;
-        $response = $this->request('POST', $account['apiUrl'], $token, $query->request($session, $mailboxes, $position, $folder));
+        $payload = $query->request($session, $mailboxes, $position, $folder);
+        $response = $this->request('POST', $account['apiUrl'], $token, $payload);
+        $page = $query->parse($session, $response, $position);
 
-        return $query->parse($session, $response, $position);
+        // The server-derived mailbox ID is internal to this request. It must
+        // never originate from the browser or be returned in the JSON summary.
+        return [
+            'page' => $page,
+            'mailboxId' => $payload['methodCalls'][0][1]['filter']['inMailbox'] ?? null,
+        ];
     }
 
     /** @return array<string, mixed> */
