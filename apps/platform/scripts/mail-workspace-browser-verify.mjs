@@ -268,6 +268,16 @@ try {
                 0,
             );
             assert.equal(nativeRequests.length, 5);
+            await page.getByRole('button', { name: 'Switch to Inbox' }).click();
+            const reopenedInbox = page.getByRole('region', {
+                name: 'Native mail engine Inbox',
+            });
+            await reopenedInbox.getByText('Not loaded.').waitFor();
+            assert.equal(
+                await reopenedInbox.getByText('Synthetic native subject').count(),
+                0,
+            );
+            assert.equal(nativeRequests.length, 5);
             assert.equal(
                 await page
                     .getByRole('status', { name: 'Native preview identity' })
