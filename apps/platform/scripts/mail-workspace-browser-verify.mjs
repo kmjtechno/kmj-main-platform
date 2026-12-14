@@ -149,7 +149,9 @@ try {
                 desktopExpanded,
             );
             assert.equal(
-                await page.locator('.kmj-mail-metrics .kmj-mail-metric').count(),
+                await page
+                    .locator('.kmj-mail-metrics .kmj-mail-metric')
+                    .count(),
                 5,
             );
             assert.equal(
@@ -197,7 +199,9 @@ try {
                 fullPage: true,
             });
             if (!desktopExpanded) {
-                await ai.getByRole('button', { name: 'Open AI Assistant' }).click();
+                await ai
+                    .getByRole('button', { name: 'Open AI Assistant' })
+                    .click();
             }
             assert.equal(await ai.getAttribute('data-expanded'), 'true');
             assert.equal(
