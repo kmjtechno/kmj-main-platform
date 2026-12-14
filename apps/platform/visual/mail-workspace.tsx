@@ -50,6 +50,8 @@ const props: ComponentProps<typeof MailCenter> = {
     attachmentStorageReady: true,
     attachmentIntakeEnabled: true,
     externalInboundPilotConfigured: false,
+    jmapOwnerInboxEnabled:
+        new URLSearchParams(location.search).get('native') === '1',
     externalInbox:
         folder === 'inbox'
             ? { total: 0, unread: 0, matching: 0, items: [], selected: null }

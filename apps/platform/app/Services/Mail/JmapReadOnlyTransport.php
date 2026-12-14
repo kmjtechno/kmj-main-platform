@@ -47,10 +47,14 @@ final class JmapReadOnlyTransport
     }
 
     /** @return array{messages: list<array<string, mixed>>, missing: list<string>, position: int, total: int} */
-    public function inboxSummary(string $expectedUsername, #[\SensitiveParameter] string $token, int $position = 0): array
+    public function inboxSummary(string $expectedUsername, #[\SensitiveParameter] string $token, int $position = 0, string $folder = 'inbox'): array
     {
+        if (! in_array($folder, JmapInboxQuery::FOLDERS, true)) {
+            throw new UnexpectedValueException('Invalid KMJ mailbox folder.');
+        }
+
         $session = $this->inboxSession($expectedUsername, $token, $position);
-        $page = $this->queryInbox($session, $token, $position);
+        $page = $this->queryInbox($session, $token, $position, $folder);
         $summary = ['messages' => [], 'missing' => []];
         if ($page['ids'] !== []) {
             $account = (new JmapMailboxContract)->primaryMailAccount($session);
@@ -76,13 +80,13 @@ final class JmapReadOnlyTransport
      * @param  array<string, mixed>  $session
      * @return array{ids: list<string>, position: int, total: int}
      */
-    private function queryInbox(array $session, #[\SensitiveParameter] string $token, int $position): array
+    private function queryInbox(array $session, #[\SensitiveParameter] string $token, int $position, string $folder = 'inbox'): array
     {
         $contract = new JmapMailboxContract;
         $account = $contract->primaryMailAccount($session);
         $mailboxes = $this->request('POST', $account['apiUrl'], $token, $contract->mailboxGet($session));
         $query = new JmapInboxQuery;
-        $response = $this->request('POST', $account['apiUrl'], $token, $query->request($session, $mailboxes, $position));
+        $response = $this->request('POST', $account['apiUrl'], $token, $query->request($session, $mailboxes, $position, $folder));
 
         return $query->parse($session, $response, $position);
     }

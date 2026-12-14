@@ -20,6 +20,34 @@ final class JmapInboxQueryTest extends TestCase
         self::assertSame(40, $request['methodCalls'][0][1]['position']);
     }
 
+    public function test_selected_folder_role_resolves_only_authenticated_mailbox(): void
+    {
+        $request = (new JmapInboxQuery)->request($this->session(), $this->mailboxes(), 0, 'sent');
+        self::assertSame(['inMailbox' => 'sent1'], $request['methodCalls'][0][1]['filter']);
+        self::assertSame('a1', $request['methodCalls'][0][1]['accountId']);
+    }
+
+    public function test_unlisted_role_and_ambiguous_or_missing_folder_fail_closed(): void
+    {
+        $duplicate = $this->mailboxes();
+        $row = $duplicate['methodResponses'][0][1]['list'][1];
+        $row['id'] = 'sent2';
+        $duplicate['methodResponses'][0][1]['list'][] = $row;
+
+        foreach ([
+            [$this->mailboxes(), 'sent1'],
+            [$this->mailboxes(), 'archive'],
+            [$duplicate, 'sent'],
+        ] as [$response, $folder]) {
+            try {
+                (new JmapInboxQuery)->request($this->session(), $response, 0, $folder);
+                self::fail('Untrusted or ambiguous folder accepted.');
+            } catch (UnexpectedValueException) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
     public function test_missing_inbox_is_denied(): void
     {
         $response = $this->mailboxes();

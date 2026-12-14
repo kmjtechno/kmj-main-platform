@@ -121,6 +121,51 @@ try {
             await route.continue();
         });
         try {
+            const nativeRequests = [];
+            await page.route('**/operator/mail/jmap/inbox', async (route) => {
+                const input = route.request().postDataJSON();
+                nativeRequests.push(input);
+                await route.fulfill({
+                    json: {
+                        status: 'available',
+                        folder: input.folder,
+                        inbox: {
+                            messages: [],
+                            missing: [],
+                            position: input.position,
+                            total: 0,
+                        },
+                    },
+                });
+            });
+            for (const folder of ['inbox', 'sent']) {
+                await page.goto(
+                    new URL(
+                        '/mail-workspace.html?native=1&folder=' + folder,
+                        base,
+                    ).href,
+                    { waitUntil: 'networkidle' },
+                );
+                const label = folder === 'inbox' ? 'Inbox' : 'Sent';
+                const region = page.getByRole('region', {
+                    name: 'Native mail engine ' + label,
+                });
+                await region.getByText('Not loaded.').waitFor();
+                assert.equal(nativeRequests.length, folder === 'inbox' ? 0 : 1);
+                await region
+                    .getByRole('button', { name: 'Load latest' })
+                    .click();
+                await region.getByText('0 messages in ' + label).waitFor();
+                assert.deepEqual(nativeRequests.at(-1), {
+                    position: 0,
+                    folder,
+                });
+                assert.ok(
+                    (await page.evaluate(
+                        () => document.documentElement.scrollWidth - innerWidth,
+                    )) <= 1,
+                );
+            }
             await page.goto(new URL('/mail-workspace.html', base).href, {
                 waitUntil: 'networkidle',
             });

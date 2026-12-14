@@ -14,24 +14,26 @@ final class JmapInboxQuery
 {
     public const PAGE_SIZE = 40;
 
+    public const FOLDERS = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash'];
+
     /**
      * @param  array<string, mixed>  $session
      * @param  array<string, mixed>  $mailboxResponse
      * @return array{using: list<string>, methodCalls: list<array{string, array{accountId: string, filter: array{inMailbox: string}, sort: list<array{property: string, isAscending: bool}>, position: int, limit: int, calculateTotal: bool}, string}>}
      */
-    public function request(array $session, array $mailboxResponse, int $position = 0): array
+    public function request(array $session, array $mailboxResponse, int $position = 0, string $folder = 'inbox'): array
     {
-        if ($position < 0 || $position > 40000) {
+        if ($position < 0 || $position > 40000 || ! in_array($folder, self::FOLDERS, true)) {
             throw new UnexpectedValueException('Invalid KMJ Inbox position.');
         }
 
         $account = (new JmapMailboxContract)->primaryMailAccount($session);
-        $inboxes = array_values(array_filter(
+        $folders = array_values(array_filter(
             (new JmapMailboxResponse)->parse($session, $mailboxResponse),
-            static fn (array $mailbox): bool => $mailbox['role'] === 'inbox',
+            static fn (array $mailbox): bool => $mailbox['role'] === $folder,
         ));
-        if (count($inboxes) !== 1) {
-            throw new UnexpectedValueException('Unique KMJ Inbox unavailable.');
+        if (count($folders) !== 1) {
+            throw new UnexpectedValueException('Unique KMJ mailbox folder unavailable.');
         }
 
         return [
@@ -39,7 +41,7 @@ final class JmapInboxQuery
             'methodCalls' => [
                 ['Email/query', [
                     'accountId' => $account['accountId'],
-                    'filter' => ['inMailbox' => $inboxes[0]['id']],
+                    'filter' => ['inMailbox' => $folders[0]['id']],
                     'sort' => [['property' => 'receivedAt', 'isAscending' => false]],
                     'position' => $position,
                     'limit' => self::PAGE_SIZE,

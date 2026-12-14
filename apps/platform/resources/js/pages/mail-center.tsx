@@ -1229,8 +1229,13 @@ export default function MailCenter({
                                 )}
                                 {isOwner &&
                                     jmapOwnerInboxEnabled &&
-                                    folder === 'inbox' &&
-                                    view === 'mail' && <JmapOwnerInbox />}
+                                    folder !== 'starred' &&
+                                    view === 'mail' && (
+                                        <JmapOwnerInbox
+                                            key={folder}
+                                            folder={folder}
+                                        />
+                                    )}
                                 {folder === 'inbox' && externalInbox && (
                                     <section
                                         id="kmj-external-inbox"
