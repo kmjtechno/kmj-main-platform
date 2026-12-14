@@ -61,6 +61,15 @@ final class JmapReadOnlyTransport
             $metadata = new JmapInboxMetadata;
             $response = $this->request('POST', $account['apiUrl'], $token, $metadata->request($session, $page['ids']));
             $summary = $metadata->parse($session, $page['ids'], $response);
+            if ($folder === 'starred') {
+                // A keyword may be removed after Email/query. Do not display
+                // a stale Starred list from a newer Email/get snapshot.
+                foreach ($summary['messages'] as $message) {
+                    if (($message['isFlagged'] ?? null) !== true) {
+                        throw new UnexpectedValueException('Native Starred listing changed.');
+                    }
+                }
+            }
         }
 
         return $summary + ['position' => $page['position'], 'total' => $page['total']];
