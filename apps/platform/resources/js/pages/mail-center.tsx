@@ -1235,7 +1235,6 @@ export default function MailCenter({
                                 )}
                                 {isOwner &&
                                     jmapOwnerInboxEnabled &&
-                                    folder !== 'starred' &&
                                     view === 'mail' && (
                                         <JmapOwnerInbox
                                             key={page.url}
