@@ -42,13 +42,12 @@ final class JmapOwnerInboxController
         $preview = array_key_exists('preview_index', $input) || array_key_exists('expected_id', $input);
         $index = $input['preview_index'] ?? null;
         $expectedId = $input['expected_id'] ?? null;
-        if ($preview && (! is_int($index) || $index < 0 || $index >= JmapInboxQuery::PAGE_SIZE
-            || ! is_string($expectedId) || preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $expectedId) !== 1)) {
-            return response()->json(['status' => 'invalid_selection'], 422, $headers);
-        }
-
         try {
-            if ($preview && is_int($index) && is_string($expectedId)) {
+            if ($preview) {
+                if (! is_int($index) || $index < 0 || $index >= JmapInboxQuery::PAGE_SIZE
+                    || ! is_string($expectedId) || preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $expectedId) !== 1) {
+                    return response()->json(['status' => 'invalid_selection'], 422, $headers);
+                }
                 $message = $pilot->messagePreview($actor, $position, $folder, $index, $expectedId);
 
                 return response()->json(['status' => 'available', 'folder' => $folder, 'message' => $message], 200, $headers);
