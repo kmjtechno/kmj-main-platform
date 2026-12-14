@@ -65,7 +65,6 @@ export default function JmapOwnerInbox({
     const [errorFolder, setErrorFolder] = useState<NativeFolder | null>(null);
     const request = useRef<AbortController | null>(null);
     const label = folderLabels[folder];
-    // Never show a previous folder's private response after preserved navigation.
     // React preserves state across prop changes. Invalidate before commit,
     // including when an owner switches away and later returns to this folder.
     if (previousFolder !== folder) {
@@ -244,7 +243,10 @@ export default function JmapOwnerInbox({
                             <li key={message.id} className="py-3">
                                 <button
                                     type="button"
-                                    disabled={activeBusy || activePage.missing.length > 0}
+                                    disabled={
+                                        activeBusy ||
+                                        activePage.missing.length > 0
+                                    }
                                     onClick={() =>
                                         void load(activePage.position, {
                                             message,
