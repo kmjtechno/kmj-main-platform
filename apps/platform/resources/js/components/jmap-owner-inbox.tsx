@@ -60,24 +60,29 @@ export default function JmapOwnerInbox({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [pageFolder, setPageFolder] = useState<NativeFolder | null>(null);
-    const [pageGeneration, setPageGeneration] = useState<number | null>(null);
-    const generation = useRef(0);
+    const [previousFolder, setPreviousFolder] = useState(folder);
     const [busyFolder, setBusyFolder] = useState<NativeFolder | null>(null);
     const [errorFolder, setErrorFolder] = useState<NativeFolder | null>(null);
     const request = useRef<AbortController | null>(null);
     const label = folderLabels[folder];
     // Never show a previous folder's private response after preserved navigation.
-    const activePage =
-        pageFolder === folder && pageGeneration === generation.current
-            ? page
-            : null;
+    // React preserves state across prop changes. Invalidate before commit,
+    // including when an owner switches away and later returns to this folder.
+    if (previousFolder !== folder) {
+        setPreviousFolder(folder);
+        setPage(null);
+        setPageFolder(null);
+        setBusy(false);
+        setBusyFolder(null);
+        setError('');
+        setErrorFolder(null);
+    }
+    const activePage = pageFolder === folder ? page : null;
     const activeBusy = busyFolder === folder && busy;
     const activeError = errorFolder === folder ? error : '';
 
     useEffect(
         () => () => {
-            // Invalidate previously loaded bodies as well as in-flight responses.
-            generation.current += 1;
             request.current?.abort();
             request.current = null;
             onPreview(null);
@@ -91,7 +96,6 @@ export default function JmapOwnerInbox({
     ) {
         if (request.current) return;
         const controller = new AbortController();
-        const requestGeneration = generation.current;
         request.current = controller;
         setBusyFolder(folder);
         setBusy(true);
@@ -183,12 +187,8 @@ export default function JmapOwnerInbox({
             ) {
                 throw new Error('Invalid inbox response');
             }
-            if (
-                !controller.signal.aborted &&
-                requestGeneration === generation.current
-            ) {
+            if (!controller.signal.aborted) {
                 setPageFolder(folder);
-                setPageGeneration(requestGeneration);
                 setPage(result.inbox);
             }
         } catch {
