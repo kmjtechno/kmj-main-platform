@@ -26,6 +26,7 @@ type AiResponse = {
 
 type Props = {
     base: string;
+    defaultDesktopExpanded?: boolean;
     selectedMessageId: number | null;
     onUseCompose: (subject: string, body: string) => void;
     onUseReply: (body: string) => void;
@@ -43,6 +44,7 @@ const actions: {
 
 export default function MailAiCopilot({
     base,
+    defaultDesktopExpanded = false,
     selectedMessageId,
     onUseCompose,
     onUseReply,
@@ -82,6 +84,12 @@ export default function MailAiCopilot({
                 setExpanded(true);
             }
         };
+        if (
+            defaultDesktopExpanded &&
+            window.matchMedia('(min-width: 1351px)').matches
+        ) {
+            setExpanded(true);
+        }
         openFromHash();
         window.addEventListener('hashchange', openFromHash);
         document.addEventListener('click', openFromLink);
@@ -89,7 +97,7 @@ export default function MailAiCopilot({
             window.removeEventListener('hashchange', openFromHash);
             document.removeEventListener('click', openFromLink);
         };
-    }, []);
+    }, [defaultDesktopExpanded]);
 
     const selectMode = (next: MailAiMode) => {
         setMode(next);
