@@ -130,7 +130,7 @@ final class JmapOwnerInboxEndpointTest extends TestCase
             $this->jmapSessionResponse(),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1}],"notFound":[]},"mailboxes"]]}'),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":["e1"],"total":1},"inbox-query"]]}'),
-            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s1","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Synthetic message","from":[{"name":"Sender","email":"sender@example.test"}],"keywords":{},"hasAttachment":false,"bodyValues":{"hidden":{"value":"not exposed"}}}],"notFound":[]},"inbox-metadata"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s1","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Synthetic message","from":[{"name":"Sender","email":"sender@example.test"}],"keywords":{},"mailboxIds":{"inbox1":true},"hasAttachment":false,"bodyValues":{"hidden":{"value":"not exposed"}}}],"notFound":[]},"inbox-metadata"]]}'),
         ]);
 
         $response = $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
@@ -180,7 +180,7 @@ final class JmapOwnerInboxEndpointTest extends TestCase
             $this->jmapSessionResponse(),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Mailbox/get",{"accountId":"a1","state":"s1","list":[{"id":"inbox1","name":"Inbox","parentId":null,"role":"inbox","sortOrder":0,"totalEmails":1,"unreadEmails":1}],"notFound":[]},"mailboxes"]]}'),
             new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/query",{"accountId":"a1","queryState":"q1","position":0,"ids":["e1"],"total":1},"inbox-query"]]}'),
-            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s2","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Stale starred message","from":[],"keywords":{},"hasAttachment":false}],"notFound":[]},"inbox-metadata"]]}'),
+            new Response(200, ['Content-Type' => 'application/json'], '{"methodResponses":[["Email/get",{"accountId":"a1","state":"s2","list":[{"id":"e1","threadId":"t1","receivedAt":"2026-11-25T12:00:00Z","subject":"Stale starred message","from":[],"keywords":{},"mailboxIds":{"inbox1":true},"hasAttachment":false}],"notFound":[]},"inbox-metadata"]]}'),
         ]);
 
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
