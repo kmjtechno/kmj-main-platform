@@ -1295,11 +1295,11 @@
 .kmj-mail-approved-shell .kmj-mail-globe-k {
     position: absolute;
     z-index: 1;
-    top: 15%;
-    left: 37%;
+    top: 0;
+    left: 41%;
     pointer-events: none;
     color: #ef2855;
-    font-size: clamp(76px, 10vw, 144px);
+    font-size: clamp(75px, 8vw, 115px);
     font-weight: 900;
     font-style: italic;
     line-height: 1;
