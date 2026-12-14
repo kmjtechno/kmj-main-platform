@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Mail;
+
+use UnexpectedValueException;
+
+/**
+ * Read-only native message preview. Callers must re-query the current
+ * authenticated folder and select an exact server-returned ID before use.
+ * Never return HTML, blob URLs, attachment contents or provider credentials.
+ */
+final class JmapPlainMessage
+{
+    private const MAX_BYTES = 32768;
+
+    /**
+     * @param  array<string, mixed>  $session
+     * @return array<string, mixed>
+     */
+    public function request(array $session, string $id): array
+    {
+        $this->identifier($id);
+        $account = (new JmapMailboxContract)->primaryMailAccount($session);
+
+        return [
+            'using' => ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
+            'methodCalls' => [
+                ['Email/get', [
+                    'accountId' => $account['accountId'],
+                    'ids' => [$id],
+                    'properties' => ['id', 'mailboxIds', 'textBody', 'bodyValues'],
+                    'bodyProperties' => ['partId', 'type'],
+                    'fetchTextBodyValues' => true,
+                    'fetchHTMLBodyValues' => false,
+                    'fetchAllBodyValues' => false,
+                    'maxBodyValueBytes' => self::MAX_BYTES,
+                ], 'plain-preview'],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $session
+     * @param  array<string, mixed>  $response
+     * @return array{id: string, text: ?string, truncated: bool}
+     */
+    public function parse(array $session, string $id, string $mailboxId, array $response): array
+    {
+        $this->identifier($id);
+        $this->identifier($mailboxId);
+        $account = (new JmapMailboxContract)->primaryMailAccount($session);
+        $calls = $response['methodResponses'] ?? null;
+        if (! is_array($calls) || ! array_is_list($calls) || count($calls) !== 1) {
+            throw new UnexpectedValueException('Invalid native message preview.');
+        }
+        $call = $calls[0];
+        if (! is_array($call) || ! array_is_list($call) || count($call) !== 3
+            || $call[0] !== 'Email/get' || $call[2] !== 'plain-preview' || ! is_array($call[1])) {
+            throw new UnexpectedValueException('Invalid native message preview.');
+        }
+        $data = $call[1];
+        $list = $data['list'] ?? null;
+        if (($data['accountId'] ?? null) !== $account['accountId']
+            || ! is_string($data['state'] ?? null)
+            || ($data['notFound'] ?? null) !== []
+            || ! is_array($list) || ! array_is_list($list) || count($list) !== 1
+            || ! is_array($list[0])) {
+            throw new UnexpectedValueException('Native message changed or unavailable.');
+        }
+
+        $entry = $list[0];
+        $memberships = $entry['mailboxIds'] ?? null;
+        $parts = $entry['textBody'] ?? null;
+        $values = $entry['bodyValues'] ?? null;
+        if (($entry['id'] ?? null) !== $id || ! is_array($memberships)
+            || ($memberships[$mailboxId] ?? null) !== true
+            || ! is_array($parts) || ! array_is_list($parts) || count($parts) > 32
+            || ! is_array($values) || count($values) > 32) {
+            throw new UnexpectedValueException('Native message changed or unavailable.');
+        }
+
+        $text = '';
+        $truncated = false;
+        $seen = [];
+        foreach ($parts as $part) {
+            if (! is_array($part) || ! is_string($part['type'] ?? null)) {
+                throw new UnexpectedValueException('Invalid native body part.');
+            }
+            if ($part['type'] !== 'text/plain') {
+                continue;
+            }
+            $partId = $part['partId'] ?? null;
+            $this->identifier($partId);
+            if (in_array($partId, $seen, true)) {
+                throw new UnexpectedValueException('Duplicate native body part.');
+            }
+            $seen[] = $partId;
+            $body = $values[$partId] ?? null;
+            if (! is_array($body) || ! is_string($body['value'] ?? null)
+                || ! is_bool($body['isTruncated'] ?? null)
+                || ($body['isEncodingProblem'] ?? null) !== false
+                || strlen($body['value']) > self::MAX_BYTES
+                || preg_match('//u', $body['value']) !== 1
+                || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $body['value']) === 1) {
+                throw new UnexpectedValueException('Invalid native body value.');
+            }
+            $next = $text.($text === '' ? '' : "\n\n").$body['value'];
+            if (strlen($next) > self::MAX_BYTES) {
+                $truncated = true;
+
+                break;
+            }
+            $text = $next;
+            $truncated = $truncated || $body['isTruncated'];
+        }
+
+        return ['id' => $id, 'text' => $seen === [] ? null : $text, 'truncated' => $truncated];
+    }
+
+    private function identifier(mixed $id): void
+    {
+        if (! is_string($id) || preg_match('/\A[A-Za-z0-9_.-]{1,128}\z/D', $id) !== 1) {
+            throw new UnexpectedValueException('Invalid native preview identifier.');
+        }
+    }
+}
