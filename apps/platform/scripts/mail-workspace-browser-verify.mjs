@@ -284,6 +284,62 @@ try {
                     .textContent(),
                 'No preview',
             );
+            if (width === 1648) {
+                // A late HTTP response must not repaint a folder we left.
+                let signalStarted;
+                const requestStarted = new Promise((resolve) => {
+                    signalStarted = resolve;
+                });
+                const lateHandler = async (route) => {
+                    const input = route.request().postDataJSON();
+                    if (input.folder !== 'inbox') {
+                        await route.fallback();
+                        return;
+                    }
+                    signalStarted();
+                    await new Promise((resolve) => setTimeout(resolve, 120));
+                    try {
+                        await route.fulfill({
+                            json: {
+                                status: 'available',
+                                folder: 'inbox',
+                                inbox: {
+                                    messages: [{
+                                        id: 'stale-native-e2',
+                                        subject: 'Cross-folder private result',
+                                        from: [],
+                                        receivedAt: '2026-12-14T00:00:00Z',
+                                        isRead: false,
+                                        isFlagged: false,
+                                        hasAttachment: false,
+                                    }],
+                                    missing: [],
+                                    position: 0,
+                                    total: 1,
+                                },
+                            },
+                        });
+                    } catch {
+                        // Expected if AbortController cancelled this fetch.
+                    }
+                };
+                await page.route('**/operator/mail/jmap/inbox', lateHandler);
+                await reopenedInbox
+                    .getByRole('button', { name: 'Load latest' })
+                    .click();
+                await requestStarted;
+                await page.getByRole('button', { name: 'Switch to Sent' }).click();
+                const afterAbort = page.getByRole('region', {
+                    name: 'Native mail engine Sent',
+                });
+                await afterAbort.getByText('Not loaded.').waitFor();
+                await new Promise((resolve) => setTimeout(resolve, 150));
+                assert.equal(
+                    await afterAbort.getByText('Cross-folder private result').count(),
+                    0,
+                );
+                await page.unroute('**/operator/mail/jmap/inbox', lateHandler);
+            }
             await page.goto(new URL('/mail-workspace.html', base).href, {
                 waitUntil: 'networkidle',
             });
