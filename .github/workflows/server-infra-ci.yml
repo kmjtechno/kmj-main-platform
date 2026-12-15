@@ -37,7 +37,9 @@ jobs:
           python3 -B -m unittest tests.test_native_stage_acme_vhost_contract
 
       - name: Backup manifest capacity fixtures
-        run: python3 -B scripts/test_prepare_kmj_v3_manifest_capacity_20261215.py -v
+        run: |
+          python3 -B scripts/test_prepare_kmj_v3_manifest_capacity_20261215.py -v
+          python3 -B scripts/test_install_kmj_v3_manifest_capacity_20261215.py -v
 
       - name: Locked server invariants
         run: |
