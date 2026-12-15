@@ -150,12 +150,24 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 $sameScope = $existing->getAttribute('organization_id') === $validated['organization_id']
                     && $existing->getAttribute('product_id') === $validated['product_id']
                     && $existing->getAttribute('requester_user_id') === $user->id;
-                $payload = $sameScope ? CommercialLedgerEntry::query()
+                $requests = $sameScope ? CommercialLedgerEntry::query()
                     ->where('order_id', $existing->getKey())
-                    ->where('organization_id', $validated['organization_id'])
                     ->where('event_type', 'commerce.order.requested')
-                    ->first()?->getAttribute('payload') : null;
-                $selection = is_array($payload) ? ($payload['plan_selection'] ?? null) : null;
+                    ->limit(2)->get() : collect();
+                $entry = $requests->first();
+                $payload = $entry?->getAttribute('payload');
+
+                if ($requests->count() !== 1 || $entry === null
+                    || $entry->getAttribute('organization_id') !== $validated['organization_id']
+                    || $entry->getAttribute('actor_user_id') !== $user->id
+                    || ! is_array($payload)
+                    || ($payload['product_id'] ?? null) !== $validated['product_id']
+                    || ($payload['status'] ?? null) !== 'requested'
+                    || (array_key_exists('plan_selection', $payload) && ! is_array($payload['plan_selection']))) {
+                    throw ValidationException::withMessages(['idempotency_key' => 'This request key was already used for different order details.']);
+                }
+
+                $selection = $payload['plan_selection'] ?? null;
                 $sameSelection = isset($validated['plan_name'])
                     ? is_array($selection)
                         && ($selection['plan_name'] ?? null) === $validated['plan_name']
@@ -163,7 +175,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                         && ($selection['units'] ?? null) === (int) $validated['units']
                     : $selection === null;
 
-                if (! $sameScope || ! is_array($payload) || ! $sameSelection) {
+                if (! $sameSelection) {
                     throw ValidationException::withMessages(['idempotency_key' => 'This request key was already used for different order details.']);
                 }
 
