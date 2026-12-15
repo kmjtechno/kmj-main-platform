@@ -103,6 +103,33 @@ final class CodeBridgeDeviceEnrollmentTest extends TestCase
         app(CodeBridgeDeviceEnrollmentService::class)->enroll($license, $activation2, 'tenant-a', 'device-b', time());
     }
 
+    public function test_enrollment_rejects_foreign_or_disabled_product_policy(): void
+    {
+        [$license, $activation] = $this->fixture(2);
+        $product = DB::table('products')->where('slug', 'codebridge')->value('id');
+        foreach ([
+            ['slug' => 'kmj-unrelated', 'licensing_enabled' => true],
+            ['slug' => 'codebridge', 'licensing_enabled' => false],
+            ['slug' => 'codebridge', 'licensing_enabled' => true, 'status' => 'sandbox'],
+        ] as $change) {
+            DB::table('products')->where('id', $product)->update($change);
+            try {
+                app(CodeBridgeDeviceEnrollmentService::class)->enroll($license, $activation, 'tenant-a', 'device-a', time());
+                self::fail('Unbound product policy must not enroll a device.');
+            } catch (\DomainException $error) {
+                self::assertSame('CODEBRIDGE_POLICY_UNAVAILABLE', $error->getMessage());
+            }
+            $this->assertDatabaseCount('codebridge_device_credentials', 0);
+            $this->assertDatabaseMissing('kslp_license_events', ['action' => 'codebridge_device_enrolled']);
+        }
+
+        DB::table('products')->where('id', $product)->update([
+            'slug' => 'kmj-codebridge', 'licensing_enabled' => true, 'status' => 'sandbox',
+        ]);
+        app(CodeBridgeDeviceEnrollmentService::class)->enroll($license, $activation, 'tenant-a', 'device-a', time());
+        $this->assertDatabaseCount('codebridge_device_credentials', 1);
+    }
+
     /** @return array{string,string} */
     private function fixture(int $devices): array
     {
