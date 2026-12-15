@@ -131,3 +131,22 @@ device possesses the matching token, the live HTTP endpoint can renew,
 the signature verifies on P520, or the agent's effective concurrency changed.
 The signer, protected release and native Windows acceptance remain separate
 mandatory gates.
+
+## Product-bound policy admission (source candidate)
+
+Renewal and enrollment must resolve the active plan through its parent
+licensing-enabled CodeBridge product. The canonical `kmj-codebridge`
+product may be sandbox or active; the existing active legacy `codebridge`
+slug is supported only for non-owner plans. The internal owner plan must
+belong to the canonical product and retain its internal pricing model.
+A matching plan code on an unrelated or disabled product is not authority.
+
+Before deploying this change, independently check the existing product/plan
+bindings and the isolated renewal broker's least-privilege database role.
+The query requires reads of plan code, status, product ID, pricing model,
+features and limits, and product ID, slug, status and licensing-enabled
+flag. Missing read permission or a mismatched legacy binding blocks release;
+do not grant broad database access or rewrite production product records
+to make a candidate pass. Validate signed owner and non-owner renewals
+and denied foreign-product cases against the reviewed staging contract.
+This source change grants no privileges or commercial activation.
