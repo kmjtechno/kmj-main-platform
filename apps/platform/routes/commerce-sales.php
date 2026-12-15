@@ -150,10 +150,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
                 $sameScope = $existing->getAttribute('organization_id') === $validated['organization_id']
                     && $existing->getAttribute('product_id') === $validated['product_id']
                     && $existing->getAttribute('requester_user_id') === $user->id;
-                $requests = $sameScope ? CommercialLedgerEntry::query()
+                if (! $sameScope) {
+                    throw ValidationException::withMessages(['idempotency_key' => 'This request key was already used for different order details.']);
+                }
+
+                $requests = CommercialLedgerEntry::query()
                     ->where('order_id', $existing->getKey())
                     ->where('event_type', 'commerce.order.requested')
-                    ->limit(2)->get() : collect();
+                    ->limit(2)->get();
                 $entry = $requests->first();
                 $payload = $entry?->getAttribute('payload');
 
