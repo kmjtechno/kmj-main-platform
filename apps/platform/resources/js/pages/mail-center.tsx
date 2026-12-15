@@ -699,7 +699,9 @@ export default function MailCenter({
                     className="kmj-mail-hero"
                     aria-label="KMJ Mail Enterprise"
                 >
-                    <div className="kmj-mail-globe" aria-hidden="true" />
+                    <div className="kmj-mail-globe" aria-hidden="true">
+                        <span className="kmj-mail-globe-k">K</span>
+                    </div>
                     <div className="kmj-mail-hero-top">
                         <div className="kmj-mail-hero-brand">
                             <div className="kmj-mail-hero-icon">
@@ -752,7 +754,9 @@ export default function MailCenter({
                             <div>
                                 <small>Total Messages</small>
                                 <strong>
-                                    {mailMetrics.total_messages.toLocaleString()}
+                                    {mailMetrics.total_messages.toLocaleString(
+                                        INDIA_DISPLAY_LOCALE,
+                                    )}
                                 </strong>
                             </div>
                         </div>
@@ -772,6 +776,7 @@ export default function MailCenter({
                                             INDIA_DISPLAY_LOCALE,
                                         )}
                                 </strong>
+                                <em>Authorized directory entries</em>
                             </div>
                         </div>
                         <div className="kmj-mail-metric">
