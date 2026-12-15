@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceCredentialService;
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceEnrollmentService;
+use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -116,7 +117,7 @@ final class CodeBridgeDeviceEnrollmentTest extends TestCase
             try {
                 app(CodeBridgeDeviceEnrollmentService::class)->enroll($license, $activation, 'tenant-a', 'device-a', time());
                 self::fail('Unbound product policy must not enroll a device.');
-            } catch (\DomainException $error) {
+            } catch (DomainException $error) {
                 self::assertSame('CODEBRIDGE_POLICY_UNAVAILABLE', $error->getMessage());
             }
             $this->assertDatabaseCount('codebridge_device_credentials', 0);
