@@ -14,12 +14,12 @@ final class JmapInboxQuery
 {
     public const PAGE_SIZE = 40;
 
-    public const FOLDERS = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash'];
+    public const FOLDERS = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash', 'starred'];
 
     /**
      * @param  array<string, mixed>  $session
      * @param  array<string, mixed>  $mailboxResponse
-     * @return array{using: list<string>, methodCalls: list<array{string, array{accountId: string, filter: array{inMailbox: string}, sort: list<array{property: string, isAscending: bool}>, position: int, limit: int, calculateTotal: bool}, string}>}
+     * @return array<string, mixed>
      */
     public function request(array $session, array $mailboxResponse, int $position = 0, string $folder = 'inbox'): array
     {
@@ -28,12 +28,20 @@ final class JmapInboxQuery
         }
 
         $account = (new JmapMailboxContract)->primaryMailAccount($session);
-        $folders = array_values(array_filter(
-            (new JmapMailboxResponse)->parse($session, $mailboxResponse),
-            static fn (array $mailbox): bool => $mailbox['role'] === $folder,
-        ));
-        if (count($folders) !== 1) {
-            throw new UnexpectedValueException('Unique KMJ mailbox folder unavailable.');
+        $validatedMailboxes = (new JmapMailboxResponse)->parse($session, $mailboxResponse);
+        if ($folder === 'starred') {
+            // JMAP Starred is the server-owned $flagged keyword, not a mailbox
+            // role and never a browser-supplied message identifier.
+            $filter = ['hasKeyword' => '$flagged'];
+        } else {
+            $folders = array_values(array_filter(
+                $validatedMailboxes,
+                static fn (array $mailbox): bool => $mailbox['role'] === $folder,
+            ));
+            if (count($folders) !== 1) {
+                throw new UnexpectedValueException('Unique KMJ mailbox folder unavailable.');
+            }
+            $filter = ['inMailbox' => $folders[0]['id']];
         }
 
         return [
@@ -41,7 +49,7 @@ final class JmapInboxQuery
             'methodCalls' => [
                 ['Email/query', [
                     'accountId' => $account['accountId'],
-                    'filter' => ['inMailbox' => $folders[0]['id']],
+                    'filter' => $filter,
                     'sort' => [['property' => 'receivedAt', 'isAscending' => false]],
                     'position' => $position,
                     'limit' => self::PAGE_SIZE,

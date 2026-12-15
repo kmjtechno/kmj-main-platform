@@ -25,11 +25,11 @@ final class JmapOwnerInboxController
             return response()->json(['status' => 'unavailable'], 403, $headers);
         }
 
-        // Only a bounded page position and fixed semantic folder role are accepted.
-        // The authenticated server response determines the actual mailbox ID.
+        // Preview selection is a bounded page index and stale-selection witness.
+        // The authenticated server query determines the actual message and mailbox IDs.
         $input = $request->except('_token');
         $position = array_key_exists('position', $input) ? $input['position'] : 0;
-        if (array_diff(array_keys($input), ['position', 'folder']) !== []
+        if (array_diff(array_keys($input), ['position', 'folder', 'preview_index', 'expected_id']) !== []
             || ! is_int($position) || $position < 0 || $position > 40000) {
             return response()->json(['status' => 'invalid_position'], 422, $headers);
         }
@@ -39,7 +39,20 @@ final class JmapOwnerInboxController
             return response()->json(['status' => 'invalid_folder'], 422, $headers);
         }
 
+        $preview = array_key_exists('preview_index', $input) || array_key_exists('expected_id', $input);
+        $index = $input['preview_index'] ?? null;
+        $expectedId = $input['expected_id'] ?? null;
         try {
+            if ($preview) {
+                if (! is_int($index) || $index < 0 || $index >= JmapInboxQuery::PAGE_SIZE
+                    || ! is_string($expectedId) || preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $expectedId) !== 1) {
+                    return response()->json(['status' => 'invalid_selection'], 422, $headers);
+                }
+                $message = $pilot->messagePreview($actor, $position, $folder, $index, $expectedId);
+
+                return response()->json(['status' => 'available', 'folder' => $folder, 'message' => $message], 200, $headers);
+            }
+
             $summary = $pilot->inboxSummary($actor, $position, $folder);
         } catch (RuntimeException) {
             // Never log or return the underlying provider response or credential.

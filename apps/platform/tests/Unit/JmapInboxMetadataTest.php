@@ -17,7 +17,7 @@ final class JmapInboxMetadataTest extends TestCase
         self::assertSame('Email/get', $call[0]);
         self::assertSame('a1', $call[1]['accountId']);
         self::assertSame(['e1', 'e2'], $call[1]['ids']);
-        self::assertSame(['id', 'threadId', 'receivedAt', 'subject', 'from', 'keywords', 'hasAttachment'], $call[1]['properties']);
+        self::assertSame(['id', 'threadId', 'receivedAt', 'subject', 'from', 'keywords', 'hasAttachment', 'mailboxIds'], $call[1]['properties']);
     }
 
     public function test_response_preserves_query_order_and_explicit_missing(): void
@@ -56,6 +56,27 @@ final class JmapInboxMetadataTest extends TestCase
         }
     }
 
+    public function test_mailbox_membership_is_current_and_not_returned_to_browser(): void
+    {
+        $metadata = new JmapInboxMetadata;
+        $ok = $metadata->parse($this->session(), ['e1'], $this->response([$this->entry('e1')]), 'inbox1');
+        self::assertArrayNotHasKey('mailboxIds', $ok['messages'][0]);
+
+        foreach ([
+            $this->entry('e1', ['mailboxIds' => ['sent1' => true]]),
+            $this->entry('e1', ['mailboxIds' => []]),
+            $this->entry('e1', ['mailboxIds' => ['inbox1' => false]]),
+            $this->entry('e1', ['mailboxIds' => ['foreign/unsafe' => true]]),
+        ] as $entry) {
+            try {
+                $metadata->parse($this->session(), ['e1'], $this->response([$entry]), 'inbox1');
+                self::fail('Moved, unfiled or invalid mailbox membership accepted.');
+            } catch (UnexpectedValueException) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
     public function test_duplicate_request_ids_are_denied(): void
     {
         $this->expectException(UnexpectedValueException::class);
@@ -83,6 +104,7 @@ final class JmapInboxMetadataTest extends TestCase
             'subject' => 'Test message',
             'from' => [['name' => 'Test sender', 'email' => 'sender@example.test']],
             'keywords' => ['$seen' => true],
+            'mailboxIds' => ['inbox1' => true],
             'hasAttachment' => false,
             'htmlBody' => ['unrequested'],
         ], $overrides);

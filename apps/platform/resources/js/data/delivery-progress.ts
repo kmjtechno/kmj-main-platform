@@ -10,6 +10,30 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-locked-globe-directory-parity-20261214',
+        title: 'KMJ Mail: locked globe identity and truthful team metric',
+        state: 'active',
+        detail: 'SOURCE ONLY: restore the owner-approved K motif inside the red dotted globe without changing the real KMJ logo. Team recipients metric explicitly identifies the authorized limited directory entries, not an invented organization-wide population. Existing data, AI consent, mailbox access, and public delivery gates are unchanged.',
+        evidence:
+            'Static and synthetic browser regressions added. Exact-head CI, independent review, owner visual comparison and protected deployment remain required. No fictional quota, mail count, provider connection or rendered AI content.',
+    },
+    {
+        id: 'mail-native-starred-query-20261214',
+        title: 'KMJ Mail: authenticated native Starred readback',
+        state: 'active',
+        detail: 'SOURCE ONLY: existing Starred folder uses the fixed JMAP $flagged query across the authenticated personal account. Server-only message selection, live flagged keyword and nonempty mailbox membership are revalidated on plain-text preview; unflagged results fail closed. No native star mutations, external send, HTML or attachment fetch.',
+        evidence:
+            'Dependent source branch adds allowlist, query, same-account preview and negative unit/browser coverage. Independent review, exact-head combined CI and live authenticated host readback are required.',
+    },
+    {
+        id: 'mail-native-plain-preview-20261214',
+        title: 'KMJ Mail: bounded native message preview',
+        state: 'active',
+        detail: 'SOURCE ONLY: owner-confirmed preview re-queries the current authenticated folder and verifies the selected page index, exact message identity and current membership. Only bounded plain text is returned; HTML, attachments, provider credentials and native writes are excluded.',
+        evidence:
+            'Unit and endpoint regressions cover foreign accounts, moved messages, stale selection and safe text projection. The existing reading pane now renders explicit native previews as text; synthetic browser coverage checks remote markup remains inert. Exact-head CI, review and real native acceptance remain required.',
+    },
+    {
         id: 'mail-native-folder-readback-20261214',
         title: 'KMJ Mail: account-bound native folder readback',
         state: 'active',
