@@ -108,6 +108,7 @@ final class CommercialOrderService
                 'tax_minor' => $taxMinor,
                 'total_minor' => $subtotalMinor + $taxMinor,
             ];
+            $request = $this->requireRequestPayload($order);
             $existing = $this->ledgerPayload($order, 'commerce.order.quote_approved');
             if ($existing !== null) {
                 if ($existing !== $quote) {
@@ -117,7 +118,6 @@ final class CommercialOrderService
                 return $order;
             }
 
-            $request = $this->ledgerPayload($order, 'commerce.order.requested');
             $selection = $request['plan_selection'] ?? null;
             if (is_array($selection) && (($selection['currency'] ?? null) !== 'INR' || ($selection['subtotal_minor'] ?? null) !== $subtotalMinor)) {
                 throw new DomainException('Quote subtotal must match the server-recorded published plan.');
@@ -132,13 +132,43 @@ final class CommercialOrderService
     /** @return array<string, mixed>|null */
     private function ledgerPayload(CommercialOrder $order, string $eventType): ?array
     {
-        $payload = CommercialLedgerEntry::query()
+        $entries = CommercialLedgerEntry::query()
             ->where('order_id', $order->getKey())
-            ->where('organization_id', $order->getAttribute('organization_id'))
             ->where('event_type', $eventType)
-            ->first()?->getAttribute('payload');
+            ->limit(2)->get();
 
-        return is_array($payload) ? $payload : null;
+        if ($entries->isEmpty()) {
+            return null;
+        }
+
+        $entry = $entries->first();
+        $payload = $entry?->getAttribute('payload');
+        if ($entries->count() !== 1 || $entry === null
+            || $entry->getAttribute('organization_id') !== $order->organization_id
+            || ! is_array($payload)) {
+            throw new DomainException('Commercial ledger evidence requires review.');
+        }
+
+        if (in_array($eventType, ['commerce.order.requested', 'commerce.order.quote_accepted'], true)
+            && $entry->getAttribute('actor_user_id') !== $order->requester_user_id) {
+            throw new DomainException('Commercial ledger evidence requires review.');
+        }
+
+        return $payload;
+    }
+
+    /** @return array<string, mixed> */
+    private function requireRequestPayload(CommercialOrder $order): array
+    {
+        $request = $this->ledgerPayload($order, 'commerce.order.requested');
+        if ($request === null
+            || ($request['product_id'] ?? null) !== $order->product_id
+            || ($request['status'] ?? null) !== 'requested'
+            || (array_key_exists('plan_selection', $request) && ! is_array($request['plan_selection']))) {
+            throw new DomainException('Original commercial order request evidence requires review.');
+        }
+
+        return $request;
     }
 
     public function confirm(
@@ -168,8 +198,8 @@ final class CommercialOrderService
                 throw new DomainException('Only a requested commercial order can be confirmed.');
             }
 
+            $request = $this->requireRequestPayload($order);
             $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
-            $request = $this->ledgerPayload($order, 'commerce.order.requested');
             if (is_array($request['plan_selection'] ?? null) && $quote === null) {
                 throw new DomainException('Approve the final order quote before confirming a published plan payment.');
             }
@@ -179,14 +209,8 @@ final class CommercialOrderService
             }
 
             if ($quote !== null) {
-                $acceptance = CommercialLedgerEntry::query()
-                    ->where('order_id', $order->getKey())
-                    ->where('organization_id', $order->organization_id)
-                    ->where('event_type', 'commerce.order.quote_accepted')
-                    ->first();
-                if ($acceptance === null
-                    || $acceptance->getAttribute('payload') !== $quote
-                    || $acceptance->getAttribute('actor_user_id') !== $order->requester_user_id) {
+                $acceptance = $this->ledgerPayload($order, 'commerce.order.quote_accepted');
+                if ($acceptance !== $quote) {
                     throw new DomainException('The requester must accept the exact approved quote before payment confirmation.');
                 }
             }
@@ -229,6 +253,7 @@ final class CommercialOrderService
                 throw new DomainException('Only the requester may accept a quote for a requested order.');
             }
 
+            $this->requireRequestPayload($order);
             $quote = $this->ledgerPayload($order, 'commerce.order.quote_approved');
             if ($quote === null || ($quote['currency'] ?? null) !== 'INR' || ($quote['total_minor'] ?? null) !== $expectedTotalMinor) {
                 throw new DomainException('The approved quote is unavailable or does not match the accepted total.');

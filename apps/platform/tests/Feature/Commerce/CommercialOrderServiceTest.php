@@ -7,6 +7,7 @@ use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Commerce\Models\CommercialLedgerEntry;
 use KMJ\MainPlatform\Commerce\Services\CommercialOrderService;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCreator;
 use Tests\TestCase;
@@ -169,6 +170,88 @@ final class CommercialOrderServiceTest extends TestCase
             125000,
             'manual-receipt-unique-001',
         );
+    }
+
+    public function test_quote_and_confirmation_reject_ambiguous_or_missing_request_evidence(): void
+    {
+        $requester = User::factory()->create();
+        $operator = User::factory()->create();
+        $organization = app(OrganizationCreator::class)->create('Ledger Evidence Guard', $requester->id);
+        $product = Product::query()->create([
+            'slug' => 'ledger-evidence-guard',
+            'name' => 'Ledger Evidence Guard Product',
+            'status' => 'preview',
+        ]);
+        $orders = app(CommercialOrderService::class);
+
+        foreach (['missing', 'duplicate', 'wrong-actor', 'null-plan'] as $case) {
+            $order = $orders->request($organization->getKey(), $product->getKey(), $requester->id, 'request:evidence:'.$case);
+            $entry = CommercialLedgerEntry::query()->where('order_id', $order->getKey())->sole();
+
+            if ($case === 'missing') {
+                $entry->delete();
+            } elseif ($case === 'duplicate') {
+                $entry->replicate()->save();
+            } elseif ($case === 'wrong-actor') {
+                $entry->forceFill(['actor_user_id' => $operator->id])->save();
+            } else {
+                $entry->forceFill(['payload' => [...$entry->getAttribute('payload'), 'plan_selection' => null]])->save();
+            }
+
+            $operations = [
+                fn () => $orders->approveQuote($order->getKey(), $operator->id, 10000, 1800),
+                fn () => $orders->confirm($order->getKey(), $operator->id, 'INR', 11800, 'evidence-'.$case),
+            ];
+            foreach ($operations as $operation) {
+                try {
+                    $operation();
+                    self::fail('Ambiguous request evidence must be rejected.');
+                } catch (DomainException $exception) {
+                    self::assertStringContainsString('requires review', $exception->getMessage());
+                }
+            }
+
+            self::assertSame('requested', $order->refresh()->status);
+            self::assertNull($order->amount_minor);
+        }
+
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseMissing('commerce_ledger', ['event_type' => 'commerce.order.quote_approved']);
+        $this->assertDatabaseMissing('commerce_ledger', ['event_type' => 'commerce.order.confirmed']);
+    }
+
+    public function test_duplicate_quote_and_acceptance_evidence_cannot_authorize_payment(): void
+    {
+        $requester = User::factory()->create();
+        $operator = User::factory()->create();
+        $organization = app(OrganizationCreator::class)->create('Quote Evidence Guard', $requester->id);
+        $product = Product::query()->create([
+            'slug' => 'quote-evidence-guard',
+            'name' => 'Quote Evidence Guard Product',
+            'status' => 'preview',
+        ]);
+        $orders = app(CommercialOrderService::class);
+
+        foreach (['commerce.order.quote_approved', 'commerce.order.quote_accepted'] as $event) {
+            $order = $orders->request($organization->getKey(), $product->getKey(), $requester->id, 'request:evidence:'.$event);
+            $orders->approveQuote($order->getKey(), $operator->id, 10000, 1800);
+            $orders->acceptQuote($order->getKey(), $requester->id, 11800);
+            CommercialLedgerEntry::query()->where('order_id', $order->getKey())
+                ->where('event_type', $event)->sole()->replicate()->save();
+
+            try {
+                $orders->confirm($order->getKey(), $operator->id, 'INR', 11800, 'duplicate-'.$event);
+                self::fail('Ambiguous quote evidence must be rejected.');
+            } catch (DomainException $exception) {
+                self::assertStringContainsString('requires review', $exception->getMessage());
+            }
+
+            self::assertSame('requested', $order->refresh()->status);
+            self::assertNull($order->amount_minor);
+        }
+
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseMissing('commerce_ledger', ['event_type' => 'commerce.order.confirmed']);
     }
 
     public function test_idempotency_key_cannot_be_reused_for_different_commercial_request(): void

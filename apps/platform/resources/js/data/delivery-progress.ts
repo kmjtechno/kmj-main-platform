@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'published-pricebook-validation-20261215',
+        title: 'Commerce: validate shared published plan snapshots',
+        state: 'active',
+        detail: 'SOURCE ONLY: malformed offers, duplicate plan names, invalid prices and quantities, and mixed quote and fixed-price plans fail closed. Request replay, quote approval and payment confirmation require unique tenant-bound evidence; ambiguous or missing request evidence is rejected. CodeBridge hosted seat allocation rejects refund evidence and bounds assignment expiry by the order entitlement. Approved list prices and checkout-disabled policy remain unchanged.',
+        evidence:
+            'PR #1453 adds shared pricing, corrupted request, quote and acceptance ledger regressions, and CodeBridge seat refund and term-bound regressions. Exact-head CI, independent review and commercial acceptance remain required. No payment, license issuance or production activation is claimed.',
+    },
+    {
         id: 'mail-locked-globe-directory-parity-20261214',
         title: 'KMJ Mail: locked globe identity and truthful team metric',
         state: 'active',
