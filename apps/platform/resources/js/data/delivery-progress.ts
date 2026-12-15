@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-locked-globe-directory-parity-20261214',
+        title: 'KMJ Mail: locked globe identity and truthful team metric',
+        state: 'active',
+        detail: 'SOURCE ONLY: restore the owner-approved K motif inside the red dotted globe without changing the real KMJ logo. Team recipients metric explicitly identifies the authorized limited directory entries, not an invented organization-wide population. Existing data, AI consent, mailbox access, and public delivery gates are unchanged.',
+        evidence:
+            'Static and synthetic browser regressions added. Exact-head CI, independent review, owner visual comparison and protected deployment remain required. No fictional quota, mail count, provider connection or rendered AI content.',
+    },
+    {
         id: 'mail-native-starred-query-20261214',
         title: 'KMJ Mail: authenticated native Starred readback',
         state: 'active',
@@ -736,6 +744,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: Main Platform registers KMJ Autonomous Cloud IDE under its own developer product slug with purchase disabled and an active-only KSLP ide.autonomous.access capability. Model selection and strict cloud-only zero-cost routing belong to ModelFabric, not an IDE-owned billing or provider service.',
         evidence:
             'PR #1310: product catalog, license profile and regressions. KSLP issuance/verifier, device activation, ModelFabric coding tokens, Windows packaging and production signer binding remain pending.',
+    },
+    {
+        id: 'codebridge-owner-fleet-access-20261214',
+        title: 'CodeBridge: internal owner fleet project access',
+        state: 'active',
+        detail: 'SOURCE ONLY: authenticated Platform Owner with verified email, registered passkey and an active internal owner plan receives a tenant-scoped fleet entitlement. Customer grants, device enrollment and project permissions remain authoritative.',
+        evidence:
+            'Main Platform PR #1449 and CodeBridge PR #1671 implement issuer and gateway acceptance. PostgreSQL and application CI passed on the earlier issuer head; exact-head verification, independent review, signed gateway rollout, staging and live owner acceptance remain pending.',
     },
     {
         id: 'codebridge-owner-resource-only-20261130',
