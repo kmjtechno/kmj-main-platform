@@ -1,5 +1,9 @@
 import { createInertiaApp, usePage } from '@inertiajs/react';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
+import JmapOwnerInbox, {
+    type NativeFolder,
+    type NativePreview,
+} from '../resources/js/components/jmap-owner-inbox';
 import OwnerModuleShell from '../resources/js/layouts/owner-module-shell';
 import MailCenter from '../resources/js/pages/mail-center';
 import '../resources/css/app.css';
@@ -21,9 +25,10 @@ const sentItem = {
     at: '2026-11-25T09:00:00Z',
 };
 
+const requestedFolder = new URLSearchParams(location.search).get('folder');
 const folder =
-    new URLSearchParams(location.search).get('folder') === 'sent'
-        ? 'sent'
+    requestedFolder === 'sent' || requestedFolder === 'starred'
+        ? requestedFolder
         : 'inbox';
 
 const props: ComponentProps<typeof MailCenter> = {
@@ -61,14 +66,40 @@ const props: ComponentProps<typeof MailCenter> = {
     testEnabled: false,
 };
 
+// Test-only preserved component: one owner-scoped inbox, changing folder prop.
+function NativeFolderTransitionHarness() {
+    const [nativeFolder, setNativeFolder] = useState<NativeFolder>('inbox');
+    const [preview, setPreview] = useState<NativePreview | null>(null);
+    return (
+        <section aria-label="Native folder transition fixture">
+            <button type="button" onClick={() => setNativeFolder('sent')}>
+                Switch to Sent
+            </button>
+            <button type="button" onClick={() => setNativeFolder('inbox')}>
+                Switch to Inbox
+            </button>
+            <JmapOwnerInbox folder={nativeFolder} onPreview={setPreview} />
+            <output aria-label="Native preview identity">
+                {preview?.id ?? 'No preview'}
+            </output>
+        </section>
+    );
+}
+
 function Preview() {
+    const transitionFixture =
+        new URLSearchParams(location.search).get('nativeTransition') === '1';
     return (
         <OwnerModuleShell>
-            <MailCenter
-                {...(usePage().props as unknown as ComponentProps<
-                    typeof MailCenter
-                >)}
-            />
+            {transitionFixture ? (
+                <NativeFolderTransitionHarness />
+            ) : (
+                <MailCenter
+                    {...(usePage().props as unknown as ComponentProps<
+                        typeof MailCenter
+                    >)}
+                />
+            )}
         </OwnerModuleShell>
     );
 }

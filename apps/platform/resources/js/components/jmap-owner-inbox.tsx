@@ -15,6 +15,14 @@ function senderLabel(message: Summary): string {
     return names.join(', ') || 'Unknown sender';
 }
 
+export type NativePreview = {
+    id: string;
+    subject: string;
+    sender: string;
+    text: string | null;
+    truncated: boolean;
+};
+
 type InboxPage = {
     messages: Summary[];
     missing: string[];
@@ -28,7 +36,8 @@ export type NativeFolder =
     | 'drafts'
     | 'archive'
     | 'junk'
-    | 'trash';
+    | 'trash'
+    | 'starred';
 
 const folderLabels: Record<NativeFolder, string> = {
     inbox: 'Inbox',
@@ -37,28 +46,62 @@ const folderLabels: Record<NativeFolder, string> = {
     archive: 'Archive',
     junk: 'Spam',
     trash: 'Trash',
+    starred: 'Starred',
 };
 
 export default function JmapOwnerInbox({
     folder = 'inbox',
+    onPreview,
 }: {
     folder?: NativeFolder;
+    onPreview: (preview: NativePreview | null) => void;
 }) {
     const [page, setPage] = useState<InboxPage | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [pageFolder, setPageFolder] = useState<NativeFolder | null>(null);
+    const [previousFolder, setPreviousFolder] = useState(folder);
+    const [busyFolder, setBusyFolder] = useState<NativeFolder | null>(null);
+    const [errorFolder, setErrorFolder] = useState<NativeFolder | null>(null);
     const request = useRef<AbortController | null>(null);
     const label = folderLabels[folder];
+    // React preserves state across prop changes. Invalidate before commit,
+    // including when an owner switches away and later returns to this folder.
+    if (previousFolder !== folder) {
+        setPreviousFolder(folder);
+        setPage(null);
+        setPageFolder(null);
+        setBusy(false);
+        setBusyFolder(null);
+        setError('');
+        setErrorFolder(null);
+    }
+    const activePage = pageFolder === folder ? page : null;
+    const activeBusy = busyFolder === folder && busy;
+    const activeError = errorFolder === folder ? error : '';
 
-    useEffect(() => () => request.current?.abort(), []);
+    useEffect(
+        () => () => {
+            request.current?.abort();
+            request.current = null;
+            onPreview(null);
+        },
+        [folder, onPreview],
+    );
 
-    async function load(position: number) {
+    async function load(
+        position: number,
+        selection?: { message: Summary; index: number },
+    ) {
         if (request.current) return;
         const controller = new AbortController();
         request.current = controller;
+        setBusyFolder(folder);
         setBusy(true);
+        setErrorFolder(folder);
         setError('');
-        setPage(null);
+        onPreview(null);
+        if (!selection) setPage(null);
         try {
             const xsrf = document.cookie
                 .split('; ')
@@ -78,8 +121,18 @@ export default function JmapOwnerInbox({
                         : {}),
                 },
                 signal: controller.signal,
-                body: JSON.stringify({ position, folder }),
+                body: JSON.stringify({
+                    position,
+                    folder,
+                    ...(selection
+                        ? {
+                              preview_index: selection.index,
+                              expected_id: selection.message.id,
+                          }
+                        : {}),
+                }),
             });
+            if (controller.signal.aborted) return;
             if (!response.ok) {
                 setError(
                     response.status === 423 || response.status === 419
@@ -92,7 +145,36 @@ export default function JmapOwnerInbox({
                 status: string;
                 folder: NativeFolder;
                 inbox: InboxPage;
+                message?: {
+                    id: string;
+                    text: string | null;
+                    truncated: boolean;
+                };
             };
+            if (controller.signal.aborted) return;
+            if (selection) {
+                const message = result.message;
+                if (
+                    result.status !== 'available' ||
+                    result.folder !== folder ||
+                    !message ||
+                    message.id !== selection.message.id ||
+                    (message.text !== null &&
+                        (typeof message.text !== 'string' ||
+                            message.text.length > 32768)) ||
+                    typeof message.truncated !== 'boolean'
+                ) {
+                    throw new Error('Invalid preview response');
+                }
+                onPreview({
+                    id: message.id,
+                    text: message.text,
+                    truncated: message.truncated,
+                    subject: selection.message.subject || '(No subject)',
+                    sender: senderLabel(selection.message),
+                });
+                return;
+            }
             if (
                 result.status !== 'available' ||
                 result.folder !== folder ||
@@ -104,10 +186,17 @@ export default function JmapOwnerInbox({
             ) {
                 throw new Error('Invalid inbox response');
             }
-            if (!controller.signal.aborted) setPage(result.inbox);
+            if (!controller.signal.aborted) {
+                setPageFolder(folder);
+                setPage(result.inbox);
+            }
         } catch {
             if (!controller.signal.aborted) {
-                setError('Native folder unavailable. No messages were loaded.');
+                setError(
+                    selection
+                        ? 'Message preview unavailable. Refresh this folder.'
+                        : 'Native folder unavailable. No messages were loaded.',
+                );
             }
         } finally {
             if (request.current === controller) request.current = null;
@@ -126,34 +215,48 @@ export default function JmapOwnerInbox({
                         Native mail engine · {label}
                     </h3>
                     <p className="text-muted-foreground mt-1 text-xs">
-                        Read-only summaries. No message bodies or attachments.
+                        Read-only native mail. Plain-text preview; no attachment
+                        downloads.
                     </p>
                 </div>
                 <button
                     type="button"
-                    disabled={busy}
+                    disabled={activeBusy}
                     onClick={() => void load(0)}
                     className="min-h-10 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50"
                 >
-                    {busy ? 'Loading…' : 'Load latest'}
+                    {activeBusy ? 'Loading…' : 'Load latest'}
                 </button>
             </div>
             <div role="status" aria-live="polite" className="mt-2 text-xs">
-                {error ||
-                    (busy
-                        ? 'Loading private folder summaries…'
-                        : page
-                          ? page.total + ' messages in ' + label
+                {activeError ||
+                    (activeBusy
+                        ? 'Loading private native mail…'
+                        : activePage
+                          ? activePage.total + ' messages in ' + label
                           : 'Not loaded.')}
             </div>
-            {page && (
+            {activePage && (
                 <>
                     <ul className="mt-2 divide-y">
-                        {page.messages.map((message) => (
+                        {activePage.messages.map((message, index) => (
                             <li key={message.id} className="py-3">
-                                <p className="text-sm font-semibold break-words">
+                                <button
+                                    type="button"
+                                    disabled={
+                                        activeBusy ||
+                                        activePage.missing.length > 0
+                                    }
+                                    onClick={() =>
+                                        void load(activePage.position, {
+                                            message,
+                                            index,
+                                        })
+                                    }
+                                    className="w-full text-left text-sm font-semibold break-words hover:text-red-400 disabled:opacity-50"
+                                >
                                     {message.subject || '(No subject)'}
-                                </p>
+                                </button>
                                 <p className="text-muted-foreground text-xs break-all">
                                     {senderLabel(message)}
                                 </p>
@@ -168,12 +271,12 @@ export default function JmapOwnerInbox({
                             </li>
                         ))}
                     </ul>
-                    {page.messages.length === 0 && (
+                    {activePage.messages.length === 0 && (
                         <p className="text-muted-foreground mt-2 text-xs">
                             No messages on this page.
                         </p>
                     )}
-                    {page.missing.length > 0 && (
+                    {activePage.missing.length > 0 && (
                         <p className="mt-2 text-xs">
                             Some messages changed. Refresh to update.
                         </p>
@@ -181,9 +284,9 @@ export default function JmapOwnerInbox({
                     <div className="mt-3 flex flex-wrap gap-2">
                         <button
                             type="button"
-                            disabled={busy || page.position === 0}
+                            disabled={activeBusy || activePage.position === 0}
                             onClick={() =>
-                                void load(Math.max(0, page.position - 40))
+                                void load(Math.max(0, activePage.position - 40))
                             }
                             className="min-h-10 rounded-lg border px-3 text-xs disabled:opacity-50"
                         >
@@ -192,18 +295,22 @@ export default function JmapOwnerInbox({
                         <button
                             type="button"
                             disabled={
-                                busy ||
-                                page.position + 40 >= page.total ||
-                                page.position + 40 > 40000
+                                activeBusy ||
+                                activePage.position + 40 >= activePage.total ||
+                                activePage.position + 40 > 40000
                             }
-                            onClick={() => void load(page.position + 40)}
+                            onClick={() => void load(activePage.position + 40)}
                             className="min-h-10 rounded-lg border px-3 text-xs disabled:opacity-50"
                         >
                             Next
                         </button>
                         <button
                             type="button"
-                            onClick={() => setPage(null)}
+                            disabled={activeBusy}
+                            onClick={() => {
+                                onPreview(null);
+                                setPage(null);
+                            }}
                             className="min-h-10 rounded-lg border px-3 text-xs"
                         >
                             Clear view

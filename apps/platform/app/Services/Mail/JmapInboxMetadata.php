@@ -12,7 +12,7 @@ use UnexpectedValueException;
  */
 final class JmapInboxMetadata
 {
-    private const PROPERTIES = ['id', 'threadId', 'receivedAt', 'subject', 'from', 'keywords', 'hasAttachment'];
+    private const PROPERTIES = ['id', 'threadId', 'receivedAt', 'subject', 'from', 'keywords', 'hasAttachment', 'mailboxIds'];
 
     /**
      * @param  array<string, mixed>  $session
@@ -42,9 +42,12 @@ final class JmapInboxMetadata
      * @param  array<string, mixed>  $response
      * @return array{messages: list<array<string, mixed>>, missing: list<string>}
      */
-    public function parse(array $session, array $ids, array $response): array
+    public function parse(array $session, array $ids, array $response, ?string $expectedMailboxId = null): array
     {
         $this->validateIds($ids);
+        if ($expectedMailboxId !== null && ! $this->validId($expectedMailboxId)) {
+            throw new UnexpectedValueException('Invalid native folder identity.');
+        }
         $account = (new JmapMailboxContract)->primaryMailAccount($session);
         $calls = $response['methodResponses'] ?? null;
         if (! is_array($calls) || ! array_is_list($calls) || count($calls) !== 1) {
@@ -91,6 +94,16 @@ final class JmapInboxMetadata
                     'name' => $this->boundedText($sender['name'] ?? null, 1024, true),
                     'email' => $this->boundedText($sender['email'] ?? null, 320, false),
                 ];
+            }
+            $memberships = $entry['mailboxIds'] ?? null;
+            if (! is_array($memberships) || $memberships === [] || count($memberships) > 128
+                || ($expectedMailboxId !== null && ($memberships[$expectedMailboxId] ?? null) !== true)) {
+                throw new UnexpectedValueException('Native mailbox membership changed.');
+            }
+            foreach ($memberships as $mailboxId => $member) {
+                if (! $this->validId($mailboxId) || $member !== true) {
+                    throw new UnexpectedValueException('Invalid native mailbox membership.');
+                }
             }
             $keywords = $entry['keywords'] ?? null;
             if (! is_array($keywords) || count($keywords) > 128) {
