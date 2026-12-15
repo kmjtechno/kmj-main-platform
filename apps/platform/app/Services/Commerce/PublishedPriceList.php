@@ -16,6 +16,7 @@ final class PublishedPriceList
     {
         $file = resource_path('pricing/published-prices.json');
         $raw = is_file($file) ? file_get_contents($file) : false;
+
         return is_string($raw) ? $this->fromJson($raw, $slug) : null;
     }
 
