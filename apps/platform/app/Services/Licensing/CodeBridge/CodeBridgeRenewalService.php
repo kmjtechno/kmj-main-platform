@@ -46,7 +46,12 @@ final class CodeBridgeRenewalService
             if (! $activation || $activation['deactivated_at'] !== null || $activation['server_identity'] !== $device['server_identity']) {
                 throw new DomainException('CODEBRIDGE_ACCESS_DENIED');
             }
-            $policy = $this->one('SELECT features, limits FROM plans WHERE code = ? AND status = ?', ['codebridge.'.$license['plan'], 'active']);
+            // Bind the plan to its parent product, not just a globally unique
+            // plan code. The legacy slug remains valid for non-owner plans.
+            $policy = $this->one(
+                "SELECT p.features, p.limits FROM plans p JOIN products pr ON pr.id = p.product_id WHERE p.code = ? AND p.status = 'active' AND pr.licensing_enabled = TRUE AND ((pr.slug = 'kmj-codebridge' AND pr.status IN ('sandbox', 'active')) OR (pr.slug = 'codebridge' AND pr.status = 'active' AND p.code <> 'codebridge.owner')) AND (p.code <> 'codebridge.owner' OR p.pricing_model = 'internal')",
+                ['codebridge.'.$license['plan']],
+            );
             if (! $policy) {
                 throw new DomainException('CODEBRIDGE_POLICY_UNAVAILABLE');
             }
