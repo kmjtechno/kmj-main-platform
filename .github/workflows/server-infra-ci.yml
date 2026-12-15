@@ -40,6 +40,7 @@ jobs:
         run: |
           python3 -B scripts/test_prepare_kmj_v3_manifest_capacity_20261215.py -v
           python3 -B scripts/test_install_kmj_v3_manifest_capacity_20261215.py -v
+          python3 -B scripts/test_install_kmj_v3_complete_manifest_capacity_20261215.py -v
 
       - name: Locked server invariants
         run: |
