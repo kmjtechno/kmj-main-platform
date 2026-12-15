@@ -5,6 +5,8 @@ declare(strict_types=1);
 /**
  * Read-only P520 database admission. It verifies *record existence and scope*,
  * not that the device knows the matching bearer token or has received a lease.
+ * Match the canonical internal owner product/plan rule and exercise the
+ * broker's column reads without exposing any catalog or identity values.
  *
  * @param  array{tenant:string, license_id:string}|null  $binding
  * @return array{credential:string, owner_binding:string}
@@ -18,7 +20,7 @@ function codebridgeP520DatabaseReadiness(PDO $db, ?array $binding, int $now): ar
     } elseif ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
         return $unknown;
     }
-    $sql = "SELECT c.tenant_id, c.license_id FROM codebridge_device_credentials c
+    $sql = "SELECT c.tenant_id, c.license_id, p.features, p.limits FROM codebridge_device_credentials c
         JOIN kslp_activations a ON a.id = c.activation_id
            AND a.license_id = c.license_id
            AND a.deactivated_at IS NULL
@@ -31,6 +33,13 @@ function codebridgeP520DatabaseReadiness(PDO $db, ?array $binding, int $now): ar
            AND l.revoked_at IS NULL
            AND l.starts_at <= ?
            AND l.expires_at > ?
+        JOIN plans p ON p.code = 'codebridge.owner'
+           AND p.status = 'active'
+           AND p.pricing_model = 'internal'
+        JOIN products pr ON pr.id = p.product_id
+           AND pr.slug = 'kmj-codebridge'
+           AND pr.status IN ('sandbox', 'active')
+           AND pr.licensing_enabled = TRUE
         WHERE c.device_id = ?
            AND c.revoked_at IS NULL
            AND c.expires_at_epoch > ?";
