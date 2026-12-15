@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\CodeBridgeDeviceJobController;
+use App\Models\User;
 use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Licensing\CodeBridge\CodeBridgeDevicePairingService;
 use App\Services\Licensing\CodeBridge\CodeBridgeRenewalBroker;
 use App\Services\Licensing\CodeBridge\CodeBridgeRenewalService;
 use App\Services\Licensing\Kslp\KslpKeyRegistry;
 use App\Services\Licensing\Kslp\KslpSigner;
+use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -190,6 +192,7 @@ Route::post('codebridge/v1/user-access/introspect', function (
     Request $request,
     OAuthServer $oauth,
     OrganizationDirectory $organizations,
+    PlatformOwnerAccess $ownerAccess,
 ) {
     if (! config('codebridge.enabled', false) || ! $oauth->enabled()) {
         abort(503);
@@ -215,6 +218,14 @@ Route::post('codebridge/v1/user-access/introspect', function (
     }
 
     $userId = (int) $match[1];
+    $user = User::query()->find($userId);
+    if (! $user instanceof User) {
+        return response()->json(['active' => false], 401)->header('Cache-Control', 'no-store');
+    }
+    // Owner fleet authority is derived server-side from the verified Platform
+    // Owner identity and an active internal owner license in this exact tenant.
+    // Organization managers and customer plans do not inherit this authority.
+    $platformOwner = $ownerAccess->allows($user);
     $memberships = collect($organizations->forUser($userId))
         ->filter(fn (array $org): bool => $organizations->userCanManage($userId, $org['id']))
         ->filter(fn (array $org): bool => DB::table('kslp_licenses')
@@ -225,7 +236,7 @@ Route::post('codebridge/v1/user-access/introspect', function (
             ->where('starts_at', '<=', now())
             ->where('expires_at', '>', now())
             ->exists())
-        ->map(function (array $org) use ($scopePermissions): array {
+        ->map(function (array $org) use ($scopePermissions, $platformOwner): array {
             $devices = DB::table('codebridge_device_credentials as c')
                 ->join('kslp_licenses as l', 'l.id', '=', 'c.license_id')
                 ->leftJoin('codebridge_device_pairings as p', 'p.activation_id', '=', 'c.activation_id')
@@ -250,10 +261,23 @@ Route::post('codebridge/v1/user-access/introspect', function (
                 ->filter(fn (array $projects): bool => $projects !== [])
                 ->all();
 
+            $ownerFleet = $platformOwner && DB::table('kslp_licenses')
+                ->where('customer_id', $org['id'])
+                ->where('product', 'KMJ_CODEBRIDGE')
+                ->where('plan', 'owner')
+                ->where('status', 'active')
+                ->whereNull('revoked_at')
+                ->where('starts_at', '<=', now())
+                ->where('expires_at', '>', now())
+                ->exists();
+
             return [
                 'tenant_id' => $org['id'],
                 'permissions' => $scopePermissions,
-                'devices' => $devices,
+                // An empty map remains an explicit denial. The gateway must
+                // also enforce current device and project authorization.
+                'devices' => $devices === [] && $ownerFleet ? (object) [] : $devices,
+                ...($ownerFleet ? ['owner_fleet' => true] : []),
             ];
         })
         ->values()

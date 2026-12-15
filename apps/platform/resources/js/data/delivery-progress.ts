@@ -722,6 +722,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR #1310: product catalog, license profile and regressions. KSLP issuance/verifier, device activation, ModelFabric coding tokens, Windows packaging and production signer binding remain pending.',
     },
     {
+        id: 'codebridge-owner-fleet-access-20261214',
+        title: 'CodeBridge: internal owner fleet project access',
+        state: 'active',
+        detail: 'SOURCE ONLY: authenticated Platform Owner with verified email, registered passkey and an active internal owner plan receives a tenant-scoped fleet entitlement. Customer grants, device enrollment and project permissions remain authoritative.',
+        evidence:
+            'Main Platform PR #1449 and CodeBridge PR #1671 implement issuer and gateway acceptance. PostgreSQL and application CI passed on the earlier issuer head; exact-head verification, independent review, signed gateway rollout, staging and live owner acceptance remain pending.',
+    },
+    {
         id: 'codebridge-owner-resource-only-20261130',
         title: 'CodeBridge: owner-only resource-based execution',
         state: 'active',
