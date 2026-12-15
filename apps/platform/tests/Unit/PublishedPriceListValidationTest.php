@@ -36,6 +36,24 @@ final class PublishedPriceListValidationTest extends TestCase
         ], (new PublishedPriceList)->fromJson($raw, 'kmj-omnidesk'));
     }
 
+    public function test_current_published_product_offers_remain_compatible(): void
+    {
+        $raw = file_get_contents(dirname(__DIR__, 2).'/resources/pricing/published-prices.json');
+        self::assertIsString($raw);
+        $book = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        self::assertFalse($book['checkout_enabled']);
+        $prices = new PublishedPriceList;
+
+        foreach (['kmj-omnidesk', 'kmj-calibration-pro', 'kmj-codebridge'] as $slug) {
+            self::assertArrayHasKey($slug, $book['products']);
+            self::assertSame([
+                'plans' => $book['products'][$slug],
+                'pricebook_version' => $book['version'],
+                'pricebook_sha256' => hash('sha256', $raw),
+            ], $prices->fromJson($raw, $slug));
+        }
+    }
+
     public function test_invalid_plan_invalidates_the_whole_product_offer(): void
     {
         $valid = ['name' => 'Solo', 'monthly_minor' => 14900, 'unit' => 'user'];
