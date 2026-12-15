@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'published-pricebook-validation-20261215',
+        title: 'Commerce: validate shared published plan snapshots',
+        state: 'active',
+        detail: 'SOURCE ONLY: malformed offers, duplicate plan names, invalid prices and quantities, and mixed quote and fixed-price plans fail closed. Approved list prices, free plans, quote-only plans and checkout-disabled policy remain unchanged.',
+        evidence:
+            'PR #1453 adds parser regression coverage for shared product pricing. Exact-head CI, independent review and commercial acceptance remain required. No payment, license issuance or production activation is claimed.',
+    },
+    {
         id: 'mail-native-folder-readback-20261214',
         title: 'KMJ Mail: account-bound native folder readback',
         state: 'active',
