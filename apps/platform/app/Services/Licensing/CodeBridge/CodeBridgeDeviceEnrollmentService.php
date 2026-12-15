@@ -67,7 +67,22 @@ final class CodeBridgeDeviceEnrollmentService
                     && ! $orphaned)) {
                 throw new DomainException('CODEBRIDGE_DEVICE_ALREADY_ENROLLED');
             }
-            $policy = DB::table('plans')->where('code', 'codebridge.'.$license->plan)->where('status', 'active')->first();
+            $policy = DB::table('plans as p')
+                ->join('products as pr', 'pr.id', '=', 'p.product_id')
+                ->where('p.code', 'codebridge.'.$license->plan)
+                ->where('p.status', 'active')
+                ->where('pr.licensing_enabled', true)
+                ->where(function ($query): void {
+                    $query->where(function ($canonical): void {
+                        $canonical->where('pr.slug', 'kmj-codebridge')->whereIn('pr.status', ['sandbox', 'active']);
+                    })->orWhere(function ($legacy): void {
+                        $legacy->where('pr.slug', 'codebridge')->where('pr.status', 'active')->where('p.code', '<>', 'codebridge.owner');
+                    });
+                })
+                ->where(function ($query): void {
+                    $query->where('p.code', '<>', 'codebridge.owner')->orWhere('p.pricing_model', 'internal');
+                })
+                ->first(['p.limits']);
             $limits = $policy ? json_decode($policy->limits, true) : null;
             if (! is_array($limits) || ! is_int($limits['devices'] ?? null) || $limits['devices'] < 1) {
                 throw new DomainException('CODEBRIDGE_POLICY_UNAVAILABLE');
