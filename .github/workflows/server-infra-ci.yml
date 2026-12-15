@@ -36,6 +36,9 @@ jobs:
           bash -n infra/server/KMJ_NATIVE_STAGE_ACME_VHOST.sh
           python3 -B -m unittest tests.test_native_stage_acme_vhost_contract
 
+      - name: Backup manifest capacity fixtures
+        run: python3 -B scripts/test_prepare_kmj_v3_manifest_capacity_20261215.py -v
+
       - name: Locked server invariants
         run: |
           set -euo pipefail
