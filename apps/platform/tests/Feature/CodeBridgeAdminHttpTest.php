@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Commerce\KmjProductCatalog;
+use App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -653,7 +654,7 @@ final class CodeBridgeAdminHttpTest extends TestCase
 
     public function test_owner_plan_lists_every_requested_p0_p1_capability_without_claiming_device_activation(): void
     {
-        $catalog = \App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog::requirements();
+        $catalog = CodeBridgeOwnerCapabilityCatalog::requirements();
         self::assertSame(4, $catalog['requiredConcurrentJobs']);
         self::assertSame(PlanCatalog::CODEBRIDGE_OWNER_CONCURRENCY, $catalog['signedConcurrentJobsCeiling']);
         self::assertCount(12, $catalog['capabilities']);
