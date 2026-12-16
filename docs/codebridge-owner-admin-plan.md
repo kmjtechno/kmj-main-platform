@@ -41,9 +41,13 @@ The device ceiling is an entitlement upper bound, not a practical deployment tar
 ## Owner Plan P0/P1 capability contract (16 December 2026)
 
 The protected Owner Plan page now contains the following **requested
-engineering acceptance requirements**. They do not mint additional signed
-wire-format claims; the CodeBridge KSLP v1 feature list remains exactly
-`read`, `write`, `execute`. The internal Owner policy stays non-billable
+engineering acceptance requirements**. Authenticated owner renewal now
+also signs the exact twelve IDs in the optional Ed25519-covered
+`owner_capabilities` manifest, **only** when the existing root-bound owner
+tenant/license policy admits `owner_unlimited=true`. Ordinary customer
+leases cannot include this owner-only field. The KSLP v1 baseline feature
+list remains exactly `read`, `write`, `execute` for compatibility.
+The internal Owner policy stays non-billable
 with a 16-slot legacy signed ceiling, and the owner requirement is to
 demonstrate **at least four independent concurrent jobs**.
 
