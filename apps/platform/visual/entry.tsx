@@ -376,7 +376,8 @@ function OwnerDevicesPreview() {
                             id: 'camera_projector_hardware_qa',
                             priority: 'P1',
                             label: 'Camera/projector QA',
-                            acceptance: 'Real independently measured optical data',
+                            acceptance:
+                                'Real independently measured optical data',
                             gate: 'IDLE_RIG_CONSENT',
                         },
                         {
