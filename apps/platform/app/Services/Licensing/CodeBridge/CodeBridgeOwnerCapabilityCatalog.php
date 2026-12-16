@@ -41,6 +41,12 @@ final class CodeBridgeOwnerCapabilityCatalog
         ];
     }
 
+    /** @return list<string> */
+    public static function ids(): array
+    {
+        return array_column(self::requirements()['capabilities'], 'id');
+    }
+
     /** @return array{id:string,priority:string,label:string,acceptance:string,gate:string} */
     private static function item(string $id, string $priority, string $label, string $acceptance, string $gate): array
     {
