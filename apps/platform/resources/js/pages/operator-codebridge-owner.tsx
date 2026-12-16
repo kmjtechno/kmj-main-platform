@@ -257,7 +257,8 @@ export default function OperatorCodeBridgeOwner({
                                     <ul className="mt-2 divide-y rounded-xl border">
                                         {ownerCapabilityRequirements.capabilities
                                             .filter(
-                                                (feature) => feature.priority === priority,
+                                                (feature) =>
+                                                    feature.priority === priority,
                                             )
                                             .map((feature) => (
                                                 <li
