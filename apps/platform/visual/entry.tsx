@@ -333,7 +333,8 @@ function OwnerDevicesPreview() {
                             id: 'windows_desktop_automation',
                             priority: 'P0',
                             label: 'Windows desktop automation',
-                            acceptance: 'Real Qt interactions and 3 DPI screenshots',
+                            acceptance:
+                                'Real Qt interactions and 3 DPI screenshots',
                             gate: 'FOREGROUND_QT_CONSENT',
                         },
                         {
