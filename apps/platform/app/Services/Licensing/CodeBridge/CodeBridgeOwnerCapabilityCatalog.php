@@ -7,12 +7,13 @@ namespace App\Services\Licensing\CodeBridge;
 use KMJ\MainPlatform\Catalog\Services\PlanCatalog;
 
 /**
- * Owner-only capability requirements, not extra wire-format license claims.
+ * Owner-only requirements and canonical EdDSA-covered capability IDs.
  *
- * The signed KSLP v1 lease deliberately retains read/write/execute and its
- * legacy 16-slot ceiling. These requirements NEVER authorize a device action:
- * device-scoped entitlement, approved recipes, source consent, foreground
- * permission, signing and physical evidence remain separate gates.
+ * Only the verified owner-bound renewal may add these optional manifest IDs
+ * to the KSLP v1 lease. Legacy read/write/execute and the 16-slot ceiling
+ * remain unchanged. A signed declaration NEVER authorizes a device action:
+ * recipes, source consent, foreground permissions, OS identity, separate
+ * signing and physically measured evidence remain independent gates.
  */
 final class CodeBridgeOwnerCapabilityCatalog
 {
