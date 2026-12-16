@@ -23,11 +23,24 @@ type ManagedOrganization = {
     devices: CodeBridgeDevice[];
 };
 
+type OwnerCapability = {
+    id: string;
+    priority: 'P0' | 'P1';
+    label: string;
+    acceptance: string;
+    gate: string;
+};
+
 type Props = {
     organizations: ManagedOrganization[];
     endpoint: string;
     licenses: License[];
     limits: { devices: number; concurrent_jobs: number };
+    ownerCapabilityRequirements: {
+        requiredConcurrentJobs: number;
+        signedConcurrentJobsCeiling: number;
+        capabilities: OwnerCapability[];
+    };
     errors?: Record<string, string>;
 };
 
@@ -37,6 +50,7 @@ export default function OperatorCodeBridgeOwner({
     licenses,
     limits,
     organizations,
+    ownerCapabilityRequirements,
 }: Props) {
     const [confirmation, setConfirmation] = useState('');
     const [processing, setProcessing] = useState<string | null>(null);
@@ -212,6 +226,75 @@ export default function OperatorCodeBridgeOwner({
                                 revocation and existing license expiry remain
                                 enforced. No unrestricted shell or automatic
                                 payment is enabled.
+                            </p>
+                        </section>
+
+                        <section
+                            className="bg-card rounded-2xl border p-6"
+                            aria-label="CodeBridge Owner Plan capability requirements"
+                        >
+                            <h2 className="text-lg font-bold">
+                                Owner Plan engineering capabilities
+                            </h2>
+                            <p className="text-muted-foreground mt-2 text-sm">
+                                These are the 12 required owner-only
+                                capabilities, not a claim that they are running
+                                on a device. Acceptance requires at least{' '}
+                                {
+                                    ownerCapabilityRequirements.requiredConcurrentJobs
+                                }{' '}
+                                independent jobs. The legacy signed token
+                                ceiling is{' '}
+                                {
+                                    ownerCapabilityRequirements.signedConcurrentJobsCeiling
+                                }
+                                ; actual capacity is limited by the current
+                                verified device lease and resource admission. No
+                                feature below grants a privileged command, AI
+                                billing, camera capture or desktop access.
+                            </p>
+                            {(['P0', 'P1'] as const).map((priority) => (
+                                <div key={priority} className="mt-5">
+                                    <h3 className="text-sm font-semibold">
+                                        {priority} requirements
+                                    </h3>
+                                    <ul className="mt-2 divide-y rounded-xl border">
+                                        {ownerCapabilityRequirements.capabilities
+                                            .filter(
+                                                (feature) =>
+                                                    feature.priority ===
+                                                    priority,
+                                            )
+                                            .map((feature) => (
+                                                <li
+                                                    key={feature.id}
+                                                    className="p-3 text-sm"
+                                                >
+                                                    <p className="font-semibold">
+                                                        {feature.label}
+                                                    </p>
+                                                    <p className="text-muted-foreground mt-1">
+                                                        Pass:{' '}
+                                                        {feature.acceptance}
+                                                    </p>
+                                                    <p className="text-muted-foreground mt-1 text-xs">
+                                                        Required proof:{' '}
+                                                        {feature.gate}
+                                                    </p>
+                                                    <p className="mt-1 text-xs font-medium">
+                                                        Device activation: Not
+                                                        verified
+                                                    </p>
+                                                </li>
+                                            ))}
+                                    </ul>
+                                </div>
+                            ))}
+                            <p className="text-muted-foreground mt-3 text-xs">
+                                Zero additional cost and no CI, license,
+                                signing, consent or security bypass. Calibration
+                                Studio jobs and owner files remain untouched by
+                                this requirements view.
                             </p>
                         </section>
 

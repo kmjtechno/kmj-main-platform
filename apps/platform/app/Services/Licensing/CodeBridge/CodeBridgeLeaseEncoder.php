@@ -17,6 +17,9 @@ final class CodeBridgeLeaseEncoder
         if (array_key_exists('owner_unlimited', $claims)) {
             $required[] = 'owner_unlimited';
         }
+        if (array_key_exists('owner_capabilities', $claims)) {
+            $required[] = 'owner_capabilities';
+        }
         $names = array_keys($claims);
         sort($required);
         sort($names);
@@ -58,6 +61,19 @@ final class CodeBridgeLeaseEncoder
                 || $claims['limits']['concurrent_jobs'] !== 16
                 || array_diff(['read', 'write', 'execute'], $claims['features']) !== [])) {
             throw new DomainException('CODEBRIDGE_INVALID_OWNER_GRANT');
+        }
+        // Optional signed owner-only capabilities. Never treat a catalog
+        // requirement as a grant to non-owner devices, and never allow a
+        // partial, reordered or invented capability set in the owner lease.
+        if (array_key_exists('owner_capabilities', $claims)
+            && ($claims['owner_unlimited'] ?? null) !== true) {
+            throw new DomainException('CODEBRIDGE_INVALID_OWNER_CAPABILITIES');
+        }
+        if (array_key_exists('owner_capabilities', $claims)
+            && (! is_array($claims['owner_capabilities'])
+                || ! array_is_list($claims['owner_capabilities'])
+                || $claims['owner_capabilities'] !== CodeBridgeOwnerCapabilityCatalog::ids())) {
+            throw new DomainException('CODEBRIDGE_INVALID_OWNER_CAPABILITIES');
         }
         $kid = $signer->kid();
         if (! preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $kid)) {

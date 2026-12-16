@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require __DIR__.'/../../packages/domain-catalog/src/Services/PlanCatalog.php';
+require __DIR__.'/../../apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeOwnerCapabilityCatalog.php';
 require __DIR__.'/../../apps/platform/app/Services/Licensing/Kslp/KslpSigner.php';
 require __DIR__.'/../../apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeLeaseEncoder.php';
 
@@ -25,6 +27,35 @@ foreach ([['product' => 'KMJ_CLOUDOS'], ['tenant' => '../bad'], ['device' => '']
         throw new RuntimeException('Expected validation failure');
     } catch (DomainException) { $count++; }
 }
+// Signed owner capability claims are accepted only for a fully bounded
+// owner lease; a normal customer lease cannot carry these extra privileges.
+$ownerClaims = array_replace($claims, [
+    'owner_unlimited' => true,
+    'limits' => ['devices' => 2147483647, 'concurrent_jobs' => 16],
+    'owner_capabilities' => \App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog::ids(),
+]);
+$ownerToken = $encoder->encode($ownerClaims, $signer, $now);
+$ownerPayload = json_decode(base64_decode(strtr(explode('.', $ownerToken)[1], '-_', '+/')), true, 32, JSON_THROW_ON_ERROR);
+if ($ownerPayload['owner_capabilities'] !== $ownerClaims['owner_capabilities']) {
+    throw new RuntimeException('Signed owner capability manifest mismatch');
+}
+$count++;
+foreach ([
+    ['owner_unlimited' => null],
+    ['owner_capabilities' => array_slice($ownerClaims['owner_capabilities'], 0, -1)],
+    ['owner_capabilities' => array_reverse($ownerClaims['owner_capabilities'])],
+    ['owner_capabilities' => ['unrestricted-shell']],
+] as $change) {
+    try {
+        $encoder->encode(array_replace($ownerClaims, $change), $signer, $now);
+        throw new RuntimeException('Expected owner capability denial');
+    } catch (DomainException) { $count++; }
+}
+try {
+    $encoder->encode(array_replace($claims, ['owner_capabilities' => $ownerClaims['owner_capabilities']]), $signer, $now);
+    throw new RuntimeException('Expected non-owner capability denial');
+} catch (DomainException) { $count++; }
+
 // Only ephemeral public verification material leaves this process.
 $public = sodium_crypto_sign_publickey($pair);
 $der = hex2bin('302a300506032b6570032100').$public;
