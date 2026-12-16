@@ -315,90 +315,90 @@ function OwnerDevicesPreview() {
                     requiredConcurrentJobs: 4,
                     signedConcurrentJobsCeiling: 16,
                     capabilities: [
-                    {
+                        {
                         id: 'autonomous_ai_coding',
                         priority: 'P0',
                         label: 'Autonomous AI coding',
                         acceptance: 'Real code/build/repair/test evidence',
                         gate: 'SIGNED_FREE_MODEL_AND_REVIEWED_RECIPE',
-                    },
-                    {
+                        },
+                        {
                         id: 'parallel_execution',
                         priority: 'P0',
                         label: 'Four independent jobs',
                         acceptance: 'Four live independently leased jobs',
                         gate: 'SIGNED_CONCURRENCY_AND_RESOURCE_CHECK',
-                    },
-                    {
+                        },
+                        {
                         id: 'windows_desktop_automation',
                         priority: 'P0',
                         label: 'Windows desktop automation',
                         acceptance: 'Real Qt interactions and 3 DPI screenshots',
                         gate: 'FOREGROUND_QT_CONSENT',
-                    },
-                    {
+                        },
+                        {
                         id: 'windows_supervisor',
                         priority: 'P0',
                         label: 'Windows Supervisor',
                         acceptance: 'Attested process/reconnect/rollback',
                         gate: 'SIGNED_NATIVE_SCM_IDENTITY',
-                    },
-                    {
+                        },
+                        {
                         id: 'github_autonomous_workflow',
                         priority: 'P0',
                         label: 'Protected GitHub automation',
                         acceptance: 'Exact-head protected merge',
                         gate: 'REVIEWED_CI_AND_CODEOWNER',
-                    },
-                    {
+                        },
+                        {
                         id: 'safe_powershell7_execution',
                         priority: 'P0',
                         label: 'Safe PowerShell 7',
                         acceptance: 'Approved CMake/MSBuild/CTest receipts',
                         gate: 'ALLOWLISTED_COMMANDS_ONLY',
-                    },
-                    {
+                        },
+                        {
                         id: 'isolated_git_worktrees',
                         priority: 'P0',
                         label: 'Isolated Git worktrees',
                         acceptance: 'Four conflict-free clean lanes',
                         gate: 'WORKTREE_ISOLATION_PROOF',
-                    },
-                    {
+                        },
+                        {
                         id: 'visual_ui_regression',
                         priority: 'P1',
                         label: 'Visual UI regression',
                         acceptance: 'Approved vs actual Qt screenshots',
                         gate: 'APPROVED_BASELINE_AND_CAPTURE',
-                    },
-                    {
+                        },
+                        {
                         id: 'camera_projector_hardware_qa',
                         priority: 'P1',
                         label: 'Camera/projector QA',
                         acceptance: 'Real independently measured optical data',
                         gate: 'IDLE_RIG_CONSENT',
-                    },
-                    {
+                        },
+                        {
                         id: 'automatic_error_repair',
                         priority: 'P1',
                         label: 'Automatic error repair',
                         acceptance: 'Bounded patch, rebuild and retest',
                         gate: 'REVIEWED_REPAIR_SCOPE',
-                    },
-                    {
+                        },
+                        {
                         id: 'signed_windows_updater',
                         priority: 'P1',
                         label: 'Signed Windows updater',
                         acceptance: 'Trusted installer and proven rollback',
                         gate: 'SIGNED_UPDATE_RECEIPTS',
-                    },
-                    {
+                        },
+                        {
                         id: 'mission_control_fleet_sync',
                         priority: 'P1',
                         label: 'Mission Control/fleet sync',
                         acceptance: 'Signed per-device activation',
                         gate: 'SIGNED_FLEET_RECEIPTS',
-                    },
+                        },
                     ],
                 }}
                 organizations={[
