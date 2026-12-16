@@ -650,4 +650,37 @@ final class CodeBridgeAdminHttpTest extends TestCase
 
         return $user;
     }
+
+    public function test_owner_plan_lists_every_requested_p0_p1_capability_without_claiming_device_activation(): void
+    {
+        $catalog = \App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog::requirements();
+        self::assertSame(4, $catalog['requiredConcurrentJobs']);
+        self::assertSame(PlanCatalog::CODEBRIDGE_OWNER_CONCURRENCY, $catalog['signedConcurrentJobsCeiling']);
+        self::assertCount(12, $catalog['capabilities']);
+        self::assertCount(7, array_filter($catalog['capabilities'], fn (array $feature): bool => $feature['priority'] === 'P0'));
+        self::assertCount(5, array_filter($catalog['capabilities'], fn (array $feature): bool => $feature['priority'] === 'P1'));
+        self::assertCount(12, array_unique(array_column($catalog['capabilities'], 'id')));
+        foreach ($catalog['capabilities'] as $feature) {
+            self::assertNotSame('', $feature['acceptance']);
+            self::assertNotSame('', $feature['gate']);
+            self::assertArrayNotHasKey('active', $feature);
+            self::assertArrayNotHasKey('granted', $feature);
+        }
+
+        $this->withoutVite();
+        $owner = $this->platformOwner();
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/codebridge/owner-plan')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('operator-codebridge-owner')
+                ->where('ownerCapabilityRequirements.requiredConcurrentJobs', 4)
+                ->where('ownerCapabilityRequirements.signedConcurrentJobsCeiling', 16)
+                ->has('ownerCapabilityRequirements.capabilities', 12)
+                ->where('ownerCapabilityRequirements.capabilities.0.id', 'autonomous_ai_coding')
+                ->etc());
+
+        self::assertSame(0, DB::table('kslp_licenses')->count());
+    }
 }
