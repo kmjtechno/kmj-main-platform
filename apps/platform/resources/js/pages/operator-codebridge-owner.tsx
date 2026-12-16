@@ -237,17 +237,21 @@ export default function OperatorCodeBridgeOwner({
                                 Owner Plan engineering capabilities
                             </h2>
                             <p className="text-muted-foreground mt-2 text-sm">
-                                These are the 12 required owner-only capabilities,
-                                not a claim that they are running on a device.
-                                Acceptance requires at least{' '}
-                                {ownerCapabilityRequirements.requiredConcurrentJobs}{' '}
+                                These are the 12 required owner-only
+                                capabilities, not a claim that they are running
+                                on a device. Acceptance requires at least{' '}
+                                {
+                                    ownerCapabilityRequirements.requiredConcurrentJobs
+                                }{' '}
                                 independent jobs. The legacy signed token
                                 ceiling is{' '}
-                                {ownerCapabilityRequirements.signedConcurrentJobsCeiling};
-                                actual capacity is limited by the current
-                                verified device lease and resource admission.
-                                No feature below grants a privileged command,
-                                AI billing, camera capture or desktop access.
+                                {
+                                    ownerCapabilityRequirements.signedConcurrentJobsCeiling
+                                }
+                                ; actual capacity is limited by the current
+                                verified device lease and resource admission. No
+                                feature below grants a privileged command, AI
+                                billing, camera capture or desktop access.
                             </p>
                             {(['P0', 'P1'] as const).map((priority) => (
                                 <div key={priority} className="mt-5">
@@ -258,7 +262,8 @@ export default function OperatorCodeBridgeOwner({
                                         {ownerCapabilityRequirements.capabilities
                                             .filter(
                                                 (feature) =>
-                                                    feature.priority === priority,
+                                                    feature.priority ===
+                                                    priority,
                                             )
                                             .map((feature) => (
                                                 <li
@@ -269,14 +274,16 @@ export default function OperatorCodeBridgeOwner({
                                                         {feature.label}
                                                     </p>
                                                     <p className="text-muted-foreground mt-1">
-                                                        Pass: {feature.acceptance}
+                                                        Pass:{' '}
+                                                        {feature.acceptance}
                                                     </p>
                                                     <p className="text-muted-foreground mt-1 text-xs">
                                                         Required proof:{' '}
                                                         {feature.gate}
                                                     </p>
                                                     <p className="mt-1 text-xs font-medium">
-                                                        Device activation: Not verified
+                                                        Device activation: Not
+                                                        verified
                                                     </p>
                                                 </li>
                                             ))}
@@ -285,9 +292,9 @@ export default function OperatorCodeBridgeOwner({
                             ))}
                             <p className="text-muted-foreground mt-3 text-xs">
                                 Zero additional cost and no CI, license,
-                                signing, consent or security bypass.
-                                Calibration Studio jobs and owner files remain
-                                untouched by this requirements view.
+                                signing, consent or security bypass. Calibration
+                                Studio jobs and owner files remain untouched by
+                                this requirements view.
                             </p>
                         </section>
 
