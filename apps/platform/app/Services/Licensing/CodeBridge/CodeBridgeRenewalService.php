@@ -89,6 +89,10 @@ final class CodeBridgeRenewalService
             $claims = ['v' => 1, 'product' => 'KMJ_CODEBRIDGE', 'tenant' => $device['tenant_id'], 'device' => $device['device_id'], 'license_id' => $license['id'], 'activation_id' => $activation['id'], 'jti' => $jti, 'sequence' => $previous + 1, 'iat' => $now, 'nbf' => $now, 'exp' => $exp, 'grace_until' => max($exp, $grace), 'features' => $features, 'limits' => $limits];
             if ($ownerUnlimited) {
                 $claims['owner_unlimited'] = true;
+                // This immutable capability catalog is signed only for the
+                // independently root-bound owner lease. It never grants a
+                // desktop session, privileged command or camera consent.
+                $claims['owner_capabilities'] = CodeBridgeOwnerCapabilityCatalog::ids();
             }
             $token = (new CodeBridgeLeaseEncoder)->encode($claims, $this->signer, $now);
             $update = $this->db->prepare('UPDATE codebridge_device_credentials SET lease_sequence = ? WHERE id = ? AND lease_sequence = ?');
