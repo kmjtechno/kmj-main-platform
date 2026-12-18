@@ -62,10 +62,20 @@ new_count="$(query "SELECT count(*) FROM migrations
   WHERE migration > '2026_12_06_203000_add_kmj_mail_attachment_manifest'")"
 term_migration='2026_12_09_120000_create_cloudos_paid_order_terms'
 quota_migration='2026_12_10_090000_add_modelfabric_hourly_monthly_caps'
-[[ "$new_latest" == "$quota_migration" && "$new_count" == 4 &&
-   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration')")" == 4 ]] || {
+kslp_migration='2026_12_18_140000_add_encrypted_private_key_and_product_plans'
+[[ "$new_latest" == "$kslp_migration" && "$new_count" == 5 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration','$kslp_migration')")" == 5 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=UNREVIEWED_NEW_MIGRATION'; exit 2;
 }
+[[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_signing_keys' AND column_name='encrypted_private_key' AND is_nullable='YES'")" == 1 &&
+   "$(query "SELECT count(*) FROM kslp_product_plans")" == 0 ]] || {
+  echo 'PG18_KSLP_MANAGED_KEYS_SCHEMA=FAIL'; exit 1;
+}
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+[[ "$(query "SELECT (to_regclass('public.kslp_product_plans') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_signing_keys' AND column_name='encrypted_private_key') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$kslp_migration'))::int")" == 1 ]] || {
+  echo 'PG18_KSLP_MANAGED_KEYS_INITIAL_ROLLBACK=FAIL'; exit 1;
+}
+echo 'PG18_KSLP_MANAGED_KEYS_INITIAL_ROLLBACK=PASS'
 [[ "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='ai_providers' AND column_name IN ('hourly_request_cap','monthly_request_cap') AND is_nullable='YES'")" == 2 ]] || {
   echo 'PG18_QUOTA_SCHEMA=FAIL'; exit 1;
 }
@@ -194,6 +204,11 @@ quota_fixture="SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-80
 # OmniDesk, webhook, paid term and quota migrations. No rows, emails, customer tokens, API keys
 # or network traffic leave the disposable private container.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
+[[ "$(query "SELECT count(*) FROM kslp_product_plans")" == 0 &&
+   "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_signing_keys' AND column_name='encrypted_private_key' AND is_nullable='YES'")" == 1 ]] || {
+  echo 'PG18_UPGRADE_KSLP_MANAGED_KEYS=FAIL'; exit 1;
+}
+echo 'PG18_UPGRADE_KSLP_MANAGED_KEYS_EMPTY=PASS'
 [[ "$(query "SELECT count(*) FROM omnidesk_relay_settings")" == 0 ]] || {
   echo 'PG18_UPGRADE_OMNIDESK_RELAY_NONEMPTY=FAIL'; exit 1;
 }
