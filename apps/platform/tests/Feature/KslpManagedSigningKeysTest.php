@@ -214,9 +214,10 @@ final class KslpManagedSigningKeysTest extends TestCase
         $pubRaw = $b64uDecode((string) $activeKey['public_key_base64']);
 
         [$payloadB64, $sigB64] = explode('.', (string) $activation['signed_entitlement'], 2);
+        $payloadJson = $b64uDecode($payloadB64);
         $sigRaw = $b64uDecode($sigB64);
-        self::assertTrue(sodium_crypto_sign_verify_detached($sigRaw, $payloadB64, $pubRaw));
-        $firstClaims = json_decode($b64uDecode($payloadB64), true);
+        self::assertTrue(sodium_crypto_sign_verify_detached($sigRaw, $payloadJson, $pubRaw));
+        $firstClaims = json_decode($payloadJson, true);
         self::assertSame(1, $firstClaims['sequence']);
 
         // Renew using the same DB-backed Ed25519 key.
@@ -243,9 +244,10 @@ final class KslpManagedSigningKeysTest extends TestCase
             ->json();
 
         [$renPayloadB64, $renSigB64] = explode('.', (string) $renewal['signed_entitlement'], 2);
+        $renPayloadJson = $b64uDecode($renPayloadB64);
         $renSigRaw = $b64uDecode($renSigB64);
-        self::assertTrue(sodium_crypto_sign_verify_detached($renSigRaw, $renPayloadB64, $pubRaw));
-        $renewedClaims = json_decode($b64uDecode($renPayloadB64), true);
+        self::assertTrue(sodium_crypto_sign_verify_detached($renSigRaw, $renPayloadJson, $pubRaw));
+        $renewedClaims = json_decode($renPayloadJson, true);
         self::assertSame(2, $renewedClaims['sequence']);
     }
 }
