@@ -2,6 +2,8 @@
 
 use App\Services\Licensing\AutonomousIdeLicenseContract;
 use App\Services\Licensing\Kslp\KslpKeyRegistry;
+use App\Services\Licensing\Kslp\KslpManagedKeyService;
+use Illuminate\Http\Request;
 use App\Services\Licensing\OmniDeskLicenseContract;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
@@ -31,13 +33,13 @@ Route::prefix('api/v1/kslp')->group(function (): void {
     });
 });
 
-Route::get(OmniDeskLicenseContract::KEYS_ENDPOINT, function (\Illuminate\Http\Request $request, KslpKeyRegistry $keys) {
+Route::get(OmniDeskLicenseContract::KEYS_ENDPOINT, function (Request $request, KslpKeyRegistry $keys) {
     // Serve active/retiring Ed25519 public keys scoped to the requested product
     // (defaulting to KMJ_OMNIDESK). Never expose unscoped keys or private keys.
     $requested = trim((string) ($request->query('product') ?? $request->query('product_id') ?? ''));
     $productId = $requested === ''
         ? OmniDeskLicenseContract::PRODUCT_ID
-        : \App\Services\Licensing\Kslp\KslpManagedKeyService::normalizeProductId($requested);
+        : KslpManagedKeyService::normalizeProductId($requested);
     $published = collect($keys->discovery('license', $productId))
         ->filter(fn (array $key): bool => $key['not_after'] !== null)
         ->map(function (array $key): array {

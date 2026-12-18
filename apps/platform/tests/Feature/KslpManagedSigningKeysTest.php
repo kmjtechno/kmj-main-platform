@@ -124,6 +124,7 @@ final class KslpManagedSigningKeysTest extends TestCase
         ]);
         EntitlementPolicy::query()->create([
             'product_id' => $product->getKey(),
+            'code' => 'omnidesk.remote_access',
             'capability' => 'omnidesk.remote_access',
             'status' => 'active',
         ]);

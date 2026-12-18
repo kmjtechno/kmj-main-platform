@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Services\Licensing\Kslp\KslpManagedKeyService;
 use App\Services\Licensing\OmniDesk\OmniDeskActivationQueryService;
 use App\Services\Licensing\OmniDesk\OmniDeskApiAuthorizer;
 use App\Services\Licensing\OmniDesk\OmniDeskApiPrincipal;
 use App\Services\Licensing\OmniDesk\OmniDeskProtectedLeaseService;
 use App\Services\Licensing\OmniDesk\OmniDeskRenewalChallengeStore;
-use App\Services\Licensing\Kslp\KslpManagedKeyService;
 use App\Services\Licensing\OmniDesk\OmniDeskSigner;
 use App\Services\Licensing\OmniDeskLicenseContract;
 use Illuminate\Http\Request;
