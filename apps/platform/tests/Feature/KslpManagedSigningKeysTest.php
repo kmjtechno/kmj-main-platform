@@ -132,6 +132,7 @@ final class KslpManagedSigningKeysTest extends TestCase
             'organization_id' => $org->getKey(),
             'product_id' => $product->getKey(),
             'policy_id' => $policy->getKey(),
+            'idempotency_key' => (string) Str::uuid(),
             'capability' => 'omnidesk.remote_access',
             'status' => 'active',
             'starts_at' => now()->subMinute(),
