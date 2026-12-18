@@ -7,7 +7,9 @@ use App\Services\Licensing\OmniDesk\OmniDeskApiAuthorizer;
 use App\Services\Licensing\OmniDesk\OmniDeskApiPrincipal;
 use App\Services\Licensing\OmniDesk\OmniDeskProtectedLeaseService;
 use App\Services\Licensing\OmniDesk\OmniDeskRenewalChallengeStore;
+use App\Services\Licensing\Kslp\KslpManagedKeyService;
 use App\Services\Licensing\OmniDesk\OmniDeskSigner;
+use App\Services\Licensing\OmniDeskLicenseContract;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
@@ -75,7 +77,10 @@ Route::prefix('v1/licensing/omnidesk')->group(function () use (
             if (! $principal->canManage) {
                 throw new DomainException('OMNIDESK_FORBIDDEN');
             }
-            if (! app()->bound(OmniDeskSigner::class)) {
+            $signer = app()->bound(OmniDeskSigner::class)
+                ? app(OmniDeskSigner::class)
+                : app(KslpManagedKeyService::class)->activeSignerForProduct(OmniDeskLicenseContract::PRODUCT_ID);
+            if (! $signer instanceof OmniDeskSigner) {
                 return response()->json(['error' => 'ISSUANCE_NOT_CONFIGURED'], 503)
                     ->header('Cache-Control', 'no-store, private');
             }
@@ -88,7 +93,7 @@ Route::prefix('v1/licensing/omnidesk')->group(function () use (
                 $request->all(),
                 $key,
                 $principal,
-                app(OmniDeskSigner::class),
+                $signer,
             );
 
             return response()->json($issued)->header('Cache-Control', 'no-store, private');
@@ -108,14 +113,17 @@ Route::prefix('v1/licensing/omnidesk')->group(function () use (
             if (! $principal->canManage) {
                 throw new DomainException('OMNIDESK_FORBIDDEN');
             }
-            if (! app()->bound(OmniDeskSigner::class)) {
+            $signer = app()->bound(OmniDeskSigner::class)
+                ? app(OmniDeskSigner::class)
+                : app(KslpManagedKeyService::class)->activeSignerForProduct(OmniDeskLicenseContract::PRODUCT_ID);
+            if (! $signer instanceof OmniDeskSigner) {
                 return response()->json(['error' => 'ISSUANCE_NOT_CONFIGURED'], 503)
                     ->header('Cache-Control', 'no-store, private');
             }
             $issued = app(OmniDeskProtectedLeaseService::class)->renew(
                 $request->all(),
                 $principal,
-                app(OmniDeskSigner::class),
+                $signer,
             );
 
             return response()->json($issued)->header('Cache-Control', 'no-store, private');

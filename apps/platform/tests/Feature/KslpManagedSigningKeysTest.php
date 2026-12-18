@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Services\Licensing\Kslp\KslpManagedKeyService;
+use App\Services\Licensing\Kslp\KslpProductOnboardingService;
+use App\Services\Licensing\OmniDesk\OmniDeskActivationProof;
+use App\Services\Licensing\OmniDesk\OmniDeskApiAuthorizer;
+use App\Services\Licensing\OmniDesk\OmniDeskApiPrincipal;
+use App\Services\Licensing\OmniDesk\OmniDeskSigner;
+use App\Services\Licensing\OmniDeskDeviceRenewalProof;
+use App\Services\Licensing\OmniDeskLicenseContract;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use KMJ\MainPlatform\Catalog\Models\Product;
+use KMJ\MainPlatform\Entitlements\Models\Entitlement;
+use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
+use KMJ\MainPlatform\Organizations\Models\Organization;
+use Tests\TestCase;
+
+final class KslpManagedSigningKeysTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_generated_db_key_is_encrypted_and_served_from_keys_endpoint_without_private_material(): void
+    {
+        $service = app(KslpManagedKeyService::class);
+        $published = $service->generateAndPublish('KMJ_OMNIDESK', false);
+
+        self::assertArrayNotHasKey('encrypted_private_key', $published);
+        self::assertArrayNotHasKey('private_key', $published);
+        self::assertTrue($published['has_managed_private_key']);
+
+        $row = DB::table('kslp_signing_keys')->where('kid', $published['kid'])->first();
+        self::assertNotNull($row);
+        self::assertNotEmpty($row->encrypted_private_key);
+        self::assertNotSame($published['public_key'], $row->encrypted_private_key);
+
+        $response = $this->getJson('/api/v1/licensing/keys')
+            ->assertOk()
+            ->assertJsonPath('product_id', 'KMJ_OMNIDESK')
+            ->assertJsonPath('keys.0.kid', $published['kid'])
+            ->assertJsonPath('keys.0.status', 'ACTIVE');
+
+        $json = $response->getContent();
+        self::assertIsString($json);
+        self::assertStringNotContainsString('private_key', $json);
+        self::assertStringNotContainsString('encrypted_private_key', $json);
+
+        // Rotate key: previous becomes ROLLOVER, new key becomes ACTIVE.
+        $rotated = $service->generateAndPublish('KMJ_OMNIDESK', true);
+        self::assertNotSame($published['kid'], $rotated['kid']);
+        $list = $this->getJson('/api/v1/licensing/keys?product=KMJ_OMNIDESK')
+            ->assertOk()
+            ->json('keys');
+        $byKid = collect($list)->keyBy('kid');
+        self::assertSame('ROLLOVER', $byKid[$published['kid']]['status']);
+        self::assertSame('ACTIVE', $byKid[$rotated['kid']]['status']);
+
+        // Other products are isolated.
+        $cinecore = $service->generateAndPublish('KMJ_CINECORE', false);
+        $this->getJson('/api/v1/licensing/keys?product=KMJ_CINECORE')
+            ->assertOk()
+            ->assertJsonPath('product_id', 'KMJ_CINECORE')
+            ->assertJsonCount(1, 'keys')
+            ->assertJsonPath('keys.0.kid', $cinecore['kid']);
+    }
+
+    public function test_one_click_enable_product_licensing_creates_key_enables_flag_and_seeds_plans(): void
+    {
+        $product = Product::query()->create([
+            'slug' => 'kmj-cinecore',
+            'name' => 'KMJ CineCore',
+            'status' => 'active',
+            'lifecycle' => 'active',
+            'purchase_enabled' => false,
+            'licensing_enabled' => false,
+        ]);
+
+        $result = app(KslpProductOnboardingService::class)->enableForProduct('kmj-cinecore');
+
+        self::assertTrue($result['licensing_enabled']);
+        self::assertTrue($result['key_created']);
+        self::assertNotEmpty($result['active_kid']);
+        self::assertSame(5, $result['plans_seeded']);
+
+        $product->refresh();
+        self::assertTrue((bool) $product->getAttribute('licensing_enabled'));
+
+        $plans = DB::table('kslp_product_plans')
+            ->where('product_slug', 'kmj-cinecore')
+            ->orderBy('sort_order')
+            ->pluck('plan_code')
+            ->all();
+        self::assertSame(
+            ['Personal_Free', 'Trial', 'Professional', 'Business', 'Enterprise'],
+            $plans,
+        );
+    }
+
+    public function test_omnidesk_activation_and_renewal_sign_with_db_key_without_env_override(): void
+    {
+        // Ensure NO container / env OmniDeskSigner override is bound.
+        $this->app->forgetInstance(OmniDeskSigner::class);
+        self::assertFalse($this->app->bound(OmniDeskSigner::class));
+
+        $published = app(KslpManagedKeyService::class)->generateAndPublish('KMJ_OMNIDESK', false);
+
+        $org = Organization::query()->create([
+            'name' => 'OmniDesk DB Key Org',
+            'slug' => 'omnidesk-db-key-'.Str::lower(Str::random(6)),
+        ]);
+        $product = Product::query()->create([
+            'slug' => 'kmj-omnidesk',
+            'name' => 'KMJ OmniDesk',
+            'status' => 'active',
+            'lifecycle' => 'active',
+            'purchase_enabled' => true,
+            'licensing_enabled' => true,
+        ]);
+        EntitlementPolicy::query()->create([
+            'product_id' => $product->getKey(),
+            'capability' => 'omnidesk.remote_access',
+            'status' => 'active',
+        ]);
+        $entitlement = Entitlement::query()->create([
+            'organization_id' => $org->getKey(),
+            'product_id' => $product->getKey(),
+            'capability' => 'omnidesk.remote_access',
+            'status' => 'active',
+            'starts_at' => now()->subMinute(),
+            'ends_at' => now()->addYear(),
+        ]);
+
+        $licenseId = (string) Str::uuid();
+        DB::table('kslp_licenses')->insert([
+            'id' => $licenseId,
+            'customer_id' => (string) $org->getKey(),
+            'product' => OmniDeskLicenseContract::PRODUCT_ID,
+            'plan' => 'professional',
+            'status' => 'active',
+            'starts_at' => now()->subMinute(),
+            'expires_at' => now()->addYear(),
+            'max_devices' => 5,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $orgId = (string) $org->getKey();
+        $this->app->instance(
+            OmniDeskApiAuthorizer::class,
+            new class($orgId) implements OmniDeskApiAuthorizer
+            {
+                public function __construct(private readonly string $orgId) {}
+
+                public function authorize(Request $request): OmniDeskApiPrincipal
+                {
+                    return new OmniDeskApiPrincipal('db-key-actor', $this->orgId, true);
+                }
+            }
+        );
+
+        $devicePair = sodium_crypto_sign_keypair();
+        $devicePub = sodium_crypto_sign_publickey($devicePair);
+        $deviceSec = sodium_crypto_sign_secretkey($devicePair);
+        $b64u = static fn (string $b): string => rtrim(strtr(base64_encode($b), '+/', '-_'), '=');
+
+        $body = [
+            'license_id' => $licenseId,
+            'device_id' => 'dev-db-key-01',
+            'device_name' => 'DB Key Test Device',
+            'device_public_key' => $b64u($devicePub),
+            'platform' => 'linux',
+            'client_version' => '1.0.0',
+            'client_nonce' => 'nonce-db-key-activate-0123456789',
+            'proof_scheme' => 'KMJ-OMNIDESK-ACTIVATE-v1',
+            'device_signature' => 'unsigned',
+        ];
+        $actMsg = app(OmniDeskActivationProof::class)->canonicalMessage(array_merge($body, [
+            'entitlement_id' => (string) $entitlement->getKey(),
+            'organization_id' => $orgId,
+        ]));
+        $body['device_signature'] = $b64u(sodium_crypto_sign_detached($actMsg, $deviceSec));
+
+        $activation = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations',
+            $body,
+            ['Idempotency-Key' => 'idem-db-key-'.Str::random(12)],
+        )->assertOk()->json();
+
+        self::assertNotEmpty($activation['activation_id']);
+        self::assertNotEmpty($activation['signed_entitlement']);
+
+        // Verify signature against the DB-published public key from GET /api/v1/licensing/keys.
+        $keysResp = $this->getJson('/api/v1/licensing/keys')->assertOk()->json('keys');
+        $activeKey = collect($keysResp)->firstWhere('kid', $published['kid']);
+        self::assertNotNull($activeKey);
+        $pubRaw = base64_decode((string) $activeKey['public_key_base64'], true);
+        self::assertIsString($pubRaw);
+
+        [$payloadB64, $sigB64] = explode('.', (string) $activation['signed_entitlement'], 2);
+        $sigRaw = base64_decode(strtr($sigB64, '-_', '+/'), true);
+        self::assertTrue(sodium_crypto_sign_verify_detached($sigRaw, $payloadB64, $pubRaw));
+        $firstClaims = json_decode((string) base64_decode(strtr($payloadB64, '-_', '+/'), true), true);
+        self::assertSame(1, $firstClaims['sequence']);
+
+        // Renew using the same DB-backed Ed25519 key.
+        $challenge = $this->postJson(
+            '/api/v1/licensing/omnidesk/activations/'.$activation['activation_id'].'/renewal-challenge',
+            [],
+        )->assertOk()->json();
+
+        $proof = [
+            'activation_id' => $activation['activation_id'],
+            'current_jti' => $firstClaims['jti'],
+            'current_sequence' => 1,
+            'server_challenge' => $challenge['server_challenge'],
+            'client_nonce' => 'nonce-db-key-renew-0123456789',
+            'client_version' => '1.0.0',
+            'proof_scheme' => 'KMJ-OMNIDESK-RENEW-v1',
+            'device_signature' => 'unsigned',
+        ];
+        $renMsg = app(OmniDeskDeviceRenewalProof::class)->canonicalMessage($proof);
+        $proof['device_signature'] = $b64u(sodium_crypto_sign_detached($renMsg, $deviceSec));
+
+        $renewal = $this->postJson('/api/v1/licensing/omnidesk/leases/renew', $proof)
+            ->assertOk()
+            ->json();
+
+        [$renPayloadB64, $renSigB64] = explode('.', (string) $renewal['signed_entitlement'], 2);
+        $renSigRaw = base64_decode(strtr($renSigB64, '-_', '+/'), true);
+        self::assertTrue(sodium_crypto_sign_verify_detached($renSigRaw, $renPayloadB64, $pubRaw));
+        $renewedClaims = json_decode((string) base64_decode(strtr($renPayloadB64, '-_', '+/'), true), true);
+        self::assertSame(2, $renewedClaims['sequence']);
+    }
+}

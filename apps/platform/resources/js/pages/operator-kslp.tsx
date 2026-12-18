@@ -1,4 +1,5 @@
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
+import KslpSigningKeysPanel, { type ManagedSigningKey } from '@/components/kslp-signing-keys-panel';
 import OwnerProductRevenueReadiness, {
     type ProductRevenueSnapshot,
 } from '@/components/owner-product-revenue-readiness';
@@ -80,6 +81,9 @@ type Props = {
     customerOptions: { id: string; name: string; email: string }[];
     productEntitlements: ProductEntitlement[];
     productRevenueReadiness?: ProductRevenueSnapshot;
+    signingKeys?: ManagedSigningKey[];
+    signingKeyProducts?: string[];
+    seededProductPlans?: Record<string, string[]>;
     issuerWorkspaces: IssuerWorkspace[];
     resellerReviewDirectory?: ResellerReviewDirectory;
     developerIssuanceEnabled: boolean;
@@ -201,6 +205,9 @@ export default function OperatorKslp({
     customerOptions,
     productEntitlements,
     productRevenueReadiness,
+    signingKeys = [],
+    signingKeyProducts = [],
+    seededProductPlans = {},
     issuerWorkspaces,
     resellerReviewDirectory,
     developerIssuanceEnabled,
@@ -478,6 +485,19 @@ export default function OperatorKslp({
                 <div hidden={activeWorkspace !== 'overview'}>
                     <OwnerProductRevenueReadiness
                         snapshot={productRevenueReadiness}
+                        enableLicensingUrl="/operator/kslp/products/enable-licensing"
+                        seededPlansBySlug={seededProductPlans}
+                    />
+                </div>
+                <div
+                    hidden={
+                        activeWorkspace !== 'overview' &&
+                        activeWorkspace !== 'security'
+                    }
+                >
+                    <KslpSigningKeysPanel
+                        signingKeys={signingKeys}
+                        products={signingKeyProducts}
                     />
                 </div>
                 <section
