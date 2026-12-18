@@ -146,9 +146,12 @@ final class KslpManagedSigningKeysTest extends TestCase
             'product' => OmniDeskLicenseContract::PRODUCT_ID,
             'plan' => 'professional',
             'status' => 'active',
+            'trial_subject_hash' => null,
+            'sequence' => 1,
             'starts_at' => now()->subMinute(),
             'expires_at' => now()->addYear(),
-            'max_devices' => 5,
+            'grace_until' => now()->addYear()->addDays(2),
+            'revoked_at' => null,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
