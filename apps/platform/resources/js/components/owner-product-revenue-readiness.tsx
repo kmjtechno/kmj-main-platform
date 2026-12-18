@@ -1,5 +1,5 @@
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 export type ProductRevenueSnapshot = {
@@ -19,10 +19,15 @@ export type ProductRevenueSnapshot = {
 
 export default function OwnerProductRevenueReadiness({
     snapshot,
+    enableLicensingUrl,
+    seededPlansBySlug = {},
 }: {
     snapshot?: ProductRevenueSnapshot;
+    enableLicensingUrl?: string;
+    seededPlansBySlug?: Record<string, string[]>;
 }) {
     const [slug, setSlug] = useState('');
+    const [enabling, setEnabling] = useState(false);
     const products = snapshot?.products ?? [];
     const selected =
         products.find((product) => product.slug === slug) ?? products[0];
@@ -30,6 +35,7 @@ export default function OwnerProductRevenueReadiness({
 
     return (
         <section
+            id="product-revenue-readiness"
             aria-label="Product revenue readiness"
             className="bg-card rounded-2xl border p-5"
         >
@@ -144,6 +150,37 @@ export default function OwnerProductRevenueReadiness({
                     Showing the first 100 products. Use the full product catalog
                     for additional records.
                 </p>
+            )}
+            {selected && enableLicensingUrl && (
+                <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border p-3">
+                    <button
+                        type="button"
+                        disabled={enabling}
+                        onClick={() => {
+                            setEnabling(true);
+                            router.post(
+                                enableLicensingUrl,
+                                { product_slug: selected.slug },
+                                {
+                                    preserveScroll: true,
+                                    onFinish: () => setEnabling(false),
+                                },
+                            );
+                        }}
+                        className="bg-primary text-primary-foreground min-h-11 rounded-xl px-4 py-2 text-sm font-semibold hover:opacity-90 disabled:opacity-50"
+                    >
+                        {enabling
+                            ? 'Enabling Product Licensing...'
+                            : 'One-Click Enable Product Licensing'}
+                    </button>
+                    <p className="text-muted-foreground text-xs">
+                        Publishes an Ed25519 key if missing, enables Licensing
+                        control, and seeds default plans (Personal_Free, Trial,
+                        Professional, Business, Enterprise).
+                        {(seededPlansBySlug[selected.slug]?.length ?? 0) > 0 &&
+                            ` Seeded: ${seededPlansBySlug[selected.slug].join(', ')}.`}
+                    </p>
+                </div>
             )}
             <nav
                 aria-label="Product revenue actions"

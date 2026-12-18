@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kslp-db-managed-signing-keys-20261218',
+        title: 'KSLP: owner-managed DB-backed Ed25519 signing keys & one-click product setup',
+        state: 'active',
+        detail: 'SOURCE ONLY: super-admin Licensing Hub (/operator/kslp) can generate, publish, and rotate encrypted Ed25519 signing keys per product in PostgreSQL (never returning private keys or requiring .env overrides) and enable product licensing with default plan rows. Public GET /api/v1/licensing/keys serves active and retiring public keys scoped to the requested product.',
+        evidence:
+            'Main Platform PR #1460 adds the encrypted_private_key column, kslp_product_plans table, DatabaseProductSigner fallback, owner-gated routes with recent password confirmation, Signing Keys UI panel, and PostgreSQL feature tests. Exact-head CI, independent review, and protected deployment remain required.',
+    },
+    {
         id: 'codebridge-owner-signed-capability-contract-20261216',
         title: 'CodeBridge: verified-owner twelve-feature signed capability contract',
         state: 'active',

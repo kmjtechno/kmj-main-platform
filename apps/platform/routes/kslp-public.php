@@ -2,7 +2,9 @@
 
 use App\Services\Licensing\AutonomousIdeLicenseContract;
 use App\Services\Licensing\Kslp\KslpKeyRegistry;
+use App\Services\Licensing\Kslp\KslpManagedKeyService;
 use App\Services\Licensing\OmniDeskLicenseContract;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
 
@@ -31,10 +33,14 @@ Route::prefix('api/v1/kslp')->group(function (): void {
     });
 });
 
-Route::get(OmniDeskLicenseContract::KEYS_ENDPOINT, function (KslpKeyRegistry $keys) {
-    // OmniDesk must never trust an unscoped CloudOS/generic issuer key.
-    // A product-bound, finite-validity public key is required for its verifier.
-    $published = collect($keys->discovery('license', OmniDeskLicenseContract::PRODUCT_ID))
+Route::get(OmniDeskLicenseContract::KEYS_ENDPOINT, function (Request $request, KslpKeyRegistry $keys) {
+    // Serve active/retiring Ed25519 public keys scoped to the requested product
+    // (defaulting to KMJ_OMNIDESK). Never expose unscoped keys or private keys.
+    $requested = trim((string) ($request->query('product') ?? $request->query('product_id') ?? ''));
+    $productId = $requested === ''
+        ? OmniDeskLicenseContract::PRODUCT_ID
+        : KslpManagedKeyService::normalizeProductId($requested);
+    $published = collect($keys->discovery('license', $productId))
         ->filter(fn (array $key): bool => $key['not_after'] !== null)
         ->map(function (array $key): array {
             $raw = base64_decode(strtr((string) $key['public_key'], '-_', '+/').'=', true);
@@ -55,7 +61,7 @@ Route::get(OmniDeskLicenseContract::KEYS_ENDPOINT, function (KslpKeyRegistry $ke
     return response()->json([
         'protocol_version' => OmniDeskLicenseContract::PROTOCOL_VERSION,
         'contract_version' => OmniDeskLicenseContract::CONTRACT_VERSION,
-        'product_id' => OmniDeskLicenseContract::PRODUCT_ID,
+        'product_id' => $productId,
         'algorithm' => OmniDeskLicenseContract::SIGNING_ALGORITHM,
         'keys' => $published,
     ])->header('Cache-Control', 'public, max-age=300')
