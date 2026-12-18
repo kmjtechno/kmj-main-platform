@@ -93,7 +93,7 @@ export default function KslpSigningKeysPanel({
                     type="button"
                     disabled={busy}
                     onClick={() => triggerKeyAction(false)}
-                    className="bg-primary text-primary-foreground hover:opacity-90 min-h-11 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                    className="bg-primary text-primary-foreground min-h-11 rounded-xl px-4 py-2 text-sm font-semibold hover:opacity-90 disabled:opacity-50"
                 >
                     Generate &amp; Publish Signing Key
                 </button>

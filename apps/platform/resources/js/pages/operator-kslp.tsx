@@ -1,5 +1,7 @@
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
-import KslpSigningKeysPanel, { type ManagedSigningKey } from '@/components/kslp-signing-keys-panel';
+import KslpSigningKeysPanel, {
+    type ManagedSigningKey,
+} from '@/components/kslp-signing-keys-panel';
 import OwnerProductRevenueReadiness, {
     type ProductRevenueSnapshot,
 } from '@/components/owner-product-revenue-readiness';
