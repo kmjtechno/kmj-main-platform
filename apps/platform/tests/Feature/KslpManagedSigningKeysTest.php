@@ -174,28 +174,34 @@ final class KslpManagedSigningKeysTest extends TestCase
         $devicePub = sodium_crypto_sign_publickey($devicePair);
         $deviceSec = sodium_crypto_sign_secretkey($devicePair);
         $b64u = static fn (string $b): string => rtrim(strtr(base64_encode($b), '+/', '-_'), '=');
+        $b64uDecode = static function (string $input): string {
+            $padding = (4 - strlen($input) % 4) % 4;
+            $decoded = base64_decode(strtr($input, '-_', '+/').str_repeat('=', $padding), true);
+            self::assertIsString($decoded);
 
+            return $decoded;
+        };
+
+        $idempotency = 'idem-db-key-'.Str::random(32);
         $body = [
-            'license_id' => $licenseId,
-            'device_id' => 'dev-db-key-01',
-            'device_name' => 'DB Key Test Device',
+            'license_or_entitlement_reference' => $licenseId,
             'device_public_key' => $b64u($devicePub),
-            'platform' => 'linux',
+            'device_public_key_fingerprint' => 'sha256:'.hash('sha256', $devicePub),
+            'installation_id' => 'install-db-key-test-01',
             'client_version' => '1.0.0',
+            'protocol_version' => OmniDeskLicenseContract::PROTOCOL_VERSION,
+            'platform' => 'linux',
+            'architecture' => 'x86_64',
             'client_nonce' => 'nonce-db-key-activate-0123456789',
             'proof_scheme' => 'KMJ-OMNIDESK-ACTIVATE-v1',
-            'device_signature' => 'unsigned',
         ];
-        $actMsg = app(OmniDeskActivationProof::class)->canonicalMessage(array_merge($body, [
-            'entitlement_id' => (string) $entitlement->getKey(),
-            'organization_id' => $orgId,
-        ]));
+        $actMsg = app(OmniDeskActivationProof::class)->canonicalMessage($body, $idempotency);
         $body['device_signature'] = $b64u(sodium_crypto_sign_detached($actMsg, $deviceSec));
 
         $activation = $this->postJson(
             '/api/v1/licensing/omnidesk/activations',
             $body,
-            ['Idempotency-Key' => 'idem-db-key-'.Str::random(12)],
+            ['Idempotency-Key' => $idempotency],
         )->assertOk()->json();
 
         self::assertNotEmpty($activation['activation_id']);
@@ -205,13 +211,12 @@ final class KslpManagedSigningKeysTest extends TestCase
         $keysResp = $this->getJson('/api/v1/licensing/keys')->assertOk()->json('keys');
         $activeKey = collect($keysResp)->firstWhere('kid', $published['kid']);
         self::assertNotNull($activeKey);
-        $pubRaw = base64_decode((string) $activeKey['public_key_base64'], true);
-        self::assertIsString($pubRaw);
+        $pubRaw = $b64uDecode((string) $activeKey['public_key_base64']);
 
         [$payloadB64, $sigB64] = explode('.', (string) $activation['signed_entitlement'], 2);
-        $sigRaw = base64_decode(strtr($sigB64, '-_', '+/'), true);
+        $sigRaw = $b64uDecode($sigB64);
         self::assertTrue(sodium_crypto_sign_verify_detached($sigRaw, $payloadB64, $pubRaw));
-        $firstClaims = json_decode((string) base64_decode(strtr($payloadB64, '-_', '+/'), true), true);
+        $firstClaims = json_decode($b64uDecode($payloadB64), true);
         self::assertSame(1, $firstClaims['sequence']);
 
         // Renew using the same DB-backed Ed25519 key.
@@ -238,9 +243,9 @@ final class KslpManagedSigningKeysTest extends TestCase
             ->json();
 
         [$renPayloadB64, $renSigB64] = explode('.', (string) $renewal['signed_entitlement'], 2);
-        $renSigRaw = base64_decode(strtr($renSigB64, '-_', '+/'), true);
+        $renSigRaw = $b64uDecode($renSigB64);
         self::assertTrue(sodium_crypto_sign_verify_detached($renSigRaw, $renPayloadB64, $pubRaw));
-        $renewedClaims = json_decode((string) base64_decode(strtr($renPayloadB64, '-_', '+/'), true), true);
+        $renewedClaims = json_decode($b64uDecode($renPayloadB64), true);
         self::assertSame(2, $renewedClaims['sequence']);
     }
 }
