@@ -140,12 +140,16 @@ final class KslpProductOnboardingService
             return [];
         }
 
-        return DB::table('kslp_product_plans')
+        $grouped = [];
+        $rows = DB::table('kslp_product_plans')
             ->where('is_active', true)
             ->orderBy('sort_order')
-            ->get(['product_slug', 'plan_code'])
-            ->groupBy('product_slug')
-            ->map(fn ($rows): array => $rows->pluck('plan_code')->map(fn ($c) => (string) $c)->values()->all())
-            ->all();
+            ->get(['product_slug', 'plan_code']);
+        foreach ($rows as $row) {
+            $slug = (string) $row->product_slug;
+            $grouped[$slug][] = (string) $row->plan_code;
+        }
+
+        return $grouped;
     }
 }

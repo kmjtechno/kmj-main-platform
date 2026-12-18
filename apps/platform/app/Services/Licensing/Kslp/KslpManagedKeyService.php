@@ -153,7 +153,7 @@ final class KslpManagedKeyService
             $columns[] = DB::raw('CASE WHEN encrypted_private_key IS NOT NULL THEN 1 ELSE 0 END as has_managed_private_key');
         }
 
-        return $query->get($columns)->map(static fn ($row): array => [
+        return array_values($query->get($columns)->map(static fn ($row): array => [
             'kid' => (string) $row->kid,
             'purpose' => (string) $row->purpose,
             'product_id' => $row->product_id === null ? null : (string) $row->product_id,
@@ -163,7 +163,7 @@ final class KslpManagedKeyService
             'not_after' => $row->not_after,
             'revoked_at' => $row->revoked_at,
             'has_managed_private_key' => $hasEncryptedColumn ? ((int) $row->has_managed_private_key === 1) : false,
-        ])->values()->all();
+        ])->values()->all());
     }
 
     public function hasActiveKey(string $productId): bool

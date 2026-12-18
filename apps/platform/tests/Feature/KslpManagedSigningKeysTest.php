@@ -122,7 +122,7 @@ final class KslpManagedSigningKeysTest extends TestCase
             'purchase_enabled' => true,
             'licensing_enabled' => true,
         ]);
-        EntitlementPolicy::query()->create([
+        $policy = EntitlementPolicy::query()->create([
             'product_id' => $product->getKey(),
             'code' => 'omnidesk.remote_access',
             'capability' => 'omnidesk.remote_access',
@@ -131,6 +131,7 @@ final class KslpManagedSigningKeysTest extends TestCase
         $entitlement = Entitlement::query()->create([
             'organization_id' => $org->getKey(),
             'product_id' => $product->getKey(),
+            'policy_id' => $policy->getKey(),
             'capability' => 'omnidesk.remote_access',
             'status' => 'active',
             'starts_at' => now()->subMinute(),
