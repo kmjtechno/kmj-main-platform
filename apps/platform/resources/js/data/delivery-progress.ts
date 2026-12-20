@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'w2-20261220',
+        title: 'Wave 2 Phase 4',
+        state: 'active',
+        detail: 'ModelFabric + Kristi kernel.',
+        evidence: '#1489-#1492',
+    },
+    {
         id: 'feat/groq-native-admission-adapter-20261220',
         title: 'groq-native-admission-adapter',
         state: 'active',
