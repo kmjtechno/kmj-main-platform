@@ -18,7 +18,8 @@ export function TenantWebhookRetryQueueCard({
         <section aria-label="Webhook retry queue" data-status={statusCode}>
             <h3>Tenant Webhook Retry Queue</h3>
             <p>Tenant: {tenantSlug}</p>
-            <p>Pending: {pendingCount} | Dead-letter: {deadLetterCount}</p>
+            <p>Pending: {pendingCount}</p>
+            <p>Dead-letter: {deadLetterCount}</p>
             <p>Status: {statusCode}</p>
         </section>
     );
