@@ -97,7 +97,7 @@ export function KristiApprovalInbox({
                                             </button>
                                         </>
                                     ) : (
-                                        <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] uppercase tracking-wide text-slate-300">
+                                        <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] tracking-wide text-slate-300 uppercase">
                                             {proposal.status}
                                         </span>
                                     )}
