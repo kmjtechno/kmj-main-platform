@@ -30,3 +30,21 @@ A client without module loading can use the same existing Supervisor tools. Read
 2. Compare HTTPS responses for the home page, products and contact-sales at the public hostname and the local TLS virtual host on KMJ-elite. Check HTTP status, one exact X-KMJ-Deploy-SHA on the home page and the expected form. Do not submit a lead, disable TLS checks or share cookies or the full response.
 3. If the origin differs from the candidate, inspect the staging virtual host root, SCRIPT_FILENAME, PHP-FPM socket, serving tree, route cache and the runtime uploads bind. If only the public response differs, check proxy routing and caching. Older dated scripts may name a different release. Never run them against this release.
 4. Recheck fixed public receipts after resolving the mismatch. Check the customer path and independent authenticated owner QA. Production approval, offsite restore and production activation are separate.
+
+## Resume the deployed sales candidate
+
+Use the read-only check first. The resume module has no staging switch or migration action. It is scoped to the approved December 20 staging SHA and the original production predecessor. Never resubmit a stage request to fix HTTP routing.
+
+```js
+import { resumeStagedSales } from './codebridge-resume-sales.mjs'
+const report = await resumeStagedSales(client)
+```
+
+For a blocked public route, run the reviewed `elite-sales-route-check.py` with Python 3 in isolated mode on KMJ-elite. It reads only the pinned layout and sends anonymous GET requests. It reports the direct vhost on disk and the pool socket, without expanding includes. Worker state, loaded routing and the FPM runtime still need independent verification. A loopback failure may also indicate a different listener address.
+
+- If the origin is stale, compare the staging public root, the resolved PHP entrypoint, the staging-only socket and the pool's release paths. Verify upload continuity and the sealed candidate before any repair. Do not override the deployment header to mask stale code.
+- If only the edge is stale, check the staging cache or upstream mapping. Do not purge production.
+- After exact public readback, only an operator authorized for the fixed public receipt action can request `await resumeStagedSales(client, { refresh: true })`. Use the updated, attested helper with matching readback pins. Never treat acceptance as a receipt. On loss of the response, use the read-only call. Do not repeat the start.
+- The installed receipt reader can still be scoped to an earlier protected approval. If `readbackBound` is false, inspect the exact candidate's protected receipts separately. Do not change a production approval to make readback pass.
+
+Run `node --test codebridge-*.test.mjs` and `python3 -B -m unittest discover -p 'test_elite_sales*.py'` in this directory for offline tests. Owner QA, recovery evidence and production approval remain independent.
