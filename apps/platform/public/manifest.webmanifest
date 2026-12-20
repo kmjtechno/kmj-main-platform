@@ -1,42 +1,42 @@
 {
-  "name": "KMJ Kristi Command",
-  "short_name": "KMJ Kristi",
-  "description": "Governed mobile control and owner coordination plane for KMJ TECHNO.",
-  "start_url": "/operator",
-  "scope": "/",
-  "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#0b1020",
-  "theme_color": "#0b1020",
-  "icons": [
-    {
-      "src": "/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Owner Command Center",
-      "short_name": "Command",
-      "url": "/operator"
-    },
-    {
-      "name": "Operations & Fleet",
-      "short_name": "Ops",
-      "url": "/operator/ops"
-    },
-    {
-      "name": "Payments Console",
-      "short_name": "Revenue",
-      "url": "/operator/payments"
-    }
-  ]
+    "name": "KMJ Kristi Command",
+    "short_name": "KMJ Kristi",
+    "description": "Governed mobile control and owner coordination plane for KMJ TECHNO.",
+    "start_url": "/operator",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#0b1020",
+    "theme_color": "#0b1020",
+    "icons": [
+        {
+            "src": "/apple-touch-icon.png",
+            "sizes": "180x180",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/favicon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Owner Command Center",
+            "short_name": "Command",
+            "url": "/operator"
+        },
+        {
+            "name": "Operations & Fleet",
+            "short_name": "Ops",
+            "url": "/operator/ops"
+        },
+        {
+            "name": "Payments Console",
+            "short_name": "Revenue",
+            "url": "/operator/payments"
+        }
+    ]
 }

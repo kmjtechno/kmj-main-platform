@@ -21,18 +21,15 @@ self.addEventListener('push', (event) => {
             const parsed = event.data.json();
             if (parsed && typeof parsed === 'object') {
                 const title =
-                    typeof parsed.title === 'string' &&
-                    parsed.title.trim() !== ''
+                    typeof parsed.title === 'string' && parsed.title.trim() !== ''
                         ? parsed.title
                         : payload.title;
                 const body =
-                    typeof parsed.body === 'string' &&
-                    parsed.body.trim() !== ''
+                    typeof parsed.body === 'string' && parsed.body.trim() !== ''
                         ? parsed.body
                         : payload.body;
                 const url =
-                    typeof parsed.url === 'string' &&
-                    parsed.url.startsWith('/')
+                    typeof parsed.url === 'string' && parsed.url.startsWith('/')
                         ? parsed.url
                         : '/operator';
                 payload = { title, body, url };
