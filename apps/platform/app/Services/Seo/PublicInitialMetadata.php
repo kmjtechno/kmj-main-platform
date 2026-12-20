@@ -87,13 +87,17 @@ final class PublicInitialMetadata
         // reviews, offers or release availability are ever published here.
         if ($component === 'welcome') {
             $schema = [
-                ['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => 'KMJ TECHNO', 'url' => $canonical],
+                ['@context' => 'https://schema.org', '@type' => 'Organization', '@id' => $base.'/#organization', 'name' => 'KMJ TECHNO', 'url' => $canonical],
                 ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'KMJ TECHNO', 'url' => $canonical],
             ];
         } elseif ($component === 'products/show') {
+            $softwareType = ($product['purchase_enabled'] ?? false) === true
+                ? ['SoftwareApplication', 'Product']
+                : 'SoftwareApplication';
             $schema = [
                 '@context' => 'https://schema.org',
-                '@type' => ($product['content']['offering_type'] ?? 'product') === 'service' ? 'Service' : 'SoftwareApplication',
+                '@id' => $canonical.'#offering',
+                '@type' => ($product['content']['offering_type'] ?? 'product') === 'service' ? 'Service' : $softwareType,
                 'name' => $name,
                 'description' => $description,
                 'url' => $canonical,
@@ -128,13 +132,18 @@ final class PublicInitialMetadata
         if ($component === 'products/show') {
             if (($product['content']['offering_type'] ?? 'product') === 'service') {
                 unset($schema['brand'], $schema['additionalProperty']);
-                $schema['provider'] = ['@type' => 'Organization', 'name' => 'KMJ TECHNO'];
             }
+            $schema['provider'] = [
+                '@type' => 'Organization',
+                '@id' => $base.'/#organization',
+                'name' => 'KMJ TECHNO',
+                'url' => $base.'/',
+            ];
             $questions = [];
             // The route's visible answers win; they already include owner FAQs.
             $faqs = $page['props']['answers'] ?? $product['content']['faqs'] ?? [];
             if (is_array($faqs)) {
-                foreach (array_slice($faqs, 0, 12) as $faq) {
+                foreach (array_slice($faqs, 0, 13) as $faq) {
                     if (is_array($faq) && is_string($faq['question'] ?? null) && is_string($faq['answer'] ?? null)
                         && trim($faq['question']) !== '' && trim($faq['answer']) !== '') {
                         $questions[] = ['@type' => 'Question', 'name' => $faq['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq['answer']]];
