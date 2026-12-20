@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'w3-20261220',
+        title: 'Wave 3 ELITE Policy & Mail Reason',
+        state: 'active',
+        detail: 'Tenant ELITE policy and safe mail transport reason services.',
+        evidence: '#1498',
+    },
+    {
         id: 'w2-20261220',
         title: 'Wave 2 Phase 4',
         state: 'active',
