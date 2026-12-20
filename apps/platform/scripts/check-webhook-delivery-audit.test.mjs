@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 const target = resolve(
-    'apps/platform/resources/js/components/billing/WebhookDeliveryAuditPanel.tsx',
+    'resources/js/components/billing/WebhookDeliveryAuditPanel.tsx',
 );
 
 void test('webhook delivery audit panel enforces fail-closed states', () => {
