@@ -77,6 +77,8 @@
         <x-inertia::head>
             <title>{{ $initialSeo['title'] ?? config('app.name', 'KMJ TECHNO') }}</title>
         </x-inertia::head>
+            <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="theme-color" content="#0f172a">
     </head>
     <body class="font-sans antialiased">
         @if ($initialSeo && $initialSeo['fallback'])
