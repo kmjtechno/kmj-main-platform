@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
-use App\Services\Kristi\KristiCapabilityRegistry;
 use App\Services\Kristi\KristiPolicyGate;
 use App\Services\Kristi\KristiRiskTier;
 use Tests\TestCase;
@@ -13,7 +12,7 @@ final class KristiPolicyGateTest extends TestCase
 {
     public function test_denies_non_owner_and_unknown_capabilities(): void
     {
-        $gate = new KristiPolicyGate(new KristiCapabilityRegistry());
+        $gate = app(KristiPolicyGate::class);
 
         $customer = $gate->evaluate('revenue.read_summary', isOwner: false, freeAiRouteVerified: true);
         $this->assertFalse($customer->allowed);
@@ -26,7 +25,7 @@ final class KristiPolicyGateTest extends TestCase
 
     public function test_fails_closed_when_free_ai_route_is_unavailable(): void
     {
-        $gate = new KristiPolicyGate(new KristiCapabilityRegistry());
+        $gate = app(KristiPolicyGate::class);
 
         $decision = $gate->evaluate('revenue.read_summary', isOwner: true, freeAiRouteVerified: false);
         $this->assertFalse($decision->allowed);
@@ -35,7 +34,7 @@ final class KristiPolicyGateTest extends TestCase
 
     public function test_allows_tier_a_and_tier_b_autonomously_for_owner(): void
     {
-        $gate = new KristiPolicyGate(new KristiCapabilityRegistry());
+        $gate = app(KristiPolicyGate::class);
         $sha = str_repeat('a', 40);
 
         $tierA = $gate->evaluate('fleet.read_queue', isOwner: true, freeAiRouteVerified: true);
@@ -51,7 +50,7 @@ final class KristiPolicyGateTest extends TestCase
 
     public function test_tier_c_requires_valid_non_expired_sha_bound_passkey_approval(): void
     {
-        $gate = new KristiPolicyGate(new KristiCapabilityRegistry());
+        $gate = app(KristiPolicyGate::class);
         $sha = str_repeat('b', 40);
         $now = 1_800_000_000;
 
@@ -115,7 +114,7 @@ final class KristiPolicyGateTest extends TestCase
 
     public function test_tier_d_never_executes_even_with_passkey_approval(): void
     {
-        $gate = new KristiPolicyGate(new KristiCapabilityRegistry());
+        $gate = app(KristiPolicyGate::class);
         $now = 1_800_000_000;
 
         $decision = $gate->evaluate(
