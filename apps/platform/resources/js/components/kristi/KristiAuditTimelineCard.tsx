@@ -52,6 +52,7 @@ export function KristiAuditTimelineCard({
                     <button
                         key={option.value}
                         type="button"
+                        aria-pressed={filter === option.value}
                         onClick={() => {
                             setFilter(option.value);
                         }}
