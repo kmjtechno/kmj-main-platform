@@ -1,6 +1,4 @@
-export type KristiApprovalRiskTier =
-    | 'T2_SAFE_WRITE'
-    | 'T3_PRIVILEGED';
+export type KristiApprovalRiskTier = 'T2_SAFE_WRITE' | 'T3_PRIVILEGED';
 
 export type KristiApprovalStatus =
     | 'pending'
@@ -50,8 +48,7 @@ export function applyOwnerDecision(
         if (!isApprovalActionable(item, nowMs)) {
             return {
                 ...item,
-                status:
-                    item.status === 'pending' ? 'expired' : item.status,
+                status: item.status === 'pending' ? 'expired' : item.status,
             };
         }
 
