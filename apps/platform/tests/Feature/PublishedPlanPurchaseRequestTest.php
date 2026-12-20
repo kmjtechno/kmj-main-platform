@@ -88,6 +88,58 @@ final class PublishedPlanPurchaseRequestTest extends TestCase
         self::assertArrayNotHasKey('pricebook_sha256', $ledger['plan_selection']);
     }
 
+    public function test_retry_requires_one_original_request_from_the_correct_actor_and_tenant(): void
+    {
+        $customer = User::factory()->create(['email_verified_at' => now()]);
+        $other = User::factory()->create(['email_verified_at' => now()]);
+        $organization = app(OrganizationCreator::class)->create('Replay Evidence Buyer', $customer->id);
+        $foreign = app(OrganizationCreator::class)->create('Foreign Evidence', $other->id);
+        $product = app(KmjProductCatalog::class)->syncAll()['kmj-cloudos'];
+        $request = [
+            'organization_id' => $organization->getKey(),
+            'product_id' => $product->getKey(),
+            'plan_name' => 'Professional',
+            'billing_period' => 'monthly',
+            'units' => 1,
+        ];
+
+        foreach (['duplicate', 'foreign', 'wrong-actor', 'wrong-product', 'wrong-status', 'null-selection'] as $case) {
+            $payload = [...$request, 'idempotency_key' => 'replay-evidence-'.$case];
+            $this->actingAs($customer)->post('/purchase/orders', $payload)->assertRedirect('/purchase');
+            $order = CommercialOrder::query()->where('idempotency_key', $payload['idempotency_key'])->sole();
+            $entry = CommercialLedgerEntry::query()->where('order_id', $order->getKey())->sole();
+            $facts = $entry->getAttribute('payload');
+
+            if (in_array($case, ['duplicate', 'foreign'], true)) {
+                CommercialLedgerEntry::query()->create([
+                    'order_id' => $order->getKey(),
+                    'organization_id' => $case === 'foreign' ? $foreign->getKey() : $organization->getKey(),
+                    'actor_user_id' => $customer->id,
+                    'event_type' => 'commerce.order.requested',
+                    'payload' => $facts,
+                    'occurred_at' => now(),
+                ]);
+            } elseif ($case === 'wrong-actor') {
+                $entry->forceFill(['actor_user_id' => $other->id])->save();
+            } else {
+                $facts = match ($case) {
+                    'wrong-product' => [...$facts, 'product_id' => 'unrelated'],
+                    'wrong-status' => [...$facts, 'status' => 'confirmed'],
+                    'null-selection' => [...$facts, 'plan_selection' => null],
+                };
+                $entry->forceFill(['payload' => $facts])->save();
+            }
+
+            $this->post('/purchase/orders', $payload)->assertSessionHasErrors('idempotency_key');
+            self::assertSame('requested', $order->refresh()->getAttribute('status'));
+            self::assertNull($order->getAttribute('amount_minor'));
+        }
+
+        $this->assertDatabaseCount('commerce_orders', 6);
+        $this->assertDatabaseCount('commerce_ledger', 8);
+        $this->assertDatabaseCount('entitlements', 0);
+    }
+
     public function test_exact_retry_and_history_survive_owner_disabling_purchase(): void
     {
         $customer = User::factory()->create(['email_verified_at' => now()]);

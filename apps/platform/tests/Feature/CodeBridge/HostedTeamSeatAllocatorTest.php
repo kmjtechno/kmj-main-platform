@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\CodeBridge\HostedTeamSeatAllocator;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use KMJ\MainPlatform\Catalog\Models\Product;
@@ -56,6 +57,47 @@ final class HostedTeamSeatAllocatorTest extends TestCase
         $this->assertDenied('CODEBRIDGE_SEAT_FULFILLMENT_REQUIRED', $capacity, $members[1]);
         $this->assertDatabaseCount('codebridge_hosted_seat_assignments', 3);
         $this->assertDatabaseCount('codebridge_usage_executions', 0);
+    }
+
+    public function test_refund_evidence_blocks_new_seats_and_existing_replay(): void
+    {
+        $fixture = $this->fixture();
+        DB::table('commerce_provider_orders')->where('commercial_order_id', $fixture['order'])->update(['environment' => 'live']);
+        app(HostedTeamSeatAllocator::class)->allocateTrusted($fixture['capacity'], $fixture['members'][0]);
+        $org = DB::table('commerce_orders')->where('id', $fixture['order'])->value('organization_id');
+        DB::table('commerce_order_refund_records')->insert([
+            'order_id' => $fixture['order'],
+            'organization_id' => $org,
+            'amount_minor' => 1,
+            'currency' => 'INR',
+            'reason' => 'Synthetic partial refund',
+            'request_key' => 'capacity-refund-test',
+            'recorded_at' => now(),
+        ]);
+
+        $this->assertDenied('CODEBRIDGE_SEAT_REFUND_REVIEW_REQUIRED', $fixture['capacity'], $fixture['members'][1]);
+        $this->assertDenied('CODEBRIDGE_SEAT_REFUND_REVIEW_REQUIRED', $fixture['capacity'], $fixture['members'][0]);
+        DB::table('commerce_order_refund_records')->where('request_key', 'capacity-refund-test')->update(['currency' => 'USD']);
+        $this->assertDenied('CODEBRIDGE_SEAT_REFUND_REVIEW_REQUIRED', $fixture['capacity'], $fixture['members'][1]);
+        $this->assertDatabaseCount('codebridge_hosted_seat_assignments', 1);
+        $this->assertDatabaseCount('codebridge_usage_executions', 0);
+    }
+
+    public function test_seat_term_cannot_outlast_the_order_entitlement(): void
+    {
+        $fixture = $this->fixture();
+        DB::table('commerce_provider_orders')->where('commercial_order_id', $fixture['order'])->update(['environment' => 'live']);
+        $end = now()->addMinutes(10)->startOfSecond();
+        DB::table('entitlements')->where('id', $fixture['entitlement'])->update(['ends_at' => $end]);
+        $allocator = app(HostedTeamSeatAllocator::class);
+        $id = $allocator->allocateTrusted($fixture['capacity'], $fixture['members'][0]);
+        $seatEnd = DB::table('codebridge_hosted_seat_assignments')->where('id', $id)->value('ends_at');
+        self::assertSame($end->getTimestamp(), Carbon::parse($seatEnd)->getTimestamp());
+        self::assertSame($id, $allocator->allocateTrusted($fixture['capacity'], $fixture['members'][0]));
+
+        DB::table('entitlements')->where('id', $fixture['entitlement'])->update(['ends_at' => $end->copy()->subMinutes(5)]);
+        $this->assertDenied('CODEBRIDGE_SEAT_ASSIGNMENT_CONFLICT', $fixture['capacity'], $fixture['members'][0]);
+        $this->assertDatabaseCount('codebridge_hosted_seat_assignments', 1);
     }
 
     private function assertDenied(string $reason, string $capacity, string $membership): void
