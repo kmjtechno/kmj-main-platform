@@ -2,6 +2,7 @@ import os
 import pathlib
 import sys
 import unittest
+from unittest.mock import patch
 
 OPS = pathlib.Path(__file__).resolve().parent / "operations"
 sys.path.insert(0, str(OPS))
@@ -29,6 +30,24 @@ class PublicQaTests(unittest.TestCase):
         r = qa.make_receipt(SHA, EXP, NOW, lambda route: (seen.append(route), ("200", GOOD))[1])
         self.assertEqual(tuple(seen), qa.ROUTES)
         self.assertIsNone(ra.receipt_problem(r, SHA, EXP, NOW))
+
+    def test_sales_checked_without_post_or_body_in_evidence(self):
+        self.assertEqual(qa.ROUTES, ("/", "/products", "/login", "/contact-sales"))
+        page = b'<form method="post" action="/contact-sales">' + b''.join(
+            b'<input name="' + field + b'" value="private">' for field in
+            (b'product', b'reference', b'_token', b'email', b'details', b'consent')) + b'</form>'
+        with patch.object(qa.subprocess, "run") as cmd:
+            for body in [b'not found', b'<!--' + page + b'-->', page.replace(b'consent', b'other')]:
+                cmd.return_value.stdout = GOOD.encode() + body + b"KMJ_HTTP_STATUS=200"
+                with self.assertRaises(ValueError):
+                    qa.probe_route("/contact-sales")
+            cmd.return_value.stdout = GOOD.encode() + page + b"KMJ_HTTP_STATUS=200"
+            self.assertEqual(qa.probe_route("/contact-sales"), ("200", GOOD))
+            self.assertTrue(cmd.call_args.kwargs["check"])
+            self.assertEqual(cmd.call_args.args[0][-1], "https://staging.kmjtechno.com/contact-sales")
+            self.assertFalse(set(cmd.call_args.args[0]) & {"-L", "-k", "--data", "--insecure", "--location"})
+            with self.assertRaises(ValueError):
+                qa.probe_route("/operator")
 
     def test_any_bad_route_fails(self):
         for bad_route in qa.ROUTES:

@@ -23,21 +23,37 @@ import release_admission_receipts as ra  # noqa: E402
 import elite_collect_staging_origin_receipt as common  # noqa: E402
 
 ORIGIN = "https://staging.kmjtechno.com"
-ROUTES = ("/", "/products", "/login")
+ROUTES = ("/", "/products", "/login", "/contact-sales")
 
 
 def probe_route(route):
+    if route not in ROUTES:
+        raise ValueError("invalid route")
+    sales = route == "/contact-sales"
+    sink = ["--max-filesize", "262144"] if sales else ["--output", "/dev/null"]
     out = subprocess.run(
-        ["/usr/bin/curl", "--proto", "=https", "--silent", "--show-error",
+        ["/usr/bin/curl", "--disable", "--proto", "=https", "--silent", "--show-error",
          "--connect-timeout", "5", "--max-time", "18", "--max-redirs", "0",
-         "--dump-header", "-", "--output", "/dev/null",
-         "--write-out", "KMJ_HTTP_STATUS=%{http_code}", ORIGIN + route],
+         "--dump-header", "-", *sink, "--write-out", "KMJ_HTTP_STATUS=%{http_code}", ORIGIN + route],
         cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL, text=True, check=False, timeout=23).stdout
-    m = re.search(r"KMJ_HTTP_STATUS=(\d{3})\Z", out)
-    if not m:
-        raise ValueError("missing status marker")
-    return m.group(1), out[:m.start()]
+        stderr=subprocess.DEVNULL, check=True, timeout=23).stdout
+    m = re.search(rb"KMJ_HTTP_STATUS=(\d{3})\Z", out)
+    if not m or len(out) > 327680:
+        raise ValueError("missing status or oversized response")
+    headers = out[:m.start()]
+    if sales:
+        # Keep response bytes, session values and form fields out of receipts and logs.
+        head, sep, body = headers.partition(b"\r\n\r\n")
+        headers = head + sep
+        page = re.sub(rb"<!--.*?-->", b"", body, flags=re.S)
+        form = re.search(rb'<form\s+method="post"\s+action="(?:https://staging\.kmjtechno\.com)?/contact-sales"[^>]*>(.*?)</form>', page, re.S)
+        if not sep or len(body) > 262144 or not form or not all(
+                b'name="' + key + b'"' in form[1] for key in
+                (b"_token", b"reference", b"product", b"email", b"details", b"consent")):
+            raise ValueError("missing sales enquiry form")
+    if len(headers) > 65536:
+        raise ValueError("oversized headers")
+    return m.group(1).decode("ascii"), headers.decode("utf-8")
 
 
 def make_receipt(sha, expected, now, fetch=probe_route):
