@@ -72,7 +72,9 @@ export function OmniDeskRelayHealthCard({
 
             <div className="mt-3 flex items-center justify-between text-xs">
                 <span className="text-slate-600">
-                    Verifier: {snapshot.verifierPublished ? 'Published' : 'Missing'}
+                    {snapshot.verifierPublished
+                        ? 'Verifier published'
+                        : 'Verifier missing'}
                 </span>
                 <span
                     className={`rounded border px-2 py-0.5 font-medium ${relayTone(snapshot.state)}`}
