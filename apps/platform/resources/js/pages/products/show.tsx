@@ -204,6 +204,11 @@ export default function ProductShow({
               ? CalibrationDemo
               : null;
     const onSale = product.purchase_enabled;
+    const softwareType = onSale
+        ? ['SoftwareApplication', 'Product']
+        : 'SoftwareApplication';
+    const origin = usePage().props.publicSite.base_url.replace(/\/$/, '');
+    const offeringUrl = origin + '/products/' + product.slug;
     const signupHref = signedIn
         ? '/dashboard'
         : `/register?product=${encodeURIComponent(product.slug)}`;
@@ -294,16 +299,18 @@ export default function ProductShow({
                         '@type':
                             product.content?.offering_type === 'service'
                                 ? 'Service'
-                                : 'SoftwareApplication',
+                                : softwareType,
+                        '@id': offeringUrl + '#offering',
+                        provider: {
+                            '@type': 'Organization',
+                            '@id': origin + '/#organization',
+                            name: 'KMJ TECHNO',
+                            url: origin + '/',
+                        },
                         name: product.name,
                         description: product.summary,
                         ...(product.content?.offering_type === 'service'
-                            ? {
-                                  provider: {
-                                      '@type': 'Organization',
-                                      name: 'KMJ TECHNO',
-                                  },
-                              }
+                            ? {}
                             : {
                                   brand: {
                                       '@type': 'Brand',
@@ -324,21 +331,19 @@ export default function ProductShow({
                                 '@type': 'ListItem',
                                 position: 1,
                                 name: 'Home',
-                                item: 'https://kmjtechno.com/',
+                                item: origin + '/',
                             },
                             {
                                 '@type': 'ListItem',
                                 position: 2,
                                 name: 'Products',
-                                item: 'https://kmjtechno.com/products',
+                                item: origin + '/products',
                             },
                             {
                                 '@type': 'ListItem',
                                 position: 3,
                                 name: product.name,
-                                item:
-                                    'https://kmjtechno.com/products/' +
-                                    product.slug,
+                                item: offeringUrl,
                             },
                         ],
                     },
