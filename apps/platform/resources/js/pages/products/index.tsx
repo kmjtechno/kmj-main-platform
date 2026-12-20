@@ -58,6 +58,7 @@ const flagshipSlugs = [
     'kmj-calibration-pro',
     'kmj-cinema-platform',
     'kmj-360-dome',
+    'kmj-omnidesk',
 ];
 
 /* Fill every row on wide screens, so a category never ends in an empty gap. */
@@ -126,7 +127,9 @@ function ProductCard({
                     {product.name}
                 </h3>
                 <p className="mt-3 text-sm leading-6 text-white/72">
-                    {product.headline}
+                    {product.slug === 'kmj-omnidesk'
+                        ? 'Remote desktop support for Windows. Guide a colleague through a fix on their PC from wherever you are.'
+                        : product.headline}
                 </p>
                 {product.variants && product.variants.length > 0 && (
                     <p className="mt-3 text-xs font-bold text-[#ff8087]">
@@ -187,6 +190,9 @@ export default function ProductsIndex({
                         product.eyebrow,
                         product.headline,
                         product.summary,
+                        product.slug === 'kmj-omnidesk'
+                            ? 'remote desktop remote support omni desk windows'
+                            : '',
                     ]
                         .join(' ')
                         .toLowerCase()
@@ -356,13 +362,25 @@ export default function ProductsIndex({
                                     Flagship products
                                 </h2>
                                 <ul className="mt-9 grid gap-6 md:grid-cols-2">
-                                    {flagships.map((product) => (
-                                        <ProductCard
-                                            key={product.slug}
-                                            product={product}
-                                            pricing={pricing[product.slug]}
-                                        />
-                                    ))}
+                                    {flagships.map((product, index) => {
+                                        const wide =
+                                            flagships.length % 2 === 1 &&
+                                            index === flagships.length - 1;
+
+                                        return (
+                                            <ProductCard
+                                                key={product.slug}
+                                                product={product}
+                                                pricing={pricing[product.slug]}
+                                                wide={wide}
+                                                span={
+                                                    wide
+                                                        ? 'md:col-span-2 lg:flex-row'
+                                                        : ''
+                                                }
+                                            />
+                                        );
+                                    })}
                                 </ul>
                             </div>
                         </section>
