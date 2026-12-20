@@ -17,7 +17,8 @@ export function KristiApprovalQueueCounter({
     return (
         <section aria-label="Kristi approval queue" data-status={statusCode}>
             <h3>Kristi Approval Queue</h3>
-            <p>Pending: {pendingApprovals} | Urgent: {urgentApprovals}</p>
+            <p>Pending: {pendingApprovals}</p>
+            <p>Urgent: {urgentApprovals}</p>
             <p>Synced: {lastSyncedLabel}</p>
             <p>Status: {statusCode}</p>
         </section>
