@@ -12,7 +12,7 @@ final class ProviderAutoQualifierTest extends TestCase
 {
     public function test_ranks_qualified_providers_by_quota_flags_renewal_and_revokes_expired(): void
     {
-        $qualifier = new ProviderAutoQualifier();
+        $qualifier = new ProviderAutoQualifier;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
 
         $result = $qualifier->evaluate([
