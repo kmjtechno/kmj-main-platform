@@ -9,7 +9,8 @@ export function InvoiceCreditNoteGuardCard({
     invoiceMinorUnits,
     creditMinorUnits,
 }: InvoiceCreditNoteGuardProps) {
-    const valid = creditMinorUnits >= 0 && creditMinorUnits <= invoiceMinorUnits;
+    const valid =
+        creditMinorUnits >= 0 && creditMinorUnits <= invoiceMinorUnits;
     const statusCode = valid
         ? 'CREDIT_NOTE_VALID'
         : 'CREDIT_NOTE_EXCEEDS_INVOICE';
