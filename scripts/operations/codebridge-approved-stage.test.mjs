@@ -133,3 +133,10 @@ test('ack with unchanged pointer is unverified', async t => {
   assert.equal((await approvedStage(f,plan)).state,'REQUEST_UNVERIFIED')
   assert.equal(f.starts().length,1)
 })
+test('transient start lock is read through without a second deploy', async t => {
+  const f = fixture()
+  f.onStart = () => { f.stage.ready = false; return { structuredContent:{accepted:true} } }
+  t.mock.method(globalThis,'setTimeout',callback => { f.stage.currentSha = target; callback() })
+  assert.equal((await approvedStage(f,plan)).state,'STAGING_POINTER_MATCH')
+  assert.equal(f.starts().length,1)
+})
