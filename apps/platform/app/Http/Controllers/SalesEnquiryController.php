@@ -110,13 +110,13 @@ final class SalesEnquiryController
         ];
 
         try {
-            DB::table('sales_enquiries')->insert([
+            DB::transaction(fn () => DB::table('sales_enquiries')->insert([
                 ...$values,
                 'id' => $id,
                 'brief' => Crypt::encryptString(json_encode($brief, JSON_THROW_ON_ERROR)),
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             $existing = DB::table('sales_enquiries')->where('id', $id)->where($values)->first();
             abort_unless($existing && self::open($existing->brief) === $brief, 409);
