@@ -13,14 +13,16 @@ function database(int $now): PDO {
     $db->exec('CREATE TABLE codebridge_device_credentials (id TEXT PRIMARY KEY, license_id TEXT, activation_id TEXT, tenant_id TEXT, device_id TEXT, server_identity TEXT, token_hash TEXT UNIQUE, lease_sequence INTEGER, expires_at_epoch INTEGER, revoked_at TEXT)');
     $db->exec('CREATE TABLE kslp_licenses (id TEXT PRIMARY KEY, customer_id TEXT, product TEXT, plan TEXT, status TEXT, starts_at TEXT, expires_at TEXT, grace_until TEXT, revoked_at TEXT)');
     $db->exec('CREATE TABLE kslp_activations (id TEXT PRIMARY KEY, license_id TEXT, server_identity TEXT, deactivated_at TEXT)');
-    $db->exec('CREATE TABLE plans (code TEXT UNIQUE, features TEXT, limits TEXT, status TEXT)');
+    $db->exec('CREATE TABLE products (id TEXT PRIMARY KEY, slug TEXT UNIQUE, status TEXT, licensing_enabled BOOLEAN)');
+    $db->exec("INSERT INTO products VALUES ('legacy-cb','codebridge','active',TRUE), ('canonical-cb','kmj-codebridge','sandbox',TRUE), ('foreign','kmj-omnidesk','active',TRUE)");
+    $db->exec('CREATE TABLE plans (code TEXT UNIQUE, features TEXT, limits TEXT, status TEXT, product_id TEXT, pricing_model TEXT)');
     $db->exec('CREATE TABLE kslp_license_events (id INTEGER PRIMARY KEY AUTOINCREMENT, license_id TEXT, actor_id TEXT, action TEXT, reason TEXT, correlation_id TEXT, metadata TEXT, created_at TEXT)');
     $q=$db->prepare('INSERT INTO codebridge_device_credentials VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $q->execute(['credential-1','license-1','activation-1','customer-1','device-1','ed25519:registered',hash('sha256',str_repeat('a',48)),0,$now+300000,null]);
     $q=$db->prepare('INSERT INTO kslp_licenses VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $q->execute(['license-1','customer-1','KMJ_CODEBRIDGE','professional','active',gmdate('Y-m-d H:i:s',$now-100),gmdate('Y-m-d H:i:s',$now+90000),gmdate('Y-m-d H:i:s',$now+200000),null]);
     $db->exec("INSERT INTO kslp_activations VALUES ('activation-1','license-1','ed25519:registered',NULL)");
-    $q=$db->prepare('INSERT INTO plans VALUES (?, ?, ?, ?)');$q->execute(['codebridge.professional','{"read":true,"write":false,"execute":true}','{"devices":2,"concurrent_jobs":2}','active']);
+    $q=$db->prepare('INSERT INTO plans VALUES (?, ?, ?, ?, ?, ?)');$q->execute(['codebridge.professional','{"read":true,"write":false,"execute":true}','{"devices":2,"concurrent_jobs":2}','active','legacy-cb','license']);
     return $db;
 }
 function check(bool $condition): void {if(!$condition){throw new RuntimeException('Assertion failed');}}
@@ -77,21 +79,39 @@ try{$service->renew(str_repeat('a',48),array_replace($request,['sequence'=>1]),$
 check((int)$db->query('SELECT lease_sequence FROM codebridge_device_credentials')->fetchColumn()===0);
 check((int)$db->query('SELECT COUNT(*) FROM kslp_license_events')->fetchColumn()===0);$count++;
 
+// Product identity is an independent requirement, even when the plan code matches.
+foreach (["UPDATE plans SET product_id='foreign'", "UPDATE products SET licensing_enabled=FALSE WHERE id='legacy-cb'", "UPDATE products SET status='sandbox' WHERE id='legacy-cb'"] as $sql) {
+    $db=database($now);$db->exec($sql);
+    try {(new CodeBridgeRenewalService($db,$signer))->renew(str_repeat('a',48),$request,$now);throw new RuntimeException('Expected product policy denial');}
+    catch(DomainException $error){check($error->getMessage()==='CODEBRIDGE_POLICY_UNAVAILABLE');}
+    check((int)$db->query('SELECT lease_sequence FROM codebridge_device_credentials')->fetchColumn()===0);
+    check((int)$db->query('SELECT COUNT(*) FROM kslp_license_events')->fetchColumn()===0);$count++;
+}
+$db=database($now);$db->exec("UPDATE plans SET product_id='canonical-cb'");
+check(decode((new CodeBridgeRenewalService($db,$signer))->renew(str_repeat('a',48),$request,$now))['sequence']===1);$count++;
+
 // The unlimited capability requires an exact operator-selected owner binding.
 $db=database($now);
 $binding=['tenant'=>'customer-1','license_id'=>'license-1'];
 $service=new CodeBridgeRenewalService($db,$signer,$binding);
-$regularLease=decode($service->renew(str_repeat('a',48),$request,$now));
-check(!array_key_exists('owner_unlimited',$regularLease) && !array_key_exists('owner_capabilities',$regularLease));$count++;
+$r=decode($service->renew(str_repeat('a',48),$request,$now));
+check(!array_key_exists('owner_unlimited',$r) && !array_key_exists('owner_capabilities',$r));$count++;
 $db->exec("UPDATE kslp_licenses SET plan='owner'");
-$q=$db->prepare('INSERT INTO plans VALUES (?, ?, ?, ?)');
-$q->execute(['codebridge.owner','{"read":true,"write":true,"execute":true}','{"devices":2147483647,"concurrent_jobs":16}','active']);
-$ownerLease=decode($service->renew(str_repeat('a',48),$request,$now));
-check($ownerLease['owner_unlimited']===true);
-check($ownerLease['owner_capabilities']===\App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog::ids());$count++;
+$q=$db->prepare('INSERT INTO plans VALUES (?, ?, ?, ?, ?, ?)');
+$q->execute(['codebridge.owner','{"read":true,"write":true,"execute":true}','{"devices":2147483647,"concurrent_jobs":16}','active','canonical-cb','internal']);
+$o=decode($service->renew(str_repeat('a',48),$request,$now));
+check($o['owner_unlimited']===true);
+check($o['owner_capabilities']===\App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog::ids());$count++;
 check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer))->renew(str_repeat('a',48),$request,$now))));$count++;
 check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer,['tenant'=>'other','license_id'=>'license-1']))->renew(str_repeat('a',48),$request,$now))));$count++;
 check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer,['tenant'=>'customer-1','license_id'=>'other']))->renew(str_repeat('a',48),$request,$now))));$count++;
+foreach (["UPDATE plans SET product_id='legacy-cb' WHERE code='codebridge.owner'", "UPDATE plans SET pricing_model='license' WHERE code='codebridge.owner'"] as $sql) {
+    $db->beginTransaction();$db->exec($sql);$db->commit();
+    $before=(int)$db->query('SELECT lease_sequence FROM codebridge_device_credentials')->fetchColumn();
+    try{$service->renew(str_repeat('a',48),$request,$now);throw new RuntimeException('Expected owner policy denial');}catch(DomainException $error){check($error->getMessage()==='CODEBRIDGE_POLICY_UNAVAILABLE');}
+    check((int)$db->query('SELECT lease_sequence FROM codebridge_device_credentials')->fetchColumn()===$before);$count++;
+    $db->exec("UPDATE plans SET product_id='canonical-cb', pricing_model='internal' WHERE code='codebridge.owner'");
+}
 $db->exec("UPDATE kslp_licenses SET revoked_at='2026-01-01'");
 try{$service->renew(str_repeat('a',48),$request,$now);throw new RuntimeException('Expected revoked owner denial');}catch(DomainException){}$count++;
 

@@ -35,13 +35,14 @@ $signer=new class(sodium_crypto_sign_secretkey($pair)) implements KslpSigner {
 $now=time(); $credential=str_repeat('r',48);
 $db->beginTransaction();
 try {
-    foreach(['kslp_license_events','codebridge_device_credentials','kslp_activations','kslp_licenses','plans'] as $table){$db->exec("DELETE FROM {$table}");}
+    foreach(['kslp_license_events','codebridge_device_credentials','kslp_activations','kslp_licenses','plans','products'] as $table){$db->exec("DELETE FROM {$table}");}
     $q=$db->prepare('INSERT INTO kslp_licenses (id,customer_id,product,plan,status,starts_at,expires_at,grace_until,revoked_at) VALUES (?,?,?,?,?,?,?,?,NULL)');
     $q->execute(['race-license','race-tenant','KMJ_CODEBRIDGE','professional','active',gmdate('Y-m-d H:i:s',$now-60),gmdate('Y-m-d H:i:s',$now+86400),gmdate('Y-m-d H:i:s',$now+172800)]);
     $q=$db->prepare('INSERT INTO kslp_activations (id,license_id,server_identity,deactivated_at) VALUES (?,?,?,NULL)');$q->execute(['race-activation','race-license','ed25519:race']);
     $q=$db->prepare('INSERT INTO codebridge_device_credentials (id,license_id,activation_id,tenant_id,device_id,server_identity,token_hash,lease_sequence,expires_at_epoch,revoked_at) VALUES (?,?,?,?,?,?,?,?,?,NULL)');
     $q->execute(['race-credential','race-license','race-activation','race-tenant','race-device','ed25519:race',hash('sha256',$credential),0,$now+86400]);
-    $q=$db->prepare('INSERT INTO plans (code,features,limits,status) VALUES (?,?,?,?)');$q->execute(['codebridge.professional','{"read":true}','{"devices":1,"concurrent_jobs":2}','active']);
+    $db->exec("INSERT INTO products VALUES ('race-product','kmj-codebridge','sandbox',TRUE)");
+    $q=$db->prepare('INSERT INTO plans (code,features,limits,status,product_id,pricing_model) VALUES (?,?,?,?,?,?)');$q->execute(['codebridge.professional','{"read":true}','{"devices":1,"concurrent_jobs":2}','active','race-product','license']);
     $db->commit();
 } catch(Throwable $e){$db->rollBack();throw $e;}
 

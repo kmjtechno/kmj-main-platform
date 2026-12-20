@@ -11,6 +11,10 @@ $db = new PDO('sqlite::memory:', null, null, [
 $db->exec('CREATE TABLE codebridge_device_credentials (id TEXT PRIMARY KEY, tenant_id TEXT, license_id TEXT, device_id TEXT, activation_id TEXT, server_identity TEXT, revoked_at TEXT, expires_at_epoch INTEGER)');
 $db->exec('CREATE TABLE kslp_activations (id TEXT, license_id TEXT, server_identity TEXT, deactivated_at TEXT)');
 $db->exec('CREATE TABLE kslp_licenses (id TEXT, customer_id TEXT, product TEXT, status TEXT, plan TEXT, revoked_at TEXT, starts_at TEXT, expires_at TEXT)');
+$db->exec('CREATE TABLE products (id TEXT PRIMARY KEY, slug TEXT, status TEXT, licensing_enabled BOOLEAN)');
+$db->exec('CREATE TABLE plans (id TEXT PRIMARY KEY, product_id TEXT, code TEXT, status TEXT, pricing_model TEXT, features TEXT, limits TEXT)');
+$db->exec("INSERT INTO products VALUES ('product-a','kmj-codebridge','sandbox',TRUE)");
+$db->exec("INSERT INTO plans VALUES ('plan-a','product-a','codebridge.owner','active','internal','{}','{}')");
 $binding = ['tenant' => 'tenant-a', 'license_id' => 'license-a'];
 $device = 'kmj-kmj-calibration-studio-desktop-5fvjmet';
 $start = gmdate('Y-m-d H:i:s', $now - 3600);
@@ -30,6 +34,26 @@ function verify(PDO $db, ?array $binding, int $now, string $credential, string $
     }
 }
 
+verify($db, $binding, $now, 'ACTIVE_DB_RECORD_PASS', 'EXACT_OWNER_RECORD_PASS');
+$db->exec("UPDATE products SET status='active'");
+verify($db, $binding, $now, 'ACTIVE_DB_RECORD_PASS', 'EXACT_OWNER_RECORD_PASS');
+$db->exec("UPDATE products SET slug='kmj-omnidesk'");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("UPDATE products SET slug='codebridge'");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("UPDATE products SET slug='kmj-codebridge', licensing_enabled=FALSE");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("UPDATE products SET licensing_enabled=TRUE, status='archived'");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("UPDATE products SET status='sandbox'");
+$db->exec("UPDATE plans SET pricing_model='subscription'");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("UPDATE plans SET pricing_model='internal', status='inactive'");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("UPDATE plans SET status='active'");
+$db->exec("INSERT INTO plans VALUES ('plan-b','product-a','codebridge.owner','active','internal','{}','{}')");
+verify($db, $binding, $now, 'NOT_READY', 'NOT_READY');
+$db->exec("DELETE FROM plans WHERE id='plan-b'");
 verify($db, $binding, $now, 'ACTIVE_DB_RECORD_PASS', 'EXACT_OWNER_RECORD_PASS');
 verify($db, null, $now, 'ACTIVE_DB_RECORD_PASS', 'NOT_READY');
 verify($db, ['tenant' => 'different', 'license_id' => 'license-a'], $now, 'ACTIVE_DB_RECORD_PASS', 'NOT_READY');

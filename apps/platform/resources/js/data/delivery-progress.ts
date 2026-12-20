@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-product-policy-binding-20261215',
+        title: 'CodeBridge: bind enrollment and renewal to product policy',
+        state: 'active',
+        detail: 'SOURCE ONLY: active plans must belong to the licensing-enabled CodeBridge product; the internal owner plan requires its canonical product and internal pricing model. Existing active legacy non-owner policy remains supported.',
+        evidence:
+            'Product identity, disabled licensing and owner policy negative regressions added. Exact CI, independent review, existing broker read privileges and signed staging renewal remain required before deployment.',
+    },
+    {
         id: 'published-pricebook-validation-20261215',
         title: 'Commerce: validate shared published plan snapshots',
         state: 'active',
