@@ -102,9 +102,7 @@ export function ProviderQualificationAuditCard({
                                 No-Training:{' '}
                                 {item.noTrainingVerified ? 'Yes' : 'No'}
                             </span>
-                            <span>
-                                Expires: {item.evidenceExpiresAtUtc}
-                            </span>
+                            <span>Expires: {item.evidenceExpiresAtUtc}</span>
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2">
                             {onRenewEvidence && (
