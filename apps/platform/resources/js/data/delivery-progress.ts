@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kristi-mobile-control-api-20261220',
+        title: 'Kristi Mobile Control API',
+        state: 'active',
+        detail: 'Owner-gated Kristi mobile bootstrap and policy evaluate API.',
+        evidence: 'PR #1464 KristiMobileControlController + test.',
+    },
+    {
         id: 'kristi-phase4-policy-gate-20261220',
         title: 'Kristi Phase 4 policy gate and capability registry',
         state: 'active',
