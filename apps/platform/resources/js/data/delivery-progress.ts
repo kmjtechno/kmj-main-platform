@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'feat/modelfabric-private-route-auditor-20261220',
+        title: 'modelfabric-private-route-auditor',
+        state: 'active',
+        detail: 'Phase 4 backend and unit tests.',
+        evidence: 'feat/modelfabric-private-route-auditor-20261220',
+    },
+    {
         id: 'kristi-mobile-control-api-20261220',
         title: 'Kristi Mobile Control API',
         state: 'active',
