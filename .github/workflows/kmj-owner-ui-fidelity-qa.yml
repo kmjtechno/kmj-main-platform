@@ -20,6 +20,7 @@ on:
       - "apps/platform/scripts/check-owner-payment-ux.test.mjs"
       - "apps/platform/scripts/browser-preview-verify.mjs"
       - "apps/platform/visual/entry.tsx"
+      - "apps/platform/resources/js/pages/operator-codebridge-owner.tsx"
       - "apps/platform/scripts/check-visual-qa-coverage.test.mjs"
       - ".github/workflows/kmj-owner-ui-fidelity-qa.yml"
   workflow_dispatch:
@@ -84,6 +85,7 @@ jobs:
             resources/js/pages/operator-payments.tsx \
             scripts/check-owner-payment-ux.test.mjs \
             visual/entry.tsx \
+            resources/js/pages/operator-codebridge-owner.tsx \
             scripts/check-visual-qa-coverage.test.mjs \
             scripts/browser-preview-verify.mjs \
             scripts/check-owner-ui-fidelity.test.mjs
@@ -103,6 +105,7 @@ jobs:
             resources/js/pages/operator-payments.tsx \
             scripts/check-owner-payment-ux.test.mjs \
             visual/entry.tsx \
+            resources/js/pages/operator-codebridge-owner.tsx \
             scripts/check-visual-qa-coverage.test.mjs \
             scripts/browser-preview-verify.mjs \
             scripts/check-owner-ui-fidelity.test.mjs

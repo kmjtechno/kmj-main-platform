@@ -4,7 +4,9 @@ use App\Models\User;
 use App\Services\Commerce\OwnerProductRevenueReadiness;
 use App\Services\Licensing\Kslp\KslpDeveloperWorkspaceQuery;
 use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
+use App\Services\Licensing\Kslp\KslpManagedKeyService;
 use App\Services\Licensing\Kslp\KslpOwnerResellerReviewDirectory;
+use App\Services\Licensing\Kslp\KslpProductOnboardingService;
 use App\Services\Licensing\Kslp\KslpResellerReviewGrantAuthority;
 use App\Services\Licensing\UnverifiedAccountCleanup;
 use App\Services\PlatformOwnerAccess;
@@ -191,6 +193,9 @@ Route::get('operator/kslp', function (Request $request, PlatformOwnerAccess $acc
         ],
         'productEntitlements' => $entitlements,
         'productRevenueReadiness' => app(OwnerProductRevenueReadiness::class)->snapshot(),
+        'signingKeys' => app(KslpManagedKeyService::class)->listPublicKeys(),
+        'signingKeyProducts' => KslpManagedKeyService::KNOWN_PRODUCTS,
+        'seededProductPlans' => app(KslpProductOnboardingService::class)->seededPlansBySlug(),
         'filters' => ['customer_q' => $search, 'plan' => $plan],
         'matchingCount' => $matchingCount,
         'customerOptions' => User::query()
@@ -345,3 +350,70 @@ Route::post('operator/kslp/licenses/{license}/action', function (Request $reques
 
     return redirect()->route('operator.kslp');
 })->name('operator.kslp.action')->middleware('password.confirm');
+
+Route::post('operator/kslp/signing-keys/generate', function (
+    Request $request,
+    PlatformOwnerAccess $access,
+    KslpManagedKeyService $keys,
+) {
+    $user = $request->user();
+    abort_unless($user instanceof User, 401);
+    $access->require($user);
+
+    $data = $request->validate([
+        'product_id' => ['required', 'string', 'max:64'],
+        'rotate' => ['sometimes', 'boolean'],
+    ]);
+
+    try {
+        $published = $keys->generateAndPublish(
+            (string) $data['product_id'],
+            (bool) ($data['rotate'] ?? false),
+        );
+    } catch (DomainException $exception) {
+        return back()->withErrors(['signing_keys' => $exception->getMessage()]);
+    }
+
+    Log::notice('KMJ_KSLP_SIGNING_KEY_PUBLISHED', [
+        'actor_id' => (int) $user->id,
+        'product_id' => $published['product_id'],
+        'kid' => $published['kid'],
+        'rotated' => (bool) ($data['rotate'] ?? false),
+        'private_key_logged' => false,
+    ]);
+
+    return redirect('/operator/kslp#signing-keys')
+        ->with('success', "Published Ed25519 signing key {$published['kid']} for {$published['product_id']}.");
+})->middleware(['password.confirm', 'throttle:10,1'])->name('operator.kslp.signing-keys.generate');
+
+Route::post('operator/kslp/products/enable-licensing', function (
+    Request $request,
+    PlatformOwnerAccess $access,
+    KslpProductOnboardingService $onboarding,
+) {
+    $user = $request->user();
+    abort_unless($user instanceof User, 401);
+    $access->require($user);
+
+    $data = $request->validate([
+        'product_slug' => ['required', 'string', 'max:120'],
+    ]);
+
+    try {
+        $result = $onboarding->enableForProduct((string) $data['product_slug']);
+    } catch (DomainException $exception) {
+        return back()->withErrors(['product_onboarding' => $exception->getMessage()]);
+    }
+
+    Log::notice('KMJ_KSLP_PRODUCT_LICENSING_ENABLED', [
+        'actor_id' => (int) $user->id,
+        'product_slug' => $result['product_slug'],
+        'product_id' => $result['product_id'],
+        'key_created' => $result['key_created'],
+        'active_kid' => $result['active_kid'],
+        'plans_seeded' => $result['plans_seeded'],
+    ]);
+
+    return redirect('/operator/kslp#product-revenue-readiness')
+        ->with('success', "Enabled licensing for {$result['product_id']} (key {$result['active_kid']}, {$result['plans_seeded']} plans seeded).");
+})->middleware(['password.confirm', 'throttle:10,1'])->name('operator.kslp.products.enable-licensing');

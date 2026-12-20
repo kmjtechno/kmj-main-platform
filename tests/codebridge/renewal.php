@@ -94,11 +94,14 @@ check(decode((new CodeBridgeRenewalService($db,$signer))->renew(str_repeat('a',4
 $db=database($now);
 $binding=['tenant'=>'customer-1','license_id'=>'license-1'];
 $service=new CodeBridgeRenewalService($db,$signer,$binding);
-check(!array_key_exists('owner_unlimited',decode($service->renew(str_repeat('a',48),$request,$now))));$count++;
+$r=decode($service->renew(str_repeat('a',48),$request,$now));
+check(!array_key_exists('owner_unlimited',$r) && !array_key_exists('owner_capabilities',$r));$count++;
 $db->exec("UPDATE kslp_licenses SET plan='owner'");
 $q=$db->prepare('INSERT INTO plans VALUES (?, ?, ?, ?, ?, ?)');
 $q->execute(['codebridge.owner','{"read":true,"write":true,"execute":true}','{"devices":2147483647,"concurrent_jobs":16}','active','canonical-cb','internal']);
-check(decode($service->renew(str_repeat('a',48),$request,$now))['owner_unlimited']===true);$count++;
+$o=decode($service->renew(str_repeat('a',48),$request,$now));
+check($o['owner_unlimited']===true);
+check($o['owner_capabilities']===\App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog::ids());$count++;
 check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer))->renew(str_repeat('a',48),$request,$now))));$count++;
 check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer,['tenant'=>'other','license_id'=>'license-1']))->renew(str_repeat('a',48),$request,$now))));$count++;
 check(!array_key_exists('owner_unlimited',decode((new CodeBridgeRenewalService($db,$signer,['tenant'=>'customer-1','license_id'=>'other']))->renew(str_repeat('a',48),$request,$now))));$count++;

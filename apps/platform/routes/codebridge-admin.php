@@ -5,6 +5,7 @@ use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceCredentialService;
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceEnrollmentService;
+use App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog;
 use App\Services\Licensing\CodeBridge\CodeBridgeOwnerTierService;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
@@ -73,6 +74,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 'endpoint' => $oauth->resource(),
                 'licenses' => $licenses,
                 'limits' => ['devices' => PlanCatalog::CODEBRIDGE_OWNER_DEVICES, 'concurrent_jobs' => PlanCatalog::CODEBRIDGE_OWNER_CONCURRENCY],
+                'ownerCapabilityRequirements' => CodeBridgeOwnerCapabilityCatalog::requirements(),
             ])->toResponse($request);
             $response->headers->set('Cache-Control', 'no-store, private');
 
