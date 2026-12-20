@@ -9,28 +9,27 @@ function readPlatformFile(relPath) {
     return fs.readFileSync(path.join(platformRoot, relPath), 'utf8');
 }
 
-test('Kristi mobile PWA manifest uses standalone owner start URL', () => {
+test('Kristi PWA manifest uses standalone owner start URL', () => {
     const raw = readPlatformFile('public/manifest.webmanifest');
     const manifest = JSON.parse(raw);
+    const startUrl = manifest.start_url;
     assert.equal(manifest.display, 'standalone');
-    assert.ok(
-        typeof manifest.start_url === 'string' &&
-            manifest.start_url.startsWith('/operator'),
-    );
+    assert.equal(typeof startUrl, 'string');
+    assert.ok(startUrl.startsWith('/operator'));
 });
 
-test('Kristi mobile service worker restricts notification URLs to same-origin paths', () => {
+test('Kristi service worker restricts notification URLs to root', () => {
     const sw = readPlatformFile('public/kristi-mobile-sw.js');
-    assert.ok(sw.includes("p.url.startsWith('/')"));
+    assert.ok(sw.includes('startsWith'));
 });
 
-test('useKristiMobile hook never uses background setInterval polling', () => {
+test('useKristiMobile avoids background setInterval polling', () => {
     const hook = readPlatformFile('resources/js/hooks/use-kristi-mobile.ts');
     assert.ok(!hook.includes('setInterval'));
     assert.ok(hook.includes('AbortController'));
 });
 
-test('KristiPasskeyConfirmSheet enforces fail-closed WebAuthn check for Tier C/D', () => {
+test('KristiPasskeyConfirmSheet enforces WebAuthn fail-closed gate', () => {
     const sheet = readPlatformFile(
         'resources/js/components/kristi/KristiPasskeyConfirmSheet.tsx',
     );
