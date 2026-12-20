@@ -59,6 +59,10 @@ final class SalesEnquiryController
         return $this->form($catalog, $id, $request->only('product', 'intent', 'source'));
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<int, string>  $issues
+     */
     private function form(PublicProductCatalog $catalog, string $id, array $input, array $issues = []): Response
     {
         return response()->view('sales-enquiry', [
@@ -125,6 +129,7 @@ final class SalesEnquiryController
         return redirect()->route('sales.create')->with('sales_receipt', $id);
     }
 
+    /** @return array<string, mixed> */
     private static function open(string $payload): array
     {
         return json_decode(Crypt::decryptString($payload), true, 8, JSON_THROW_ON_ERROR);
