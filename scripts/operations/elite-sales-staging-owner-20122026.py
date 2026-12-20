@@ -388,6 +388,52 @@ def stage_backup(folder):
     print("STAGING_BACKUP_DIRECTORY=" + str(folder))
 
 
+def verify_stage_dump():
+    # An interrupted earlier attempt can leave a partial file without SHA256SUMS.
+    # Never consume or remove such a file. Require one unambiguous completed backup.
+    completed = []
+    for folder in Path(BACKUP_DIR).glob("kmj-stage-backup-" + SHORT + "-*"):
+        root_dir(folder)
+        require(not folder.stat().st_mode & 0o077, "STAGE_BACKUP_PERMISSIONS")
+        sums = folder / "SHA256SUMS"
+        if os.path.lexists(sums):
+            completed.append(folder)
+    require(len(completed) == 1, "STAGE_BACKUP_MISSING_OR_AMBIGUOUS")
+    folder = completed[0]
+    listing = root_regular(folder / "SHA256SUMS", 256, True)[1]
+    digest = root_regular(folder / "staging.pgdump", 20 * 1024 ** 3, True)[0]
+    require(listing == (digest + "  staging.pgdump\n").encode("ascii"), "STAGE_BACKUP_DIGEST")
+    print("STAGING_BACKUP_DIGEST=PASS")
+    return digest
+
+
+def owner_choice():
+    # The short answer is only valid for a fresh, verified, single-target review.
+    # It is never a CLI argument, environment variable or saved response.
+    require(sys.stdin.isatty() and sys.stdout.isatty(), "OWNER_TERMINAL_REQUIRED")
+    print("\nKMJ-elite | STAGING ONLY | CodeBridge handoff")
+    print("Current staging: " + EXPECTED_STAGE)
+    print("Target staging:  " + APPROVED)
+    print("Production stays on " + LIVE_RELEASE)
+    print("By typing APPROVE, you attest all four items for this exact staging release:")
+    print("  1. Local backup and isolated restore verified")
+    print("  2. Isolated code and database rollback rehearsal passed")
+    print("  3. Staging upload continuity verified")
+    print("  4. No additional cost authorized or required")
+    print("This authorizes the protected staging switch through CodeBridge only.")
+    print("No production, offsite recovery or authenticated owner QA is certified.")
+    choice = input("Type APPROVE to confirm all four, or Enter to cancel: ").strip()
+    if not choice:
+        return False
+    if choice == "APPROVE":
+        return True
+    words = choice.split()
+    require(words[:2] == ["APPROVE", SHORT], "OWNER_SCOPE")
+    apply, attested = parse_args(words[2:])
+    require(apply and attested, "OWNER_ATTESTATIONS_REQUIRED")
+    return attested
+
+
 def gate(checker, initial):
     seal_digest = guard(checker, initial)
     subprocess.run(AS_STAGE + ["/usr/bin/php8.4", "-l"], input=("<?php\n"+PHP).encode(), cwd=APP,
@@ -397,47 +443,46 @@ def gate(checker, initial):
     print("EXACT_SHA_SEAL_UNIT_AND_BACKUP=PASS")
     print("STAGING_SALES_MIGRATION=" + state.decode())
     print("TARGET=" + APPROVED)
-    print("Stage only. Bind existing uploads to the new tree and back up the staging DB")
-    print("before applying the single sales migration if pending. No site switch.")
-    require(input("Type PREPARE STAGE to proceed or Enter to stop: ") == "PREPARE STAGE",
-            "CANCELLED_NO_CHANGE")
-    print("STEP=SEAL_RECHECK", flush=True)
-    require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
-    storage_pair()
     if state == b"PENDING":
+        print("Stage only. Back up staging, bind uploads and apply the sales migration.")
+        require(input("Type PREPARE STAGE to proceed or Enter to stop: ") == "PREPARE STAGE",
+                "CANCELLED_NO_CHANGE")
+        print("STEP=SEAL_RECHECK", flush=True)
+        require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
+        storage_pair()
         folder = Path(tempfile.mkdtemp(prefix="kmj-stage-backup-" + SHORT + "-", dir="/root"))
         print("STEP=STAGING_BACKUP_AND_PG18_LIST", flush=True)
         stage_backup(folder)
-    print("STEP=STAGING_UPLOADS", flush=True)
-    storage(attach=True)
-    if state == b"PENDING":
+        storage(attach=True)
         require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
         print("STEP=SALES_MIGRATION", flush=True)
         require(php("apply") == b"APPLIED", "MIGRATION")
+    else:
+        print("STAGING_RESUME=NO_MIGRATION_NO_NEW_BACKUP_NO_REMOUNT")
+        storage()
+    dump_hash = verify_stage_dump()
     require(php("inspect") == b"PRESENT", "SCHEMA_READBACK")
     print("SALES_SCHEMA_READBACK=PASS")
     require(php("smoke") == b"FORM_OK", "SALES_FORM_SMOKE")
     print("STAGING_CANDIDATE_CONTACT_SALES_GET=PASS_NO_SUBMISSION")
     storage()
     require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
-    print("Owner review only. No offsite, public HTTP, or authenticated owner QA is attested.")
-    print("Review the exact local restore and PG18 rehearsal, stage uploads, and no added cost.")
-    print("Only if verified, type the entire staging approval line at this terminal.")
-    print("APPROVE " + SHORT + " --apply " + " ".join(FLAGS))
-    words = input("Owner staging authorization (Enter skips): ").split()
-    if not words:
+    archive_hash = root_regular(WITNESS, 4096, True)[0]
+    attested = owner_choice()
+    if not attested:
         print("STAGING_APPROVAL=NOT_WRITTEN")
         return
-    require(words[:2] == ["APPROVE", SHORT], "OWNER_SCOPE")
-    apply, attested = parse_args(words[2:])
-    require(apply and attested, "OWNER_ATTESTATIONS_REQUIRED")
+    require(verify_stage_dump() == dump_hash, "STAGE_BACKUP_CHANGED")
     storage()
     require(php("inspect") == b"PRESENT", "SCHEMA_DRIFT")
     require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
+    require(root_regular(WITNESS, 4096, True)[0] == archive_hash, "RECOVERY_WITNESS_CHANGED")
+    require(root_regular(APPROVAL, 4096)[0] == initial, "APPROVAL_CHANGED")
     content = render(build_approval(EXPECTED_STAGE, attested))
     result = write_approval(content)
     require(root_regular(APPROVAL, 4096, True)[1] == content, "APPROVAL_READBACK")
     print("STAGING_APPROVAL=" + result)
+    print("CODEBRIDGE_NEXT=VERIFY_STAGING_APPROVAL_AND_DEPLOY " + APPROVED)
     print("STAGING_SWITCH=NONE PRODUCTION=UNCHANGED")
 
 
