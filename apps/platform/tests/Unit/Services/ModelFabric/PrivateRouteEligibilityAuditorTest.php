@@ -12,7 +12,7 @@ final class PrivateRouteEligibilityAuditorTest extends TestCase
 {
     public function test_identifies_eligible_private_zero_cost_route_and_rejects_unverified_routes(): void
     {
-        $auditor = new PrivateRouteEligibilityAuditor();
+        $auditor = new PrivateRouteEligibilityAuditor;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
 
         $report = $auditor->audit([
@@ -58,7 +58,7 @@ final class PrivateRouteEligibilityAuditorTest extends TestCase
 
     public function test_returns_no_free_route_available_when_zero_routes_qualify(): void
     {
-        $auditor = new PrivateRouteEligibilityAuditor();
+        $auditor = new PrivateRouteEligibilityAuditor;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
 
         $report = $auditor->audit([
