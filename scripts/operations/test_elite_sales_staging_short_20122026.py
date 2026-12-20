@@ -1,4 +1,5 @@
 """Owner confirmation, recovery checks and duplicate prevention for staging."""
+import os
 import hashlib
 import importlib.util
 import sys
@@ -34,12 +35,29 @@ class TestReview(unittest.TestCase):
         with self.assertRaises(m.Blocked):
             m.main(["APPROVE"])
 
+    def test_directory_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(m.Blocked, "DIR_MISSING"):
+                m.root_dir(Path(d)/"absent")
+            linked = Path(d)/"linked"
+            linked.symlink_to("/")
+            with self.assertRaisesRegex(m.Blocked, "DIR_UNSAFE"):
+                m.root_dir(linked)
+
     def test_backup_integrity(self):
         temp = self.ctx.enter_context(tempfile.TemporaryDirectory())
         self.ctx.enter_context(patch.object(m, "BACKUP_DIR", temp))
-        self.ctx.enter_context(patch.object(m, "root_dir"))
-        self.ctx.enter_context(patch.object(m, "root_regular", side_effect=lambda p,*a:
-                               (hashlib.sha256(p.read_bytes()).hexdigest(), p.read_bytes())))
+        # Exercise the real directory, file and digest checks on a non-root test host.
+        # Substitute only the uid of our own temporary fixture files.
+        def owned_by_root(func):
+            def stat(*args, **kwargs):
+                info = func(*args, **kwargs)
+                fields = list(info)
+                fields[4] = 0
+                return os.stat_result(fields)
+            return stat
+        for name in ("fstat", "lstat"):
+            self.ctx.enter_context(patch.object(m.os, name, owned_by_root(getattr(os, name))))
         prefix = "kmj-stage-backup-" + m.SHORT + "-"
         (Path(temp)/(prefix+"partial")).mkdir(mode=0o700)
         with self.assertRaisesRegex(m.Blocked, "MISSING_OR_AMBIGUOUS"):
@@ -48,9 +66,15 @@ class TestReview(unittest.TestCase):
         complete.mkdir(mode=0o700)
         archive = complete/"staging.pgdump"
         archive.write_bytes(b"PGDMPtest")
+        archive.chmod(0o600)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         (complete/"SHA256SUMS").write_text(digest+"  staging.pgdump\n")
+        (complete/"SHA256SUMS").chmod(0o600)
         self.assertEqual(m.verify_stage_dump(), digest)
+        archive.chmod(0o640)
+        with self.assertRaisesRegex(m.Blocked, "FILE_UNSAFE"):
+            m.verify_stage_dump()
+        archive.chmod(0o600)
         archive.write_bytes(b"altered")
         with self.assertRaisesRegex(m.Blocked, "STAGE_BACKUP_DIGEST"):
             m.verify_stage_dump()
