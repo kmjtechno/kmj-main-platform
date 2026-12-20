@@ -139,6 +139,7 @@ def root_regular(path, maximum, private=False):
 
 
 def root_dir(path):
+    path = os.fspath(path)
     try:
         st = os.lstat(path)
     except OSError:
