@@ -32,6 +32,8 @@ export function KristiConnectivityStrip({
         };
     }, []);
 
+    const queuedPrefix = queuedActions > 0 ? `${queuedActions} queued · ` : '';
+
     return (
         <div
             role="status"
@@ -46,10 +48,7 @@ export function KristiConnectivityStrip({
                 {online ? 'Online' : 'Offline Mode'}
             </span>
             <span className="text-[11px] opacity-90">
-                {queuedActions > 0
-                    ? `${queuedActions} queued · `
-                    : ''}
-                Sync: {formatSyncLabel(lastSyncedIso)}
+                {queuedPrefix}Sync: {formatSyncLabel(lastSyncedIso)}
             </span>
         </div>
     );
