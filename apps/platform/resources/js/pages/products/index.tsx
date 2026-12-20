@@ -308,6 +308,16 @@ export default function ProductsIndex({
                             <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-white/75 sm:text-lg sm:leading-8">
                                 {catalogIntro}
                             </p>
+                            <a
+                                className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-6 py-3 font-bold text-white hover:bg-[#a50f1a]"
+                                href="/contact-sales?source=products"
+                            >
+                                Discuss a project
+                                <ArrowRight
+                                    aria-hidden="true"
+                                    className="h-4 w-4"
+                                />
+                            </a>
                             <nav
                                 aria-label="Featured product shortcuts"
                                 className="mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-2 text-left lg:flex"

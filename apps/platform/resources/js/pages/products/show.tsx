@@ -208,6 +208,9 @@ export default function ProductShow({
         ? ['SoftwareApplication', 'Product']
         : 'SoftwareApplication';
     const origin = usePage().props.publicSite.base_url.replace(/\/$/, '');
+    const enquiryUrl =
+        '/contact-sales?source=product&product=' +
+        encodeURIComponent(product.slug);
     const offeringUrl = origin + '/products/' + product.slug;
     const signupHref = signedIn
         ? '/dashboard'
@@ -458,6 +461,12 @@ export default function ProductShow({
                                     <p className="mt-4 max-w-xl text-sm leading-6 text-white/65">
                                         {reassurance}
                                     </p>
+                                    <a
+                                        href={enquiryUrl}
+                                        className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-white underline underline-offset-4"
+                                    >
+                                        Discuss a project or demo
+                                    </a>
                                     {access === 'request' && !pricing
                                         ? accountNote
                                         : null}

@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'sales-enquiries-20261220',
+        title: 'Project enquiries and owner sales desk',
+        state: 'active',
+        detail: 'Product-linked requests, encrypted project briefs and private estimate drafts. Requires migration and approved deployment.',
+        evidence: 'SalesEnquiryTest',
+    },
+    {
         id: 'catalog-discovery-20261220',
         title: 'Product discovery and buyer guidance',
         state: 'active',

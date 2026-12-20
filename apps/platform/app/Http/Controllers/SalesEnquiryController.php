@@ -1,0 +1,200 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\Commerce\PublicProductCatalog;
+use App\Services\Commerce\PublishedPriceList;
+use App\Services\PlatformOwnerAccess;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+final class SalesEnquiryController
+{
+    private const INTENTS = [
+        'review' => 'Project feasibility review',
+        'demo' => 'Demo request',
+        'quote' => 'Scope and quotation',
+        'partner' => 'Integrator or reseller partnership',
+        'support' => 'Installation or support planning',
+    ];
+
+    private const TIMELINES = [
+        'month' => 'Within 30 days',
+        'quarter' => 'Within 90 days',
+        'later' => 'Exploring options',
+    ];
+
+    private const SOURCES = [
+        'direct' => 'Direct or other',
+        'products' => 'Products page',
+        'product' => 'Product details',
+        'referral' => 'Partner referral',
+        'search' => 'Web or AI search',
+        'marketplace' => 'Marketplace',
+        'video' => 'Video or social media',
+    ];
+
+    private const STAGES = [
+        'new' => 'New',
+        'qualified' => 'Qualified',
+        'demo' => 'Demo arranged',
+        'proposal' => 'Proposal prepared',
+        'closed' => 'Closed',
+    ];
+
+    public function create(Request $request, PublicProductCatalog $catalog): Response
+    {
+        $id = (string) Str::uuid();
+        $forms = $request->session()->get('sales_forms', []);
+        $forms[$id] = time();
+        $request->session()->put('sales_forms', array_slice($forms, -8, null, true));
+
+        return $this->form($catalog, $id, $request->only('product', 'intent', 'source'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<int, string>  $issues
+     */
+    private function form(PublicProductCatalog $catalog, string $id, array $input, array $issues = []): Response
+    {
+        return response()->view('sales-enquiry', [
+            'id' => $id,
+            'products' => $catalog->all(),
+            'intents' => self::INTENTS,
+            'timelines' => self::TIMELINES,
+            'sources' => self::SOURCES,
+            'input' => array_filter($input, 'is_string'),
+            'issues' => $issues,
+        ], $issues === [] ? 200 : 422)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function store(Request $request, PublicProductCatalog $catalog): Response|RedirectResponse
+    {
+        $id = $request->input('reference');
+        abort_unless(is_string($id) && Str::isUuid($id)
+            && ($request->session()->get('sales_forms', [])[$id] ?? 0) >= time() - 3600, 419);
+
+        $input = $request->only('product', 'intent', 'source', 'timeline', 'name', 'email', 'country', 'details', 'consent', 'fax');
+        $validator = Validator::make($input, [
+            'product' => ['required', 'string', 'max:128', Rule::in(['general', ...array_column($catalog->all(), 'slug')])],
+            'intent' => ['required', 'string', Rule::in(array_keys(self::INTENTS))],
+            'source' => ['required', 'string', Rule::in(array_keys(self::SOURCES))],
+            'timeline' => ['required', 'string', Rule::in(array_keys(self::TIMELINES))],
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'string', 'email:rfc', 'max:254'],
+            'country' => ['required', 'string', 'max:80'],
+            'details' => ['required', 'string', 'min:12', 'max:1500'],
+            'consent' => ['accepted'],
+            'fax' => ['prohibited'],
+        ]);
+        if ($validator->fails()) {
+            return $this->form($catalog, $id, $input, $validator->errors()->all());
+        }
+
+        $brief = [
+            'name' => $input['name'],
+            'email' => $input['email'],
+            'country' => $input['country'],
+            'details' => $input['details'],
+            'contact_consent' => true,
+        ];
+        $values = [
+            'product' => $input['product'],
+            'intent' => $input['intent'],
+            'source' => $input['source'],
+            'timeline' => $input['timeline'],
+        ];
+
+        try {
+            DB::transaction(fn () => DB::table('sales_enquiries')->insert([
+                ...$values,
+                'id' => $id,
+                'brief' => Crypt::encryptString(json_encode($brief, JSON_THROW_ON_ERROR)),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]));
+        } catch (UniqueConstraintViolationException) {
+            $existing = DB::table('sales_enquiries')->where('id', $id)->where($values)->first();
+            abort_unless($existing && self::open($existing->brief) === $brief, 409);
+        }
+
+        return redirect()->route('sales.create')->with('sales_receipt', $id);
+    }
+
+    /** @return array<string, mixed> */
+    private static function open(string $payload): array
+    {
+        return json_decode(Crypt::decryptString($payload), true, 8, JSON_THROW_ON_ERROR);
+    }
+
+    public function index(Request $request, PlatformOwnerAccess $owner, PublishedPriceList $prices, PublicProductCatalog $catalog): Response
+    {
+        $owner->require($request->user());
+        $filters = $request->validate([
+            'stage' => ['nullable', Rule::in(array_keys(self::STAGES))],
+            'intent' => ['nullable', Rule::in(array_keys(self::INTENTS))],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
+        ]);
+        $today = now('Asia/Kolkata')->toDateString();
+        $query = DB::table('sales_enquiries');
+        foreach (['stage', 'intent'] as $filter) {
+            if (! empty($filters[$filter])) {
+                $query->where($filter, $filters[$filter]);
+            }
+        }
+        $rows = $query->orderByRaw('CASE WHEN follow_up <= ? THEN 0 WHEN stage = ? AND timeline = ? THEN 1 WHEN stage = ? THEN 3 ELSE 2 END', [$today, 'new', 'month', 'closed'])
+            ->orderByDesc('created_at')->orderBy('id')->paginate(10)->appends($filters);
+        $products = collect($catalog->all())->keyBy('slug');
+        foreach ($rows as $row) {
+            $row->contact = self::open($row->brief);
+            $row->proposal = $row->draft ? self::open($row->draft) : [];
+            $row->listing = $products->get($row->product);
+            $row->plans = $row->listing ? ($prices->forProduct($row->product)['plans'] ?? []) : [];
+        }
+
+        return response()->view('sales-desk', [
+            'rows' => $rows,
+            'today' => $today,
+            'filters' => $filters,
+            'stages' => self::STAGES,
+            'intents' => self::INTENTS,
+            'timelines' => self::TIMELINES,
+            'sources' => self::SOURCES,
+            'counts' => DB::table('sales_enquiries')->selectRaw('stage, COUNT(*) AS total')->groupBy('stage')->pluck('total', 'stage'),
+            'channels' => DB::table('sales_enquiries')->selectRaw('source, COUNT(*) AS total')->groupBy('source')->pluck('total', 'source'),
+        ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function update(Request $request, string $id, PlatformOwnerAccess $owner): RedirectResponse
+    {
+        $owner->require($request->user());
+        $data = $request->validate([
+            'revision' => ['required', 'integer', 'min:1'],
+            'stage' => ['required', Rule::in(array_keys(self::STAGES))],
+            'follow_up' => ['nullable', 'date_format:Y-m-d'],
+            'scope' => ['nullable', 'required_if:stage,proposal', 'string', 'max:1500'],
+            'estimate' => ['nullable', 'required_if:stage,proposal', 'integer', 'min:1', 'max:999999999'],
+        ]);
+        $saved = DB::table('sales_enquiries')->where('id', $id)->where('revision', $data['revision'])->update([
+            'stage' => $data['stage'],
+            'follow_up' => $data['stage'] === 'closed' ? null : ($data['follow_up'] ?? null),
+            'draft' => Crypt::encryptString(json_encode([
+                'scope' => $data['scope'] ?? null,
+                'estimate' => $data['estimate'] ?? null,
+            ], JSON_THROW_ON_ERROR)),
+            'revision' => DB::raw('revision + 1'),
+            'updated_at' => now(),
+        ]);
+        abort_if($saved !== 1, 409, 'Record changed. Reload the sales desk before saving.');
+
+        return redirect()->route('sales.index')->with('sales_saved', $id);
+    }
+}
