@@ -12,7 +12,7 @@ final class GroqNativeAdmissionAdapterTest extends TestCase
 {
     public function test_admits_verified_zero_cost_groq_ticket_once_and_blocks_replay(): void
     {
-        $adapter = new GroqNativeAdmissionAdapter();
+        $adapter = new GroqNativeAdmissionAdapter;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
         $ticket = $this->validTicket();
 
@@ -28,7 +28,7 @@ final class GroqNativeAdmissionAdapterTest extends TestCase
 
     public function test_rejects_non_zero_pricing_and_paid_or_local_fallback(): void
     {
-        $adapter = new GroqNativeAdmissionAdapter();
+        $adapter = new GroqNativeAdmissionAdapter;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
 
         $paid = $this->validTicket();
@@ -47,7 +47,7 @@ final class GroqNativeAdmissionAdapterTest extends TestCase
 
     public function test_fails_closed_on_missing_evidence_stale_consent_or_zero_quota(): void
     {
-        $adapter = new GroqNativeAdmissionAdapter();
+        $adapter = new GroqNativeAdmissionAdapter;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
 
         $stale = $this->validTicket();
