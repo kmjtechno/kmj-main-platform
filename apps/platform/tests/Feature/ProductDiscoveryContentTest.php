@@ -91,6 +91,23 @@ final class ProductDiscoveryContentTest extends TestCase
         }
     }
 
+    public function test_discovery_schema_follows_the_catalog_without_promising_a_sale(): void
+    {
+        $this->get('/products/kmj-cloudos')->assertOk()
+            ->assertSee('"@type":["SoftwareApplication","Product"]', false)
+            ->assertSee('"@id":"https://kmjtechno.example/#organization"', false)
+            ->assertDontSee('"@type":"Offer"', false);
+
+        $this->get('/products/kmj-omnidesk')->assertOk()
+            ->assertSee('"@type":"SoftwareApplication"', false)
+            ->assertDontSee('"@type":["SoftwareApplication","Product"]', false)
+            ->assertSee('Who is KMJ OmniDesk designed for?');
+
+        $this->get('/llms.txt')->assertOk()
+            ->assertSee('Audience: IT support teams')
+            ->assertSee('Example: Plan remote assistance');
+    }
+
     public function test_catalog_wording_stays_short_and_free_of_internal_terms(): void
     {
         $products = app(PublicProductCatalog::class)->all();
