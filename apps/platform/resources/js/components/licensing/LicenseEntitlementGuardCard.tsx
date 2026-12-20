@@ -47,7 +47,9 @@ export function LicenseEntitlementGuardCard({
                     aria-live="polite"
                     className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-medium text-slate-200"
                 >
-                    {usable ? 'ENTITLEMENT_VERIFIED' : 'TENANT_MISMATCH_BLOCKED'}
+                    {usable
+                        ? 'ENTITLEMENT_VERIFIED'
+                        : 'TENANT_MISMATCH_BLOCKED'}
                 </span>
             </header>
 
