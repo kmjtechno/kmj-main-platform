@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 const target = resolve(
-    'apps/platform/resources/js/components/release/ReleasePromotionGateChecklist.tsx',
+    'resources/js/components/release/ReleasePromotionGateChecklist.tsx',
 );
 
 void test('release promotion checklist enforces receipt gates', () => {
