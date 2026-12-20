@@ -16,9 +16,7 @@ export interface ModelFabricProviderHealthMatrixProps {
 export function hasHealthyFreeProvider(
     rows: ModelFabricProviderHealthRow[],
 ): boolean {
-    return rows.some(
-        (row) => row.state === 'healthy' && row.zeroCostAttested,
-    );
+    return rows.some((row) => row.state === 'healthy' && row.zeroCostAttested);
 }
 
 export function ModelFabricProviderHealthMatrix({
