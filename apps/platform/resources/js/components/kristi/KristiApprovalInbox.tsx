@@ -7,10 +7,7 @@ import {
 interface KristiApprovalInboxProps {
     proposals: readonly KristiApprovalProposal[];
     busyId?: string | null;
-    onDecision: (
-        proposalId: string,
-        decision: 'approved' | 'rejected',
-    ) => void;
+    onDecision: (proposalId: string, decision: 'approved' | 'rejected') => void;
 }
 
 export function KristiApprovalInbox({
