@@ -104,6 +104,9 @@ export async function approvedStage(client, { target, previous, production, appl
       if (ms) await new Promise(resolve => setTimeout(resolve, ms))
       const current = await snapshot()
       if (current.state === 'POINTER_MATCH') return readback()
+      // The unit can briefly hold its start lock while the old pointer is visible.
+      // Re-read only. Never send a second activation while that lock is held.
+      if (current.reason === 'SUPERVISOR_NOT_READY') continue
       if (current.state === 'BLOCKED') return { ...current, attempted: true }
       if (current.digest !== initial.digest) return { ...blocked('APPROVAL_CHANGED'), attempted: true }
     }
