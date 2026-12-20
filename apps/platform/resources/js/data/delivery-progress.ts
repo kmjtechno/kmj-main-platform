@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kristi-phase4-policy-gate-20261220',
+        title: 'Kristi Phase 4 policy gate and capability registry',
+        state: 'active',
+        detail: 'ADR-005/ADR-009 risk tier policy gate, capability allowlist and unit tests.',
+        evidence: 'PR #1462 Services/Kristi + KristiPolicyGateTest.',
+    },
+    {
         id: 'codebridge-product-policy-binding-20261215',
         title: 'CodeBridge: bind enrollment and renewal to product policy',
         state: 'active',
