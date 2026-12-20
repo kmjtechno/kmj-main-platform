@@ -16,6 +16,8 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: active plans must belong to the licensing-enabled CodeBridge product; the internal owner plan requires its canonical product and internal pricing model. Existing active legacy non-owner policy remains supported.',
         evidence:
             'Product identity, disabled licensing and owner policy negative regressions added. Exact CI, independent review, existing broker read privileges and signed staging renewal remain required before deployment.',
+    },
+    {
         id: 'kslp-db-managed-signing-keys-20261218',
         title: 'KSLP: owner-managed DB-backed Ed25519 signing keys & one-click product setup',
         state: 'active',
