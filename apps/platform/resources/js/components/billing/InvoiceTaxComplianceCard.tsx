@@ -45,8 +45,7 @@ export function InvoiceTaxComplianceCard({
                         {profile.legalEntity}
                     </h3>
                     <p className="font-mono text-xs text-slate-500">
-                        {profile.taxId ?? 'UNREGISTERED'} ({profile.jurisdiction}
-                        )
+                        {profile.taxId ?? 'UNREGISTERED'}
                     </p>
                 </div>
                 {onVerifyTaxId ? (
@@ -70,7 +69,7 @@ export function InvoiceTaxComplianceCard({
             ) : null}
 
             <div className="mt-3 flex items-center justify-between text-xs">
-                <span className="text-slate-600">Tax Compliance</span>
+                <span className="text-slate-600">{profile.jurisdiction}</span>
                 <span
                     className={`rounded border px-2 py-0.5 font-medium ${taxTone(profile.state)}`}
                 >
