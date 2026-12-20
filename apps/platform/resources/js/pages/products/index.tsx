@@ -32,6 +32,7 @@ type Product = {
     name: string;
     lifecycle: string;
     lifecycle_label: string;
+    use_case?: { audience: string; example: string } | null;
     purchase_enabled: boolean;
     eyebrow: string;
     headline: string;
@@ -111,7 +112,7 @@ function ProductCard({
                 />
             </div>
             <div className="flex flex-1 flex-col p-6 sm:p-8">
-                <p className="inline-flex items-center gap-2 text-[11px] font-black tracking-[0.14em] text-white/72 uppercase">
+                <p className="inline-flex flex-wrap items-center gap-2 text-[11px] font-black tracking-[0.14em] text-white/72 uppercase">
                     <span
                         aria-hidden="true"
                         className={
@@ -122,14 +123,17 @@ function ProductCard({
                         }
                     />
                     {product.lifecycle_label}
+                    {product.use_case && (
+                        <span className="border-l border-white/20 pl-2 tracking-normal text-white/80 normal-case">
+                            {product.use_case.audience}
+                        </span>
+                    )}
                 </p>
                 <h3 className="mt-3 text-2xl font-black tracking-[-0.03em] sm:text-[1.75rem]">
                     {product.name}
                 </h3>
-                <p className="mt-3 text-sm leading-6 text-white/72">
-                    {product.slug === 'kmj-omnidesk'
-                        ? 'Remote desktop support for Windows. Guide a colleague through a fix on their PC from wherever you are.'
-                        : product.headline}
+                <p className="mt-3 max-w-lg text-base leading-7 text-white/80">
+                    {product.headline}
                 </p>
                 {product.variants && product.variants.length > 0 && (
                     <p className="mt-3 text-xs font-bold text-[#ff8087]">
@@ -145,9 +149,11 @@ function ProductCard({
                     {/* The stretched link makes the whole card clickable. */}
                     <Link
                         href={'/products/' + product.slug}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#c1121f] px-5 text-sm font-black text-white after:absolute after:inset-0 hover:bg-[#a50f1a]"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#c1121f] px-5 text-sm font-black text-white after:absolute after:inset-0 hover:bg-[#a50f1a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                     >
-                        View product
+                        {product.purchase_enabled
+                        ? 'Explore access options'
+                        : 'View product'}
                         <span className="sr-only">: {product.name}</span>
                         <ArrowRight aria-hidden="true" className="h-4 w-4" />
                     </Link>
@@ -190,6 +196,10 @@ export default function ProductsIndex({
                         product.eyebrow,
                         product.headline,
                         product.summary,
+                        product.category,
+                        product.use_case?.audience,
+                        product.use_case?.example,
+                        product.variants?.join(' '),
                         product.slug === 'kmj-omnidesk'
                             ? 'remote desktop remote support omni desk windows'
                             : '',
@@ -216,8 +226,8 @@ export default function ProductsIndex({
     return (
         <>
             <PublicSeo
-                title="Software, Cloud & Immersive Products — KMJ TECHNO"
-                description="KMJ TECHNO products: cloud platform, developer tools, remote access, projector calibration and cinema systems, with current status and prices."
+                title="Cloud, AI, Remote Desktop & Cinema Software | KMJ TECHNO"
+                description="Compare KMJ cloud services, AI coding tools, remote desktop software, projector calibration and cinema systems. Check availability, demos and pricing."
                 path="/products"
                 structuredData={[
                     {
@@ -267,40 +277,47 @@ export default function ProductsIndex({
                             aria-hidden="true"
                             className="kmj-hero-glow pointer-events-none absolute inset-0 -z-10"
                         />
-                        <div className="kmj-rise mx-auto w-full max-w-[1440px] px-5 pt-16 pb-12 text-center sm:px-8 sm:pt-24">
+                        <div className="kmj-rise mx-auto w-full max-w-[1440px] px-5 pt-12 pb-10 text-center sm:px-8 sm:pt-16">
                             <p className="text-[11px] font-black tracking-[0.34em] text-[#ff6a72] uppercase">
                                 KMJ TECHNO products
                             </p>
                             <h1 className="mx-auto mt-6 max-w-6xl font-black text-balance">
-                                Technology for modern{' '}
+                                Software for cloud, code{' '}
                                 <span className="kmj-shine">
-                                    business and engineering.
+                                    and immersive venues
                                 </span>
                             </h1>
                             <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-white/75 sm:text-lg sm:leading-8">
-                                Cloud, software engineering, secure access,
-                                calibration and immersive cinema. Every product
-                                shows its current status.
+                                Find a tool for your team, compare plans or
+                                explore a demo. Preview and research products
+                                are marked before you open them.
                             </p>
-                            <dl className="mx-auto mt-10 grid max-w-2xl grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03]">
-                                {[
-                                    ['Products', products.length],
-                                    ['Technology areas', areaCount],
-                                    ['Available now', availableCount],
-                                ].map(([label, value]) => (
-                                    <div
-                                        key={label}
-                                        className="flex flex-col-reverse gap-1 px-2 py-5"
+                            <nav
+                                aria-label="Featured product shortcuts"
+                                className="mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-2 text-left lg:flex"
+                            >
+                                {flagships.map((product) => (
+                                    <Link
+                                        key={product.slug}
+                                        href={'/products/' + product.slug}
+                                        className="group flex min-w-0 flex-1 flex-col justify-between gap-3 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.08] to-transparent p-4 transition-colors hover:border-[#ff8087] focus-visible:outline-2 focus-visible:outline-white max-lg:last:odd:col-span-2"
                                     >
-                                        <dt className="text-[11px] font-bold text-white/65 sm:text-xs">
-                                            {label}
-                                        </dt>
-                                        <dd className="text-3xl font-black tracking-[-0.04em] sm:text-4xl">
-                                            {value}
-                                        </dd>
-                                    </div>
+                                        <span className="text-sm leading-5 font-bold text-balance">
+                                            {product.eyebrow}
+                                        </span>
+                                        <span className="flex items-center justify-between gap-1 text-xs text-white/75">
+                                            {product.name}
+                                            <ArrowRight
+                                                aria-hidden="true"
+                                                className="size-4 shrink-0 text-[#ff8087] motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+                                            />
+                                        </span>
+                                        <span className="text-xs font-semibold text-white/80">
+                                            {product.lifecycle_label}
+                                        </span>
+                                    </Link>
                                 ))}
-                            </dl>
+                            </nav>
 
                             <div
                                 id="product-search"
@@ -321,7 +338,7 @@ export default function ProductsIndex({
                                         onChange={(event) =>
                                             setQuery(event.target.value)
                                         }
-                                        placeholder="Search products"
+                                        placeholder="Search by product, task or team"
                                         className="h-14 w-full rounded-2xl border border-white/15 bg-black/40 pr-4 pl-14 text-base text-white placeholder:text-white/60 focus:border-[#ef3340]"
                                     />
                                 </label>
@@ -351,9 +368,43 @@ export default function ProductsIndex({
                                         ),
                                     )}
                                 </div>
+                                <p className="text-sm text-white/75">
+                                    {products.length} products · {areaCount}{' '}
+                                    areas · {availableCount} available now
+                                </p>
                             </div>
                         </div>
                     </section>
+
+                    <p
+                        role="status"
+                        className={
+                            noMatches
+                                ? 'px-5 py-16 text-center text-white/72'
+                                : 'sr-only'
+                        }
+                    >
+                        {noMatches
+                            ? 'No matching product found. Clear the search or choose another status.'
+                            : browsing
+                              ? ''
+                              : `${categories.reduce((sum, group) => sum + group.products.length, 0)} products found`}
+                    </p>
+                    {!browsing && (
+                        <div className="pb-8 text-center">
+                            <button
+                                type="button"
+                                className="min-h-11 px-5 text-sm font-bold underline underline-offset-4"
+                                onClick={() => {
+                                    setQuery('');
+                                    setLifecycle('all');
+                                    document.querySelector<HTMLInputElement>('#product-search input')?.focus();
+                                }}
+                            >
+                                Reset search and filters
+                            </button>
+                        </div>
+                    )}
 
                     {browsing && flagships.length > 0 && (
                         <section>
@@ -419,19 +470,6 @@ export default function ProductsIndex({
                             </div>
                         </section>
                     ))}
-
-                    <p
-                        role="status"
-                        className={
-                            noMatches
-                                ? 'px-5 py-16 text-center text-white/72'
-                                : 'sr-only'
-                        }
-                    >
-                        {noMatches
-                            ? 'No matching product found. Clear the search or choose another status.'
-                            : ''}
-                    </p>
 
                     <section className="border-t border-white/[0.07]">
                         <div className="mx-auto w-full max-w-[1440px] px-5 py-16 sm:px-8">
