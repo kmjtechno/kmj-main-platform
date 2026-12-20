@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
 import PublicSeo from '@/components/public-seo';
 import PublicSiteFooter from '@/components/public-site-footer';
@@ -53,6 +53,18 @@ function priceTeaser(product: Product, pricing?: ProductPrices | null) {
 
     return `${label}${plan.name} · ${priceLines(plan)[0]}`;
 }
+
+const audienceClass =
+    'border-l border-white/20 pl-2 tracking-normal text-white/80 normal-case';
+const shortcutClass =
+    'group flex min-w-0 flex-1 flex-col justify-between gap-3 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.08] to-transparent p-4 transition-colors hover:border-[#ff8087] focus-visible:outline-2 focus-visible:outline-white max-lg:last:odd:col-span-2';
+const shortcutArrow =
+    'size-4 shrink-0 text-[#ff8087] motion-safe:transition-transform motion-safe:group-hover:translate-x-1';
+const cardAction =
+    'inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#c1121f] px-5 text-sm font-black text-white after:absolute after:inset-0 hover:bg-[#a50f1a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white';
+
+const catalogIntro =
+    'Compare cloud plans, AI coding tools, remote desktop software and immersive cinema systems. Check availability or explore a demo.';
 
 const flagshipSlugs = [
     'kmj-cloudos',
@@ -124,7 +136,7 @@ function ProductCard({
                     />
                     {product.lifecycle_label}
                     {product.use_case && (
-                        <span className="border-l border-white/20 pl-2 tracking-normal text-white/80 normal-case">
+                        <span className={audienceClass}>
                             {product.use_case.audience}
                         </span>
                     )}
@@ -149,11 +161,11 @@ function ProductCard({
                     {/* The stretched link makes the whole card clickable. */}
                     <Link
                         href={'/products/' + product.slug}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#c1121f] px-5 text-sm font-black text-white after:absolute after:inset-0 hover:bg-[#a50f1a] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                        className={cardAction}
                     >
                         {product.purchase_enabled
-                        ? 'Explore access options'
-                        : 'View product'}
+                            ? 'Explore access options'
+                            : 'View product'}
                         <span className="sr-only">: {product.name}</span>
                         <ArrowRight aria-hidden="true" className="h-4 w-4" />
                     </Link>
@@ -170,6 +182,7 @@ export default function ProductsIndex({
     products: Product[];
     pricing?: Record<string, ProductPrices | null>;
 }) {
+    const searchInput = useRef<HTMLInputElement>(null);
     const [query, setQuery] = useState('');
     const [lifecycle, setLifecycle] = useState('all');
     const availableCount = products.filter(
@@ -183,6 +196,7 @@ export default function ProductsIndex({
         products.filter((product) => product.slug === slug),
     );
     const areaCount = new Set(products.map((product) => product.category)).size;
+    const catalogStats = `${products.length} products · ${areaCount} areas · ${availableCount} available now`;
     const categories = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
         const matches = products
@@ -221,6 +235,10 @@ export default function ProductsIndex({
             }),
         );
     }, [browsing, lifecycle, products, query]);
+    const resultCount = categories.reduce(
+        (sum, group) => sum + group.products.length,
+        0,
+    );
     const noMatches = !browsing && categories.length === 0;
 
     return (
@@ -282,15 +300,13 @@ export default function ProductsIndex({
                                 KMJ TECHNO products
                             </p>
                             <h1 className="mx-auto mt-6 max-w-6xl font-black text-balance">
-                                Software for cloud, code{' '}
+                                Software for{' '}
                                 <span className="kmj-shine">
-                                    and immersive venues
+                                    business and engineering.
                                 </span>
                             </h1>
                             <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-white/75 sm:text-lg sm:leading-8">
-                                Find a tool for your team, compare plans or
-                                explore a demo. Preview and research products
-                                are marked before you open them.
+                                {catalogIntro}
                             </p>
                             <nav
                                 aria-label="Featured product shortcuts"
@@ -300,7 +316,7 @@ export default function ProductsIndex({
                                     <Link
                                         key={product.slug}
                                         href={'/products/' + product.slug}
-                                        className="group flex min-w-0 flex-1 flex-col justify-between gap-3 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.08] to-transparent p-4 transition-colors hover:border-[#ff8087] focus-visible:outline-2 focus-visible:outline-white max-lg:last:odd:col-span-2"
+                                        className={shortcutClass}
                                     >
                                         <span className="text-sm leading-5 font-bold text-balance">
                                             {product.eyebrow}
@@ -309,7 +325,7 @@ export default function ProductsIndex({
                                             {product.name}
                                             <ArrowRight
                                                 aria-hidden="true"
-                                                className="size-4 shrink-0 text-[#ff8087] motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+                                                className={shortcutArrow}
                                             />
                                         </span>
                                         <span className="text-xs font-semibold text-white/80">
@@ -333,6 +349,7 @@ export default function ProductsIndex({
                                         className="pointer-events-none absolute top-1/2 left-5 h-5 w-5 -translate-y-1/2 text-white/65"
                                     />
                                     <input
+                                        ref={searchInput}
                                         type="search"
                                         value={query}
                                         onChange={(event) =>
@@ -369,8 +386,7 @@ export default function ProductsIndex({
                                     )}
                                 </div>
                                 <p className="text-sm text-white/75">
-                                    {products.length} products · {areaCount}{' '}
-                                    areas · {availableCount} available now
+                                    {catalogStats}
                                 </p>
                             </div>
                         </div>
@@ -388,7 +404,7 @@ export default function ProductsIndex({
                             ? 'No matching product found. Clear the search or choose another status.'
                             : browsing
                               ? ''
-                              : `${categories.reduce((sum, group) => sum + group.products.length, 0)} products found`}
+                              : `${resultCount} products found`}
                     </p>
                     {!browsing && (
                         <div className="pb-8 text-center">
@@ -398,7 +414,7 @@ export default function ProductsIndex({
                                 onClick={() => {
                                     setQuery('');
                                     setLifecycle('all');
-                                    document.querySelector<HTMLInputElement>('#product-search input')?.focus();
+                                    searchInput.current?.focus();
                                 }}
                             >
                                 Reset search and filters
