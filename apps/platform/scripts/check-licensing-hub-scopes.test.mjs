@@ -31,7 +31,7 @@ void test('KMJ Licensing Hub owns consistent project identity without new author
 void test('all owner licensing read/write endpoints require platform owner and recent password', () => {
     assert.equal(
         (ownerRoutes.match(/\$access->require\(\$user\);/g) || []).length,
-        3,
+        5,
     );
     assert.equal(
         (ownerRoutes.match(/middleware\('password\.confirm'\)/g) || []).length,

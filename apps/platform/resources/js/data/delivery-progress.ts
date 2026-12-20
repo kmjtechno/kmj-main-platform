@@ -16,6 +16,20 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'SOURCE ONLY: malformed offers, duplicate plan names, invalid prices and quantities, and mixed quote and fixed-price plans fail closed. Request replay, quote approval and payment confirmation require unique tenant-bound evidence; ambiguous or missing request evidence is rejected. CodeBridge hosted seat allocation rejects refund evidence and bounds assignment expiry by the order entitlement. Approved list prices and checkout-disabled policy remain unchanged.',
         evidence:
             'PR #1453 adds shared pricing, corrupted request, quote and acceptance ledger regressions, and CodeBridge seat refund and term-bound regressions. Exact-head CI, independent review and commercial acceptance remain required. No payment, license issuance or production activation is claimed.',
+        id: 'kslp-db-managed-signing-keys-20261218',
+        title: 'KSLP: owner-managed DB-backed Ed25519 signing keys & one-click product setup',
+        state: 'active',
+        detail: 'SOURCE ONLY: super-admin Licensing Hub (/operator/kslp) can generate, publish, and rotate encrypted Ed25519 signing keys per product in PostgreSQL (never returning private keys or requiring .env overrides) and enable product licensing with default plan rows. Public GET /api/v1/licensing/keys serves active and retiring public keys scoped to the requested product.',
+        evidence:
+            'Main Platform PR #1460 adds the encrypted_private_key column, kslp_product_plans table, DatabaseProductSigner fallback, owner-gated routes with recent password confirmation, Signing Keys UI panel, and PostgreSQL feature tests. Exact-head CI, independent review, and protected deployment remain required.',
+    },
+    {
+        id: 'codebridge-owner-signed-capability-contract-20261216',
+        title: 'CodeBridge: verified-owner twelve-feature signed capability contract',
+        state: 'active',
+        detail: 'SOURCE ONLY: the internal non-billable Owner Plan records seven P0 and five P1 requirements in its protected owner dashboard. Only independently authenticated owner-bound device renewal may carry all twelve canonical capability IDs in an optional signed claim, with the existing sixteen-slot compatibility ceiling and per-device read/write/execute permissions unchanged. This metadata does not start workers, expand a one-slot running agent, grant privileged PowerShell, cloud coding, desktop foreground or camera access.',
+        evidence:
+            'Main Platform PR #1458 and paired CodeBridge agent PR #1688 add exact signed issuer/verifier manifests, strict owner-only binding and negative tests. Dependency audit fixes the existing phpdotenv v5.7.0 advisory with the pinned v5.8.1 release without bypass. Independent exact-head CI, authorized reviewer, signed deployment/renewal, four simultaneous real jobs and device/hardware receipts remain required. Calibration Studio offline Python regression 54 tests plus 49 subtests and CTest 3/3 passed without touching owner files or hardware.',
     },
     {
         id: 'mail-locked-globe-directory-parity-20261214',

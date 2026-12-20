@@ -35,6 +35,9 @@ jobs:
           python3 -B -m unittest tests.test_native_staging_backend_contract
           bash -n infra/server/KMJ_NATIVE_STAGE_ACME_VHOST.sh
           python3 -B -m unittest tests.test_native_stage_acme_vhost_contract
+          python3 -I -B scripts/KMJ_OFFSITE_V3_DUAL_LOCAL_HEALTH_ONEPASS_20261215.py --selftest
+          python3 -B scripts/test_KMJ_OFFSITE_V3_DUAL_LOCAL_HEALTH_ONEPASS_20261215.py -v
+          python3 -B scripts/test_install_kmj_v3_exact_five_lineage_20261215.py -v
 
       - name: Locked server invariants
         run: |
