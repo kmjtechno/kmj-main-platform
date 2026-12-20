@@ -1,0 +1,24 @@
+name: V3 backup repair candidate offline QA
+on:
+  push:
+    branches: [fix/v3-backup-matrix-manifest-15122026]
+    paths:
+      - 'scripts/KMJ_V3_BACKUP_REPAIR_CANDIDATE_20261215.py'
+      - 'scripts/test_KMJ_V3_BACKUP_REPAIR_CANDIDATE_20261215.py'
+      - '.github/workflows/v3-backup-repair-candidate-qa.yml'
+  pull_request:
+    paths:
+      - 'scripts/KMJ_V3_BACKUP_REPAIR_CANDIDATE_20261215.py'
+      - 'scripts/test_KMJ_V3_BACKUP_REPAIR_CANDIDATE_20261215.py'
+      - '.github/workflows/v3-backup-repair-candidate-qa.yml'
+permissions:
+  contents: read
+jobs:
+  v3-repair-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -I -B -m unittest discover -s scripts -p 'test_KMJ_V3_BACKUP_REPAIR_CANDIDATE_20261215.py' -v
