@@ -11,7 +11,7 @@ final class KristiCapabilityCatalogTest extends TestCase
 {
     public function test_exposes_adr005_tiers_passkey_and_diagnose_only_invariants(): void
     {
-        $catalog = new KristiCapabilityCatalog();
+        $catalog = new KristiCapabilityCatalog;
         $all = $catalog->all();
 
         $this->assertArrayHasKey('release.production.activate', $all);
