@@ -8,14 +8,11 @@ const target = path.resolve(
     '../resources/js/components/modelfabric/ProviderQualificationAuditCard.tsx',
 );
 
-void test('ProviderQualificationAuditCard enforces free-route audit markers', () => {
+void test('ProviderQualificationAuditCard audit markers', () => {
     const src = fs.readFileSync(target, 'utf8');
     assert.match(src, /export function hasEligibleFreeRoute/);
     assert.match(src, /export function ProviderQualificationAuditCard/);
-    assert.match(
-        src,
-        /aria-label="ModelFabric Provider Qualification Audit"/,
-    );
+    assert.match(src, /aria-label="ModelFabric Provider Qualification Audit"/);
     assert.match(src, /NO_FREE_ROUTE_AVAILABLE/);
     assert.match(src, /min-h-11/);
     assert.match(src, /Renew Evidence/);
