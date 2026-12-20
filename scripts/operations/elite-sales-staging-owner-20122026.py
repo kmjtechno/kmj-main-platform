@@ -363,11 +363,24 @@ def stage_backup(folder):
         php("backup", stream)
         stream.flush()
         os.fsync(stream.fileno())
-    with path.open("rb") as stream:
-        require(stream.read(5) == b"PGDMP", "DUMP_FORMAT")
-        stream.seek(0)
-        subprocess.run(AS_STAGE + ["/usr/bin/pg_restore", "--list"], stdin=stream, env=CLEAN,
-                       cwd="/", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120)
+    # pg_restore inherits the kernel file offset, not BufferedReader.tell().
+    # Inspect the signature without advancing that offset.
+    with path.open("rb", buffering=0) as stream:
+        require(os.pread(stream.fileno(), 5, 0) == b"PGDMP", "DUMP_FORMAT")
+        require(os.lseek(stream.fileno(), 0, os.SEEK_CUR) == 0, "RESTORE_INPUT_OFFSET")
+        result = subprocess.run(AS_STAGE + ["/usr/lib/postgresql/18/bin/pg_restore", "--list"],
+                                stdin=stream, env=CLEAN, cwd="/", stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE, timeout=120)
+        if result.returncode:
+            # Only bounded categories may be printed, never raw database errors.
+            reason = "EXIT"
+            for pattern, label in ((b"unsupported version", "VERSION"), (b"permission denied", "ACCESS"),
+                                   (b"valid archive", "FORMAT"), (b"end of file", "EOF"),
+                                   (b"no such file", "MISSING")):
+                if pattern in result.stderr.lower():
+                    reason = label
+                    break
+            raise Blocked("PG18_LIST_" + reason + "_" + str(result.returncode))
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     (folder / "SHA256SUMS").write_text(digest + "  staging.pgdump\n")
@@ -388,14 +401,18 @@ def gate(checker, initial):
     print("before applying the single sales migration if pending. No site switch.")
     require(input("Type PREPARE STAGE to proceed or Enter to stop: ") == "PREPARE STAGE",
             "CANCELLED_NO_CHANGE")
+    print("STEP=SEAL_RECHECK", flush=True)
     require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
     storage_pair()
     if state == b"PENDING":
         folder = Path(tempfile.mkdtemp(prefix="kmj-stage-backup-" + SHORT + "-", dir="/root"))
+        print("STEP=STAGING_BACKUP_AND_PG18_LIST", flush=True)
         stage_backup(folder)
+    print("STEP=STAGING_UPLOADS", flush=True)
     storage(attach=True)
     if state == b"PENDING":
         require(guard(checker, initial) == seal_digest, "SEAL_DRIFT")
+        print("STEP=SALES_MIGRATION", flush=True)
         require(php("apply") == b"APPLIED", "MIGRATION")
     require(php("inspect") == b"PRESENT", "SCHEMA_READBACK")
     print("SALES_SCHEMA_READBACK=PASS")
@@ -547,6 +564,20 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except (OSError, ValueError, Blocked, EOFError, KeyboardInterrupt, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, Blocked) else type(exc).__name__
+        if isinstance(exc, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            # Never include command arguments, subprocess output, or host paths.
+            label = "SUBPROCESS"
+            if isinstance(exc.cmd, (list, tuple)):
+                for token, name in (("ls-remote", "REMOTE_REFS"), ("/usr/bin/git", "GIT"),
+                                    ("/usr/bin/test", "STAGE_ACCESS"), ("/usr/bin/mount", "BIND"),
+                                    ("/usr/lib/postgresql/18/bin/pg_restore", "PG18_LIST"),
+                                    ("/usr/bin/curl", "CHECKER_FETCH"), ("/usr/bin/php8.4", "STAGE_PHP"),
+                                    ("/usr/bin/python3", "SEAL_CHECK")):
+                    if token in exc.cmd:
+                        label = name
+                        break
+            reason = label + ("_TIMEOUT" if isinstance(exc, subprocess.TimeoutExpired)
+                              else "_EXIT_" + str(exc.returncode))
         if isinstance(exc, ValueError) and re.fullmatch(r"[A-Z_]{3,65}", str(exc)):
             reason = str(exc)
         print("STAGING_REVIEW=BLOCKED_" + reason)
