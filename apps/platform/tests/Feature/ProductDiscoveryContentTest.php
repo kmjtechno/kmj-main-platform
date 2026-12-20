@@ -73,6 +73,24 @@ final class ProductDiscoveryContentTest extends TestCase
             ->assertSee('<noscript>', false);
     }
 
+    public function test_product_pages_explain_the_audience_and_share_the_catalog_summary(): void
+    {
+        $products = app(PublicProductCatalog::class)->all();
+        $this->assertCount(15, $products);
+        $this->assertCount(15, array_unique(array_column($products, 'summary')));
+
+        foreach ($products as $product) {
+            $this->assertNotEmpty($product['use_case']['audience']);
+            $this->assertNotEmpty($product['use_case']['example']);
+            $this->assertNotSame('KMJ TECHNO product catalog', $product['eyebrow']);
+            $this->get('/products/'.$product['slug'])
+                ->assertOk()
+                ->assertSee('Who is '.$product['name'].' designed for?')
+                ->assertSee($product['use_case']['example'])
+                ->assertSee('<meta name="description" content="'.e($product['summary']).'">', false);
+        }
+    }
+
     public function test_catalog_wording_stays_short_and_free_of_internal_terms(): void
     {
         $products = app(PublicProductCatalog::class)->all();
