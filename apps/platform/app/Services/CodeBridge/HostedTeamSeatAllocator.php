@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\CodeBridge;
 
+use App\Services\Commerce\OrderRefundLedger;
 use DomainException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,8 @@ use Illuminate\Support\Str;
  */
 final class HostedTeamSeatAllocator
 {
+    public function __construct(private readonly OrderRefundLedger $refunds) {}
+
     public function allocateTrusted(string $capacityId, string $membershipId): string
     {
         if (! Str::isUuid($capacityId) || ! Str::isUuid($membershipId)) {
@@ -50,6 +53,13 @@ final class HostedTeamSeatAllocator
                 throw new DomainException('CODEBRIDGE_SEAT_ORDER_REQUIRED');
             }
 
+            // Allocation holds the order lock used by the refund recorder.
+            // Neither partial refunds nor corrupt evidence may create or
+            // reaffirm paid seat access without a reviewed adjustment policy.
+            if ($this->refunds->verifiedTotal((string) $order->id, (string) $order->organization_id, (string) $order->currency, (int) $order->amount_minor) !== 0) {
+                throw new DomainException('CODEBRIDGE_SEAT_REFUND_REVIEW_REQUIRED');
+            }
+
             $entitlement = DB::table('entitlements')->where('id', $capacity->entitlement_id)
                 ->where('organization_id', $license->customer_id)->where('product_id', $order->product_id)
                 ->where('idempotency_key', 'commercial-order:'.$order->id)->where('status', 'active')
@@ -58,6 +68,11 @@ final class HostedTeamSeatAllocator
                 ->lockForUpdate()->first();
             if ($entitlement === null) {
                 throw new DomainException('CODEBRIDGE_SEAT_FULFILLMENT_REQUIRED');
+            }
+
+            $endsAt = Carbon::parse($capacity->ends_at)->min(Carbon::parse($license->expires_at));
+            if ($entitlement->ends_at !== null) {
+                $endsAt = $endsAt->min(Carbon::parse($entitlement->ends_at));
             }
 
             // The current reconciler is sandbox-only. A future live authority
@@ -87,7 +102,8 @@ final class HostedTeamSeatAllocator
                 if ($existing->revoked_at !== null || (string) $existing->organization_id !== (string) $license->customer_id
                     || (int) $existing->assignment_revision < 1
                     || Carbon::parse($existing->starts_at)->gt($now)
-                    || Carbon::parse($existing->ends_at)->lte($now)) {
+                    || Carbon::parse($existing->ends_at)->lte($now)
+                    || Carbon::parse($existing->ends_at)->gt($endsAt)) {
                     throw new DomainException('CODEBRIDGE_SEAT_ASSIGNMENT_CONFLICT');
                 }
 
@@ -108,7 +124,7 @@ final class HostedTeamSeatAllocator
                 'license_id' => $license->id,
                 'assignment_revision' => 1,
                 'starts_at' => $now,
-                'ends_at' => min($capacity->ends_at, $license->expires_at),
+                'ends_at' => $endsAt,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
