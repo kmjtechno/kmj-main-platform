@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'feat/groq-native-admission-adapter-20261220',
+        title: 'groq-native-admission-adapter',
+        state: 'active',
+        detail: 'Phase 4 backend and unit tests.',
+        evidence: 'feat/groq-native-admission-adapter-20261220',
+    },
+    {
         id: 'kristi-mobile-control-api-20261220',
         title: 'Kristi Mobile Control API',
         state: 'active',
