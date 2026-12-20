@@ -13,7 +13,9 @@ export interface SupportEscalationQueueCardProps {
     className?: string;
 }
 
-export function hasUnassignedEscalation(items: SupportEscalationItem[]): boolean {
+export function hasUnassignedEscalation(
+    items: SupportEscalationItem[],
+): boolean {
     return items.some((item) => item.ownerName === null);
 }
 
