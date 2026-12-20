@@ -273,7 +273,13 @@ Route::get('llms.txt', function (PublicProductCatalog $products, PublishedPriceL
                 $line .= "\n  Summary: ".$summary;
             }
 
-            $plans = $answers->planSentences($prices->forProduct((string) $product['slug']));
+            $audience = $product['use_case']['audience'] ?? null;
+        $example = $product['use_case']['example'] ?? null;
+        if (is_string($audience) && is_string($example)) {
+            $line .= "\n  Audience: ".$audience."\n  Example: ".$example;
+        }
+
+        $plans = $answers->planSentences($prices->forProduct((string) $product['slug']));
             if ($plans !== []) {
                 $label = $product['purchase_enabled'] === true ? 'Prices' : 'Planned prices (not on sale)';
                 $line .= "\n  {$label}, GST extra: ".implode('; ', $plans);
