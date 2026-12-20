@@ -34,9 +34,7 @@ export function formatInrAmount(amountInr: number): string {
     }).format(amountInr);
 }
 
-export function listRevenueBlockers(
-    snapshot: KristiRevenueSnapshot,
-): string[] {
+export function listRevenueBlockers(snapshot: KristiRevenueSnapshot): string[] {
     const blockers: string[] = [];
 
     const hasLiveGateway = snapshot.gateways.some(
