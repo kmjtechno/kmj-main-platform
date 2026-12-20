@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'catalog-discovery-20261220',
+        title: 'Product discovery and buyer guidance',
+        state: 'active',
+        detail: 'Source changes for 15 product descriptions, audience examples, searchable use cases and consistent initial metadata. Deployment pending.',
+        evidence: 'PR #1536 and ProductDiscoveryContentTest',
+    },
+    {
         id: 'w3-20261220',
         title: 'Wave 3 ELITE Policy & Mail Reason',
         state: 'active',

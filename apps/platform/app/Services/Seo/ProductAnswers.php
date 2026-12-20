@@ -78,6 +78,15 @@ final class ProductAnswers
             },
         ];
 
+        $audience = $this->text($product['use_case']['audience'] ?? null);
+        $example = $this->text($product['use_case']['example'] ?? null);
+        if ($audience !== '' && $example !== '') {
+            $answers[] = [
+                'question' => "Who is {$name} designed for?",
+                'answer' => "{$audience}. Example: {$example}",
+            ];
+        }
+
         $faqs = $product['content']['faqs'] ?? [];
         foreach (is_array($faqs) ? array_slice($faqs, 0, 8) : [] as $faq) {
             $question = $this->text($faq['question'] ?? null);

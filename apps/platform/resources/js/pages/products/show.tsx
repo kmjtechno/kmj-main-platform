@@ -37,6 +37,7 @@ type Product = {
     name: string;
     lifecycle: string;
     lifecycle_label: string;
+    use_case?: { audience: string; example: string } | null;
     purchase_enabled: boolean;
     eyebrow: string;
     headline: string;
@@ -203,6 +204,11 @@ export default function ProductShow({
               ? CalibrationDemo
               : null;
     const onSale = product.purchase_enabled;
+    const softwareType = onSale
+        ? ['SoftwareApplication', 'Product']
+        : 'SoftwareApplication';
+    const origin = usePage().props.publicSite.base_url.replace(/\/$/, '');
+    const offeringUrl = origin + '/products/' + product.slug;
     const signupHref = signedIn
         ? '/dashboard'
         : `/register?product=${encodeURIComponent(product.slug)}`;
@@ -293,16 +299,18 @@ export default function ProductShow({
                         '@type':
                             product.content?.offering_type === 'service'
                                 ? 'Service'
-                                : 'SoftwareApplication',
+                                : softwareType,
+                        '@id': offeringUrl + '#offering',
+                        provider: {
+                            '@type': 'Organization',
+                            '@id': origin + '/#organization',
+                            name: 'KMJ TECHNO',
+                            url: origin + '/',
+                        },
                         name: product.name,
                         description: product.summary,
                         ...(product.content?.offering_type === 'service'
-                            ? {
-                                  provider: {
-                                      '@type': 'Organization',
-                                      name: 'KMJ TECHNO',
-                                  },
-                              }
+                            ? {}
                             : {
                                   brand: {
                                       '@type': 'Brand',
@@ -323,21 +331,19 @@ export default function ProductShow({
                                 '@type': 'ListItem',
                                 position: 1,
                                 name: 'Home',
-                                item: 'https://kmjtechno.com/',
+                                item: origin + '/',
                             },
                             {
                                 '@type': 'ListItem',
                                 position: 2,
                                 name: 'Products',
-                                item: 'https://kmjtechno.com/products',
+                                item: origin + '/products',
                             },
                             {
                                 '@type': 'ListItem',
                                 position: 3,
                                 name: product.name,
-                                item:
-                                    'https://kmjtechno.com/products/' +
-                                    product.slug,
+                                item: offeringUrl,
                             },
                         ],
                     },
@@ -457,7 +463,23 @@ export default function ProductShow({
                                         : null}
                                 </div>
 
-                                <ProductArtwork product={product} />
+                                <div className="min-w-0">
+                                    <ProductArtwork product={product} />
+                                    {product.use_case && (
+                                        <aside className="mt-4 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.07] to-transparent p-5 sm:p-6">
+                                            <h2 className="flex items-center gap-3 text-sm font-bold text-white">
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="h-4 w-1 rounded-full bg-[#ff616c]"
+                                                />
+                                                For {product.use_case.audience}
+                                            </h2>
+                                            <p className="mt-2 pl-4 text-sm leading-6 text-white/80 sm:text-base">
+                                                {product.use_case.example}
+                                            </p>
+                                        </aside>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </section>

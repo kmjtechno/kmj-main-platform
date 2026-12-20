@@ -23,7 +23,7 @@ final class PublicInitialMetadata
 
         $known = [
             'welcome' => ['/', 'KMJ TECHNO — Software, Mobile Apps, Cloud & AI Engineering', 'KMJ TECHNO builds software platforms, cloud systems, AI and immersive experiences.'],
-            'products/index' => ['/products', 'Software, Cloud & Immersive Products — KMJ TECHNO', 'KMJ TECHNO products: cloud platform, developer tools, remote access, projector calibration and cinema systems, with current status and prices.'],
+            'products/index' => ['/products', 'Cloud, AI, Remote Desktop & Cinema Software | KMJ TECHNO', 'Compare KMJ cloud services, AI coding tools, remote desktop software, projector calibration and cinema systems. Check availability, demos and pricing.'],
             'company' => ['/company', 'Company — KMJ TECHNO', 'Learn how KMJ TECHNO approaches software, cloud systems, intelligent automation, immersive technology and governed digital products.'],
             'capabilities' => ['/capabilities', 'Capabilities — KMJ TECHNO', 'Explore KMJ TECHNO focus areas across cloud platforms, AI automation, immersive calibration, security, licensing and connected digital products.'],
             'trust' => ['/trust', 'Trust Center — KMJ TECHNO', 'KMJ TECHNO Trust Center: evidence-backed product lifecycle, governed access, licensing boundaries and release integrity.'],
@@ -87,13 +87,17 @@ final class PublicInitialMetadata
         // reviews, offers or release availability are ever published here.
         if ($component === 'welcome') {
             $schema = [
-                ['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => 'KMJ TECHNO', 'url' => $canonical],
+                ['@context' => 'https://schema.org', '@type' => 'Organization', '@id' => $base.'/#organization', 'name' => 'KMJ TECHNO', 'url' => $canonical],
                 ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'KMJ TECHNO', 'url' => $canonical],
             ];
         } elseif ($component === 'products/show') {
+            $softwareType = ($product['purchase_enabled'] ?? false) === true
+                ? ['SoftwareApplication', 'Product']
+                : 'SoftwareApplication';
             $schema = [
                 '@context' => 'https://schema.org',
-                '@type' => ($product['content']['offering_type'] ?? 'product') === 'service' ? 'Service' : 'SoftwareApplication',
+                '@id' => $canonical.'#offering',
+                '@type' => ($product['content']['offering_type'] ?? 'product') === 'service' ? 'Service' : $softwareType,
                 'name' => $name,
                 'description' => $description,
                 'url' => $canonical,
@@ -128,13 +132,18 @@ final class PublicInitialMetadata
         if ($component === 'products/show') {
             if (($product['content']['offering_type'] ?? 'product') === 'service') {
                 unset($schema['brand'], $schema['additionalProperty']);
-                $schema['provider'] = ['@type' => 'Organization', 'name' => 'KMJ TECHNO'];
             }
+            $schema['provider'] = [
+                '@type' => 'Organization',
+                '@id' => $base.'/#organization',
+                'name' => 'KMJ TECHNO',
+                'url' => $base.'/',
+            ];
             $questions = [];
             // The route's visible answers win; they already include owner FAQs.
             $faqs = $page['props']['answers'] ?? $product['content']['faqs'] ?? [];
             if (is_array($faqs)) {
-                foreach (array_slice($faqs, 0, 12) as $faq) {
+                foreach (array_slice($faqs, 0, 13) as $faq) {
                     if (is_array($faq) && is_string($faq['question'] ?? null) && is_string($faq['answer'] ?? null)
                         && trim($faq['question']) !== '' && trim($faq['answer']) !== '') {
                         $questions[] = ['@type' => 'Question', 'name' => $faq['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq['answer']]];
