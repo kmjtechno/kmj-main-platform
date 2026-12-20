@@ -12,7 +12,7 @@ final class KristiGovernedKernelTest extends TestCase
 {
     public function test_enforces_tier_a_b_c_d_gates_and_single_use_approval_ledger(): void
     {
-        $kernel = new KristiGovernedKernel();
+        $kernel = new KristiGovernedKernel;
         $now = new DateTimeImmutable('2026-12-20T07:30:00Z');
 
         $kernel->registerCapability('fleet.read', 'fleet_overview', KristiGovernedKernel::TIER_A, 'Read fleet status');
@@ -48,7 +48,7 @@ final class KristiGovernedKernelTest extends TestCase
 
     public function test_model_fabric_router_fails_closed_without_paid_fallback(): void
     {
-        $kernel = new KristiGovernedKernel();
+        $kernel = new KristiGovernedKernel;
 
         $none = $kernel->selectVerifiedZeroRoute([
             ['route_id' => 'paid-1', 'verified_zero_cost' => false, 'healthy' => true, 'remaining_quota' => 50],
