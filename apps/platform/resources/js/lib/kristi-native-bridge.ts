@@ -9,6 +9,8 @@ export type KristiDeepLinkAction =
     | 'open_licensing'
     | 'open_chat';
 
+const DEEP_LINK_PREFIX = 'kmj://kristi/';
+
 const DEEP_LINK_ROUTE_MAP: Record<KristiDeepLinkAction, string> = {
     open_approvals: '/operator/kristi-mobile#approvals',
     open_fleet: '/operator/kristi-mobile#fleet',
@@ -35,12 +37,12 @@ export function detectKristiHostPlatform(): KristiNativeHostPlatform {
 
 export function resolveKristiDeepLink(raw: string): string | null {
     const trimmed = raw.trim();
-    if (!trimmed.startsWith('kmj://kristi/')) {
+    if (!trimmed.startsWith(DEEP_LINK_PREFIX)) {
         return null;
     }
-    const action = trimmed.slice('kmj://kristi/'.length) as KristiDeepLinkAction;
-    if (Object.prototype.hasOwnProperty.call(DEEP_LINK_ROUTE_MAP, action)) {
-        return DEEP_LINK_ROUTE_MAP[action];
+    const key = trimmed.slice(DEEP_LINK_PREFIX.length);
+    if (Object.prototype.hasOwnProperty.call(DEEP_LINK_ROUTE_MAP, key)) {
+        return DEEP_LINK_ROUTE_MAP[key as KristiDeepLinkAction];
     }
     return null;
 }
