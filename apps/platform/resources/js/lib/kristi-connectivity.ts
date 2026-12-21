@@ -1,3 +1,5 @@
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
 export type KristiConnectivityState = {
     online: boolean;
     queuedActions: number;
@@ -19,10 +21,10 @@ export function formatSyncLabel(iso: string | null): string {
     if (Number.isNaN(ms)) {
         return 'Synced';
     }
-    return new Intl.DateTimeFormat('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-    }).format(new Date(ms));
+    const ist = new Date(ms + IST_OFFSET_MS);
+    const hours24 = ist.getUTCHours();
+    const hour = String(hours24 % 12 || 12).padStart(2, '0');
+    const minutes = String(ist.getUTCMinutes()).padStart(2, '0');
+    const period = hours24 >= 12 ? 'pm' : 'am';
+    return `${hour}:${minutes} ${period} IST`;
 }
