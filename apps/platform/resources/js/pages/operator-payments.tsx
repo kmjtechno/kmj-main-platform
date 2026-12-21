@@ -6,6 +6,8 @@ import OwnerProductRevenueReadiness, {
     type ProductRevenueSnapshot,
 } from '@/components/owner-product-revenue-readiness';
 import PaymentGatewayOnboarding from '@/components/payment-gateway-onboarding';
+import { PaymentGatewayQuickSetupCard } from '@/components/payments/PaymentGatewayQuickSetupCard';
+import type { PopularGatewayId } from '@/lib/popular-payment-gateways';
 import PaymentNextStep from '@/components/payment-next-step';
 import SandboxSettlementEvidence from '@/components/sandbox-settlement-evidence';
 import WebhookSetupGuide from '@/components/webhook-setup-guide';
@@ -219,6 +221,23 @@ export default function OperatorPayments({
                     readiness={visibleGateways}
                     provider={selectedProvider}
                 />
+                <div className="w-full min-w-0">
+                    <PaymentGatewayQuickSetupCard
+                        configuredIds={gatewaySettings
+                            .filter(
+                                (item) =>
+                                    item.storage_ready &&
+                                    item.client_id_stored &&
+                                    item.client_secret_stored,
+                            )
+                            .map((item): PopularGatewayId => item.provider)}
+                        onSelectGateway={(id) => {
+                            if (id === 'razorpay' || id === 'cashfree') {
+                                setSelectedProvider(id);
+                            }
+                        }}
+                    />
+                </div>
                 <PaymentGatewayOnboarding
                     gatewaySettings={gatewaySettings}
                     provider={selectedProvider}
