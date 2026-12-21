@@ -8,6 +8,7 @@ const standalonePublicPages = new Set([
     'capabilities',
     'trust',
     'public-page',
+    'projects',
     'products/index',
     'products/show',
     'products/codebridge/terms',

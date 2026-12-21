@@ -34,7 +34,12 @@ def main() -> None:
     boundary = BOUNDARY.read_text(encoding="utf-8")
 
     require(web, "Route::get('/', function (PublicProductCatalog $products)", "native home route")
-    require(web, "'products' => $products->all(),", "native home product portfolio")
+    # Scope the contract to the home route: the catalog is read once and
+    # the same unmodified portfolio supplies both the page and its count.
+    home = web.split("Route::get('/', function (PublicProductCatalog $products)", 1)[1].split("})->name('home');", 1)[0]
+    require(home, "$portfolio = $products->all();", "native home product source")
+    require(home, "'products' => $portfolio,", "native home product portfolio")
+    require(home, "'portfolioCount' => count($portfolio),", "native home product count")
     require(web, "Route::get('dashboard'", "dashboard route")
     require(web, "Route::get('sandbox-licenses'", "sandbox license route")
     require(settings, "Route::get('.well-known/passkey-endpoints'", "passkey discovery")

@@ -88,10 +88,10 @@ final class PublicProductCatalog
             KmjProductCatalog::AGENT_SLUG => $this->agent(),
             KmjProductCatalog::CREATIVE_STUDIO_SLUG => $this->creativeStudio(),
             KmjProductCatalog::CINEMA_PLATFORM_SLUG => $this->cinemaPlatform(),
-            KmjProductCatalog::DOME_SLUG => $this->developmentProduct(slug: KmjProductCatalog::DOME_SLUG, name: KmjProductCatalog::DOME_NAME, lifecycle: 'development', lifecycleLabel: 'Research', eyebrow: 'Immersive 360° experience', headline: 'Immersive experiences for 360° domes and curved screens.', summary: 'KMJ 360 Dome is an immersive experience product for 360° dome and curved screen venues. It is not on sale yet.', status: 'The product is defined. A customer release is not yet verified.', proof: [['title' => 'Its own product', 'detail' => 'KMJ 360 Dome is separate from the Cinema Platform.', 'state' => 'platform-verified'], ['title' => 'Checks before sale', 'detail' => 'Purchase stays off until release and installation evidence is accepted.', 'state' => 'fail-closed']]),
-            KmjProductCatalog::CINEMA_PLAYER_SLUG => $this->developmentProduct(slug: KmjProductCatalog::CINEMA_PLAYER_SLUG, name: KmjProductCatalog::CINEMA_PLAYER_NAME, lifecycle: 'development', lifecycleLabel: 'Research', eyebrow: 'Cinema playback', headline: 'A dedicated player for cinema playback.', summary: 'KMJ Cinema Player is a cinema playback product being built by KMJ TECHNO. There is no public release yet.', status: 'Under development. There is no public release yet.', proof: [['title' => 'Focused on playback', 'detail' => 'Cinema Player is separate from the wider Cinema Platform.', 'state' => 'platform-verified'], ['title' => 'Not released', 'detail' => 'Download and purchase stay off until a release is accepted.', 'state' => 'fail-closed']]),
-            KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_SLUG => $this->developmentProduct(slug: KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_SLUG, name: KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_NAME, lifecycle: 'roadmap', lifecycleLabel: 'Planned', eyebrow: 'Multi-format immersive cinema', headline: 'One product family for 5D to 16D and 5DX experiences.', summary: 'KMJ Immersive Cinema Suite is a planned product family covering 5D, 7D, 9D, 12D, 14D, 16D and 5DX formats.', status: 'Planned. It is not on sale yet.', proof: [['title' => 'One family', 'detail' => 'All the formats sit in one product, so you do not need to compare separate ones.', 'state' => 'platform-verified'], ['title' => 'Not released', 'detail' => 'No format is offered until its release is verified.', 'state' => 'fail-closed']], variants: ['5D', '7D', '9D', '12D', '14D', '16D', '5DX']),
-            KmjProductCatalog::LICENSING_HUB_SLUG => $this->developmentProduct(slug: KmjProductCatalog::LICENSING_HUB_SLUG, name: KmjProductCatalog::LICENSING_HUB_NAME, lifecycle: 'development', lifecycleLabel: 'Research', eyebrow: 'Software licensing', headline: 'Manage software licences and product access.', summary: 'KMJ Licensing Hub is being built to manage software licences and customer access. Production licensing is not released.', status: 'A test version of licensing works. Production licensing is not ready for customers.', proof: [['title' => 'Test licensing', 'detail' => 'Test licences can be issued, checked and revoked.', 'state' => 'repository-verified'], ['title' => 'Production keys not enabled', 'detail' => 'Production signing stays off until it is separately approved and verified.', 'state' => 'fail-closed']]),
+            KmjProductCatalog::DOME_SLUG => $this->developmentProduct(slug: KmjProductCatalog::DOME_SLUG, name: KmjProductCatalog::DOME_NAME, lifecycle: 'development', lifecycleLabel: 'Research', eyebrow: 'Dome projection software', headline: 'Plan a show for a curved screen or a full dome.', summary: 'KMJ 360 Dome is a projection project for planetariums and immersive venues. Explore how its focus on curved screens differs from motion cinema.', status: 'The product is defined. A customer release is not yet verified.', proof: [['title' => 'Its own product', 'detail' => 'KMJ 360 Dome is separate from the Cinema Platform.', 'state' => 'platform-verified'], ['title' => 'Checks before sale', 'detail' => 'Purchase stays off until release and installation evidence is accepted.', 'state' => 'fail-closed']]),
+            KmjProductCatalog::CINEMA_PLAYER_SLUG => $this->developmentProduct(slug: KmjProductCatalog::CINEMA_PLAYER_SLUG, name: KmjProductCatalog::CINEMA_PLAYER_NAME, lifecycle: 'development', lifecycleLabel: 'Research', eyebrow: 'Cinema playback software', headline: 'Focus on film playback in the projection booth.', summary: 'KMJ Cinema Player is a dedicated playback project for projection teams. Compare its scope with the motion and effects controls planned for KMJ Cinema Platform.', status: 'Under development. There is no public release yet.', proof: [['title' => 'Focused on playback', 'detail' => 'Cinema Player is separate from the wider Cinema Platform.', 'state' => 'platform-verified'], ['title' => 'Not released', 'detail' => 'Download and purchase stay off until a release is accepted.', 'state' => 'fail-closed']]),
+            KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_SLUG => $this->developmentProduct(slug: KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_SLUG, name: KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_NAME, lifecycle: 'roadmap', lifecycleLabel: 'Planned', eyebrow: 'Immersive cinema formats', headline: 'Explore immersive formats from 5D to 16D.', summary: 'KMJ Immersive Cinema Suite is a planned family of experiences for attraction operators covering 5D, 7D, 9D, 12D, 14D, 16D and 5DX.', status: 'Planned. It is not on sale yet.', proof: [['title' => 'One family', 'detail' => 'All the formats sit in one product, so you do not need to compare separate ones.', 'state' => 'platform-verified'], ['title' => 'Not released', 'detail' => 'No format is offered until its release is verified.', 'state' => 'fail-closed']], variants: ['5D', '7D', '9D', '12D', '14D', '16D', '5DX']),
+            KmjProductCatalog::LICENSING_HUB_SLUG => $this->developmentProduct(slug: KmjProductCatalog::LICENSING_HUB_SLUG, name: KmjProductCatalog::LICENSING_HUB_NAME, lifecycle: 'development', lifecycleLabel: 'Research', eyebrow: 'Software licence management', headline: 'Control who can activate your software.', summary: 'KMJ Licensing Hub is a software licensing project for publishers. Test workflows cover issuing, checking and revoking licences before a customer rollout.', status: 'A test version of licensing works. Production licensing is not ready for customers.', proof: [['title' => 'Test licensing', 'detail' => 'Test licences can be issued, checked and revoked.', 'state' => 'repository-verified'], ['title' => 'Production keys not enabled', 'detail' => 'Production signing stays off until it is separately approved and verified.', 'state' => 'fail-closed']]),
             default => $this->ownerManagedProduct($product),
         };
 
@@ -99,6 +99,69 @@ final class PublicProductCatalog
 
         return [
             ...$this->applyManagement($product, $presented),
+            'use_case' => match ($slug) {
+                CloudOSProductCatalog::SLUG => [
+                    'audience' => 'IT administrators',
+                    'example' => 'Check which plan covers your organisation before requesting access.',
+                ],
+                KmjProductCatalog::CALIBRATION_SLUG => [
+                    'audience' => 'AV integrators',
+                    'example' => 'Review the pattern capture sequence before connecting a camera or projector.',
+                ],
+                KmjProductCatalog::OMNIDESK_SLUG => [
+                    'audience' => 'IT support teams',
+                    'example' => 'Plan remote assistance for a colleague working on a limited connection.',
+                ],
+                KmjProductCatalog::CINEMA_PLATFORM_SLUG => [
+                    'audience' => 'Cinema integrators',
+                    'example' => 'Plan when a seat movement or a physical effect should match a scene.',
+                ],
+                KmjProductCatalog::DOME_SLUG => [
+                    'audience' => 'Dome operators',
+                    'example' => 'Scope a show for a wraparound screen without assuming seat motion.',
+                ],
+                KmjProductCatalog::CINEMA_PLAYER_SLUG => [
+                    'audience' => 'Projectionists',
+                    'example' => 'Choose a playback tool when your screening does not require motion cues.',
+                ],
+                KmjProductCatalog::IMMERSIVE_CINEMA_SUITE_SLUG => [
+                    'audience' => 'Attraction operators',
+                    'example' => 'Shortlist cinema formats for a new attraction before specifying equipment.',
+                ],
+                KmjProductCatalog::LICENSING_HUB_SLUG => [
+                    'audience' => 'Software publishers',
+                    'example' => 'Test what happens to product access when a licence is revoked.',
+                ],
+                KmjProductCatalog::CODEBRIDGE_SLUG => [
+                    'audience' => 'Engineering leads',
+                    'example' => 'Give a coding assistant a specific project to inspect and review its results.',
+                ],
+                KmjProductCatalog::FORGE_SLUG => [
+                    'audience' => 'Development teams',
+                    'example' => 'Trace a proposed change from its original requirement to the tests that cover it.',
+                ],
+                KmjProductCatalog::AGENT_SLUG => [
+                    'audience' => 'Software developers',
+                    'example' => 'Investigate a failing test and check whether a proposed fix resolves it.',
+                ],
+                KmjProductCatalog::CONNECT_SLUG => [
+                    'audience' => 'IT managers',
+                    'example' => 'Evaluate account-based access for staff working away from their usual computer.',
+                ],
+                KmjProductCatalog::CLOUD_NEXUS_SLUG => [
+                    'audience' => 'Platform engineers',
+                    'example' => 'Review application code alongside the work needed to operate a KMJ service.',
+                ],
+                KmjProductCatalog::AUTONOMOUS_IDE_SLUG => [
+                    'audience' => 'Distributed developers',
+                    'example' => 'Plan how to review an AI-assisted change in a cloud workspace.',
+                ],
+                KmjProductCatalog::CREATIVE_STUDIO_SLUG => [
+                    'audience' => 'Creative teams',
+                    'example' => 'Break a script into scenes and map the visuals, narration and sound each needs.',
+                ],
+                default => null,
+            },
             'category' => $this->categoryForProduct($product),
             'family' => str_contains($slug, 'cinema') || $slug === KmjProductCatalog::DOME_SLUG
                 ? 'KMJ Cinema & Immersive Systems'
@@ -137,9 +200,11 @@ final class PublicProductCatalog
             name: $name,
             lifecycle: 'roadmap',
             lifecycleLabel: 'Status',
-            eyebrow: 'KMJ TECHNO product catalog',
-            headline: $name,
-            summary: $summary !== '' ? $summary : 'Product information is being prepared by KMJ TECHNO.',
+            eyebrow: $slug === KmjProductCatalog::AUTONOMOUS_IDE_SLUG ? 'Cloud development environment' : 'KMJ TECHNO product catalog',
+            headline: $slug === KmjProductCatalog::AUTONOMOUS_IDE_SLUG ? 'Explore a cloud workspace for AI-assisted coding.' : $name,
+            summary: $summary !== '' ? $summary : ($slug === KmjProductCatalog::AUTONOMOUS_IDE_SLUG
+                ? 'KMJ Autonomous Cloud IDE is a cloud development project for teams exploring how to write, review and test code with AI assistance.'
+                : 'Product information is being prepared by KMJ TECHNO.'),
             status: 'Listed by KMJ TECHNO. A release is not yet verified.',
             proof: [
                 [
@@ -231,8 +296,8 @@ final class PublicProductCatalog
             'lifecycle_label' => $purchaseEnabled ? 'Available' : 'Planned',
             'purchase_enabled' => $purchaseEnabled,
             'eyebrow' => 'Cloud operating platform',
-            'headline' => 'A cloud operating platform with access you can see and control.',
-            'summary' => 'KMJ CloudOS is the cloud operating platform from KMJ TECHNO. Create a KMJ account to get access, and see your plan and licence in one place.',
+            'headline' => 'Manage cloud access, plans and licences in one account.',
+            'summary' => 'KMJ CloudOS gives teams a single place to request cloud access, check their plan and review licence details. Compare plans and see how access works.',
             'truth' => [
                 'status' => $purchaseEnabled
                     ? 'CloudOS is available now.'
@@ -284,9 +349,9 @@ final class PublicProductCatalog
             'lifecycle' => 'development-preview',
             'lifecycle_label' => 'Preview',
             'purchase_enabled' => false,
-            'eyebrow' => 'Projector + camera calibration',
-            'headline' => 'See the calibration workflow before you touch hardware.',
-            'summary' => 'KMJ Calibration Pro is a guided projector and camera calibration tool being built in C++. It is not on sale yet.',
+            'eyebrow' => 'Projector calibration software',
+            'headline' => 'Follow a projector calibration from capture to results.',
+            'summary' => 'KMJ Calibration Pro simulates camera-based projector calibration. Try setup, pattern capture and geometry checks with sample data before working on site.',
             'truth' => [
                 'physical_capability_certified' => false,
                 'status' => 'The C++ foundation builds. Physical calibration is not yet certified.',
@@ -337,8 +402,8 @@ final class PublicProductCatalog
             lifecycle: 'early-development',
             lifecycleLabel: 'Research',
             eyebrow: 'AI software engineering framework',
-            headline: 'An open-source framework for AI-assisted software engineering.',
-            summary: 'KMJ Forge is an open-source framework being built to plan, build, test, review and ship software across languages and platforms.',
+            headline: 'Make code changes easier to review and verify.',
+            summary: 'KMJ Forge is an open-source framework for AI-assisted development. It connects planning, code changes, tests and review across languages.',
             status: 'KMJ Forge is in early development. It is not a finished commercial product.',
             proof: [
                 [
@@ -370,9 +435,9 @@ final class PublicProductCatalog
             name: KmjProductCatalog::CONNECT_NAME,
             lifecycle: 'planned',
             lifecycleLabel: 'Planned',
-            eyebrow: 'Secure remote desktop',
-            headline: 'Secure remote access that uses your KMJ account.',
-            summary: 'KMJ Connect is a planned secure remote desktop product from KMJ TECHNO. There is no customer release yet.',
+            eyebrow: 'Account-based remote access',
+            headline: 'Plan remote access around a KMJ account.',
+            summary: 'KMJ Connect is a planned remote desktop product for teams that want to use their KMJ account to manage access to a remote computer.',
             status: 'KMJ Connect is planned. Download and purchase are off until a release is verified.',
             proof: [
                 [
@@ -404,9 +469,9 @@ final class PublicProductCatalog
             name: KmjProductCatalog::OMNIDESK_NAME,
             lifecycle: 'pre-alpha',
             lifecycleLabel: 'Pre-alpha',
-            eyebrow: 'Secure remote access',
-            headline: 'Remote access designed for direct connections and low bandwidth.',
-            summary: 'KMJ OmniDesk is a remote access product being built for encrypted direct connections, with a relay only when needed.',
+            eyebrow: 'Windows remote desktop support',
+            headline: 'Help a colleague troubleshoot a Windows PC remotely.',
+            summary: 'KMJ OmniDesk is a remote desktop project for Windows support teams. Its design favours direct connections and uses a relay when needed.',
             status: 'KMJ OmniDesk is under development. Download and paid access are off until security and release checks pass.',
             proof: [
                 [
@@ -438,9 +503,9 @@ final class PublicProductCatalog
             name: KmjProductCatalog::CODEBRIDGE_NAME,
             lifecycle: 'research',
             lifecycleLabel: 'Research',
-            eyebrow: 'Secure developer bridge',
-            headline: 'Connect AI coding tools to the projects you choose.',
-            summary: 'KMJ CodeBridge connects AI-assisted engineering tools to the development projects you authorise. It is not on sale yet.',
+            eyebrow: 'AI coding tools for repositories',
+            headline: 'Choose which projects an AI coding tool can reach.',
+            summary: 'KMJ CodeBridge connects ChatGPT and other MCP clients to authorised projects. Explore scoped access to code, tests and task results.',
             status: 'A developer preview exists. Paid access and public download are off until the remaining security checks pass.',
             proof: [
                 [
@@ -472,9 +537,9 @@ final class PublicProductCatalog
             name: KmjProductCatalog::CLOUD_NEXUS_NAME,
             lifecycle: 'development',
             lifecycleLabel: 'Research',
-            eyebrow: 'Engineering IDE',
-            headline: 'A development environment for building and operating KMJ systems.',
-            summary: 'KMJ Cloud Nexus is an engineering IDE being built on Code-OSS to develop and operate software systems.',
+            eyebrow: 'Development environment',
+            headline: 'Bring development and operations into one workspace.',
+            summary: 'KMJ Cloud Nexus is a Code-OSS-based development environment in research for engineers who build and operate KMJ systems.',
             status: 'KMJ Cloud Nexus is under development. There is no public release yet.',
             proof: [
                 [
@@ -506,9 +571,9 @@ final class PublicProductCatalog
             name: KmjProductCatalog::AGENT_NAME,
             lifecycle: 'development',
             lifecycleLabel: 'Research',
-            eyebrow: 'Software engineering agent',
-            headline: 'An agent designed to inspect, change, test and verify real projects.',
-            summary: 'KMJ Agent is a software engineering agent being built to inspect, change, test and verify real software projects.',
+            eyebrow: 'AI coding agent',
+            headline: 'Take a coding task from inspection to verification.',
+            summary: 'KMJ Agent is an AI coding project for developers. Its intended workflow examines a codebase, proposes changes and checks the result with tests.',
             status: 'KMJ Agent is under development. There is no public release yet.',
             proof: [
                 [
@@ -540,9 +605,9 @@ final class PublicProductCatalog
             name: KmjProductCatalog::CREATIVE_STUDIO_NAME,
             lifecycle: 'roadmap',
             lifecycleLabel: 'Planned',
-            eyebrow: 'Creative production studio',
-            headline: 'From an idea to a finished creative production.',
-            summary: 'KMJ Creative Studio is a planned tool for turning a script into images, video, voice and sound in one workflow.',
+            eyebrow: 'Video and audio production',
+            headline: 'Turn a script into a visual and audio production plan.',
+            summary: 'KMJ Creative Studio is a planned production workspace for creators who want to develop images, video, voice and sound from the same script.',
             status: 'KMJ Creative Studio is planned. There is no release yet.',
             proof: [
                 [
@@ -575,9 +640,9 @@ final class PublicProductCatalog
                 name: KmjProductCatalog::CINEMA_PLATFORM_NAME,
                 lifecycle: 'development',
                 lifecycleLabel: 'Active development',
-                eyebrow: 'Immersive cinema platform',
-                headline: 'One cinema platform for 5D to 16D and 5DX setups.',
-                summary: 'KMJ Cinema Platform is being built for synchronised playback, motion and effects across 5D to 16D and 5DX cinemas.',
+                eyebrow: 'Motion cinema control',
+                headline: 'Bring film, seat motion and effects into sync.',
+                summary: 'KMJ Cinema Platform is being developed to coordinate playback, motion and effects in immersive cinemas from 5D to 16D, including 5DX.',
                 status: 'Under development. The formats listed are on the roadmap. It is not on sale yet.',
                 proof: [
                     [

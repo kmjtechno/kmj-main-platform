@@ -10,6 +10,27 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'sales-enquiries-20261220',
+        title: 'Project enquiries and owner sales desk',
+        state: 'active',
+        detail: 'Sales intake is live. Command OS navigation, private estimate editing and stale update warnings are in review.',
+        evidence: 'PR #1689 and SalesEnquiryTest',
+    },
+    {
+        id: 'catalog-discovery-20261220',
+        title: 'Product discovery and buyer guidance',
+        state: 'active',
+        detail: 'Product discovery is live. Project guides, product-specific design previews and buyer questions are in review.',
+        evidence: 'PRs #1536 and #1689, ProductDiscoveryContentTest',
+    },
+    {
+        id: 'w3-20261220',
+        title: 'Wave 3 ELITE Policy & Mail Reason',
+        state: 'active',
+        detail: 'Tenant ELITE policy and safe mail transport reason services.',
+        evidence: '#1498',
+    },
+    {
         id: 'w2-20261220',
         title: 'Wave 2 Phase 4',
         state: 'active',

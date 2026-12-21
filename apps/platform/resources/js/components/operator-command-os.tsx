@@ -16,6 +16,7 @@ import {
     Globe2,
     Home,
     KeyRound,
+    Inbox,
     Mail,
     Menu,
     Package,
@@ -134,6 +135,7 @@ const groups = [
         title: 'BUSINESS',
         items: [
             ['Products & Catalog', '/operator/products', Package],
+            ['Sales Enquiries', '/operator/sales', Inbox],
             ['Customers & Orgs', '/operator/directory', Users],
             ['Orders & Payments', '/operator#commercial-orders', ShoppingCart],
             ['KMJ Licensing Hub', '/operator/kslp', KeyRound],
@@ -189,6 +191,7 @@ const groups = [
 ];
 const quick = [
     ['Add Product', '/operator/products?create=1', Plus],
+    ['Sales Enquiries', '/operator/sales', Inbox],
     ['Add Customer', '/operator/directory', Users],
     ['Manage Orders', '/operator#commercial-orders', ShoppingCart],
     ['Issue License', '/operator/kslp', KeyRound],

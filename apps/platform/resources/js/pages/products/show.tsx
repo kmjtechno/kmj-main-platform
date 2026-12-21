@@ -1,6 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
-import ProductBrandVisual from '@/components/public/product-visual';
+import CatalogMedia, {
+    catalogImage,
+    ConnectionExample,
+} from '@/components/products/catalog-media';
 import PublicSeo from '@/components/public-seo';
 import ProductShare from '@/components/public/product-share';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
@@ -9,21 +12,8 @@ import PublicSiteHeader from '@/components/public-site-header';
 import CalibrationDemo from '@/components/products/calibration-demo';
 import CloudOSDemo from '@/components/products/cloudos-demo';
 
-const productSocialImages: Record<string, string> = {
-    'kmj-cloudos': '/assets/products/kmj-cloudos.webp',
-    'kmj-calibration-pro': '/assets/products/kmj-calibration.webp',
-    'kmj-forge': '/assets/products/kmj-forge.webp',
-    'kmj-connect': '/assets/products/kmj-connect.webp',
-    'kmj-cloud-nexus': '/assets/products/kmj-cloud-nexus.webp',
-    'kmj-agent': '/assets/products/kmj-agent.webp',
-    'kmj-creative-studio': '/assets/products/kmj-creative-studio.webp',
-    'kmj-cinema-platform': '/assets/products/kmj-cinema-platform.webp',
-    'kmj-360-dome': '/assets/products/kmj-360-dome.webp',
-    'kmj-cinema-player': '/assets/products/kmj-cinema-player.webp',
-    'kmj-licensing-hub': '/assets/products/kmj-licensing-hub.webp',
-};
-
 type Product = {
+    design_preview?: string | null;
     image_path?: string | null;
     content?: {
         offering_type?: 'product' | 'service';
@@ -37,6 +27,7 @@ type Product = {
     name: string;
     lifecycle: string;
     lifecycle_label: string;
+    use_case?: { audience: string; example: string } | null;
     purchase_enabled: boolean;
     eyebrow: string;
     headline: string;
@@ -91,27 +82,13 @@ function ProductArtwork({ product }: { product: Product }) {
         <figure className="relative min-w-0">
             <div className="pointer-events-none absolute -inset-6 rounded-[3rem] bg-[#c1121f]/15 blur-[80px]" />
             <div className="relative overflow-hidden rounded-[1.75rem] border border-white/[0.12] bg-[#0a0d12] p-2 shadow-[0_40px_120px_rgba(0,0,0,.55)]">
-                {product.image_path ? (
-                    <img
-                        src={product.image_path}
-                        alt={product.content?.image_alt || product.name}
-                        width={1280}
-                        height={960}
-                        fetchPriority="high"
-                        className="aspect-[4/3] w-full rounded-[1.35rem] object-contain"
-                    />
-                ) : (
-                    <ProductBrandVisual
-                        slug={product.slug}
-                        name={product.name}
-                        kind={product.demo.kind}
-                    />
+                <CatalogMedia product={product} eager />
+                {product.design_preview && (
+                    <p className="px-4 pb-3 text-xs leading-5 text-white/70">
+                        Data is illustrative, not measured results.
+                    </p>
                 )}
             </div>
-            <figcaption className="relative mt-4 text-center text-xs leading-5 text-white/65">
-                Concept artwork. Any figures shown in the picture are
-                illustrative, not measured results.
-            </figcaption>
         </figure>
     );
 }
@@ -187,11 +164,13 @@ export default function ProductShow({
     product,
     pricing = null,
     access = 'preregister',
+    guide,
     answers = [],
 }: {
     product: Product;
     pricing?: ProductPrices | null;
     access?: Access;
+    guide?: (Answer & { steps: string[] }) | null;
     answers?: Answer[];
 }) {
     const { auth } = usePage<{ auth?: { user?: unknown } }>().props;
@@ -203,6 +182,14 @@ export default function ProductShow({
               ? CalibrationDemo
               : null;
     const onSale = product.purchase_enabled;
+    const softwareType = onSale
+        ? ['SoftwareApplication', 'Product']
+        : 'SoftwareApplication';
+    const origin = usePage().props.publicSite.base_url.replace(/\/$/, '');
+    const enquiryUrl =
+        '/contact-sales?source=product&product=' +
+        encodeURIComponent(product.slug);
+    const offeringUrl = origin + '/products/' + product.slug;
     const signupHref = signedIn
         ? '/dashboard'
         : `/register?product=${encodeURIComponent(product.slug)}`;
@@ -254,7 +241,7 @@ export default function ProductShow({
                 this step.
             </p>
         ) : null;
-    const image = product.image_path || productSocialImages[product.slug];
+    const image = catalogImage(product);
 
     return (
         <>
@@ -269,7 +256,10 @@ export default function ProductShow({
                 path={'/products/' + product.slug}
                 image={image}
                 imageAlt={
-                    product.content?.image_alt || product.name + ' — KMJ TECHNO'
+                    image && image === product.design_preview
+                        ? product.name + ' design preview'
+                        : product.content?.image_alt ||
+                          product.name + ' — KMJ TECHNO'
                 }
                 structuredData={[
                     ...(answers.length
@@ -293,16 +283,18 @@ export default function ProductShow({
                         '@type':
                             product.content?.offering_type === 'service'
                                 ? 'Service'
-                                : 'SoftwareApplication',
+                                : softwareType,
+                        '@id': offeringUrl + '#offering',
+                        provider: {
+                            '@type': 'Organization',
+                            '@id': origin + '/#organization',
+                            name: 'KMJ TECHNO',
+                            url: origin + '/',
+                        },
                         name: product.name,
                         description: product.summary,
                         ...(product.content?.offering_type === 'service'
-                            ? {
-                                  provider: {
-                                      '@type': 'Organization',
-                                      name: 'KMJ TECHNO',
-                                  },
-                              }
+                            ? {}
                             : {
                                   brand: {
                                       '@type': 'Brand',
@@ -323,21 +315,19 @@ export default function ProductShow({
                                 '@type': 'ListItem',
                                 position: 1,
                                 name: 'Home',
-                                item: 'https://kmjtechno.com/',
+                                item: origin + '/',
                             },
                             {
                                 '@type': 'ListItem',
                                 position: 2,
                                 name: 'Products',
-                                item: 'https://kmjtechno.com/products',
+                                item: origin + '/products',
                             },
                             {
                                 '@type': 'ListItem',
                                 position: 3,
                                 name: product.name,
-                                item:
-                                    'https://kmjtechno.com/products/' +
-                                    product.slug,
+                                item: offeringUrl,
                             },
                         ],
                     },
@@ -452,15 +442,102 @@ export default function ProductShow({
                                     <p className="mt-4 max-w-xl text-sm leading-6 text-white/65">
                                         {reassurance}
                                     </p>
+                                    <a
+                                        href={enquiryUrl}
+                                        className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-white underline underline-offset-4"
+                                    >
+                                        Discuss a project or demo
+                                    </a>
                                     {access === 'request' && !pricing
                                         ? accountNote
                                         : null}
                                 </div>
 
-                                <ProductArtwork product={product} />
+                                <div className="min-w-0">
+                                    <ProductArtwork product={product} />
+                                    {product.use_case && (
+                                        <aside className="mt-4 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.07] to-transparent p-5 sm:p-6">
+                                            <h2 className="flex items-center gap-3 text-sm font-bold text-white">
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="h-4 w-1 rounded-full bg-[#ff616c]"
+                                                />
+                                                For {product.use_case.audience}
+                                            </h2>
+                                            <p className="mt-2 pl-4 text-sm leading-6 text-white/80 sm:text-base">
+                                                {product.use_case.example}
+                                            </p>
+                                        </aside>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </section>
+
+                    {guide && (
+                        <section
+                            aria-labelledby="guide-heading"
+                            className="group border-y border-white/10 bg-black"
+                        >
+                            <div
+                                className={
+                                    container +
+                                    ' grid items-center gap-8 py-12 lg:grid-cols-[2fr_3fr] lg:py-20'
+                                }
+                            >
+                                {product.slug === 'kmj-omnidesk' ? (
+                                    <ConnectionExample />
+                                ) : (
+                                    <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-7">
+                                        <p className={eyebrow}>
+                                            Project planning
+                                        </p>
+                                        <h3 className="mt-3 text-2xl font-bold">
+                                            {product.name}
+                                        </h3>
+                                        <p className="mt-3 text-white/75">
+                                            {product.truth.status}
+                                        </p>
+                                        <Link
+                                            href="/projects"
+                                            className="mt-5 inline-flex min-h-11 items-center gap-2 font-bold text-red-300"
+                                        >
+                                            Compare project guides
+                                            <ArrowRight
+                                                size={16}
+                                                aria-hidden="true"
+                                            />
+                                        </Link>
+                                    </div>
+                                )}
+                                <div>
+                                    <p className={eyebrow}>Evaluation guide</p>
+                                    <h2
+                                        id="guide-heading"
+                                        className="mt-3 text-3xl font-bold text-balance lg:text-4xl"
+                                    >
+                                        {guide.question}
+                                    </h2>
+                                    <p className="mt-5 max-w-prose leading-7 text-white/80">
+                                        {guide.answer}
+                                    </p>
+                                    <ol className="mt-7 grid gap-4 sm:grid-cols-3">
+                                        {guide.steps.map((step, i) => (
+                                            <li
+                                                key={step}
+                                                className="flex items-center gap-2 border-t border-white/20 pt-3 text-sm font-semibold"
+                                            >
+                                                <span className="text-red-400 tabular-nums">
+                                                    0{i + 1}
+                                                </span>
+                                                {step}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </div>
+                            </div>
+                        </section>
+                    )}
 
                     {pricing && (
                         <section

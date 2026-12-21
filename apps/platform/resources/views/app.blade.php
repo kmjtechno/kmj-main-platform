@@ -9,6 +9,7 @@
                 'home',
                 'company',
                 'capabilities',
+                'projects',
                 'products.*',
                 'trust',
                 // All legal/policy pages listed in the public sitemap must
@@ -100,6 +101,11 @@
                 </article>
             </noscript>
         @endif
-        <x-inertia::app />
+        @if (($page['component'] ?? null) === 'operator-sales')
+            {{-- Keep private briefs as JSON data even when a sender includes HTML. --}}
+            <script data-page="app" type="application/json">{!! json_encode($page, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script><div id="app"></div>
+        @else
+            <x-inertia::app />
+        @endif
     </body>
 </html>
