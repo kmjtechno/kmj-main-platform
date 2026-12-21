@@ -9,6 +9,7 @@
                 'home',
                 'company',
                 'capabilities',
+                'projects',
                 'products.*',
                 'trust',
                 // All legal/policy pages listed in the public sitemap must

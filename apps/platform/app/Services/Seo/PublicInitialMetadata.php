@@ -10,6 +10,27 @@ namespace App\Services\Seo;
  */
 final class PublicInitialMetadata
 {
+    /** Design previews are bound to exact product identities. */
+    public static function designPreview(string $slug): ?string
+    {
+        return [
+            'kmj-360-dome' => '/assets/products/kmj-360-dome.webp',
+            'kmj-agent' => '/assets/products/kmj-agent.webp',
+            'kmj-calibration-pro' => '/assets/products/kmj-calibration.webp',
+            'kmj-cinema-platform' => '/assets/products/kmj-cinema-platform.webp',
+            'kmj-cinema-player' => '/assets/products/kmj-cinema-player.webp',
+            'kmj-cloud-nexus' => '/assets/products/kmj-cloud-nexus.webp',
+            'kmj-cloudos' => '/assets/products/kmj-cloudos.webp',
+            'kmj-connect' => '/assets/products/kmj-connect.webp',
+            'kmj-creative-studio' => '/assets/products/kmj-creative-studio.webp',
+            'kmj-forge' => '/assets/products/kmj-forge.webp',
+            'kmj-licensing-hub' => '/assets/products/kmj-licensing-hub.webp',
+            'kmj-omnidesk' => '/assets/products/kmj-omnidesk-design-v7.webp',
+            'kmj-cinecore' => '/assets/products/kmj-cinecore-design.webp',
+            'kmj-calibration-studio' => '/assets/products/kmj-calibration-studio-design.webp',
+        ][$slug] ?? null;
+    }
+
     /**
      * @param  array<string, mixed>  $page
      * @return array<string, mixed>|null
@@ -23,6 +44,7 @@ final class PublicInitialMetadata
 
         $known = [
             'welcome' => ['/', 'KMJ TECHNO — Software, Mobile Apps, Cloud & AI Engineering', 'KMJ TECHNO builds software platforms, cloud systems, AI and immersive experiences.'],
+            'projects' => ['/projects', 'Project planning guides | KMJ TECHNO', 'Explore example projects, compare software requirements and prepare a project brief for KMJ TECHNO.'],
             'products/index' => ['/products', 'Cloud, AI, Remote Desktop & Cinema Software | KMJ TECHNO', 'Compare KMJ cloud services, AI coding tools, remote desktop software, projector calibration and cinema systems. Check availability, demos and pricing.'],
             'company' => ['/company', 'Company — KMJ TECHNO', 'Learn how KMJ TECHNO approaches software, cloud systems, intelligent automation, immersive technology and governed digital products.'],
             'capabilities' => ['/capabilities', 'Capabilities — KMJ TECHNO', 'Explore KMJ TECHNO focus areas across cloud platforms, AI automation, immersive calibration, security, licensing and connected digital products.'],
@@ -57,21 +79,13 @@ final class PublicInitialMetadata
             $path = '/products/'.$slug;
             $title = self::productTitle($name, $product['eyebrow'] ?? null);
             $description = $summary;
-            $image = [
-                'kmj-cloudos' => '/assets/products/kmj-cloudos.webp',
-                'kmj-calibration-pro' => '/assets/products/kmj-calibration.webp',
-                'kmj-forge' => '/assets/products/kmj-forge.webp',
-                'kmj-connect' => '/assets/products/kmj-connect.webp',
-                'kmj-cloud-nexus' => '/assets/products/kmj-cloud-nexus.webp',
-                'kmj-agent' => '/assets/products/kmj-agent.webp',
-                'kmj-creative-studio' => '/assets/products/kmj-creative-studio.webp',
-                'kmj-cinema-platform' => '/assets/products/kmj-cinema-platform.webp',
-                'kmj-360-dome' => '/assets/products/kmj-360-dome.webp',
-                'kmj-cinema-player' => '/assets/products/kmj-cinema-player.webp',
-                'kmj-licensing-hub' => '/assets/products/kmj-licensing-hub.webp',
-            ][$slug] ?? $image;
+            $image = self::designPreview($slug) ?? $image;
             $customImage = $product['image_path'] ?? null;
-            if (is_string($customImage) && preg_match('#^/(?:assets|product-artwork)/[a-zA-Z0-9_./-]+$#D', $customImage) === 1 && ! str_contains($customImage, '..')) {
+            if (is_string($customImage) && (
+                preg_match('#^/product-artwork/[0-9a-f-]{36}\.(?:png|jpg|webp)$#D', $customImage) === 1
+                || preg_match('#^/assets/products/'.preg_quote($slug, '#').'(?:-[a-z0-9-]+)?\.webp$#D', $customImage) === 1
+                || ($slug === 'kmj-calibration-pro' && $customImage === '/assets/products/kmj-calibration.webp')
+            )) {
                 $image = $customImage;
             }
         } elseif (array_key_exists($component, $known)) {
@@ -113,7 +127,7 @@ final class PublicInitialMetadata
                 '@context' => 'https://schema.org',
                 '@type' => match ($component) {
                     'company' => 'AboutPage',
-                    'products/index' => 'CollectionPage',
+                    'products/index', 'projects' => 'CollectionPage',
                     default => 'WebPage',
                 },
                 'name' => $title,
@@ -121,7 +135,7 @@ final class PublicInitialMetadata
             ];
         }
 
-        if ($component === 'products/index') {
+        if (in_array($component, ['products/index', 'projects'], true)) {
             $schema = [$schema, [
                 '@context' => 'https://schema.org',
                 '@type' => 'ItemList',
@@ -235,7 +249,7 @@ final class PublicInitialMetadata
             ];
         }
 
-        if ($component !== 'products/index' || ! is_array($props['products'] ?? null)) {
+        if (! in_array($component, ['products/index', 'projects'], true) || ! is_array($props['products'] ?? null)) {
             return null;
         }
 
@@ -250,6 +264,6 @@ final class PublicInitialMetadata
             }
         }
 
-        return ['heading' => 'KMJ TECHNO products', 'summary' => '', 'answers' => [], 'links' => $links];
+        return ['heading' => $component === 'projects' ? 'Plan your project' : 'KMJ TECHNO products', 'summary' => '', 'answers' => [], 'links' => $links];
     }
 }

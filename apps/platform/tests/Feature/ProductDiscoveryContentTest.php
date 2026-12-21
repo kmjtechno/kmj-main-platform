@@ -20,6 +20,31 @@ final class ProductDiscoveryContentTest extends TestCase
         config()->set('app.url', 'https://kmjtechno.example');
     }
 
+    public function test_design_previews_are_bound_to_the_correct_product(): void
+    {
+        $path = '/assets/products/kmj-omnidesk-design-v7.webp';
+        $this->assertFileExists(public_path(ltrim($path, '/')));
+        $this->get('/products/kmj-omnidesk')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('product.design_preview', $path));
+        $this->assertNull(\App\Services\Seo\PublicInitialMetadata::designPreview('unknown'));
+        $this->assertNotSame(
+            \App\Services\Seo\PublicInitialMetadata::designPreview('kmj-calibration-studio'),
+            \App\Services\Seo\PublicInitialMetadata::designPreview('kmj-calibration-pro')
+        );
+    }
+
+    public function test_project_guides_follow_public_visibility_and_have_a_canonical_page(): void
+    {
+        $expected = array_column(app(PublicProductCatalog::class)->all(), 'slug');
+        $this->get('/projects')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('projects')
+                ->where('products', fn ($items) => collect($items)->pluck('slug')->all() === $expected))
+            ->assertSee('https://kmjtechno.example/projects', false)
+            ->assertSee('Plan your project');
+        $this->get('/sitemap.xml')->assertSee('https://kmjtechno.example/projects', false);
+        $this->get('/llms.txt')->assertSee('https://kmjtechno.com/projects', false);
+    }
+
     public function test_available_product_publishes_visible_answers_prices_and_breadcrumbs(): void
     {
         config()->set('services.kmj_signup_trial.enabled', true);
@@ -80,11 +105,15 @@ final class ProductDiscoveryContentTest extends TestCase
         $this->assertCount(15, array_unique(array_column($products, 'summary')));
 
         foreach ($products as $product) {
+            $guide = \App\Services\Seo\BuyerGuide::forProduct($product);
+            $this->assertNotNull($guide);
+            $this->assertCount(3, $guide['steps']);
             $this->assertNotEmpty($product['use_case']['audience']);
             $this->assertNotEmpty($product['use_case']['example']);
             $this->assertNotSame('KMJ TECHNO product catalog', $product['eyebrow']);
             $this->get('/products/'.$product['slug'])
                 ->assertOk()
+                ->assertSee($guide['question'])
                 ->assertSee('Who is '.$product['name'].' designed for?')
                 ->assertSee($product['use_case']['example'])
                 ->assertSee('<meta name="description" content="'.e($product['summary']).'">', false);

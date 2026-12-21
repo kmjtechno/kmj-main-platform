@@ -14,6 +14,7 @@ import {
     Globe2,
     Home,
     KeyRound,
+    Inbox,
     Mail,
     Menu,
     Package,
@@ -59,6 +60,11 @@ const groups: { title: string; items: Workspace[] }[] = [
                 label: 'Website & Team',
                 href: '/operator/website',
                 icon: Globe2,
+            },
+            {
+                label: 'Sales Enquiries',
+                href: '/operator/sales',
+                icon: Inbox,
             },
             {
                 label: 'Customers & Orgs',
