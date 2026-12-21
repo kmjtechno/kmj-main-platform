@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7862f810c9f8b946b5661b004081401f",
+    "content-hash": "0ebc7c63914f0bcf84a207e0749a462e",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -1360,7 +1360,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/domain-entitlements",
-                "reference": "20e9ec8f3f31f3938494a6759975eaef3abb6992"
+                "reference": "5117ef5d9a01838ae21d736b144cda6affadd77c"
             },
             "require": {
                 "illuminate/database": "^13.0",
@@ -1394,7 +1394,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../packages/domain-organizations",
-                "reference": "c3dd313dccf3cfc5b220b0867ae2ed8a0293d71e"
+                "reference": "69e71e91eebf3c7df5e8113803331322d33b526a"
             },
             "require": {
                 "illuminate/database": "^13.0",
