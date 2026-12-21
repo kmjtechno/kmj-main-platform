@@ -5,8 +5,9 @@ export interface HstsPreloadGuardProps {
 }
 
 export function HstsPreloadGuardCard(props: HstsPreloadGuardProps) {
-    const status =
-        props.preloadActive ? 'HSTS_PRELOAD_ACTIVE' : 'HSTS_PRELOAD_MISSING';
+    const status = props.preloadActive
+        ? 'HSTS_PRELOAD_ACTIVE'
+        : 'HSTS_PRELOAD_MISSING';
 
     return (
         <section
