@@ -158,12 +158,13 @@ final class SalesEnquiryController
         $products = collect($catalog->all())->keyBy('slug');
         // Only send the fields the desk displays. Keep encrypted columns and the
         // full catalog out of the page payload, and protect browser history.
-        $rows->through(function (object $row) use ($products, $prices, $today): array {
+        $visibleRows = [];
+        foreach ($rows as $row) {
             $listing = $products->get($row->product);
             $brief = self::open($row->brief);
             $draft = $row->draft ? self::open($row->draft) : [];
 
-            return [
+            $visibleRows[] = [
                 'id' => $row->id,
                 'revision' => (int) $row->revision,
                 'received' => Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->format('d M Y, H:i').' IST',
@@ -185,11 +186,11 @@ final class SalesEnquiryController
                 'reference' => ! $listing ? null : ($listing['purchase_enabled'] ? 'Published reference prices' : 'Planning only · product unavailable for sale'),
                 'plans' => $listing ? ($prices->forProduct($row->product)['plans'] ?? []) : [],
             ];
-        });
+        }
 
         Inertia::encryptHistory();
         $response = Inertia::render('operator-sales', [
-            'rows' => $rows->items(),
+            'rows' => $visibleRows,
             'total' => $rows->total(),
             'previous' => $rows->previousPageUrl(),
             'next' => $rows->nextPageUrl(),

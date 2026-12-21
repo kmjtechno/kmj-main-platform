@@ -84,7 +84,10 @@ final class BuyerGuide
         ],
     ];
 
-    /** @return array{question:string,answer:string,steps:list<string>}|null */
+    /**
+     * @param  array<string, mixed>  $product
+     * @return array{question:string,answer:string,steps:list<string>}|null
+     */
     public static function forProduct(array $product): ?array
     {
         $guide = self::GUIDES[$product['slug'] ?? ''] ?? null;
