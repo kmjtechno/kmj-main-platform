@@ -71,3 +71,7 @@ void test('public header exposes the owner-approved email contact', () => {
     assert.match(header, /<span>info@kmjtechno\.com<\/span>/);
     assert.match(header, /className="kmj-header-email"/);
 });
+
+void test('public resources lead to project guides', () => {
+    assert.match(header, /\['Resources', '\/projects'\]/);
+});

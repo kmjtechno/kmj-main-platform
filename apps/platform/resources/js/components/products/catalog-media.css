@@ -6,9 +6,12 @@
     aspect-ratio: 16 / 10;
     overflow: hidden;
     isolation: isolate;
-    background:
-        radial-gradient(ellipse at 50% 115%, #67142475, transparent 64%),
-        #090b10;
+    background-color: #090b10;
+    background-image: radial-gradient(
+        ellipse at 50% 115%,
+        #67142475,
+        transparent 64%
+    );
 }
 
 .kmj-catalog-media::before {
@@ -63,7 +66,9 @@
         transition: transform 0.35s ease;
     }
 
-    :is(.group:hover, .group:focus-within, .kmj-catalog-media:hover) .kmj-product-symbol {
+    .group:hover .kmj-product-symbol,
+    .group:focus-within .kmj-product-symbol,
+    .kmj-catalog-media:hover .kmj-product-symbol {
         transform: translateY(-5px) scale(1.04);
     }
     .kmj-signal::after {
