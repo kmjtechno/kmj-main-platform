@@ -3094,6 +3094,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         evidence:
             'Revenue mission product-readiness candidate adds shared service, owner workspace and catalog regression. Exact-head CI, review and actual staging QA remain required. No commercial prices or live gateway settings changed.',
     },
+    {
+        id: 'popular-payment-gateways-guided-setup-20261221',
+        title: 'Popular India and global payment gateways with guided setup',
+        state: 'active',
+        detail: 'Catalog and fail-closed sandbox credential validation for six popular gateways (Razorpay, Cashfree, Stripe, PayPal, PhonePe, PayU), constant-time Stripe/PhonePe/PayU webhook signature verification, and a 3-step guided setup UI card; live charging remains disabled until merchant-verified sandbox acceptance passes',
+        evidence:
+            'PR #1691: PopularPaymentGatewayCatalog, PopularPaymentGatewayCatalogTest, PaymentGatewayQuickSetupCard and check-popular-payment-gateways.test.mjs; sandbox-only fail-closed guard preserved',
+    },
 ];
 
 export const verifiedDeliveryMilestones = deliveryMilestones.filter(
