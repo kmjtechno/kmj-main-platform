@@ -3,6 +3,7 @@ import {
     Activity,
     Boxes,
     CreditCard,
+    Inbox,
     KeyRound,
     LayoutDashboard,
     Package,
@@ -36,6 +37,13 @@ const modules = [
         href: '/operator/website',
         icon: Globe,
         help: 'Public pages, features and team members',
+    },
+    {
+        key: 'sales',
+        label: 'Sales Enquiries',
+        href: '/operator/sales',
+        icon: Inbox,
+        help: 'Sales leads, enquiries, follow-ups, demos and proposals',
     },
     {
         key: 'orders',
@@ -132,8 +140,8 @@ export default function OperatorModuleNavigation({
                             KMJ TECHNO · Owner Workspace
                         </p>
                         <p className="text-muted-foreground mt-0.5 text-xs">
-                            Eleven connected modules. Every privileged action
-                            remains authorization-gated.
+                            {modules.length} connected modules. Every privileged
+                            action remains authorization-gated.
                         </p>
                     </div>
                 </div>

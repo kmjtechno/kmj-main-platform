@@ -87,6 +87,11 @@ final class ProductAnswers
             ];
         }
 
+        $guide = BuyerGuide::forProduct($product);
+        if ($guide !== null) {
+            $answers[] = ['question' => $guide['question'], 'answer' => $guide['answer']];
+        }
+
         $faqs = $product['content']['faqs'] ?? [];
         foreach (is_array($faqs) ? array_slice($faqs, 0, 8) : [] as $faq) {
             $question = $this->text($faq['question'] ?? null);

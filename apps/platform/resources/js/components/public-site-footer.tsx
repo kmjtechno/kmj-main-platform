@@ -33,6 +33,8 @@ const sections = [
         'Resources',
         [
             ['Product catalogue', '/products'],
+            ['Project guides', '/projects'],
+            ['Contact sales', '/contact-sales'],
             ['Roadmap', '/#roadmap'],
             ['Support', '/#contact'],
         ],

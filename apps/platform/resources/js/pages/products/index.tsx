@@ -4,7 +4,9 @@ import { ArrowRight, Search } from 'lucide-react';
 import PublicSeo from '@/components/public-seo';
 import PublicSiteFooter from '@/components/public-site-footer';
 import PublicSiteHeader from '@/components/public-site-header';
-import ProductVisual from '@/components/public/product-visual';
+import CatalogMedia, {
+    ProductSymbol,
+} from '@/components/products/catalog-media';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
 import { compareProductCategories } from '@/lib/product-category-order.mjs';
 
@@ -37,6 +39,8 @@ type Product = {
     eyebrow: string;
     headline: string;
     summary: string;
+    buyer_question?: string | null;
+    design_preview?: string | null;
     image_path?: string | null;
     category: string;
     variants?: string[];
@@ -115,13 +119,7 @@ function ProductCard({
                     (wide ? 'lg:w-[56%] lg:shrink-0' : 'w-full')
                 }
             >
-                <ProductVisual
-                    slug={product.slug}
-                    name={product.name}
-                    imagePath={product.image_path}
-                    compact
-                    className="aspect-[4/3] w-full rounded-none border-0"
-                />
+                <CatalogMedia product={product} />
             </div>
             <div className="flex flex-1 flex-col p-6 sm:p-8">
                 <p className="inline-flex flex-wrap items-center gap-2 text-[11px] font-black tracking-[0.14em] text-white/72 uppercase">
@@ -147,6 +145,15 @@ function ProductCard({
                 <p className="mt-3 max-w-lg text-base leading-7 text-white/80">
                     {product.headline}
                 </p>
+                {product.buyer_question && (
+                    <p className="mt-4 flex gap-3 border-t border-white/10 pt-4 text-sm leading-6 text-white/85">
+                        <ArrowRight
+                            aria-hidden="true"
+                            className="mt-1 size-4 shrink-0 text-red-400 motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+                        />
+                        {product.buyer_question}
+                    </p>
+                )}
                 {product.variants && product.variants.length > 0 && (
                     <p className="mt-3 text-xs font-bold text-[#ff8087]">
                         {product.variants.join(' · ')}
@@ -210,6 +217,7 @@ export default function ProductsIndex({
                         product.eyebrow,
                         product.headline,
                         product.summary,
+                        product.buyer_question,
                         product.category,
                         product.use_case?.audience,
                         product.use_case?.example,
@@ -318,6 +326,13 @@ export default function ProductsIndex({
                                     className="h-4 w-4"
                                 />
                             </a>
+                            <Link
+                                className="mx-3 mt-4 inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/25 px-6 font-bold hover:border-red-400"
+                                href="/projects"
+                            >
+                                Explore project guides
+                                <ArrowRight aria-hidden="true" size={16} />
+                            </Link>
                             <nav
                                 aria-label="Featured product shortcuts"
                                 className="mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-2 text-left lg:flex"
@@ -328,6 +343,11 @@ export default function ProductsIndex({
                                         href={'/products/' + product.slug}
                                         className={shortcutClass}
                                     >
+                                        <span className="text-3xl text-red-400">
+                                            <ProductSymbol
+                                                slug={product.slug}
+                                            />
+                                        </span>
                                         <span className="text-sm leading-5 font-bold text-balance">
                                             {product.eyebrow}
                                         </span>

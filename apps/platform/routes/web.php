@@ -27,7 +27,9 @@ use App\Services\Operations\OwnerSystemHealthSnapshot;
 use App\Services\PlatformOwnerAccess;
 use App\Services\Releases\CustomerReleaseAccess;
 use App\Services\Releases\ReleaseArtifactDelivery;
+use App\Services\Seo\BuyerGuide;
 use App\Services\Seo\ProductAnswers;
+use App\Services\Seo\PublicInitialMetadata;
 use App\Services\SuperAdminDevelopmentPolicy;
 use App\Services\Website\WebsiteSettings;
 use DateTimeImmutable as ImmutableDateTime;
@@ -215,9 +217,25 @@ Route::get('/', function (PublicProductCatalog $products) {
     ]);
 })->name('home');
 
+Route::get('projects', function (PublicProductCatalog $products) {
+    return Inertia::render('projects', [
+        'products' => collect($products->all())->map(static function (array $product): array {
+            $product['design_preview'] = PublicInitialMetadata::designPreview($product['slug']);
+            $product['guide'] = BuyerGuide::forProduct($product);
+
+            return $product;
+        })->values()->all(),
+    ]);
+})->name('projects');
+
 Route::get('products', function (PublicProductCatalog $products, PublishedPriceList $prices) {
     return Inertia::render('products/index', [
-        'products' => $products->all(),
+        'products' => collect($products->all())->map(static function (array $product): array {
+            $product['design_preview'] = PublicInitialMetadata::designPreview($product['slug']);
+            $product['buyer_question'] = BuyerGuide::forProduct($product)['question'] ?? null;
+
+            return $product;
+        })->values()->all(),
         'pricing' => collect($products->slugs())
             ->mapWithKeys(fn (string $slug): array => [$slug => $prices->forProduct($slug)])
             ->all(),
@@ -234,12 +252,14 @@ Route::get('products/{slug}', function (string $slug, PublicProductCatalog $prod
     $product = $products->find($slug);
     abort_if($product === null, 404);
 
+    $product['design_preview'] = PublicInitialMetadata::designPreview($slug);
     $pricing = $prices->forProduct($slug);
 
     return Inertia::render('products/show', [
         'product' => $product,
         'pricing' => $pricing,
         'access' => $answers->access($product),
+        'guide' => BuyerGuide::forProduct($product),
         'answers' => $answers->forProduct($product, $pricing),
     ]);
 })->name('products.show');
@@ -279,6 +299,11 @@ Route::get('llms.txt', function (PublicProductCatalog $products, PublishedPriceL
                 $line .= "\n  Audience: ".$audience."\n  Example: ".$example;
             }
 
+            $guide = BuyerGuide::forProduct($product);
+            if ($guide !== null) {
+                $line .= "\n  ".$guide['question'].' '.$guide['answer'];
+            }
+
             $plans = $answers->planSentences($prices->forProduct((string) $product['slug']));
             if ($plans !== []) {
                 $label = $product['purchase_enabled'] === true ? 'Prices' : 'Planned prices (not on sale)';
@@ -306,6 +331,7 @@ Route::get('llms.txt', function (PublicProductCatalog $products, PublishedPriceL
         '- https://kmjtechno.com/products',
         '- https://kmjtechno.com/company',
         '- https://kmjtechno.com/capabilities',
+        '- https://kmjtechno.com/projects',
         '- https://kmjtechno.com/trust',
         '- https://kmjtechno.com/legal',
         '- https://kmjtechno.com/products/kmj-codebridge/terms',
@@ -328,6 +354,7 @@ Route::get('sitemap.xml', function (PublicProductCatalog $products) {
         '/',
         '/company',
         '/capabilities',
+        '/projects',
         ...(app(WebsiteSettings::class)->shared()['team_published'] ? ['/team'] : []),
         '/products',
         '/trust',

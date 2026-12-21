@@ -81,13 +81,24 @@ final class SalesEnquiryTest extends TestCase
         $this->put($url, ['revision' => 1, 'stage' => 'closed'])->assertForbidden();
 
         $this->owning()->get('/operator/sales?intent=partner')
-            ->assertOk()->assertSee('buyer@example.com')->assertSee('Site pilot')
+            ->assertOk()
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertInertia(fn ($page) => $page
+                ->component('operator-sales')
+                ->where('rows.0.email', 'buyer@example.com')
+                ->where('rows.0.details', $brief['details'])
+                ->missing('rows.0.brief')
+                ->missing('rows.0.draft'))
+            ->assertSee('buyer@example.com')->assertSee('Site pilot')
             ->assertSee('Planning only')->assertDontSee('<script>bad()', false);
         $this->get('/operator/sales?intent=demo')->assertDontSee('buyer@example.com');
         $this->put($url, ['revision' => 1, 'stage' => 'proposal'])->assertSessionHasErrors(['scope', 'estimate']);
         $draft = ['revision' => 1, 'stage' => 'proposal', 'estimate' => 17500, 'scope' => 'Private onsite review', 'follow_up' => '2026-01-01'];
         $this->put($url, $draft)->assertRedirect('/operator/sales');
         $this->put($url, $draft)->assertStatus(409);
+        $this->put($url, $draft, ['X-Inertia' => 'true'])
+            ->assertRedirect('/operator/sales')
+            ->assertSessionHas('sales_conflict', $brief['reference']);
         $this->assertStringNotContainsString($draft['scope'], DB::table('sales_enquiries')->value('draft'));
         $this->get('/operator/sales')->assertOk()->assertSee('Follow-up due')->assertSee($draft['scope']);
         $this->get('/contact-sales')->assertDontSee('buyer@example.com')->assertDontSee($draft['scope']);

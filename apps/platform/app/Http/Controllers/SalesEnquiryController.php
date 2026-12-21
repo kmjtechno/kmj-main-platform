@@ -9,11 +9,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 final class SalesEnquiryController
 {
@@ -135,7 +138,7 @@ final class SalesEnquiryController
         return json_decode(Crypt::decryptString($payload), true, 8, JSON_THROW_ON_ERROR);
     }
 
-    public function index(Request $request, PlatformOwnerAccess $owner, PublishedPriceList $prices, PublicProductCatalog $catalog): Response
+    public function index(Request $request, PlatformOwnerAccess $owner, PublishedPriceList $prices, PublicProductCatalog $catalog): HttpResponse
     {
         $owner->require($request->user());
         $filters = $request->validate([
@@ -153,16 +156,46 @@ final class SalesEnquiryController
         $rows = $query->orderByRaw('CASE WHEN follow_up <= ? THEN 0 WHEN stage = ? AND timeline = ? THEN 1 WHEN stage = ? THEN 3 ELSE 2 END', [$today, 'new', 'month', 'closed'])
             ->orderByDesc('created_at')->orderBy('id')->paginate(10)->appends($filters);
         $products = collect($catalog->all())->keyBy('slug');
+        // Only send the fields the desk displays. Keep encrypted columns and the
+        // full catalog out of the page payload, and protect browser history.
+        $visibleRows = [];
         foreach ($rows as $row) {
-            $row->contact = self::open($row->brief);
-            $row->proposal = $row->draft ? self::open($row->draft) : [];
-            $row->listing = $products->get($row->product);
-            $row->plans = $row->listing ? ($prices->forProduct($row->product)['plans'] ?? []) : [];
+            $listing = $products->get($row->product);
+            $brief = self::open($row->brief);
+            $draft = $row->draft ? self::open($row->draft) : [];
+
+            $visibleRows[] = [
+                'id' => $row->id,
+                'revision' => (int) $row->revision,
+                'received' => Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->format('d M Y, H:i').' IST',
+                'stage' => $row->stage,
+                'intent' => $row->intent,
+                'timeline' => $row->timeline,
+                'source' => $row->source,
+                'follow_up' => $row->follow_up,
+                'due' => $row->follow_up && $row->follow_up <= $today ? 'Follow-up due' : null,
+                'name' => $brief['name'],
+                'email' => $brief['email'],
+                'country' => $brief['country'],
+                'details' => $brief['details'],
+                'scope' => $draft['scope'] ?? null,
+                'estimate' => $draft['estimate'] ?? null,
+                'product' => $listing['name'] ?? ($row->product === 'general' ? 'Solution guidance' : 'Unlisted product'),
+                'slug' => $listing['slug'] ?? null,
+                'lifecycle' => $listing['lifecycle_label'] ?? null,
+                'reference' => ! $listing ? null : ($listing['purchase_enabled'] ? 'Published reference prices' : 'Planning only · product unavailable for sale'),
+                'plans' => $listing ? ($prices->forProduct($row->product)['plans'] ?? []) : [],
+            ];
         }
 
-        return response()->view('sales-desk', [
-            'rows' => $rows,
-            'today' => $today,
+        Inertia::encryptHistory();
+        $response = Inertia::render('operator-sales', [
+            'rows' => $visibleRows,
+            'total' => $rows->total(),
+            'previous' => $rows->previousPageUrl(),
+            'next' => $rows->nextPageUrl(),
+            'conflict' => $request->session()->get('sales_conflict'),
+            'saved' => $request->session()->get('sales_saved'),
             'filters' => $filters,
             'stages' => self::STAGES,
             'intents' => self::INTENTS,
@@ -170,7 +203,11 @@ final class SalesEnquiryController
             'sources' => self::SOURCES,
             'counts' => DB::table('sales_enquiries')->selectRaw('stage, COUNT(*) AS total')->groupBy('stage')->pluck('total', 'stage'),
             'channels' => DB::table('sales_enquiries')->selectRaw('source, COUNT(*) AS total')->groupBy('source')->pluck('total', 'source'),
-        ])->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+
+        return $response;
     }
 
     public function update(Request $request, string $id, PlatformOwnerAccess $owner): RedirectResponse
@@ -193,6 +230,10 @@ final class SalesEnquiryController
             'revision' => DB::raw('revision + 1'),
             'updated_at' => now(),
         ]);
+        if ($saved !== 1 && $request->header('X-Inertia')) {
+            return redirect()->route('sales.index')->with('sales_conflict', $id);
+        }
+
         abort_if($saved !== 1, 409, 'Record changed. Reload the sales desk before saving.');
 
         return redirect()->route('sales.index')->with('sales_saved', $id);

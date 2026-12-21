@@ -635,9 +635,9 @@ export default function OperatorWebsite({
                         <Package aria-hidden="true" size={15} />
                         Open Products
                     </Link>
-                    <a className={`${quiet} mt-3`} href="/operator/sales">
+                    <Link className={`${quiet} mt-3`} href="/operator/sales">
                         Sales enquiries
-                    </a>
+                    </Link>
                 </header>
                 {!ready && (
                     <p
