@@ -1,7 +1,20 @@
 import {
-    Blocks, Boxes, Clapperboard, Cloud, CodeXml, Film,
-    Globe, KeyRound, Laptop, Monitor, MonitorPlay, PanelsTopLeft,
-    Projector, ScanLine, Terminal, UserRoundCheck,
+    Blocks,
+    Boxes,
+    Clapperboard,
+    Cloud,
+    CodeXml,
+    Film,
+    Globe,
+    KeyRound,
+    Laptop,
+    Monitor,
+    MonitorPlay,
+    PanelsTopLeft,
+    Projector,
+    ScanLine,
+    Terminal,
+    UserRoundCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { productImageForSlug } from '@/lib/product-image-identity';
@@ -56,7 +69,10 @@ type Item = {
 // Only accept a matching product asset or a published catalog upload.
 function ownerImage(product: Item) {
     const path = product.image_path;
-    if (path && /^\/product-artwork\/[0-9a-f-]{36}\.(?:webp|png|jpg)$/.test(path)) {
+    if (
+        path &&
+        /^\/product-artwork\/[0-9a-f-]{36}\.(?:webp|png|jpg)$/.test(path)
+    ) {
         return path;
     }
     return productImageForSlug(product.slug, path) ?? undefined;
@@ -75,8 +91,8 @@ export default function CatalogMedia({
 }) {
     const [failed, setFailed] = useState<string[]>([]);
     const owner = ownerImage(product);
-    const src = [owner, product.design_preview].find(
-        (url): url is string => Boolean(url && !failed.includes(url)),
+    const src = [owner, product.design_preview].find((url): url is string =>
+        Boolean(url && !failed.includes(url)),
     );
     const preview = src && src === product.design_preview;
     const alt = preview
@@ -125,9 +141,17 @@ export function ConnectionExample() {
     const [relay, setRelay] = useState(false);
     return (
         <aside className="rounded-3xl border border-white/15 bg-black p-6">
-            <h3 className="text-lg font-bold">How a support session connects</h3>
-            <p className="mt-1 text-sm text-white/70">Illustrative network paths · No connection is made</p>
-            <div className="mt-5 flex gap-2" role="group" aria-label="Connection path">
+            <h3 className="text-lg font-bold">
+                How a support session connects
+            </h3>
+            <p className="mt-1 text-sm text-white/70">
+                Illustrative network paths · No connection is made
+            </p>
+            <div
+                className="mt-5 flex gap-2"
+                role="group"
+                aria-label="Connection path"
+            >
                 {['Direct', 'Via relay'].map((label, index) => (
                     <button
                         key={label}
@@ -140,7 +164,11 @@ export function ConnectionExample() {
                     </button>
                 ))}
             </div>
-            <div aria-hidden="true" key={String(relay)} className="my-7 flex items-center text-red-400">
+            <div
+                aria-hidden="true"
+                key={String(relay)}
+                className="my-7 flex items-center text-red-400"
+            >
                 <Monitor size={32} />
                 <i className="kmj-signal" />
                 {relay && (

@@ -49,15 +49,23 @@ export default function Projects({ products }: { products: Project[] }) {
                 ]}
             />
             <PublicSiteHeader />
-            <main id="main-content" className="mx-auto max-w-7xl px-5 py-16 sm:px-10">
-                <Link href="/products" className="inline-flex min-h-11 items-center font-bold text-red-400">
+            <main
+                id="main-content"
+                className="mx-auto max-w-7xl px-5 py-16 sm:px-10"
+            >
+                <Link
+                    href="/products"
+                    className="inline-flex min-h-11 items-center font-bold text-red-400"
+                >
                     ← All products
                 </Link>
                 <h1 className="my-5 text-4xl font-black tracking-tight sm:text-6xl">
                     Plan your project
                 </h1>
                 <p className="max-w-2xl text-lg leading-8 text-white/75">
-                    Explore example briefs and decide what to test. Each product shows its current availability. These examples describe possible projects.
+                    Explore example briefs and decide what to test. Each product
+                    shows its current availability. These examples describe
+                    possible projects.
                 </p>
                 <div className="my-10 flex flex-wrap items-end justify-between gap-4 border-y border-white/15 py-6">
                     <label className="grid min-w-0 gap-2 text-sm font-semibold">
@@ -68,35 +76,60 @@ export default function Projects({ products }: { products: Project[] }) {
                             onChange={(e) => setArea(e.target.value)}
                         >
                             <option value="">All areas</option>
-                            {areas.map((value) => <option key={value}>{value}</option>)}
+                            {areas.map((value) => (
+                                <option key={value}>{value}</option>
+                            ))}
                         </select>
                     </label>
                     <p role="status">{matches.length} project guides</p>
                 </div>
                 <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
                     {matches.map((item) => (
-                        <article key={item.slug} className="group flex min-w-0 flex-col overflow-hidden rounded-3xl border border-white/15 bg-white/[0.03] hover:border-red-400/60">
+                        <article
+                            key={item.slug}
+                            className="group flex min-w-0 flex-col overflow-hidden rounded-3xl border border-white/15 bg-white/[0.03] hover:border-red-400/60"
+                        >
                             <CatalogMedia product={item} />
                             <div className="flex flex-1 flex-col gap-4 p-6">
-                                <p className="text-sm font-semibold text-red-300">{item.lifecycle_label}</p>
-                                <h2 className="text-2xl font-bold">{item.name}</h2>
-                                <p className="leading-7 text-white/80">{item.use_case?.example || item.summary}</p>
+                                <p className="text-sm font-semibold text-red-300">
+                                    {item.lifecycle_label}
+                                </p>
+                                <h2 className="text-2xl font-bold">
+                                    {item.name}
+                                </h2>
+                                <p className="leading-7 text-white/80">
+                                    {item.use_case?.example || item.summary}
+                                </p>
                                 {item.guide && (
                                     <ol className="mb-3 text-sm">
                                         {item.guide.steps.map((step, i) => (
-                                            <li className="border-t border-white/10 py-3" key={step}>
-                                                <span className="mr-4 text-red-400">0{i + 1}</span>
+                                            <li
+                                                className="border-t border-white/10 py-3"
+                                                key={step}
+                                            >
+                                                <span className="mr-4 text-red-400">
+                                                    0{i + 1}
+                                                </span>
                                                 {step}
                                             </li>
                                         ))}
                                     </ol>
                                 )}
-                                <Link href={'/products/' + item.slug} className="mt-auto inline-flex min-h-11 items-center gap-2 font-bold">
+                                <Link
+                                    href={'/products/' + item.slug}
+                                    className="mt-auto inline-flex min-h-11 items-center gap-2 font-bold"
+                                >
                                     Explore {item.name}
-                                    <ArrowUpRight aria-hidden="true" size={16} />
+                                    <ArrowUpRight
+                                        aria-hidden="true"
+                                        size={16}
+                                    />
                                 </Link>
                                 <a
-                                    href={'/contact-sales?intent=review&source=products&product=' + encodeURIComponent(item.slug)}
+                                    href={
+                                        '/contact-sales?intent=review&source=products&product=' +
+                                        encodeURIComponent(item.slug)
+                                    }
                                     className="inline-flex min-h-12 items-center justify-center rounded-xl bg-red-700 px-4 text-center font-bold hover:bg-red-600"
                                 >
                                     Discuss a project
@@ -105,7 +138,11 @@ export default function Projects({ products }: { products: Project[] }) {
                         </article>
                     ))}
                 </div>
-                {!matches.length && <Link href="/contact-sales">Discuss a project with KMJ TECHNO</Link>}
+                {!matches.length && (
+                    <Link href="/contact-sales">
+                        Discuss a project with KMJ TECHNO
+                    </Link>
+                )}
             </main>
             <PublicSiteFooter />
         </div>

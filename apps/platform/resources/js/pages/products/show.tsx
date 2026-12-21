@@ -1,6 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
-import CatalogMedia, { catalogImage, ConnectionExample } from '@/components/products/catalog-media';
+import CatalogMedia, {
+    catalogImage,
+    ConnectionExample,
+} from '@/components/products/catalog-media';
 import PublicSeo from '@/components/public-seo';
 import ProductShare from '@/components/public/product-share';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
@@ -82,7 +85,7 @@ function ProductArtwork({ product }: { product: Product }) {
                 <CatalogMedia product={product} eager />
                 {product.design_preview && (
                     <p className="px-4 pb-3 text-xs leading-5 text-white/70">
-                        Figures in design previews are illustrative, not measured results.
+                        Data is illustrative, not measured results.
                     </p>
                 )}
             </div>
@@ -255,7 +258,8 @@ export default function ProductShow({
                 imageAlt={
                     image && image === product.design_preview
                         ? product.name + ' design preview'
-                        : product.content?.image_alt || product.name + ' — KMJ TECHNO'
+                        : product.content?.image_alt ||
+                          product.name + ' — KMJ TECHNO'
                 }
                 structuredData={[
                     ...(answers.length
@@ -475,23 +479,43 @@ export default function ProductShow({
                             aria-labelledby="guide-heading"
                             className="group border-y border-white/10 bg-black"
                         >
-                            <div className={container + ' grid items-center gap-8 py-12 lg:grid-cols-[2fr_3fr] lg:py-20'}>
+                            <div
+                                className={
+                                    container +
+                                    ' grid items-center gap-8 py-12 lg:grid-cols-[2fr_3fr] lg:py-20'
+                                }
+                            >
                                 {product.slug === 'kmj-omnidesk' ? (
                                     <ConnectionExample />
                                 ) : (
                                     <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-7">
-                                        <p className={eyebrow}>Project planning</p>
-                                        <h3 className="mt-3 text-2xl font-bold">{product.name}</h3>
-                                        <p className="mt-3 text-white/75">{product.truth.status}</p>
-                                        <Link href="/projects" className="mt-5 inline-flex min-h-11 items-center gap-2 font-bold text-red-300">
+                                        <p className={eyebrow}>
+                                            Project planning
+                                        </p>
+                                        <h3 className="mt-3 text-2xl font-bold">
+                                            {product.name}
+                                        </h3>
+                                        <p className="mt-3 text-white/75">
+                                            {product.truth.status}
+                                        </p>
+                                        <Link
+                                            href="/projects"
+                                            className="mt-5 inline-flex min-h-11 items-center gap-2 font-bold text-red-300"
+                                        >
                                             Compare project guides
-                                            <ArrowRight size={16} aria-hidden="true" />
+                                            <ArrowRight
+                                                size={16}
+                                                aria-hidden="true"
+                                            />
                                         </Link>
                                     </div>
                                 )}
                                 <div>
                                     <p className={eyebrow}>Evaluation guide</p>
-                                    <h2 id="guide-heading" className="mt-3 text-3xl font-bold text-balance lg:text-4xl">
+                                    <h2
+                                        id="guide-heading"
+                                        className="mt-3 text-3xl font-bold text-balance lg:text-4xl"
+                                    >
                                         {guide.question}
                                     </h2>
                                     <p className="mt-5 max-w-prose leading-7 text-white/80">
@@ -499,8 +523,13 @@ export default function ProductShow({
                                     </p>
                                     <ol className="mt-7 grid gap-4 sm:grid-cols-3">
                                         {guide.steps.map((step, i) => (
-                                            <li key={step} className="flex items-center gap-2 border-t border-white/20 pt-3 text-sm font-semibold">
-                                                <span className="text-red-400 tabular-nums">0{i + 1}</span>
+                                            <li
+                                                key={step}
+                                                className="flex items-center gap-2 border-t border-white/20 pt-3 text-sm font-semibold"
+                                            >
+                                                <span className="text-red-400 tabular-nums">
+                                                    0{i + 1}
+                                                </span>
                                                 {step}
                                             </li>
                                         ))}

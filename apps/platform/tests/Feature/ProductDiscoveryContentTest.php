@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\PublicProductCatalog;
+use App\Services\Seo\BuyerGuide;
+use App\Services\Seo\PublicInitialMetadata;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -26,15 +28,16 @@ final class ProductDiscoveryContentTest extends TestCase
         $this->assertFileExists(public_path(ltrim($path, '/')));
         $this->get('/products/kmj-omnidesk')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('product.design_preview', $path));
-        $this->assertNull(\App\Services\Seo\PublicInitialMetadata::designPreview('unknown'));
+        $this->assertNull(PublicInitialMetadata::designPreview('unknown'));
         $this->assertNotSame(
-            \App\Services\Seo\PublicInitialMetadata::designPreview('kmj-calibration-studio'),
-            \App\Services\Seo\PublicInitialMetadata::designPreview('kmj-calibration-pro')
+            PublicInitialMetadata::designPreview('kmj-calibration-studio'),
+            PublicInitialMetadata::designPreview('kmj-calibration-pro')
         );
     }
 
     public function test_project_guides_follow_public_visibility_and_have_a_canonical_page(): void
     {
+        config()->set('app.public_indexing', true);
         $expected = array_column(app(PublicProductCatalog::class)->all(), 'slug');
         $this->get('/projects')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('projects')
@@ -105,7 +108,7 @@ final class ProductDiscoveryContentTest extends TestCase
         $this->assertCount(15, array_unique(array_column($products, 'summary')));
 
         foreach ($products as $product) {
-            $guide = \App\Services\Seo\BuyerGuide::forProduct($product);
+            $guide = BuyerGuide::forProduct($product);
             $this->assertNotNull($guide);
             $this->assertCount(3, $guide['steps']);
             $this->assertNotEmpty($product['use_case']['audience']);

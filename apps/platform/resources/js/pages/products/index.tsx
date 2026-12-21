@@ -4,7 +4,9 @@ import { ArrowRight, Search } from 'lucide-react';
 import PublicSeo from '@/components/public-seo';
 import PublicSiteFooter from '@/components/public-site-footer';
 import PublicSiteHeader from '@/components/public-site-header';
-import CatalogMedia, { ProductSymbol } from '@/components/products/catalog-media';
+import CatalogMedia, {
+    ProductSymbol,
+} from '@/components/products/catalog-media';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
 import { compareProductCategories } from '@/lib/product-category-order.mjs';
 
@@ -342,7 +344,9 @@ export default function ProductsIndex({
                                         className={shortcutClass}
                                     >
                                         <span className="text-3xl text-red-400">
-                                            <ProductSymbol slug={product.slug} />
+                                            <ProductSymbol
+                                                slug={product.slug}
+                                            />
                                         </span>
                                         <span className="text-sm leading-5 font-bold text-balance">
                                             {product.eyebrow}

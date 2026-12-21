@@ -194,7 +194,10 @@ export default function OperatorSales({
                     </Link>
                 </header>
                 {conflict && (
-                    <p role="alert" className="rounded-xl border border-amber-400/40 p-4 text-amber-300 wrap-anywhere">
+                    <p
+                        role="alert"
+                        className="rounded-xl border border-amber-400/40 p-4 wrap-anywhere text-amber-300"
+                    >
                         Enquiry {conflict} changed before your update. Your
                         changes were not saved. Review the latest record before
                         trying again.

@@ -86,6 +86,7 @@ final class SalesEnquiryTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('operator-sales')
                 ->where('rows.0.email', 'buyer@example.com')
+                ->where('rows.0.details', $brief['details'])
                 ->missing('rows.0.brief')
                 ->missing('rows.0.draft'))
             ->assertSee('buyer@example.com')->assertSee('Site pilot')
