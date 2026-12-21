@@ -1,3 +1,6 @@
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+
 export type KristiAuditDecision = 'allow' | 'require_approval' | 'deny';
 
 export interface KristiAuditEntry {
@@ -16,14 +19,14 @@ export function formatIstTimestamp(iso: string): string {
         return iso;
     }
 
-    return new Intl.DateTimeFormat('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-    }).format(new Date(parsed));
+    const ist = new Date(parsed + IST_OFFSET_MS);
+    const day = String(ist.getUTCDate()).padStart(2, '0');
+    const month = MONTHS[ist.getUTCMonth()];
+    const hours24 = ist.getUTCHours();
+    const hour = String(hours24 % 12 || 12).padStart(2, '0');
+    const minutes = String(ist.getUTCMinutes()).padStart(2, '0');
+    const period = hours24 >= 12 ? 'pm' : 'am';
+    return `${day} ${month}, ${hour}:${minutes} ${period} IST`;
 }
 
 export function filterKristiAuditEntries(
