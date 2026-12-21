@@ -221,7 +221,7 @@ export default function OperatorPayments({
                     readiness={visibleGateways}
                     provider={selectedProvider}
                 />
-                <div className="mx-auto w-full max-w-6xl">
+                <div className="w-full min-w-0">
                     <PaymentGatewayQuickSetupCard
                         configuredIds={gatewaySettings
                             .filter(
