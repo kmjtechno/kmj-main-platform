@@ -37,7 +37,7 @@ const navigation = [
     ['Products', '/products'],
     ['Solutions', '/capabilities'],
     ['Industries', '/#industries'],
-    ['Resources', '/products'],
+    ['Resources', '/projects'],
     ['Support', '/#contact'],
 ];
 

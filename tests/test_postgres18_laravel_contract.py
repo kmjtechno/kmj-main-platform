@@ -70,6 +70,11 @@ class PG18Contract(unittest.TestCase):
         for marker in (
             "kmj_upgrade_qa", "kmj-pg18-laravel-ci",
             "GITHUB_ACTIONS", "NetworkMode",
+            "2026_12_20_161500_create_sales_enquiries_table",
+            "PG18_SALES_INITIAL_ROLLBACK=PASS",
+            "PG18_SALES_POPULATED_UPGRADE=PASS",
+            "PG18_SALES_FINAL_ROLLBACK=PASS",
+            "migrate:rollback --step=16",
             "PG18_UPGRADE_PRESERVED_LICENSE_TENANTS=PASS",
             "PG18_UPGRADE_ROLLBACK_PRESERVED_TENANTS=PASS",
             "PG18_POPULATED_PRIOR_SCHEMA_UPGRADE=PASS",

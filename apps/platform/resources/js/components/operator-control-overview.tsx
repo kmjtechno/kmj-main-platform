@@ -5,6 +5,7 @@ import {
     ArrowRight,
     Boxes,
     CreditCard,
+    Inbox,
     KeyRound,
     Package,
     ShieldCheck,
@@ -38,6 +39,13 @@ const modules = [
         accent: 'text-violet-600 dark:text-violet-300',
         href: '/operator/products',
         icon: Package,
+    },
+    {
+        name: 'Sales Enquiries',
+        description: 'Private project briefs, estimates and follow-ups',
+        accent: 'text-rose-600 dark:text-rose-300',
+        href: '/operator/sales',
+        icon: Inbox,
     },
     {
         name: 'Customers',

@@ -6,6 +6,7 @@ import {
     CreditCard,
     FileClock,
     Globe2,
+    Inbox,
     KeyRound,
     Mail,
     Package,
@@ -71,6 +72,12 @@ const workspaceGroups = [
         icon: CreditCard,
         tone: 'text-amber-700 dark:text-amber-300',
         items: [
+            {
+                label: 'Sales Enquiries',
+                description: 'Review leads, quotes, demos and follow-ups',
+                href: '/operator/sales',
+                icon: Inbox,
+            },
             {
                 label: 'Commercial orders',
                 description: 'Review and confirm order evidence',

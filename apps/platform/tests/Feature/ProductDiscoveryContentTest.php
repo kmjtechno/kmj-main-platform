@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\PublicProductCatalog;
+use App\Services\Seo\BuyerGuide;
+use App\Services\Seo\PublicInitialMetadata;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -18,6 +20,32 @@ final class ProductDiscoveryContentTest extends TestCase
         $this->withoutVite();
         app(KmjProductCatalog::class)->syncAll();
         config()->set('app.url', 'https://kmjtechno.example');
+    }
+
+    public function test_design_previews_are_bound_to_the_correct_product(): void
+    {
+        $path = '/assets/products/kmj-omnidesk-design-v7.webp';
+        $this->assertFileExists(public_path(ltrim($path, '/')));
+        $this->get('/products/kmj-omnidesk')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('product.design_preview', $path));
+        $this->assertNull(PublicInitialMetadata::designPreview('unknown'));
+        $this->assertNotSame(
+            PublicInitialMetadata::designPreview('kmj-calibration-studio'),
+            PublicInitialMetadata::designPreview('kmj-calibration-pro')
+        );
+    }
+
+    public function test_project_guides_follow_public_visibility_and_have_a_canonical_page(): void
+    {
+        config()->set('app.public_indexing', true);
+        $expected = array_column(app(PublicProductCatalog::class)->all(), 'slug');
+        $this->get('/projects')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('projects')
+                ->where('products', fn ($items) => collect($items)->pluck('slug')->all() === $expected))
+            ->assertSee('https://kmjtechno.example/projects', false)
+            ->assertSee('Plan your project');
+        $this->get('/sitemap.xml')->assertSee('https://kmjtechno.example/projects', false);
+        $this->get('/llms.txt')->assertSee('https://kmjtechno.com/projects', false);
     }
 
     public function test_available_product_publishes_visible_answers_prices_and_breadcrumbs(): void
@@ -71,6 +99,45 @@ final class ProductDiscoveryContentTest extends TestCase
             ->assertSee('"@type":"ItemList"', false)
             ->assertSee('https://kmjtechno.example/products/kmj-omnidesk', false)
             ->assertSee('<noscript>', false);
+    }
+
+    public function test_product_pages_explain_the_audience_and_share_the_catalog_summary(): void
+    {
+        $products = app(PublicProductCatalog::class)->all();
+        $this->assertCount(15, $products);
+        $this->assertCount(15, array_unique(array_column($products, 'summary')));
+
+        foreach ($products as $product) {
+            $guide = BuyerGuide::forProduct($product);
+            $this->assertNotNull($guide);
+            $this->assertCount(3, $guide['steps']);
+            $this->assertNotEmpty($product['use_case']['audience']);
+            $this->assertNotEmpty($product['use_case']['example']);
+            $this->assertNotSame('KMJ TECHNO product catalog', $product['eyebrow']);
+            $this->get('/products/'.$product['slug'])
+                ->assertOk()
+                ->assertSee($guide['question'])
+                ->assertSee('Who is '.$product['name'].' designed for?')
+                ->assertSee($product['use_case']['example'])
+                ->assertSee('<meta name="description" content="'.e($product['summary']).'">', false);
+        }
+    }
+
+    public function test_discovery_schema_follows_the_catalog_without_promising_a_sale(): void
+    {
+        $this->get('/products/kmj-cloudos')->assertOk()
+            ->assertSee('"@type":["SoftwareApplication","Product"]', false)
+            ->assertSee('"@id":"https://kmjtechno.example/#organization"', false)
+            ->assertDontSee('"@type":"Offer"', false);
+
+        $this->get('/products/kmj-omnidesk')->assertOk()
+            ->assertSee('"@type":"SoftwareApplication"', false)
+            ->assertDontSee('"@type":["SoftwareApplication","Product"]', false)
+            ->assertSee('Who is KMJ OmniDesk designed for?');
+
+        $this->get('/llms.txt')->assertOk()
+            ->assertSee('Audience: IT support teams')
+            ->assertSee('Example: Plan remote assistance');
     }
 
     public function test_catalog_wording_stays_short_and_free_of_internal_terms(): void

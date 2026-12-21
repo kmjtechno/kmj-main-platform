@@ -578,35 +578,51 @@
 /* Dedicated contact row keeps the number visible without squeezing the
    existing account controls or primary navigation on narrow screens. */
 .lock-header.kmj-public-header {
-    height: 108px;
-    padding-top: 32px;
+    min-height: 112px;
+    height: auto;
+    padding-top: 34px;
+    padding-bottom: 4px;
+    overflow: visible;
+    background: #05090d;
+    border-bottom: 1px solid #343b45;
 }
 .lock-header.kmj-public-header .kmj-header-contact {
     position: absolute;
     top: 0;
-    left: clamp(8px, 3vw, 64px);
-    right: clamp(8px, 3vw, 64px);
+    left: 0;
+    right: 0;
+    height: 32px;
+    padding-inline: 3%;
+    background: #030b10;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
+    align-items: center;
     justify-content: flex-end;
-    gap: clamp(4px, 1.5vw, 20px);
+    gap: 18px;
 }
 .lock-header.kmj-public-header .kmj-header-contact a {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 32px;
+    min-height: 28px;
     padding-inline: 4px;
-    color: #f4f6fa;
-    font-size: 12px;
+    color: #b9c4d1;
+    font-size: 11.5px;
     font-weight: 600;
+    letter-spacing: 0.01em;
     white-space: nowrap;
 }
 .lock-header.kmj-public-header .kmj-header-contact a:hover {
     color: #ff6a72;
 }
+.lock-header.kmj-public-header .kmj-header-contact a + a {
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+    padding-left: 18px;
+}
 @media (max-width: 1250px) {
     .lock-header.kmj-public-header {
-        height: 97px;
+        min-height: 108px;
+        height: auto;
     }
 }
 
