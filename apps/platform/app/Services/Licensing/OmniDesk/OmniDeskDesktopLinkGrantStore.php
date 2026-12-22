@@ -50,7 +50,7 @@ final class OmniDeskDesktopLinkGrantStore
      * Issue only after a verified browser session explicitly consents.
      * No license ID, tenant, role or signing material is accepted from the app.
      *
-     * @param array<string, mixed> $input
+     * @param  array<string, mixed>  $input
      */
     public function issue(array $input, Request $browser): string
     {
@@ -96,8 +96,8 @@ final class OmniDeskDesktopLinkGrantStore
      * Verify the original KMJ-OMNIDESK-ACTIVATE-v1 device proof and consume
      * the grant in the same transaction as activation and signing.
      *
-     * @param array<string, mixed> $input
-     * @param array<string, mixed> $activation
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $activation
      * @return array<string, mixed>
      */
     public function redeem(array $input, array $activation, string $idempotencyKey): array
@@ -217,7 +217,7 @@ final class OmniDeskDesktopLinkGrantStore
     }
 
     /** @param array<string, mixed> $input
-     * @param list<string> $fields
+     * @param  list<string>  $fields
      */
     private function requireFields(array $input, array $fields): void
     {
