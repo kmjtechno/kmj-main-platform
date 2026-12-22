@@ -296,6 +296,7 @@ Route::post('codebridge/v1/user-access/introspect', function (
 
 require __DIR__.'/developer-activation-api.php';
 require __DIR__.'/omnidesk-api.php';
+require __DIR__.'/omnidesk-desktop-link-api.php';
 
 // Device-agent queue for approved named workspace tools. 503 until an operator enables it.
 Route::post('codebridge/v1/jobs/claim', [CodeBridgeDeviceJobController::class, 'claim'])
