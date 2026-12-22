@@ -325,7 +325,15 @@
     .owner-module-shell .kmj-admin-nav [aria-label='Available admin sections'] {
         flex-wrap: wrap;
         overflow-x: visible;
-        row-gap: 8px;
+        gap: 4px;
+        row-gap: 6px;
+    }
+
+    .owner-module-shell .kmj-admin-tab {
+        padding: 5px 8px;
+        font-size: 12px;
+        gap: 5px;
+        white-space: nowrap;
     }
 }
 
