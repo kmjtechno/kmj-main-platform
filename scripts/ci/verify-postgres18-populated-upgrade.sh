@@ -51,7 +51,7 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent batches. The six newer migrations must
+# Laravel --step records independent batches. The seven newer migrations must
 # be independently exercised and removed before restoring the exact historic slice.
 # Never quietly advance the historical cutoff or weaken its exact list.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
@@ -64,10 +64,32 @@ term_migration='2026_12_09_120000_create_cloudos_paid_order_terms'
 quota_migration='2026_12_10_090000_add_modelfabric_hourly_monthly_caps'
 kslp_migration='2026_12_18_140000_add_encrypted_private_key_and_product_plans'
 sales_migration='2026_12_20_161500_create_sales_enquiries_table'
-[[ "$new_latest" == "$sales_migration" && "$new_count" == 6 &&
-   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration','$kslp_migration','$sales_migration')")" == 6 ]] || {
+desktop_link_migration='2026_12_22_090000_create_omnidesk_desktop_link_grants'
+[[ "$new_latest" == "$desktop_link_migration" && "$new_count" == 7 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration','$kslp_migration','$sales_migration','$desktop_link_migration')")" == 7 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=UNREVIEWED_NEW_MIGRATION'; exit 2;
 }
+check_desktop_link_schema() {
+  [[ "$(query "SELECT count(*) FROM omnidesk_desktop_link_grants")" == 0 &&
+     "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='omnidesk_desktop_link_grants' AND column_name IN ('code_sha256','state_sha256','user_id','organization_id','license_id','code_challenge','device_public_key','device_fingerprint','installation_id','expires_at','created_at') AND is_nullable='NO'")" == 11 &&
+     "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='omnidesk_desktop_link_grants' AND column_name='consumed_at' AND is_nullable='YES'")" == 1 &&
+     "$(query "SELECT count(*) FROM information_schema.table_constraints c JOIN information_schema.key_column_usage k USING (constraint_catalog,constraint_schema,constraint_name,table_catalog,table_schema,table_name) WHERE c.table_schema='public' AND c.table_name='omnidesk_desktop_link_grants' AND ((c.constraint_type='PRIMARY KEY' AND k.column_name='code_sha256') OR (c.constraint_type='UNIQUE' AND k.column_name='state_sha256'))")" == 2 &&
+     "$(query "SELECT count(*) FROM migrations WHERE migration='$desktop_link_migration'")" == 1 ]] || {
+    echo 'PG18_DESKTOP_LINK_SCHEMA=FAIL'; exit 1;
+  }
+}
+check_desktop_link_removed() {
+  [[ "$(query "SELECT (to_regclass('public.omnidesk_desktop_link_grants') IS NULL AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$desktop_link_migration'))::int")" == 1 ]] || {
+    echo 'PG18_DESKTOP_LINK_ROLLBACK=FAIL'; exit 1;
+  }
+}
+check_desktop_link_schema
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+check_desktop_link_removed
+[[ "$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")" == "$sales_migration" ]] || {
+  echo 'PG18_DESKTOP_LINK_PREDECESSOR=FAIL'; exit 1;
+}
+echo 'PG18_DESKTOP_LINK_INITIAL_ROLLBACK=PASS'
 check_sales_schema() {
   [[ "$(query "SELECT count(*) FROM sales_enquiries")" == 0 &&
      "$(query "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='sales_enquiries' AND column_name IN ('id','product','intent','source','timeline','brief','stage','revision') AND is_nullable='NO'")" == 8 &&
@@ -220,9 +242,11 @@ query "INSERT INTO ai_providers (id,organization_id,name,preset,base_url,api_key
  VALUES ('a0000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Synthetic quota fixture','groq','https://api.groq.com/openai/v1','not-a-credential',false,true,17,73,NOW(),NOW())" >/dev/null
 quota_fixture="SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-8000-000000000010' AND organization_id='10000000-0000-4000-8000-000000000001' AND daily_request_cap=73 AND priority=17 AND enabled=false"
 
-# Apply all ten historic and six reviewed additions to the synthetic database.
-# Verify the empty sales table and existing tenant, mail and licensing fixtures.
+# Apply all ten historic and seven explicitly enumerated additions to the synthetic database.
+# Verify empty desktop-link grants, sales table and existing tenant, mail and licensing fixtures.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
+check_desktop_link_schema
+echo 'PG18_DESKTOP_LINK_POPULATED_UPGRADE=PASS'
 check_sales_schema
 echo 'PG18_SALES_POPULATED_UPGRADE=PASS'
 [[ "$(query "SELECT count(*) FROM kslp_product_plans")" == 0 &&
@@ -290,9 +314,11 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 }
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
-# Revert all sixteen newly applied migrations, not merely the historic ten.
-# Verify rollback removes the new control-plane table as well.
-php artisan migrate:rollback --step=16 --force --no-interaction --no-ansi >/dev/null
+# Revert all seventeen newly applied migrations, not merely the historic ten.
+# Verify rollback removes the new control-plane tables as well.
+php artisan migrate:rollback --step=17 --force --no-interaction --no-ansi >/dev/null
+check_desktop_link_removed
+echo 'PG18_DESKTOP_LINK_FINAL_ROLLBACK=PASS'
 check_sales_removed
 echo 'PG18_SALES_FINAL_ROLLBACK=PASS'
 [[ "$(query "SELECT (to_regclass('public.cloudos_paid_order_terms') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='kslp_licenses' AND column_name='commercial_order_id') AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$term_migration'))::int")" == 1 ]] || {
