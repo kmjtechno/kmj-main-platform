@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 
 export type ManagedSigningKey = {
@@ -31,6 +32,19 @@ export default function KslpSigningKeysPanel({
         products[0] ?? 'KMJ_OMNIDESK',
     );
     const [busy, setBusy] = useState(false);
+    const [copiedKid, setCopiedKid] = useState<string | null>(null);
+
+    const copyPublicKey = async (kid: string, publicKey: string) => {
+        try {
+            await navigator.clipboard.writeText(publicKey);
+            setCopiedKid(kid);
+            window.setTimeout(() => {
+                setCopiedKid((current) => (current === kid ? null : current));
+            }, 2000);
+        } catch {
+            // Clipboard access may be unavailable in restricted contexts.
+        }
+    };
 
     const activeForSelected = signingKeys.some(
         (k) =>
@@ -132,12 +146,52 @@ export default function KslpSigningKeysPanel({
                                         {key.kid}
                                     </td>
                                     <td className="py-2 pr-3">
-                                        <span className="rounded-full border px-2 py-0.5 text-xs font-semibold uppercase">
+                                        <span
+                                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold uppercase ${
+                                                key.status === 'active'
+                                                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                                                    : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                                            }`}
+                                        >
                                             {key.status}
                                         </span>
                                     </td>
                                     <td className="py-2 pr-3 font-mono text-xs">
-                                        {key.public_key.slice(0, 18)}…
+                                        <div className="inline-flex items-center gap-2">
+                                            <span>
+                                                {key.public_key.slice(0, 18)}…
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    void copyPublicKey(
+                                                        key.kid,
+                                                        key.public_key,
+                                                    )
+                                                }
+                                                aria-label={`Copy public key for ${key.product_id ?? 'GENERIC'}`}
+                                                className="border-border hover:bg-accent inline-flex items-center gap-1 rounded-md border px-2 py-1 font-sans text-[11px] font-semibold transition-colors"
+                                            >
+                                                {copiedKid === key.kid ? (
+                                                    <>
+                                                        <Check
+                                                            size={12}
+                                                            className="text-emerald-400"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>Copied</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Copy
+                                                            size={12}
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>Copy</span>
+                                                    </>
+                                                )}
+                                            </button>
+                                        </div>
                                     </td>
                                     <td className="py-2 text-xs">
                                         {key.not_after ?? '—'}
