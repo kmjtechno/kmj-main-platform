@@ -204,6 +204,6 @@
 
 .owner-module-shell .kmj-owner-payments .kmj-pay-metrics {
     display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
