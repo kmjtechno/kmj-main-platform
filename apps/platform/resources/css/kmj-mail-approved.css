@@ -88,7 +88,20 @@
     filter: brightness(1.2);
 }
 .owner-module-shell[data-owner-mail='true'] .owner-identity {
-    min-width: 215px;
+    min-width: 0;
+    max-width: 250px;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.owner-module-shell[data-owner-mail='true'] .owner-identity-details {
+    min-width: 0;
+    overflow: hidden;
+}
+.owner-module-shell[data-owner-mail='true'] .owner-identity strong,
+.owner-module-shell[data-owner-mail='true'] .owner-identity small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .owner-module-shell[data-owner-mail='true'] .owner-module-body {
     padding: 12px 14px 20px 4px;

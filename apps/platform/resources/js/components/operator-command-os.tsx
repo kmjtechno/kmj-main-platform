@@ -162,7 +162,7 @@ const groups = [
                 '/operator/products?product=kmj-cinema-platform',
                 Gauge,
             ],
-            ['Content & Website', '/operator/products', FileText],
+            ['Content & Website', '/operator/website', FileText],
             ['KMJ Mailbox', '/operator/mail', Mail],
             ['KMJ Mail Engine', '/operator/mail-engine', Settings],
         ],
@@ -410,7 +410,7 @@ export default function OperatorCommandOs({
     const revenueDetail =
         recordedNet === null
             ? `Manual evidence · ${metrics.confirmed_inr_refund_review_orders} order(s) need ledger review · net unavailable`
-            : `Manual gross · refunds ₹ ${refunds.toLocaleString('en-IN')} · net before fees ₹ ${(recordedNet / 100).toLocaleString('en-IN')}`;
+            : `Manual gross · refunds ₹\u00A0${refunds.toLocaleString('en-IN')} · net before fees ₹\u00A0${(recordedNet / 100).toLocaleString('en-IN')}`;
     const revenueByDay = useMemo(() => {
         const map = new Map<string, number>();
         for (const o of confirmed) {
@@ -452,7 +452,22 @@ export default function OperatorCommandOs({
                     <span>Search anything… (Ctrl + K)</span>
                 </button>
                 <Link href="/operator/ops" className="owner-status">
-                    <span />
+                    <span
+                        style={{
+                            background: (() => {
+                                const statuses = Object.values(
+                                    systemHealth?.rows ?? {},
+                                ).map((row) => row.status);
+                                if (statuses.includes('degraded'))
+                                    return healthTones.degraded;
+                                if (statuses.includes('partial'))
+                                    return healthTones.partial;
+                                if (statuses.includes('healthy'))
+                                    return healthTones.healthy;
+                                return '#9eacb8';
+                            })(),
+                        }}
+                    />
                     System Status
                 </Link>
                 <DropdownMenu>
@@ -654,7 +669,11 @@ export default function OperatorCommandOs({
                                     <p>
                                         {p.slug
                                             .replace('kmj-', '')
-                                            .replaceAll('-', ' ')}
+                                            .replaceAll('-', ' ')
+                                            .replace(/\bcloudos\b/i, 'CloudOS')
+                                            .replace(/\bomnidesk\b/i, 'OmniDesk')
+                                            .replace(/\bcodebridge\b/i, 'CodeBridge')
+                                            .replace(/\bcinecore\b/i, 'CineCore')}
                                     </p>
                                     <Link
                                         href={`/operator/products?product=${encodeURIComponent(p.slug)}`}

@@ -631,13 +631,15 @@ export default function OperatorWebsite({
                         Control the public website. Product names, text,
                         pictures and visibility are managed in Products.
                     </p>
-                    <Link href="/operator/products" className={`${quiet} mt-3`}>
-                        <Package aria-hidden="true" size={15} />
-                        Open Products
-                    </Link>
-                    <Link className={`${quiet} mt-3`} href="/operator/sales">
-                        Sales enquiries
-                    </Link>
+                    <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                        <Link href="/operator/products" className={quiet}>
+                            <Package aria-hidden="true" size={15} />
+                            Open Products
+                        </Link>
+                        <Link className={quiet} href="/operator/sales">
+                            Sales enquiries
+                        </Link>
+                    </div>
                 </header>
                 {!ready && (
                     <p
