@@ -1247,7 +1247,9 @@ export default function MailCenter({
                                             onPreview={setNativePreview}
                                         />
                                     )}
-                                {folder === 'inbox' && externalInbox && (
+                                {folder === 'inbox' &&
+                                    externalInbox &&
+                                    !(isOwner && jmapOwnerInboxEnabled) && (
                                     <section
                                         id="kmj-external-inbox"
                                         aria-label="External incoming email"
@@ -2756,7 +2758,7 @@ export default function MailCenter({
                                                         externalInbox &&
                                                         externalInbox.matching >
                                                             0
-                                                      ? 'No internal conversations. Select an incoming email from External Inbox to read it.'
+                                                      ? (isOwner && jmapOwnerInboxEnabled ? 'Click "Load latest" in Native mail engine · Inbox to view your live messages.' : 'No internal conversations. Select an incoming email from External Inbox to read it.')
                                                       : 'There are no private conversations in this folder. Start a new message or choose another folder.'}
                                         </p>
                                         <div className="mt-6 flex flex-wrap gap-3">
