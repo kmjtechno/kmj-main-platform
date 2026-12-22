@@ -329,8 +329,17 @@ Route::post('operator/kslp/licenses', function (Request $request, PlatformOwnerA
     $user = $request->user();
     abort_unless($user instanceof User, 401);
     $access->require($user);
-    $v = $request->validate(['customer_id' => ['required', 'string', 'max:128'], 'plan' => ['required', 'in:trial,professional,business,enterprise,custom_oem'], 'reason' => ['required', 'string', 'max:500']]);
-    $control->issue($v['customer_id'], $v['plan'], (string) $user->id, $v['reason']);
+    $v = $request->validate([
+        'customer_id' => ['required', 'string', 'max:128'],
+        'product' => ['sometimes', 'required', 'in:KMJ_CLOUDOS,KMJ_OMNIDESK'],
+        'plan' => ['required', 'in:trial,professional,business,enterprise,custom_oem'],
+        'reason' => ['required', 'string', 'max:500'],
+    ]);
+    try {
+        $control->issue($v['customer_id'], $v['plan'], (string) $user->id, $v['reason'], $v['product'] ?? 'KMJ_CLOUDOS');
+    } catch (DomainException $exception) {
+        return back()->withErrors(['customer_id' => $exception->getMessage()]);
+    }
 
     return redirect()->route('operator.kslp');
 })->name('operator.kslp.issue')->middleware('password.confirm');
