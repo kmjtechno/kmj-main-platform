@@ -463,138 +463,126 @@ export default function Operator({
     systemHealth,
 }: OperatorProps) {
     const commercialOrdersSection = (
-                <section
-                    id="commercial-orders"
-                    className="bg-card rounded-2xl border p-5 sm:p-6"
-                >
-                    <div className="flex items-center justify-between gap-4">
-                        <div>
-                            <h2 className="font-bold">
-                                Recent commercial orders
-                            </h2>
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                Confirm external payment evidence, then fulfill
-                                entitlement and license access explicitly.
-                            </p>
-                        </div>
-                        <span className="text-muted-foreground rounded-full border px-3 py-1 text-[10px] font-bold">
-                            Manual owner action
-                        </span>
-                    </div>
-                    {recentOrders.length === 0 ? (
-                        <div className="text-muted-foreground mt-6 rounded-xl border border-dashed p-8 text-center text-sm">
-                            No commercial orders yet.
-                        </div>
-                    ) : (
-                        <div className="mt-5 overflow-hidden rounded-xl border">
-                            <div className="divide-y">
-                                {recentOrders.map((order) => (
-                                    <div
-                                        key={order.id}
-                                        className="grid gap-3 px-4 py-4 text-xs lg:grid-cols-[1.15fr_0.9fr_0.65fr_1fr_0.8fr_1.35fr] lg:items-center"
-                                    >
-                                        <div>
-                                            <div className="font-bold">
-                                                {order.id}
-                                            </div>
-                                            <div className="text-muted-foreground mt-1">
-                                                Org {order.organization_id}
-                                            </div>
-                                        </div>
-                                        <div className="text-muted-foreground">
-                                            Product {order.product_id}
-                                            <OrderPlanSummary order={order} />
-                                        </div>
-                                        <div className="font-semibold tracking-wide uppercase">
-                                            {order.status}
-                                        </div>
-                                        <div>
-                                            <span
-                                                className="inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold"
-                                                data-test="fulfillment-state"
-                                            >
-                                                {
-                                                    fulfillmentLabels[
-                                                        order.fulfillment_state
-                                                    ]
-                                                }
-                                            </span>
-                                        </div>
-                                        <div className="font-bold lg:text-right">
-                                            {order.amount_minor !== null &&
-                                            order.currency
-                                                ? `${order.currency} ${(order.amount_minor / 100).toFixed(2)}`
-                                                : 'Pending'}
-                                        </div>
-                                        <div className="lg:text-right">
-                                            {order.status === 'requested' ? (
-                                                <ManualPaymentConfirmation
-                                                    order={order}
-                                                />
-                                            ) : order.fulfillment_state ===
-                                              'ready' ? (
-                                                <ConfirmOwnerAction
-                                                    orderId={order.id}
-                                                    action="fulfill"
-                                                />
-                                            ) : order.fulfillment_state ===
-                                              'blocked_term_contract' ? (
-                                                <Link
-                                                    href={`/operator/orders/${order.id}/quote`}
-                                                    className="inline-flex rounded-lg border px-3 py-2 text-xs font-semibold"
-                                                >
-                                                    Review paid term
-                                                </Link>
-                                            ) : canIssueSandboxLicense(
-                                                  order,
-                                              ) ? (
-                                                <ConfirmOwnerAction
-                                                    orderId={order.id}
-                                                    action="sandbox-license"
-                                                />
-                                            ) : (
-                                                <span className="text-muted-foreground text-[10px] font-semibold">
-                                                    No action
-                                                </span>
-                                            )}
-                                            {order.status === 'confirmed' &&
-                                                !order.refund_ledger_review_required &&
-                                                order.amount_minor !== null &&
-                                                order.refunded_minor <
-                                                    order.amount_minor && (
-                                                    <RefundRecord
-                                                        order={order}
-                                                    />
-                                                )}
-                                            {!order.refund_ledger_review_required &&
-                                                order.amount_minor !== null &&
-                                                order.amount_minor > 0 &&
-                                                order.refunded_minor ===
-                                                    order.amount_minor &&
-                                                order.can_revoke_refunded_order && (
-                                                    <RefundRevokeAccess
-                                                        order={order}
-                                                    />
-                                                )}
-                                            {order.refunded_minor > 0 && (
-                                                <div
-                                                    className="text-muted-foreground mt-1 text-[10px]"
-                                                    data-test="refunded-total"
-                                                >
-                                                    Refunded {order.currency}{' '}
-                                                    {(
-                                                        order.refunded_minor /
-                                                        100
-                                                    ).toFixed(2)}
-                                                </div>
-                                            )}
-                                        </div>
+        <section
+            id="commercial-orders"
+            className="bg-card rounded-2xl border p-5 sm:p-6"
+        >
+            <div className="flex items-center justify-between gap-4">
+                <div>
+                    <h2 className="font-bold">Recent commercial orders</h2>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        Confirm external payment evidence, then fulfill
+                        entitlement and license access explicitly.
+                    </p>
+                </div>
+                <span className="text-muted-foreground rounded-full border px-3 py-1 text-[10px] font-bold">
+                    Manual owner action
+                </span>
+            </div>
+            {recentOrders.length === 0 ? (
+                <div className="text-muted-foreground mt-6 rounded-xl border border-dashed p-8 text-center text-sm">
+                    No commercial orders yet.
+                </div>
+            ) : (
+                <div className="mt-5 overflow-hidden rounded-xl border">
+                    <div className="divide-y">
+                        {recentOrders.map((order) => (
+                            <div
+                                key={order.id}
+                                className="grid gap-3 px-4 py-4 text-xs lg:grid-cols-[1.15fr_0.9fr_0.65fr_1fr_0.8fr_1.35fr] lg:items-center"
+                            >
+                                <div>
+                                    <div className="font-bold">{order.id}</div>
+                                    <div className="text-muted-foreground mt-1">
+                                        Org {order.organization_id}
                                     </div>
-                                ))}
+                                </div>
+                                <div className="text-muted-foreground">
+                                    Product {order.product_id}
+                                    <OrderPlanSummary order={order} />
+                                </div>
+                                <div className="font-semibold tracking-wide uppercase">
+                                    {order.status}
+                                </div>
+                                <div>
+                                    <span
+                                        className="inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold"
+                                        data-test="fulfillment-state"
+                                    >
+                                        {
+                                            fulfillmentLabels[
+                                                order.fulfillment_state
+                                            ]
+                                        }
+                                    </span>
+                                </div>
+                                <div className="font-bold lg:text-right">
+                                    {order.amount_minor !== null &&
+                                    order.currency
+                                        ? `${order.currency} ${(order.amount_minor / 100).toFixed(2)}`
+                                        : 'Pending'}
+                                </div>
+                                <div className="lg:text-right">
+                                    {order.status === 'requested' ? (
+                                        <ManualPaymentConfirmation
+                                            order={order}
+                                        />
+                                    ) : order.fulfillment_state === 'ready' ? (
+                                        <ConfirmOwnerAction
+                                            orderId={order.id}
+                                            action="fulfill"
+                                        />
+                                    ) : order.fulfillment_state ===
+                                      'blocked_term_contract' ? (
+                                        <Link
+                                            href={`/operator/orders/${order.id}/quote`}
+                                            className="inline-flex rounded-lg border px-3 py-2 text-xs font-semibold"
+                                        >
+                                            Review paid term
+                                        </Link>
+                                    ) : canIssueSandboxLicense(order) ? (
+                                        <ConfirmOwnerAction
+                                            orderId={order.id}
+                                            action="sandbox-license"
+                                        />
+                                    ) : (
+                                        <span className="text-muted-foreground text-[10px] font-semibold">
+                                            No action
+                                        </span>
+                                    )}
+                                    {order.status === 'confirmed' &&
+                                        !order.refund_ledger_review_required &&
+                                        order.amount_minor !== null &&
+                                        order.refunded_minor <
+                                            order.amount_minor && (
+                                            <RefundRecord order={order} />
+                                        )}
+                                    {!order.refund_ledger_review_required &&
+                                        order.amount_minor !== null &&
+                                        order.amount_minor > 0 &&
+                                        order.refunded_minor ===
+                                            order.amount_minor &&
+                                        order.can_revoke_refunded_order && (
+                                            <RefundRevokeAccess order={order} />
+                                        )}
+                                    {order.refunded_minor > 0 && (
+                                        <div
+                                            className="text-muted-foreground mt-1 text-[10px]"
+                                            data-test="refunded-total"
+                                        >
+                                            Refunded {order.currency}{' '}
+                                            {(
+                                                order.refunded_minor / 100
+                                            ).toFixed(2)}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                        </div>
-                    )}
-                </section>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </section>
     );
 
     return (
@@ -608,26 +596,65 @@ export default function Operator({
             />
             {ownerView === 'dashboard' ? (
                 <div className="owner-dashboard-page kmj-admin-shell kmj-os-page flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-0 sm:p-0">
-                        <OperatorCommandOs
-                            systemHealth={systemHealth}
-                            metrics={metrics}
-                            catalogProducts={catalogProducts}
-                            recentOrders={recentOrders}
-                            missingCanonicalSlugs={missingCanonicalSlugs}
-                        />
+                    <OperatorCommandOs
+                        systemHealth={systemHealth}
+                        metrics={metrics}
+                        catalogProducts={catalogProducts}
+                        recentOrders={recentOrders}
+                        missingCanonicalSlugs={missingCanonicalSlugs}
+                    />
 
-                        <details className="kmj-os-advanced rounded-2xl border p-4 sm:p-6">
-                            <summary className="cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">
-                                Advanced owner insights and audit-safe legacy
-                                controls
-                            </summary>
-                            <Link
-                                href="/operator/products"
-                                className="border-border hover:bg-accent ml-2 inline-flex min-h-10 items-center rounded-lg border px-3 text-xs font-semibold"
-                            >
-                                Product Management
-                            </Link>
-                            <div className="mt-5">
+                    <details className="kmj-os-advanced rounded-2xl border p-4 sm:p-6">
+                        <summary className="cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">
+                            Advanced owner insights and audit-safe legacy
+                            controls
+                        </summary>
+                        <Link
+                            href="/operator/products"
+                            className="border-border hover:bg-accent ml-2 inline-flex min-h-10 items-center rounded-lg border px-3 text-xs font-semibold"
+                        >
+                            Product Management
+                        </Link>
+                        <div className="mt-5">
+                            <OperatorControlOverview
+                                products={catalogProducts}
+                                orders={recentOrders}
+                                canonicalProductCount={canonicalProductCount}
+                                missingCanonicalSlugs={missingCanonicalSlugs}
+                            />
+                        </div>
+                    </details>
+                    {commercialOrdersSection}
+                </div>
+            ) : (
+                <OwnerModuleShell>
+                    <div className="flex min-w-0 flex-col gap-6">
+                        <section
+                            className="bg-card rounded-2xl border p-4 sm:p-6"
+                            aria-label="Owner task-first Command Center"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
+                                        KMJ TECHNO · Protected Owner Workspace
+                                    </p>
+                                    <h1 className="mt-1 text-2xl font-bold">
+                                        Command Center
+                                    </h1>
+                                    <p className="text-muted-foreground mt-2 max-w-2xl text-sm">
+                                        Manage owner workspaces, review real
+                                        catalog and order evidence, and open
+                                        governed tools.
+                                    </p>
+                                </div>
+                                <Link
+                                    href="/super-admin"
+                                    className="border-border hover:bg-accent inline-flex min-h-10 items-center rounded-lg border px-4 py-2 text-sm font-semibold"
+                                >
+                                    Back to Enterprise Dashboard
+                                </Link>
+                            </div>
+                            <div className="mt-6">
                                 <OperatorControlOverview
                                     products={catalogProducts}
                                     orders={recentOrders}
@@ -639,44 +666,6 @@ export default function Operator({
                                     }
                                 />
                             </div>
-                        </details>
-                    {commercialOrdersSection}
-                </div>
-            ) : (
-                <OwnerModuleShell>
-                    <div className="flex min-w-0 flex-col gap-6">
-                        <section
-                            className="bg-card rounded-2xl border p-4 sm:p-6"
-                            aria-label="Owner task-first Command Center"
-                        >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <p className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-                                    KMJ TECHNO · Protected Owner Workspace
-                                </p>
-                                <h1 className="mt-1 text-2xl font-bold">
-                                    Command Center
-                                </h1>
-                                <p className="text-muted-foreground mt-2 max-w-2xl text-sm">
-                                    Manage owner workspaces, review real catalog
-                                    and order evidence, and open governed tools.
-                                </p>
-                            </div>
-                            <Link
-                                href="/super-admin"
-                                className="border-border hover:bg-accent inline-flex min-h-10 items-center rounded-lg border px-4 py-2 text-sm font-semibold"
-                            >
-                                Back to Enterprise Dashboard
-                            </Link>
-                        </div>
-                        <div className="mt-6">
-                            <OperatorControlOverview
-                                products={catalogProducts}
-                                orders={recentOrders}
-                                canonicalProductCount={canonicalProductCount}
-                                missingCanonicalSlugs={missingCanonicalSlugs}
-                            />
-                        </div>
                         </section>
                         {commercialOrdersSection}
                     </div>

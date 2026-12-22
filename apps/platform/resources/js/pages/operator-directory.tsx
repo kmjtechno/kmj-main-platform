@@ -481,7 +481,10 @@ export default function OperatorDirectory({
                                             </p>
                                         </div>
                                         <span className="text-muted-foreground rounded-full border border-white/15 px-2.5 py-1 text-[11px]">
-                                            {org.memberships_count} {org.memberships_count === 1 ? 'member' : 'members'}
+                                            {org.memberships_count}{' '}
+                                            {org.memberships_count === 1
+                                                ? 'member'
+                                                : 'members'}
                                         </span>
                                     </div>
                                 ))}

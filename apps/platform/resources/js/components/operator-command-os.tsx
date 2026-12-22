@@ -671,9 +671,18 @@ export default function OperatorCommandOs({
                                             .replace('kmj-', '')
                                             .replaceAll('-', ' ')
                                             .replace(/\bcloudos\b/i, 'CloudOS')
-                                            .replace(/\bomnidesk\b/i, 'OmniDesk')
-                                            .replace(/\bcodebridge\b/i, 'CodeBridge')
-                                            .replace(/\bcinecore\b/i, 'CineCore')}
+                                            .replace(
+                                                /\bomnidesk\b/i,
+                                                'OmniDesk',
+                                            )
+                                            .replace(
+                                                /\bcodebridge\b/i,
+                                                'CodeBridge',
+                                            )
+                                            .replace(
+                                                /\bcinecore\b/i,
+                                                'CineCore',
+                                            )}
                                     </p>
                                     <Link
                                         href={`/operator/products?product=${encodeURIComponent(p.slug)}`}
