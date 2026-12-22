@@ -89,7 +89,7 @@ final class OmniDeskDesktopLinkGrantStore
         $grant = $this->grant($input, false);
         $this->principal($grant);
 
-        return ['license_or_entitlement_reference' => (string) $grant->license_id];
+        return ['license_or_entitlement_reference' => (string) $grant['license_id']];
     }
 
     /**
@@ -106,10 +106,10 @@ final class OmniDeskDesktopLinkGrantStore
             $grant = $this->grant($input, true);
             $principal = $this->principal($grant, true);
             foreach ([
-                'license_or_entitlement_reference' => $grant->license_id,
-                'device_public_key' => $grant->device_public_key,
-                'device_public_key_fingerprint' => $grant->device_fingerprint,
-                'installation_id' => $grant->installation_id,
+                'license_or_entitlement_reference' => $grant['license_id'],
+                'device_public_key' => $grant['device_public_key'],
+                'device_public_key_fingerprint' => $grant['device_fingerprint'],
+                'installation_id' => $grant['installation_id'],
             ] as $field => $expected) {
                 if (! is_string($activation[$field] ?? null) || ! hash_equals((string) $expected, $activation[$field])) {
                     throw new DomainException('OMNIDESK_FORBIDDEN');
@@ -125,7 +125,7 @@ final class OmniDeskDesktopLinkGrantStore
             // limits checks. Its inner transaction rolls back with this grant.
             $result = $this->leases->activate($activation, $idempotencyKey, $principal, $signer);
             $updated = DB::table('omnidesk_desktop_link_grants')
-                ->where('code_sha256', $grant->code_sha256)
+                ->where('code_sha256', $grant['code_sha256'])
                 ->whereNull('consumed_at')
                 ->update(['consumed_at' => now()]);
             if ($updated !== 1) {
@@ -136,8 +136,11 @@ final class OmniDeskDesktopLinkGrantStore
         }, 3);
     }
 
-    /** @param array<string, mixed> $input */
-    private function grant(array $input, bool $lock): object
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function grant(array $input, bool $lock): array
     {
         $this->requireFields($input, [
             'code', 'code_verifier', 'device_fingerprint', 'installation_id', 'device_public_key',
@@ -160,18 +163,19 @@ final class OmniDeskDesktopLinkGrantStore
             throw new DomainException('OMNIDESK_FORBIDDEN');
         }
 
-        return $grant;
+        return (array) $grant;
     }
 
-    private function principal(object $grant, bool $lock = false): OmniDeskApiPrincipal
+    /** @param array<string, mixed> $grant */
+    private function principal(array $grant, bool $lock = false): OmniDeskApiPrincipal
     {
-        $user = User::query()->find($grant->user_id);
+        $user = User::query()->find((int) $grant['user_id']);
         $request = Request::create('/omnidesk/desktop-link', 'GET');
-        $request->headers->set('X-KMJ-Organization-ID', (string) $grant->organization_id);
+        $request->headers->set('X-KMJ-Organization-ID', (string) $grant['organization_id']);
         $request->setUserResolver(static fn (): ?User => $user);
         $principal = $this->authorizer->authorize($request);
         $this->requireManager($principal);
-        if (! hash_equals((string) $grant->license_id, $this->eligibleLicense($principal->organizationId, $lock))) {
+        if (! hash_equals((string) $grant['license_id'], $this->eligibleLicense($principal->organizationId, $lock))) {
             throw new DomainException('OMNIDESK_FORBIDDEN');
         }
 
