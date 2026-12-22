@@ -10,6 +10,21 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-jmap-throttle-20261222',
+        title: 'KMJ Mailbox: native JMAP inbox focus and throttle fix',
+        state: 'active',
+        detail: 'Raises owner JMAP throttle to 30/min, surfaces 429 feedback, formats IST DDMMYYYY timestamps, and hides legacy External Inbox.',
+        evidence: 'PR #1703',
+    },
+    {
+        id: 'mail-jmap-throttle-and-ist-timestamps-20261222',
+        title: 'KMJ Mailbox: native JMAP inbox focus, throttle tuning, 429 feedback, and IST timestamps',
+        state: 'active',
+        detail: 'Raises owner JMAP inbox and mail-engine connection check throttle from 4/min to 30/min, surfaces clear HTTP 429 rate-limit feedback, formats native JMAP timestamps in DDMMYYYY HH:mm:ss IST, and hides the legacy External Inbox panel when the native JMAP owner inbox is enabled.',
+        evidence:
+            'PR #1703: apps/platform/routes/workforce-mail.php, apps/platform/resources/js/components/jmap-owner-inbox.tsx, and apps/platform/resources/js/pages/mail-center.tsx.',
+    },
+    {
         id: 'omnidesk-desktop-link-proof-20261222',
         title: 'OmniDesk consent and proof-bound desktop link',
         state: 'active',

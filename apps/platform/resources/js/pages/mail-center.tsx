@@ -1247,76 +1247,85 @@ export default function MailCenter({
                                             onPreview={setNativePreview}
                                         />
                                     )}
-                                {folder === 'inbox' && externalInbox && (
-                                    <section
-                                        id="kmj-external-inbox"
-                                        aria-label="External incoming email"
-                                        className="mt-3 rounded-xl border border-slate-700 p-3"
-                                    >
-                                        <h3 className="text-sm font-bold">
-                                            External Inbox
-                                        </h3>
-                                        <p className="mt-1 text-xs font-medium text-slate-300">
-                                            {externalInboundPilotConfigured
-                                                ? 'Plain-text receiving pilot configured'
-                                                : 'Receiving not activated'}
-                                        </p>
-                                        <p className="text-muted-foreground mt-1 text-xs">
-                                            {externalInbox.unread} unread ·{' '}
-                                            {externalInbox.matching} matching ·{' '}
-                                            {externalInbox.total} total
-                                        </p>
-                                        {externalInbox.items.map((item) => (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                onClick={() => {
-                                                    if (!canLeaveComposer())
-                                                        return;
-                                                    setNativePreview(null);
-                                                    setView('mail');
-                                                    setSelectedIds([]);
-                                                    router.get(
-                                                        base,
-                                                        {
-                                                            folder: 'inbox',
-                                                            incoming: item.id,
-                                                            ...(q ? { q } : {}),
-                                                        },
-                                                        {
-                                                            preserveScroll: true,
-                                                        },
-                                                    );
-                                                }}
-                                                className="mt-2 w-full rounded-lg border border-slate-700 p-3 text-left hover:border-red-400"
-                                            >
-                                                <strong className="block truncate text-xs">
-                                                    {item.unread ? '• ' : ''}
-                                                    {item.sender}
-                                                </strong>
-                                                <span className="mt-1 block truncate text-sm">
-                                                    {item.subject}
-                                                </span>
-                                                <small className="text-muted-foreground">
-                                                    {item.at.slice(0, 16)}
-                                                </small>
-                                            </button>
-                                        ))}
-                                        {externalInbox.items.length === 0 && (
-                                            <p className="text-muted-foreground mt-2 text-xs">
+                                {folder === 'inbox' &&
+                                    externalInbox &&
+                                    !(isOwner && jmapOwnerInboxEnabled) && (
+                                        <section
+                                            id="kmj-external-inbox"
+                                            aria-label="External incoming email"
+                                            className="mt-3 rounded-xl border border-slate-700 p-3"
+                                        >
+                                            <h3 className="text-sm font-bold">
+                                                External Inbox
+                                            </h3>
+                                            <p className="mt-1 text-xs font-medium text-slate-300">
                                                 {externalInboundPilotConfigured
-                                                    ? 'No matching incoming messages.'
-                                                    : 'Incoming routing requires owner activation.'}
+                                                    ? 'Plain-text receiving pilot configured'
+                                                    : 'Receiving not activated'}
                                             </p>
-                                        )}
-                                        {externalInbox.matching > 40 && (
-                                            <p className="text-muted-foreground mt-2 text-xs">
-                                                Latest 40 matches. Refine search
-                                                to find older email.
+                                            <p className="text-muted-foreground mt-1 text-xs">
+                                                {externalInbox.unread} unread ·{' '}
+                                                {externalInbox.matching}{' '}
+                                                matching · {externalInbox.total}{' '}
+                                                total
                                             </p>
-                                        )}
-                                    </section>
-                                )}
+                                            {externalInbox.items.map((item) => (
+                                                <button
+                                                    key={item.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (!canLeaveComposer())
+                                                            return;
+                                                        setNativePreview(null);
+                                                        setView('mail');
+                                                        setSelectedIds([]);
+                                                        router.get(
+                                                            base,
+                                                            {
+                                                                folder: 'inbox',
+                                                                incoming:
+                                                                    item.id,
+                                                                ...(q
+                                                                    ? { q }
+                                                                    : {}),
+                                                            },
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        );
+                                                    }}
+                                                    className="mt-2 w-full rounded-lg border border-slate-700 p-3 text-left hover:border-red-400"
+                                                >
+                                                    <strong className="block truncate text-xs">
+                                                        {item.unread
+                                                            ? '• '
+                                                            : ''}
+                                                        {item.sender}
+                                                    </strong>
+                                                    <span className="mt-1 block truncate text-sm">
+                                                        {item.subject}
+                                                    </span>
+                                                    <small className="text-muted-foreground">
+                                                        {item.at.slice(0, 16)}
+                                                    </small>
+                                                </button>
+                                            ))}
+                                            {externalInbox.items.length ===
+                                                0 && (
+                                                <p className="text-muted-foreground mt-2 text-xs">
+                                                    {externalInboundPilotConfigured
+                                                        ? 'No matching incoming messages.'
+                                                        : 'Incoming routing requires owner activation.'}
+                                                </p>
+                                            )}
+                                            {externalInbox.matching > 40 && (
+                                                <p className="text-muted-foreground mt-2 text-xs">
+                                                    Latest 40 matches. Refine
+                                                    search to find older email.
+                                                </p>
+                                            )}
+                                        </section>
+                                    )}
                                 <div className="kmj-mail-message-list mt-3 space-y-1.5">
                                     {visibleItems.map((item) => (
                                         <div
@@ -2756,7 +2765,10 @@ export default function MailCenter({
                                                         externalInbox &&
                                                         externalInbox.matching >
                                                             0
-                                                      ? 'No internal conversations. Select an incoming email from External Inbox to read it.'
+                                                      ? isOwner &&
+                                                        jmapOwnerInboxEnabled
+                                                          ? 'Click "Load latest" in Native mail engine · Inbox to view your live messages.'
+                                                          : 'No internal conversations. Select an incoming email from External Inbox to read it.'
                                                       : 'There are no private conversations in this folder. Start a new message or choose another folder.'}
                                         </p>
                                         <div className="mt-6 flex flex-wrap gap-3">

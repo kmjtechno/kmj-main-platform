@@ -1,3 +1,4 @@
+import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { useEffect, useRef, useState } from 'react';
 
 type Summary = {
@@ -137,7 +138,9 @@ export default function JmapOwnerInbox({
                 setError(
                     response.status === 423 || response.status === 419
                         ? 'Confirm your session again before loading mail.'
-                        : 'Native folder unavailable. No messages were loaded.',
+                        : response.status === 429
+                          ? 'Too many refresh requests. Please wait a moment and try again.'
+                          : 'Native folder unavailable. No messages were loaded.',
                 );
                 return;
             }
@@ -261,8 +264,11 @@ export default function JmapOwnerInbox({
                                     {senderLabel(message)}
                                 </p>
                                 <p className="text-muted-foreground mt-1 text-xs">
-                                    {message.receivedAt} ·{' '}
-                                    {message.isRead ? 'Read' : 'Unread'}
+                                    {formatIstStamp(
+                                        message.receivedAt,
+                                        message.receivedAt,
+                                    )}{' '}
+                                    · {message.isRead ? 'Read' : 'Unread'}
                                     {message.isFlagged ? ' · Starred' : ''}
                                     {message.hasAttachment
                                         ? ' · Has attachment'

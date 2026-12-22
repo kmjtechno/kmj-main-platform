@@ -104,7 +104,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
 
     // Owner-only read operation; POST avoids automatic browser prefetch of private mail.
     Route::post('operator/mail/jmap/inbox', JmapOwnerInboxController::class)
-        ->middleware('throttle:4,1,kmj-jmap-owner-inbox')
+        ->middleware('throttle:30,1,kmj-jmap-owner-inbox')
         ->name('kmj-mail.jmap-inbox');
 
     // Owner-only administrative module. The existing mailbox and legacy
@@ -113,7 +113,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
     Route::prefix('operator/mail-engine')->name('kmj-mail-engine.')->group(function (): void {
         Route::get('/', [NativeMailController::class, 'engineSettings'])->name('index');
         Route::post('connection/check', [NativeMailController::class, 'checkEngineConnection'])
-            ->middleware('throttle:4,1,kmj-jmap-owner-inbox')
+            ->middleware('throttle:30,1,kmj-jmap-owner-inbox')
             ->name('connection-check');
         Route::get('smtp', [OwnerNativeSmtpController::class, 'index'])->name('smtp-settings');
         Route::post('smtp/credentials', [OwnerNativeSmtpController::class, 'credentials'])
