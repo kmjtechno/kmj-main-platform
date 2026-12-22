@@ -28,6 +28,19 @@ function parseDdmmyyyyToIso(value: string): string | null {
     return `${match[3]}-${match[2]}-${match[1]}`;
 }
 
+function requestHeaders(): Record<string, string> {
+    const token = document.cookie
+        .split('; ')
+        .find((item) => item.startsWith('XSRF-TOKEN='))
+        ?.slice('XSRF-TOKEN='.length);
+    return {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {}),
+    };
+}
+
 export default function SandboxSettlementEvidence({
     provider,
     credentialsReady,
@@ -38,45 +51,76 @@ export default function SandboxSettlementEvidence({
     const [paymentId, setPaymentId] = useState('');
     const [amount, setAmount] = useState('');
     const [date, setDate] = useState('');
-    const [busy, setBusy] = useState(false);
+    const [busyAction, setBusyAction] = useState<'capture' | 'report' | null>(
+        null,
+    );
     const [message, setMessage] = useState('');
-    const amountMinor = /^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(amount)
-        ? Math.round(Number(amount) * 100)
+    const busy = busyAction !== null;
+    const trimmedOrderId = orderId.trim();
+    const trimmedPaymentId = paymentId.trim();
+    const amountMinor = /^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(amount.trim())
+        ? Math.round(Number(amount.trim()) * 100)
         : 0;
     const isoSettlementDate = parseDdmmyyyyToIso(date);
-    const canVerify =
+    const canVerifyCapture =
         !busy &&
         credentialsReady &&
+        trimmedOrderId !== '' &&
+        trimmedPaymentId !== '' &&
         amountMinor >= 100 &&
-        amountMinor <= 100000000 &&
-        isoSettlementDate !== null;
+        amountMinor <= 100000000;
+    const canVerifyReport = canVerifyCapture && isoSettlementDate !== null;
+
+    async function verifyCapture() {
+        if (!canVerifyCapture) return;
+        setBusyAction('capture');
+        setMessage('');
+        try {
+            const response = await fetch(
+                `/operator/payments/gateways/${provider}/verify-capture`,
+                {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: requestHeaders(),
+                    body: JSON.stringify({
+                        order_id: trimmedOrderId,
+                        payment_id: trimmedPaymentId,
+                        amount_minor: amountMinor,
+                    }),
+                },
+            );
+            if (!response.ok) throw new Error('Capture not verified');
+            const result = (await response.json()) as { verified?: boolean };
+            if (result.verified !== true)
+                throw new Error('Capture not verified');
+            setMessage(
+                'Sandbox capture verified (read-only). Settlement report is still checked separately; live charging remains locked.',
+            );
+            router.reload({ only: ['paymentReadiness'] });
+        } catch {
+            setMessage(
+                'Capture not verified. Check the full test order ID, payment ID and amount, or review provider availability.',
+            );
+        } finally {
+            setBusyAction(null);
+        }
+    }
 
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!canVerify || !isoSettlementDate) return;
-        setBusy(true);
+        if (!canVerifyReport || !isoSettlementDate) return;
+        setBusyAction('report');
         setMessage('');
         try {
-            const token = document.cookie
-                .split('; ')
-                .find((item) => item.startsWith('XSRF-TOKEN='))
-                ?.slice('XSRF-TOKEN='.length);
             const response = await fetch(
                 `/operator/payments/gateways/${provider}/verify-settlement-report`,
                 {
                     method: 'POST',
                     credentials: 'same-origin',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                        ...(token
-                            ? { 'X-XSRF-TOKEN': decodeURIComponent(token) }
-                            : {}),
-                    },
+                    headers: requestHeaders(),
                     body: JSON.stringify({
-                        order_id: orderId,
-                        payment_id: paymentId,
+                        order_id: trimmedOrderId,
+                        payment_id: trimmedPaymentId,
                         amount_minor: amountMinor,
                         settlement_date: isoSettlementDate,
                     }),
@@ -99,7 +143,7 @@ export default function SandboxSettlementEvidence({
                 'Report not verified. Check the test order, payment, amount and settlement date (DDMMYYYY), or review provider availability.',
             );
         } finally {
-            setBusy(false);
+            setBusyAction(null);
         }
     }
 
@@ -195,13 +239,32 @@ export default function SandboxSettlementEvidence({
                         />
                     </label>
                 </fieldset>
-                <button
-                    type="submit"
-                    disabled={!canVerify}
-                    className="border-border min-h-11 w-fit rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
-                >
-                    {busy ? 'Verifying report…' : 'Verify sandbox report'}
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => void verifyCapture()}
+                        disabled={!canVerifyCapture}
+                        className="border-border min-h-11 w-fit rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                    >
+                        {busyAction === 'capture'
+                            ? 'Verifying capture…'
+                            : 'Verify capture proof'}
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={!canVerifyReport}
+                        className="border-border min-h-11 w-fit rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                    >
+                        {busyAction === 'report'
+                            ? 'Verifying report…'
+                            : 'Verify sandbox report'}
+                    </button>
+                </div>
+                <p className="text-muted-foreground text-xs">
+                    Use Verify capture proof immediately after a test payment.
+                    Verify sandbox report additionally requires a processed
+                    settlement batch and UTR on the settlement date (DDMMYYYY).
+                </p>
                 {!credentialsReady ? (
                     <p className="text-muted-foreground text-xs">
                         Save valid sandbox credentials first.
