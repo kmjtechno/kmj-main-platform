@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'omnidesk-owner-kslp-onboarding-20261222',
+        title: 'OmniDesk governed owner licensing and onboarding',
+        state: 'active',
+        detail: 'Source candidate fixes required policy code and permits password-confirmed owner issuance only for an eligible organization with an existing unambiguous entitlement. No automatic paid grant or native authentication bypass.',
+        evidence:
+            'PR #1693: KslpManagedSigningKeysTest covers onboarding idempotency and DB-backed activation/renewal from owner issue. Exact-head CI, independent review, native desktop authentication and guarded live acceptance pending.',
+    },
+    {
         id: 'sales-enquiries-20261220',
         title: 'Project enquiries and owner sales desk',
         state: 'active',
