@@ -29,7 +29,6 @@ final class OmniDeskPrivateApiTest extends TestCase
 {
     use RefreshDatabase;
 
-
     public function test_desktop_link_is_disabled_by_default_and_does_not_bind_global_api_authorizer(): void
     {
         config(['omnidesk-desktop-link.enabled' => false]);
