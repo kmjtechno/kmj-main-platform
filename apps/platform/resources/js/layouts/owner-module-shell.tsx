@@ -123,7 +123,7 @@ const groups: { title: string; items: Workspace[] }[] = [
             },
             {
                 label: 'Content & Website',
-                href: '/operator/products',
+                href: '/operator/website',
                 icon: FileText,
             },
             {
