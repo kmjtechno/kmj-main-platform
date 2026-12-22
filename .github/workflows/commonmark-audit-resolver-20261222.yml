@@ -75,7 +75,10 @@ jobs:
           for k in old.keys() | new.keys():
               if k not in ('packages','packages-dev') and old.get(k)!=new.get(k):
                   print('LOCK_METADATA_CHANGED='+k)
-                  assert k in ('_readme','plugin-api-version'), 'Unexpected lock policy metadata change'
+                  if k == 'platform-dev':
+                      assert old[k] in ([], {}) and new[k] in ([], {}), 'Unexpected developer platform constraints'
+                  else:
+                      assert k == 'plugin-api-version', 'Unexpected lock policy metadata change'
           target = [p for p in new['packages'] if p['name'] == 'league/commonmark']
           assert len(target) == 1 and target[0]['version'] == '2.11.1'
           assert target[0]['source']['url'] == 'https://github.com/thephpleague/commonmark.git'
