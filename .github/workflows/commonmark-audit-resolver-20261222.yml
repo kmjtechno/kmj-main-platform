@@ -75,8 +75,8 @@ jobs:
           for k in old.keys() | new.keys():
               if k not in ('packages','packages-dev') and old.get(k)!=new.get(k):
                   print('LOCK_METADATA_CHANGED='+k)
-                  if k == 'platform-dev':
-                      assert old[k] in ([], {}) and new[k] in ([], {}), 'Unexpected developer platform constraints'
+                  if k in ('platform-dev','stability-flags','aliases'):
+                      assert old[k] in ([], {}) and new[k] in ([], {}), 'Unexpected nonempty platform/alias/stability constraints'
                   else:
                       assert k == 'plugin-api-version', 'Unexpected lock policy metadata change'
           target = [p for p in new['packages'] if p['name'] == 'league/commonmark']
