@@ -36,7 +36,7 @@ export default function OperatorOmniDeskRelay({
     return (
         <>
             <Head title="OmniDesk Relay Settings · Super Admin" />
-            <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
+            <main className="owner-admin-page kmj-admin-shell mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
                 <OperatorModuleNavigation active="omnidesk" />
                 <section className="bg-card rounded-2xl border p-6">
                     <div className="flex items-center gap-3">
@@ -140,34 +140,62 @@ export default function OperatorOmniDeskRelay({
                         )}
                     </label>
 
-                    <label className="flex items-center gap-3 text-sm">
-                        <input
-                            type="checkbox"
-                            checked={form.data.relay_enabled}
-                            onChange={(event) =>
-                                form.setData(
-                                    'relay_enabled',
-                                    event.target.checked,
-                                )
-                            }
-                            className="size-4"
-                        />
-                        <span>Publish enabled relay to OmniDesk clients</span>
-                    </label>
-                    <label className="flex items-center gap-3 text-sm">
-                        <input
-                            type="checkbox"
-                            checked={form.data.relay_lite_mode}
-                            onChange={(event) =>
-                                form.setData(
-                                    'relay_lite_mode',
-                                    event.target.checked,
-                                )
-                            }
-                            className="size-4"
-                        />
-                        <span>Conservative relay-lite media mode</span>
-                    </label>
+                    <div className="space-y-3">
+                        <label className="bg-background/50 border-border hover:border-border/80 flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 text-sm transition-colors">
+                            <span>
+                                <span className="block font-medium">
+                                    Publish enabled relay to OmniDesk clients
+                                </span>
+                                <span className="text-muted-foreground mt-0.5 block text-xs">
+                                    Controls whether desktop clients receive an
+                                    active relay discovery URL.
+                                </span>
+                            </span>
+                            <span className="relative inline-flex shrink-0 items-center">
+                                <input
+                                    type="checkbox"
+                                    role="switch"
+                                    checked={form.data.relay_enabled}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'relay_enabled',
+                                            event.target.checked,
+                                        )
+                                    }
+                                    className="peer sr-only"
+                                />
+                                <span className="h-6 w-11 rounded-full border border-white/15 bg-slate-800 transition-colors peer-checked:border-emerald-400/50 peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-red-500" />
+                                <span className="pointer-events-none absolute left-0.5 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                            </span>
+                        </label>
+                        <label className="bg-background/50 border-border hover:border-border/80 flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 text-sm transition-colors">
+                            <span>
+                                <span className="block font-medium">
+                                    Conservative relay-lite media mode
+                                </span>
+                                <span className="text-muted-foreground mt-0.5 block text-xs">
+                                    Reduces relay bandwidth for low-internet
+                                    remote sessions.
+                                </span>
+                            </span>
+                            <span className="relative inline-flex shrink-0 items-center">
+                                <input
+                                    type="checkbox"
+                                    role="switch"
+                                    checked={form.data.relay_lite_mode}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'relay_lite_mode',
+                                            event.target.checked,
+                                        )
+                                    }
+                                    className="peer sr-only"
+                                />
+                                <span className="h-6 w-11 rounded-full border border-white/15 bg-slate-800 transition-colors peer-checked:border-emerald-400/50 peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-red-500" />
+                                <span className="pointer-events-none absolute left-0.5 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                            </span>
+                        </label>
+                    </div>
                     {(form.errors.relay_enabled ||
                         form.errors.relay_lite_mode) && (
                         <p role="alert" className="text-xs text-red-500">

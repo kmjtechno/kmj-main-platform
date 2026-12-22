@@ -20,6 +20,8 @@ import {
     Mail,
     Menu,
     Package,
+    PanelRightClose,
+    PanelRightOpen,
     Plus,
     Rocket,
     Search,
@@ -340,6 +342,7 @@ export default function OperatorCommandOs({
         (nameParts[0]?.[0] ?? '') + (nameParts.at(-1)?.[0] ?? '')
     ).toLocaleUpperCase();
     const [searchOpen, setSearchOpen] = useState(false);
+    const [kristiCollapsed, setKristiCollapsed] = useState(false);
     const [query, setQuery] = useState('');
     const [navOpen, setNavOpen] = useState(false);
     // Local time exists only in the browser. Never render a hard-coded
@@ -522,7 +525,11 @@ export default function OperatorCommandOs({
                         })}
                     </nav>
                 ))}
-                <a href="#owner-kristi" className="owner-sidebar-kristi">
+                <a
+                    href="#owner-kristi"
+                    className="owner-sidebar-kristi"
+                    onClick={() => setKristiCollapsed(false)}
+                >
                     <img src="/assets/locked/kristi-owner.webp" alt="" />
                     <div>
                         <strong>Kristi AI Assistant</strong>
@@ -531,7 +538,10 @@ export default function OperatorCommandOs({
                     </div>
                 </a>
             </aside>
-            <div className="owner-body">
+            <div
+                className="owner-body"
+                data-kristi-collapsed={kristiCollapsed ? 'true' : undefined}
+            >
                 <main id="owner-main" className="owner-main">
                     <section className="owner-hero">
                         <img src="/assets/locked/owner-earth.webp" alt="" />
@@ -996,13 +1006,45 @@ export default function OperatorCommandOs({
                     </div>
                 </main>
                 <div id="owner-kristi" className="owner-assistant">
-                    <KristiOwnerAssistant
-                        counts={{
-                            orders: metrics.orders,
-                            customers: metrics.users,
-                            products: catalogProducts.length,
-                        }}
-                    />
+                    <div className="owner-kristi-rail-bar">
+                        <button
+                            type="button"
+                            className="owner-kristi-toggle"
+                            aria-expanded={!kristiCollapsed}
+                            aria-label={
+                                kristiCollapsed
+                                    ? 'Expand Kristi AI panel'
+                                    : 'Collapse Kristi AI panel'
+                            }
+                            title={
+                                kristiCollapsed
+                                    ? 'Expand Kristi AI'
+                                    : 'Collapse Kristi AI'
+                            }
+                            onClick={() => setKristiCollapsed((prev) => !prev)}
+                        >
+                            {kristiCollapsed ? (
+                                <PanelRightOpen size={15} aria-hidden="true" />
+                            ) : (
+                                <>
+                                    <PanelRightClose
+                                        size={14}
+                                        aria-hidden="true"
+                                    />
+                                    <span>Hide rail</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                    {!kristiCollapsed && (
+                        <KristiOwnerAssistant
+                            counts={{
+                                orders: metrics.orders,
+                                customers: metrics.users,
+                                products: catalogProducts.length,
+                            }}
+                        />
+                    )}
                 </div>
             </div>
             <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
