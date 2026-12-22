@@ -9,6 +9,9 @@ type Props = {
     reportAt?: string | null;
 };
 
+const RATE_LIMIT_MESSAGE =
+    'Too many verification attempts. Please wait 10 minutes before trying again.';
+
 /** Parse locked India display date DDMMYYYY into canonical API Y-m-d, rejecting invalid calendar dates. */
 function parseDdmmyyyyToIso(value: string): string | null {
     const match = /^([0-9]{2})([0-9]{2})([0-9]{4})$/.exec(value.trim());
@@ -89,6 +92,10 @@ export default function SandboxSettlementEvidence({
                     }),
                 },
             );
+            if (response.status === 429) {
+                setMessage(RATE_LIMIT_MESSAGE);
+                return;
+            }
             if (!response.ok) throw new Error('Capture not verified');
             const result = (await response.json()) as { verified?: boolean };
             if (result.verified !== true)
@@ -126,6 +133,10 @@ export default function SandboxSettlementEvidence({
                     }),
                 },
             );
+            if (response.status === 429) {
+                setMessage(RATE_LIMIT_MESSAGE);
+                return;
+            }
             if (!response.ok) throw new Error('Report not verified');
             const result = (await response.json()) as { verified?: boolean };
             if (result.verified !== true)
