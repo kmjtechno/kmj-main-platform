@@ -186,8 +186,25 @@ export default function OwnerModuleShell({
 }: {
     children: ReactNode;
 }) {
-    const { auth } = usePage().props;
-    const pageUrl = usePage().url;
+    const page = usePage();
+    const { auth } = page.props;
+    const systemHealth = (
+        page.props as {
+            systemHealth?: {
+                rows?: Record<string, { status?: string } | undefined>;
+            } | null;
+        }
+    ).systemHealth;
+    const pageUrl = page.url;
+    const statusDotColor = (() => {
+        const statuses = Object.values(systemHealth?.rows ?? {}).map(
+            (row) => row?.status,
+        );
+        if (statuses.includes('degraded')) return '#ff8989';
+        if (statuses.includes('partial')) return '#d9b778';
+        if (statuses.includes('healthy')) return '#65d6a2';
+        return '#9eacb8';
+    })();
     const url = pageUrl.split('?')[0];
     const isMailPage = url === '/operator/mail';
     const [mailSearch, setMailSearch] = useState(
@@ -344,7 +361,7 @@ export default function OwnerModuleShell({
                                 url === '/operator/ops' ? 'page' : undefined
                             }
                         >
-                            <span />
+                            <span style={{ background: statusDotColor }} />
                             System Status
                         </Link>
                     </>
@@ -375,11 +392,30 @@ export default function OwnerModuleShell({
                 className={'owner-sidebar ' + (navOpen ? 'is-open' : '')}
                 aria-label="Owner navigation"
             >
-                <Link href="/super-admin" onClick={() => setNavOpen(false)}>
+                <Link
+                    href="/super-admin"
+                    aria-current={url === '/super-admin' ? 'page' : undefined}
+                    onClick={() => {
+                        setNavOpen(false);
+                        setActiveHash('');
+                    }}
+                >
                     <Home size={17} aria-hidden="true" />
                     Dashboard
                 </Link>
-                <Link href="/operator" onClick={() => setNavOpen(false)}>
+                <Link
+                    href="/operator"
+                    aria-current={
+                        url === '/operator' &&
+                        activeHash !== '#commercial-orders'
+                            ? 'page'
+                            : undefined
+                    }
+                    onClick={() => {
+                        setNavOpen(false);
+                        setActiveHash('');
+                    }}
+                >
                     <Gauge size={17} aria-hidden="true" />
                     Command Center
                     <ChevronRight size={12} aria-hidden="true" />
@@ -399,15 +435,17 @@ export default function OwnerModuleShell({
                                             ) ||
                                                 url ===
                                                     '/operator/mail/smtp'))) &&
-                                    (href.startsWith('/operator/ops#')
-                                        ? activeHash
-                                            ? href.endsWith(activeHash)
-                                            : label === 'System Health'
-                                        : href === '/operator/ops'
-                                          ? label === 'System Health'
-                                          : href === '/operator/products'
-                                            ? label === 'Products & Catalog'
-                                            : true)
+                                    (href === '/operator#commercial-orders'
+                                        ? activeHash === '#commercial-orders'
+                                        : href.startsWith('/operator/ops#')
+                                          ? activeHash
+                                              ? href.endsWith(activeHash)
+                                              : label === 'System Health'
+                                          : href === '/operator/ops'
+                                            ? label === 'System Health'
+                                            : href === '/operator/products'
+                                              ? label === 'Products & Catalog'
+                                              : true)
                                         ? 'page'
                                         : undefined
                                 }
