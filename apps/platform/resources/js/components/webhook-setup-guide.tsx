@@ -114,7 +114,9 @@ export default function WebhookSetupGuide({
     const status = proven
         ? `Delivery proven: ${gateway.webhook_events_received} signed event(s) received, last ${formatIstStamp(gateway.webhook_last_received_at, 'n/a')}.`
         : gateway.webhook_events_received > 0
-          ? `${gateway.webhook_events_received} signed event(s) received, but no webhook secret is stored here yet.`
+          ? razorpay && !gateway.webhook_secret_stored
+              ? `${gateway.webhook_events_received} signed event(s) received, but no webhook secret is stored here yet.`
+              : `${gateway.webhook_events_received} signed event(s) received (last ${formatIstStamp(gateway.webhook_last_received_at, 'n/a')}); send one fresh test event to verify under the current keys.`
           : 'No signed event received yet. This page checks again every few seconds.';
 
     return (
