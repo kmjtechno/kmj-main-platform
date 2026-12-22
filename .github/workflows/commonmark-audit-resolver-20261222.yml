@@ -1,0 +1,82 @@
+name: CommonMark audited lock resolver (source only)
+
+on:
+  push:
+    branches:
+      - fix/commonmark-audit-resolver-20261222
+    paths:
+      - '.github/workflows/commonmark-audit-resolver-20261222.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    if: github.repository == 'kmjtechno/kmj-main-platform' && github.ref == 'refs/heads/fix/commonmark-audit-resolver-20261222'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@87d00bde2555f25eb54fedf940384e99cbdc55ef
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, curl, zip, pdo_sqlite, sqlite3, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Resolve and audit only CommonMark
+        shell: bash
+        env:
+          COMPOSER_NO_AUDIT: ''
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          export COMPOSER_HOME="$(mktemp -d "$RUNNER_TEMP/composer-home.XXXXXX")"
+          export COMPOSER_CACHE_DIR="$(mktemp -d "$RUNNER_TEMP/composer-cache.XXXXXX")"
+          cd apps/platform
+          composer --no-interaction --no-plugins --no-scripts --no-ansi update 'league/commonmark:2.11.1' --minimal-changes --no-install --no-progress
+          composer --no-interaction --no-plugins --no-scripts --no-ansi validate --strict --check-lock
+          composer --no-interaction --no-plugins --no-scripts --no-ansi check-platform-reqs --lock --no-dev
+          composer --no-interaction --no-plugins --no-scripts --no-ansi audit --locked --no-dev --format=summary
+          cd ../..
+          test "$(git diff --name-only)" = 'apps/platform/composer.lock'
+          git diff --check
+          python3 -I - <<'PY'
+          import base64
+          import gzip
+          import hashlib
+          import json
+          import subprocess
+          from pathlib import Path
+
+          path = 'apps/platform/composer.lock'
+          old = json.loads(subprocess.check_output(['git', 'show', 'HEAD:'+path]))
+          raw = Path(path).read_bytes()
+          new = json.loads(raw)
+          def without_target(lock):
+              return {**lock, 'packages': [p for p in lock['packages'] if p['name'] != 'league/commonmark']}
+          assert without_target(old) == without_target(new), 'Unexpected package or lock metadata change'
+          target = [p for p in new['packages'] if p['name'] == 'league/commonmark']
+          assert len(target) == 1 and target[0]['version'] == '2.11.1'
+          assert target[0]['source']['url'] == 'https://github.com/thephpleague/commonmark.git'
+          assert target[0]['source']['reference'] == target[0]['dist']['reference']
+          digest = hashlib.sha256(raw).hexdigest()
+          blob = hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\x00'+raw).hexdigest()
+          print('COMMONMARK_AUDIT=PASS')
+          print('LOCK_SHA256='+digest)
+          print('LOCK_GIT_BLOB='+blob)
+          encoded = base64.b64encode(gzip.compress(raw, mtime=0)).decode()
+          for i in range(0, len(encoded), 3000):
+              print('LOCK_CHUNK_%04d=' % (i//3000) + encoded[i:i+3000])
+          print('LOCK_CHUNKS='+str((len(encoded)+2999)//3000))
+          PY
+      - name: Retain source-only lock
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: commonmark-2.11.1-lock
+          path: apps/platform/composer.lock
+          if-no-files-found: error
+          retention-days: 1
