@@ -290,6 +290,7 @@ export default function OperatorKslp({
     );
     const issue = useForm({
         customer_id: '',
+        product: 'KMJ_CLOUDOS',
         plan: 'trial',
         reason: 'Commercial license issued by platform owner',
     });
@@ -850,15 +851,35 @@ export default function OperatorKslp({
                     className="bg-card scroll-mt-6 rounded-2xl border p-5"
                 >
                     <h2 className="font-bold">
-                        Issue a governed KMJ CloudOS license
+                        Issue a governed KMJ product license
                     </h2>
                     <p className="text-muted-foreground mt-1 text-xs">
-                        Select a customer account below or enter an authorized
-                        customer / organization ID. Other KMJ products retain
-                        their own release-gated license profiles until signed
-                        interoperability is verified.
+                        CloudOS accepts an authorized customer or organization
+                        ID. OmniDesk requires an organization UUID with exactly
+                        one eligible existing entitlement. This issues a record,
+                        not a signed device lease or payment confirmation.
                     </p>
                     <label className="mt-4 block text-xs font-semibold">
+                        Product
+                        <select
+                            className="bg-background mt-2 h-10 w-full rounded-lg border px-3 text-sm"
+                            value={issue.data.product}
+                            onChange={(event) =>
+                                issue.setData({
+                                    ...issue.data,
+                                    product: event.target.value,
+                                    customer_id: '',
+                                })
+                            }
+                        >
+                            <option value="KMJ_CLOUDOS">KMJ CloudOS</option>
+                            <option value="KMJ_OMNIDESK">KMJ OmniDesk</option>
+                        </select>
+                    </label>
+                    <label
+                        hidden={issue.data.product === 'KMJ_OMNIDESK'}
+                        className="mt-4 block text-xs font-semibold"
+                    >
                         Find a registered customer
                         <select
                             className="bg-background mt-2 h-10 w-full rounded-lg border px-3 text-sm"
@@ -896,7 +917,11 @@ export default function OperatorKslp({
                     >
                         <input
                             className="bg-background h-10 rounded-lg border px-3 text-sm"
-                            placeholder="Customer / organization ID"
+                            placeholder={
+                                issue.data.product === 'KMJ_OMNIDESK'
+                                    ? 'Organization UUID'
+                                    : 'Customer / organization ID'
+                            }
                             aria-label="Customer or organization ID"
                             value={issue.data.customer_id}
                             onChange={(e) =>

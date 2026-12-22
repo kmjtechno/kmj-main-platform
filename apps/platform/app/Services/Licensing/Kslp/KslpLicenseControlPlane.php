@@ -53,10 +53,17 @@ final class KslpLicenseControlPlane
     /**
      * @return array<array-key, mixed>
      */
-    public function issue(string $customer, string $plan, string $actor, string $reason = ''): array
+    public function issue(string $customer, string $plan, string $actor, string $reason = '', string $product = 'KMJ_CLOUDOS'): array
     {
         if (! in_array($plan, self::PLANS, true)) {
             throw new DomainException('KSLP_INVALID_PLAN');
+        }
+
+        if ($product === OmniDeskLicenseContract::PRODUCT_ID) {
+            return $this->issueOmniDeskForEntitlement($customer, $plan, $actor, $reason);
+        }
+        if ($product !== 'KMJ_CLOUDOS') {
+            throw new DomainException('KSLP_UNSUPPORTED_OWNER_PRODUCT');
         }
 
         return DB::transaction(function () use ($customer, $plan, $actor, $reason) {
@@ -69,6 +76,85 @@ final class KslpLicenseControlPlane
             $exp = $plan === 'trial' ? $now->copy()->addDays(30) : $now->copy()->addYear();
             DB::table('kslp_licenses')->insert(['id' => $id, 'customer_id' => $customer, 'product' => 'KMJ_CLOUDOS', 'plan' => $plan, 'status' => 'active', 'trial_subject_hash' => $trial, 'sequence' => 1, 'starts_at' => $now, 'expires_at' => $exp, 'grace_until' => $exp->copy()->addDays(7), 'created_at' => $now, 'updated_at' => $now]);
             $this->event($id, $actor, 'issued', $reason, ['plan' => $plan]);
+
+            return $this->license($id);
+        }, 3);
+    }
+
+    /**
+     * Owner-console issuance is only a license record for already authorized
+     * commercial access. It never creates an entitlement or confirms payment.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function issueOmniDeskForEntitlement(string $customer, string $plan, string $actor, string $reason): array
+    {
+        $this->requireReason($reason);
+        if (! Str::isUuid($customer)) {
+            throw new DomainException('OMNIDESK_ORGANIZATION_REQUIRED');
+        }
+
+        return DB::transaction(function () use ($customer, $plan, $actor, $reason): array {
+            $now = now();
+            if (DB::table('organizations')->where('id', $customer)->lockForUpdate()->first(['id']) === null) {
+                throw new DomainException('OMNIDESK_ORGANIZATION_REQUIRED');
+            }
+            $product = DB::table('products')->where('slug', OmniDeskLicenseContract::PRODUCT_SLUG)
+                ->where('status', 'active')->whereIn('lifecycle', ['available', 'public-beta'])
+                ->where('licensing_enabled', true)->first(['id']);
+            if ($product === null) {
+                throw new DomainException('OMNIDESK_PRODUCT_NOT_READY');
+            }
+            // One active owner-issued license per organization, as required by
+            // the existing unambiguous native activation contract.
+            $existing = DB::table('kslp_licenses')->where('customer_id', $customer)
+                ->where('product', OmniDeskLicenseContract::PRODUCT_ID)
+                ->where('status', 'active')->whereNull('revoked_at')
+                ->where('expires_at', '>', $now)->lockForUpdate()->first(['id']);
+            if ($existing !== null) {
+                throw new DomainException('OMNIDESK_EXISTING_LICENSE_REVIEW_REQUIRED');
+            }
+
+            $entitlements = DB::table('entitlements')->where('organization_id', $customer)
+                ->where('product_id', $product->id)->where('capability', OmniDeskLicenseContract::CAPABILITY)
+                ->where('status', 'active')->where('starts_at', '<=', $now)
+                ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $now))
+                ->limit(2)->lockForUpdate()->get(['id', 'ends_at']);
+            if ($entitlements->count() !== 1) {
+                throw new DomainException('OMNIDESK_ENTITLEMENT_INACTIVE');
+            }
+            $entitlement = $entitlements->first();
+            $trial = $plan === 'trial' ? hash('sha256', $customer.'|'.OmniDeskLicenseContract::PRODUCT_ID) : null;
+            if ($trial !== null && DB::table('kslp_licenses')->where('trial_subject_hash', $trial)->exists()) {
+                throw new DomainException('KSLP_TRIAL_ALREADY_USED');
+            }
+
+            $expiry = $plan === 'trial' ? $now->copy()->addDays(30) : $now->copy()->addYear();
+            if ($entitlement->ends_at !== null) {
+                $entitlementExpiry = Carbon::parse($entitlement->ends_at);
+                if ($entitlementExpiry->lt($expiry)) {
+                    $expiry = $entitlementExpiry;
+                }
+            }
+            $id = (string) Str::uuid();
+            DB::table('kslp_licenses')->insert([
+                'id' => $id,
+                'customer_id' => $customer,
+                'product' => OmniDeskLicenseContract::PRODUCT_ID,
+                'plan' => $plan,
+                'status' => 'active',
+                'trial_subject_hash' => $trial,
+                'sequence' => 1,
+                'starts_at' => $now,
+                'expires_at' => $expiry,
+                'grace_until' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->event($id, $actor, 'omnidesk_owner_issued', trim($reason), [
+                'plan' => $plan,
+                'entitlement_id' => (string) $entitlement->id,
+            ]);
 
             return $this->license($id);
         }, 3);

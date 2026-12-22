@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\Licensing\Kslp\KslpLicenseControlPlane;
 use App\Services\Licensing\Kslp\KslpManagedKeyService;
 use App\Services\Licensing\Kslp\KslpProductOnboardingService;
 use App\Services\Licensing\OmniDesk\OmniDeskActivationProof;
@@ -102,6 +103,55 @@ final class KslpManagedSigningKeysTest extends TestCase
         );
     }
 
+    public function test_omnidesk_onboarding_creates_required_policy_code_and_is_idempotent(): void
+    {
+        $product = Product::query()->create([
+            'slug' => OmniDeskLicenseContract::PRODUCT_SLUG,
+            'name' => 'KMJ OmniDesk',
+            'status' => 'active',
+            'lifecycle' => 'available',
+            'purchase_enabled' => false,
+            'licensing_enabled' => false,
+        ]);
+        $service = app(KslpProductOnboardingService::class);
+        $first = $service->enableForProduct(OmniDeskLicenseContract::PRODUCT_SLUG);
+        $second = $service->enableForProduct(OmniDeskLicenseContract::PRODUCT_SLUG);
+
+        self::assertTrue($first['key_created']);
+        self::assertFalse($second['key_created']);
+        self::assertSame($first['active_kid'], $second['active_kid']);
+        self::assertSame(0, $second['plans_seeded']);
+        $this->assertDatabaseHas('entitlement_policies', [
+            'product_id' => $product->getKey(),
+            'code' => 'omnidesk.default',
+            'capability' => OmniDeskLicenseContract::CAPABILITY,
+            'status' => 'active',
+        ]);
+        self::assertSame(1, EntitlementPolicy::query()->where('product_id', $product->getKey())->count());
+    }
+
+    public function test_omnidesk_owner_issue_refuses_missing_entitlement(): void
+    {
+        $org = Organization::query()->create([
+            'name' => 'No OmniDesk Entitlement',
+            'slug' => 'omnidesk-no-entitlement',
+        ]);
+        Product::query()->create([
+            'slug' => OmniDeskLicenseContract::PRODUCT_SLUG,
+            'name' => 'KMJ OmniDesk',
+            'status' => 'active',
+            'lifecycle' => 'available',
+            'purchase_enabled' => true,
+            'licensing_enabled' => true,
+        ]);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('OMNIDESK_ENTITLEMENT_INACTIVE');
+        app(KslpLicenseControlPlane::class)->issue(
+            (string) $org->getKey(), 'professional', 'owner', 'Reviewed owner issue', OmniDeskLicenseContract::PRODUCT_ID,
+        );
+    }
+
     public function test_omnidesk_activation_and_renewal_sign_with_db_key_without_env_override(): void
     {
         // Ensure NO container / env OmniDeskSigner override is bound.
@@ -118,7 +168,7 @@ final class KslpManagedSigningKeysTest extends TestCase
             'slug' => 'kmj-omnidesk',
             'name' => 'KMJ OmniDesk',
             'status' => 'active',
-            'lifecycle' => 'active',
+            'lifecycle' => 'available',
             'purchase_enabled' => true,
             'licensing_enabled' => true,
         ]);
@@ -139,21 +189,15 @@ final class KslpManagedSigningKeysTest extends TestCase
             'ends_at' => now()->addYear(),
         ]);
 
-        $licenseId = (string) Str::uuid();
-        DB::table('kslp_licenses')->insert([
-            'id' => $licenseId,
-            'customer_id' => (string) $org->getKey(),
-            'product' => OmniDeskLicenseContract::PRODUCT_ID,
-            'plan' => 'professional',
-            'status' => 'active',
-            'trial_subject_hash' => null,
-            'sequence' => 1,
-            'starts_at' => now()->subMinute(),
-            'expires_at' => now()->addYear(),
-            'grace_until' => now()->addYear()->addDays(2),
-            'revoked_at' => null,
-            'created_at' => now(),
-            'updated_at' => now(),
+        $issued = app(KslpLicenseControlPlane::class)->issue(
+            (string) $org->getKey(), 'professional', 'owner', 'Reviewed owner issue', OmniDeskLicenseContract::PRODUCT_ID,
+        );
+        $licenseId = (string) $issued['id'];
+        self::assertSame(OmniDeskLicenseContract::PRODUCT_ID, $issued['product']);
+        self::assertSame((string) $org->getKey(), $issued['customer_id']);
+        $this->assertDatabaseHas('kslp_license_events', [
+            'license_id' => $licenseId,
+            'action' => 'omnidesk_owner_issued',
         ]);
 
         $orgId = (string) $org->getKey();
