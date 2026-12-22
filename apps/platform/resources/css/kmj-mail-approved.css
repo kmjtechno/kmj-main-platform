@@ -940,9 +940,15 @@
         display: none;
     }
 }
-@media (min-width: 900px) and (max-width: 1350px) {
+@media (min-width: 1080px) and (max-width: 1350px) {
     .kmj-mail-approved-shell .kmj-mail-metrics {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 6px;
+    }
+}
+@media (min-width: 900px) and (max-width: 1079px) {
+    .kmj-mail-approved-shell .kmj-mail-metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 @media (max-width: 700px) {

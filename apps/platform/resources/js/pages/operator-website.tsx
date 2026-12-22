@@ -46,8 +46,10 @@ const sectionLabels: Record<WebsiteSection, string> = {
 };
 
 const card = 'bg-card border-border rounded-xl border p-4 sm:p-5';
-const saveBar =
-    'bg-card/95 border-border sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl border p-3 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.75)] backdrop-blur';
+const saveBarInline =
+    'bg-card/80 border-border flex flex-wrap items-center gap-3 rounded-2xl border p-3 transition-all';
+const saveBarSticky =
+    'bg-card/95 sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-[#c1121f]/50 p-3 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.75)] backdrop-blur transition-all';
 const input =
     'bg-background border-border focus-visible:ring-ring min-h-11 w-full rounded-lg border px-3 py-2 text-sm outline-none focus-visible:ring-2';
 const primary =
@@ -311,7 +313,13 @@ function SiteForm({ settings, ready }: { settings: Settings; ready: boolean }) {
                 </div>
             </section>
             <Errors errors={form.errors} />
-            <div className={saveBar}>
+            <div
+                className={
+                    form.isDirty || form.processing || form.recentlySuccessful
+                        ? saveBarSticky
+                        : saveBarInline
+                }
+            >
                 <button
                     type="submit"
                     className={primary}
@@ -572,7 +580,13 @@ function TeamForm({ team, ready }: { team: Team; ready: boolean }) {
                 </p>
             )}
             <Errors errors={form.errors} />
-            <div className={saveBar}>
+            <div
+                className={
+                    form.isDirty || form.processing || form.recentlySuccessful
+                        ? saveBarSticky
+                        : saveBarInline
+                }
+            >
                 <button
                     type="button"
                     className={quiet}
