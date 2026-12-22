@@ -59,6 +59,8 @@ final class KslpProductOnboardingService
         $productId = self::productIdForSlug((string) $product->getAttribute('slug'));
 
         return DB::transaction(function () use ($product, $productId): array {
+            // Serialize repeated onboarding without replacing existing policy or key.
+            $product = Product::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail();
             $keyCreated = false;
             $activeKid = null;
 
@@ -89,8 +91,15 @@ final class KslpProductOnboardingService
                     ->where('status', 'active')
                     ->exists();
                 if (! $hasPolicy) {
+                    $code = strtolower(str_replace('_', '-', substr($productId, 4))).'.default';
+                    // Codes are globally unique. Never resurrect or silently
+                    // repoint a conflicting policy belonging to another product.
+                    if (EntitlementPolicy::query()->where('code', $code)->exists()) {
+                        throw new DomainException('KSLP_PRODUCT_POLICY_CONFLICT');
+                    }
                     EntitlementPolicy::query()->create([
                         'product_id' => $product->getKey(),
+                        'code' => $code,
                         'capability' => $profile->capability,
                         'status' => 'active',
                     ]);
