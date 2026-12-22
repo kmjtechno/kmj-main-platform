@@ -58,7 +58,24 @@ jobs:
           new = json.loads(raw)
           def without_target(lock):
               return {**lock, 'packages': [p for p in lock['packages'] if p['name'] != 'league/commonmark']}
-          assert without_target(old) == without_target(new), 'Unexpected package or lock metadata change'
+          # Composer may refresh metadata even with one package update.
+          # Reject any unrelated package change in version or source/dist;
+          # print all remaining metadata differences for independent review.
+          for section in ('packages', 'packages-dev'):
+              before = {p['name']: p for p in old[section]}
+              after = {p['name']: p for p in new[section]}
+              assert before.keys() == after.keys(), 'Unexpected addition or removal'
+              for name in sorted(before):
+                  if name == 'league/commonmark':
+                      continue
+                  a, b = before[name], after[name]
+                  assert all(a.get(k) == b.get(k) for k in ('version','source','dist','require','conflict','replace','provide','autoload','type')), 'Unexpected package trust or runtime change: '+name
+                  if a != b:
+                      print('METADATA_CHANGED='+section+':'+name+':'+','.join(sorted(k for k in a.keys() | b.keys() if a.get(k)!=b.get(k))))
+          for k in old.keys() | new.keys():
+              if k not in ('packages','packages-dev') and old.get(k)!=new.get(k):
+                  print('LOCK_METADATA_CHANGED='+k)
+                  assert k in ('_readme','plugin-api-version'), 'Unexpected lock policy metadata change'
           target = [p for p in new['packages'] if p['name'] == 'league/commonmark']
           assert len(target) == 1 and target[0]['version'] == '2.11.1'
           assert target[0]['source']['url'] == 'https://github.com/thephpleague/commonmark.git'
