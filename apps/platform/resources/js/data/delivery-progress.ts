@@ -10,6 +10,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'omnidesk-desktop-link-proof-20261222',
+        title: 'OmniDesk consent and proof-bound desktop link',
+        state: 'active',
+        detail: 'Source adds explicit browser consent, PKCE S256, hashed short-lived single-use grants and original device proof before atomic signed lease issuance. Desktop link stays disabled by default.',
+        evidence:
+            'OmniDeskPrivateApiTest adds consent, PKCE, revoked access, invalid proof and replay cases. Exact CI, client compatibility, secure renewal, independent review and production acceptance pending.',
+    },
+    {
         id: 'omnidesk-owner-kslp-onboarding-20261222',
         title: 'OmniDesk governed owner licensing and onboarding',
         state: 'active',
