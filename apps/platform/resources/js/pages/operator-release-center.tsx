@@ -32,6 +32,17 @@ const readinessLabel: Record<string, string> = {
     unavailable: 'No fresh root receipt',
 };
 
+const readinessRemediation: Record<string, string> = {
+    preflight_ready_only:
+        'Next step: Confirm the owner approval manifest and trigger guarded production activation.',
+    already_live_observed:
+        'No action needed — live production already matches the approved release.',
+    blocked:
+        'Next step: Resolve the failing preflight gate or pending migration before activating.',
+    unavailable:
+        'Next step: Refresh the root supervisor recovery and public receipts before activating.',
+};
+
 type Catalog = {
     status: string;
     contracts: Contract[];
@@ -230,6 +241,18 @@ export default function OperatorReleaseCenter({
                                         }
                                         )
                                     </p>
+                                    {readinessRemediation[
+                                        live[contract.project].readiness_status
+                                    ] ? (
+                                        <p className="text-foreground/90 mt-1">
+                                            {
+                                                readinessRemediation[
+                                                    live[contract.project]
+                                                        .readiness_status
+                                                ]
+                                            }
+                                        </p>
+                                    ) : null}
                                     {contract.project === 'main-platform' &&
                                     migrations ? (
                                         <p

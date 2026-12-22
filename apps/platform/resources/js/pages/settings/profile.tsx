@@ -2,6 +2,7 @@ import { Form, Head, usePage } from '@inertiajs/react';
 /* @chisel-email-verification */
 import { Link } from '@inertiajs/react';
 /* @end-chisel-email-verification */
+import { ShieldCheck } from 'lucide-react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
@@ -31,6 +32,9 @@ export default function Profile(
     /* @end-chisel-email-verification */
 ) {
     const { auth } = usePage<PageProps>().props;
+    const isPlatformOwner = Boolean(
+        (auth.user as { is_platform_owner?: boolean }).is_platform_owner,
+    );
 
     return (
         <>
@@ -135,7 +139,24 @@ export default function Profile(
                 </Form>
             </div>
 
-            <DeleteUser />
+            {isPlatformOwner ? (
+                <section
+                    aria-label="Platform owner account protection"
+                    className="owner-admin-settings mt-6 space-y-2"
+                >
+                    <div className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
+                        <ShieldCheck className="size-4" aria-hidden="true" />
+                        <span>Platform Owner account protected</span>
+                    </div>
+                    <p className="text-muted-foreground text-sm">
+                        Self-service account deletion is disabled for the
+                        Platform Owner to prevent accidental administrative
+                        lockout.
+                    </p>
+                </section>
+            ) : (
+                <DeleteUser />
+            )}
         </>
     );
 }
