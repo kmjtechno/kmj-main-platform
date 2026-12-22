@@ -854,9 +854,9 @@ export default function OperatorKslp({
                         Issue a governed KMJ product license
                     </h2>
                     <p className="text-muted-foreground mt-1 text-xs">
-                        CloudOS accepts an authorized customer or organization ID.
-                        OmniDesk requires an organization UUID with exactly one
-                        eligible existing entitlement. This issues a record,
+                        CloudOS accepts an authorized customer or organization
+                        ID. OmniDesk requires an organization UUID with exactly
+                        one eligible existing entitlement. This issues a record,
                         not a signed device lease or payment confirmation.
                     </p>
                     <label className="mt-4 block text-xs font-semibold">
