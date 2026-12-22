@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'mail-jmap-throttle-20261222',
+        title: 'KMJ Mailbox: native JMAP inbox focus and throttle fix',
+        state: 'active',
+        detail: 'Raises owner JMAP throttle to 30/min, surfaces 429 feedback, formats IST DDMMYYYY timestamps, and hides legacy External Inbox.',
+        evidence: 'PR #1703',
+    },
+    {
         id: 'mail-jmap-throttle-and-ist-timestamps-20261222',
         title: 'KMJ Mailbox: native JMAP inbox focus, throttle tuning, 429 feedback, and IST timestamps',
         state: 'active',
