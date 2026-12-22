@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\Licensing\Kslp\KslpKeyRegistry;
 use App\Services\Licensing\OmniDesk\OmniDeskActivationProof;
 use App\Services\Licensing\OmniDesk\OmniDeskApiAuthorizer;
@@ -21,11 +22,118 @@ use KMJ\MainPlatform\Catalog\Models\Product;
 use KMJ\MainPlatform\Entitlements\Models\Entitlement;
 use KMJ\MainPlatform\Entitlements\Models\EntitlementPolicy;
 use KMJ\MainPlatform\Organizations\Models\Organization;
+use KMJ\MainPlatform\Organizations\Models\OrganizationMembership;
 use Tests\TestCase;
 
 final class OmniDeskPrivateApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_desktop_link_is_disabled_by_default_and_does_not_bind_global_api_authorizer(): void
+    {
+        config(['omnidesk-desktop-link.enabled' => false]);
+        $this->postJson('/api/v1/licensing/omnidesk/desktop-link/prepare', [])
+            ->assertStatus(503)->assertExactJson(['error' => 'SERVER_UNAVAILABLE']);
+        $this->postJson('/api/v1/licensing/omnidesk/desktop-link/redeem', [])
+            ->assertStatus(503)->assertExactJson(['error' => 'SERVER_UNAVAILABLE']);
+        self::assertFalse($this->app->bound(OmniDeskApiAuthorizer::class));
+    }
+
+    public function test_desktop_link_requires_browser_consent_pkce_and_device_proof_then_consumes_once(): void
+    {
+        [$fixture, $secret, $activation, $key] = $this->protectedIssuerFixture();
+        $owner = User::factory()->create();
+        OrganizationMembership::query()->create([
+            'organization_id' => $fixture['organization_id'],
+            'user_id' => $owner->getKey(),
+            'role' => 'owner',
+        ]);
+        DB::table('products')->where('id', $fixture['product_id'])->update(['lifecycle' => 'available']);
+        config(['omnidesk-desktop-link.enabled' => true]);
+        $this->app->forgetInstance(OmniDeskApiAuthorizer::class);
+
+        $verifier = $this->test_url_base64(random_bytes(32));
+        $start = [
+            'callback' => 'http://127.0.0.1:41234/callback',
+            'state' => $this->test_url_base64(random_bytes(32)),
+            'code_challenge' => $this->test_url_base64(hash('sha256', $verifier, true)),
+            'code_challenge_method' => 'S256',
+            'device_fingerprint' => $activation['device_public_key_fingerprint'],
+            'installation_id' => $activation['installation_id'],
+            'device_public_key' => $activation['device_public_key'],
+        ];
+        $browser = '/omnidesk/desktop-link';
+        $api = '/api/v1/licensing/omnidesk/desktop-link';
+        $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->get($browser.'?'.http_build_query(array_replace($start, [
+            'callback' => 'http://127.0.0.1.evil.example:41234/callback',
+        ])))->assertStatus(422);
+        $this->get($browser.'?'.http_build_query($start))->assertOk();
+        $this->assertDatabaseCount('omnidesk_desktop_link_grants', 0);
+        $pending = session('omnidesk_desktop_link_consent');
+        $this->post($browser, ['consent' => $pending['consent']])->assertStatus(303);
+        $location = $this->post($browser, ['consent' => $pending['consent']]);
+        $location->assertStatus(403);
+
+        // Exercise a fresh consent; previously issued codes cannot be
+        // reconstructed from the stored SHA-256 digest.
+        $start['state'] = $this->test_url_base64(random_bytes(32));
+        $this->get($browser.'?'.http_build_query($start))->assertOk();
+        $response = $this->post($browser, ['consent' => session('omnidesk_desktop_link_consent.consent')]);
+        $response->assertStatus(303);
+        $redirect = (string) $response->headers->get('Location');
+        self::assertStringStartsWith($start['callback'].'?', $redirect);
+        parse_str((string) parse_url($redirect, PHP_URL_QUERY), $query);
+        self::assertSame(['code', 'state'], array_keys($query));
+        self::assertSame($start['state'], $query['state']);
+        $this->assertDatabaseHas('omnidesk_desktop_link_grants', [
+            'code_sha256' => hash('sha256', $query['code']),
+            'consumed_at' => null,
+        ]);
+        $exchange = [
+            'code' => $query['code'],
+            'code_verifier' => $verifier,
+            'device_fingerprint' => $start['device_fingerprint'],
+            'installation_id' => $start['installation_id'],
+            'device_public_key' => $start['device_public_key'],
+        ];
+
+        $this->postJson($api.'/prepare', array_replace($exchange, ['code_verifier' => $this->test_url_base64(random_bytes(32))]))
+            ->assertStatus(403);
+        $this->postJson($api.'/prepare', array_replace($exchange, ['installation_id' => 'different-device']))
+            ->assertStatus(403);
+        $this->postJson($api.'/prepare', $exchange)->assertOk()
+            ->assertExactJson(['license_or_entitlement_reference' => $fixture['license_id']]);
+        $this->postJson($api.'/redeem', $exchange, ['Idempotency-Key' => $key])->assertStatus(422);
+
+        $forged = array_replace($activation, ['device_signature' => $this->test_url_base64(random_bytes(64))]);
+        $this->postJson($api.'/redeem', $exchange + ['activation_request' => $forged], ['Idempotency-Key' => $key])
+            ->assertStatus(403);
+        $this->assertDatabaseCount('kslp_activations', 0);
+        $this->assertDatabaseHas('omnidesk_desktop_link_grants', ['code_sha256' => hash('sha256', $query['code']), 'consumed_at' => null]);
+
+        DB::table('products')->where('id', $fixture['product_id'])->update(['licensing_enabled' => false]);
+        $this->postJson($api.'/prepare', $exchange)->assertStatus(403);
+        DB::table('products')->where('id', $fixture['product_id'])->update(['licensing_enabled' => true]);
+        OrganizationMembership::query()->where('user_id', $owner->getKey())->update(['role' => 'member']);
+        // The combined browser/API rate budget is exhausted by the earlier
+        // negative requests. Verify the throttle and advance the test clock,
+        // not the production limit, before checking the revoked membership.
+        $this->postJson($api.'/prepare', $exchange)->assertStatus(429);
+        $this->travel(61)->seconds();
+        $this->postJson($api.'/prepare', $exchange)->assertStatus(403);
+        OrganizationMembership::query()->where('user_id', $owner->getKey())->update(['role' => 'owner']);
+
+        $signed = $this->postJson($api.'/redeem', $exchange + ['activation_request' => $activation], ['Idempotency-Key' => $key]);
+        $signed->assertOk()->assertJsonStructure(['activation_id', 'signed_entitlement', 'lease_expires_at', 'server_time', 'key_set_version']);
+        $claims = $this->decodeProtectedToken($signed->json('signed_entitlement'));
+        self::assertSame($fixture['organization_id'], $claims['organization_id']);
+        self::assertSame($activation['device_public_key_fingerprint'], $claims['device_public_key_fingerprint']);
+        $this->assertDatabaseCount('kslp_activations', 1);
+        $this->postJson($api.'/prepare', $exchange)->assertStatus(403);
+        $this->postJson($api.'/redeem', $exchange + ['activation_request' => $activation], ['Idempotency-Key' => $key])->assertStatus(403);
+        $this->assertDatabaseCount('kslp_activations', 1);
+    }
 
     public function test_private_status_fails_closed_when_authorizer_is_not_bound(): void
     {

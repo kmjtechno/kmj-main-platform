@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             __DIR__.'/../routes/kristi-mobile.php',
             __DIR__.'/../routes/operator-directory.php',
             __DIR__.'/../routes/omnidesk-admin.php',
+            __DIR__.'/../routes/omnidesk-desktop-link.php',
             __DIR__.'/../routes/model-fabric.php',
             __DIR__.'/../routes/kslp-public.php',
             __DIR__.'/../routes/codebridge-oauth.php',
