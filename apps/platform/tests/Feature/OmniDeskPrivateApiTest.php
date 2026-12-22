@@ -116,6 +116,11 @@ final class OmniDeskPrivateApiTest extends TestCase
         $this->postJson($api.'/prepare', $exchange)->assertStatus(403);
         DB::table('products')->where('id', $fixture['product_id'])->update(['licensing_enabled' => true]);
         OrganizationMembership::query()->where('user_id', $owner->getKey())->update(['role' => 'member']);
+        // The combined browser/API rate budget is exhausted by the earlier
+        // negative requests. Verify the throttle and advance the test clock,
+        // not the production limit, before checking the revoked membership.
+        $this->postJson($api.'/prepare', $exchange)->assertStatus(429);
+        $this->travel(61)->seconds();
         $this->postJson($api.'/prepare', $exchange)->assertStatus(403);
         OrganizationMembership::query()->where('user_id', $owner->getKey())->update(['role' => 'owner']);
 
