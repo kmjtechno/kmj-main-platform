@@ -9,6 +9,25 @@ type Props = {
     reportAt?: string | null;
 };
 
+/** Parse locked India display date DDMMYYYY into canonical API Y-m-d, rejecting invalid calendar dates. */
+function parseDdmmyyyyToIso(value: string): string | null {
+    const match = /^([0-9]{2})([0-9]{2})([0-9]{4})$/.exec(value.trim());
+    if (!match) return null;
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const candidate = new Date(Date.UTC(year, month - 1, day));
+    if (
+        candidate.getUTCFullYear() !== year ||
+        candidate.getUTCMonth() !== month - 1 ||
+        candidate.getUTCDate() !== day
+    ) {
+        return null;
+    }
+    return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
 export default function SandboxSettlementEvidence({
     provider,
     credentialsReady,
@@ -24,15 +43,17 @@ export default function SandboxSettlementEvidence({
     const amountMinor = /^[0-9]{1,7}(?:\.[0-9]{1,2})?$/.test(amount)
         ? Math.round(Number(amount) * 100)
         : 0;
+    const isoSettlementDate = parseDdmmyyyyToIso(date);
     const canVerify =
         !busy &&
         credentialsReady &&
         amountMinor >= 100 &&
-        amountMinor <= 100000000;
+        amountMinor <= 100000000 &&
+        isoSettlementDate !== null;
 
     async function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!canVerify) return;
+        if (!canVerify || !isoSettlementDate) return;
         setBusy(true);
         setMessage('');
         try {
@@ -57,7 +78,7 @@ export default function SandboxSettlementEvidence({
                         order_id: orderId,
                         payment_id: paymentId,
                         amount_minor: amountMinor,
-                        settlement_date: date,
+                        settlement_date: isoSettlementDate,
                     }),
                 },
             );
@@ -75,7 +96,7 @@ export default function SandboxSettlementEvidence({
             router.reload({ only: ['paymentReadiness'] });
         } catch {
             setMessage(
-                'Report not verified. Check the test order, payment, amount and settlement date, or review provider availability.',
+                'Report not verified. Check the test order, payment, amount and settlement date (DDMMYYYY), or review provider availability.',
             );
         } finally {
             setBusy(false);
@@ -157,13 +178,20 @@ export default function SandboxSettlementEvidence({
                         />
                     </label>
                     <label className="grid gap-2 text-sm">
-                        Settlement date (IST)
+                        Settlement date (DDMMYYYY, IST)
                         <input
                             className={inputClass}
-                            type="date"
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="DDMMYYYY"
+                            pattern="[0-9]{8}"
+                            maxLength={8}
                             value={date}
-                            onChange={(event) => setDate(event.target.value)}
+                            onChange={(event) =>
+                                setDate(event.target.value.replace(/\D/g, ''))
+                            }
                             required
+                            autoComplete="off"
                         />
                     </label>
                 </fieldset>
