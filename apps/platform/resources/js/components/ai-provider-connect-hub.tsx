@@ -142,6 +142,7 @@ export default function AiProviderConnectHub({
     const [kiloPublic, setKiloPublic] = useState(false);
     const [hordeTerms, setHordeTerms] = useState(false);
     const [query, setQuery] = useState('');
+    const [eligibleOnly, setEligibleOnly] = useState(false);
     const [hideConnected, setHideConnected] = useState(false);
     const [choice, setChoice] = useState('');
     const [method, setMethod] = useState<'all' | 'oauth' | 'keyless' | 'key'>(
@@ -166,7 +167,8 @@ export default function AiProviderConnectHub({
         const visible = presets.filter(
             (preset) =>
                 preset.key === choice ||
-                ((method === 'all' || methodOf(preset.key) === method) &&
+                ((!eligibleOnly || preset.free_tier !== 'none') &&
+                    (method === 'all' || methodOf(preset.key) === method) &&
                     (!hideConnected || !connected.has(preset.key)) &&
                     (preset.label + ' ' + preset.key)
                         .toLowerCase()
@@ -223,6 +225,47 @@ export default function AiProviderConnectHub({
                         </button>
                     ))}
                 </div>
+                <div
+                    className="mt-4 flex flex-wrap gap-2"
+                    aria-label="Quick provider choices"
+                >
+                    {visible
+                        .filter((provider) =>
+                            [
+                                'openrouter',
+                                'kilo-free',
+                                'groq',
+                                'gemini',
+                            ].includes(provider.key),
+                        )
+                        .map((provider) => (
+                            <button
+                                key={provider.key}
+                                type="button"
+                                aria-pressed={choice === provider.key}
+                                className="rounded-xl border px-3 py-2 text-sm font-semibold aria-pressed:ring-2"
+                                onClick={() => setChoice(provider.key)}
+                            >
+                                {provider.label} ·{' '}
+                                {methodOf(provider.key) === 'keyless'
+                                    ? 'Public chat'
+                                    : methodOf(provider.key) === 'oauth'
+                                      ? 'Sign in'
+                                      : 'Key'}
+                            </button>
+                        ))}
+                </div>
+                <label className="mt-3 flex items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        checked={eligibleOnly}
+                        onChange={(event) => {
+                            setEligibleOnly(event.target.checked);
+                            setChoice('');
+                        }}
+                    />
+                    Hide discovery-only providers
+                </label>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                     <label className="text-sm font-semibold">
                         Search provider directory
@@ -230,7 +273,10 @@ export default function AiProviderConnectHub({
                             placeholder="Search providers…"
                             className="mt-1 w-full rounded-xl border px-3 py-2"
                             value={query}
-                            onChange={(event) => setQuery(event.target.value)}
+                            onChange={(event) => {
+                                setQuery(event.target.value);
+                                setChoice('');
+                            }}
                         />
                     </label>
                     <label className="text-sm font-semibold">
@@ -244,6 +290,9 @@ export default function AiProviderConnectHub({
                             {visible.map((preset) => (
                                 <option key={preset.key} value={preset.key}>
                                     {preset.label}
+                                    {preset.free_tier === 'none'
+                                        ? ' · Discovery only'
+                                        : ''}
                                     {keylessKeys.has(preset.key)
                                         ? ' · No key required'
                                         : oauthKeys.has(preset.key)
@@ -260,9 +309,10 @@ export default function AiProviderConnectHub({
                         <input
                             type="checkbox"
                             checked={hideConnected}
-                            onChange={(event) =>
-                                setHideConnected(event.target.checked)
-                            }
+                            onChange={(event) => {
+                                setHideConnected(event.target.checked);
+                                setChoice('');
+                            }}
                         />
                         Hide connected providers
                     </label>
