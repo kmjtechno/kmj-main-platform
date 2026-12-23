@@ -4,6 +4,7 @@ import CatalogMedia, {
     catalogImage,
     ConnectionExample,
 } from '@/components/products/catalog-media';
+import { OmniAvailability, OmniTour } from '@/components/products/omni-tour';
 import PublicSeo from '@/components/public-seo';
 import ProductShare from '@/components/public/product-share';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
@@ -182,6 +183,7 @@ export default function ProductShow({
               ? CalibrationDemo
               : null;
     const onSale = product.purchase_enabled;
+    const omniPreview = product.slug === 'kmj-omnidesk' && !onSale;
     const softwareType = onSale
         ? ['SoftwareApplication', 'Product']
         : 'SoftwareApplication';
@@ -454,7 +456,11 @@ export default function ProductShow({
                                 </div>
 
                                 <div className="min-w-0">
-                                    <ProductArtwork product={product} />
+                                    {omniPreview ? (
+                                        <OmniTour />
+                                    ) : (
+                                        <ProductArtwork product={product} />
+                                    )}
                                     {product.use_case && (
                                         <aside className="mt-4 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.07] to-transparent p-5 sm:p-6">
                                             <h2 className="flex items-center gap-3 text-sm font-bold text-white">
@@ -474,6 +480,7 @@ export default function ProductShow({
                         </div>
                     </section>
 
+                    {omniPreview && <OmniAvailability contact={enquiryUrl} />}
                     {guide && (
                         <section
                             aria-labelledby="guide-heading"
