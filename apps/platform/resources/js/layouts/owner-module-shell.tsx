@@ -328,7 +328,7 @@ export default function OwnerModuleShell({
         activeHash === '#commercial-orders' ||
         activeHash.startsWith('#commercial-orders-');
     function current(href: string) {
-        if (url === '/operator/codebridge/owner-plan')
+        if (url.startsWith('/operator/codebridge/'))
             return (
                 href === '/services/kmj-codebridge#codebridge-device-control'
             );
