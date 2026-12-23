@@ -89,11 +89,22 @@ function Pager({ data }: { data: Paginated<unknown> }) {
     );
 }
 
-export default function OperatorDirectory({
-    users,
-    organizations,
-    filters,
-}: Props) {
+export default function OperatorDirectory(props: Props) {
+    // Inertia preserves this page during searches and pagination. Scope the
+    // selection to a single result set, including changes to owner protection.
+    const { users, organizations, filters } = props;
+    const resultKey = JSON.stringify([
+        filters.users_q,
+        filters.users_status,
+        filters.orgs_q,
+        users.current_page,
+        organizations.current_page,
+        users.data.map((user) => [user.id, user.is_platform_owner]),
+    ]);
+    return <DirectoryResults key={resultKey} {...props} />;
+}
+
+function DirectoryResults({ users, organizations, filters }: Props) {
     const [usersQuery, setUsersQuery] = useState(filters.users_q);
     const [usersStatus, setUsersStatus] = useState(
         filters.users_status ?? 'all',

@@ -138,3 +138,37 @@ void test('payment views preserve guided setup and isolate evidence', () => {
     ])
         assert.ok(source.includes("'" + anchor + "'"));
 });
+
+void test('preserved directory navigation scopes bulk selection to the current results', () => {
+    const page = read('../resources/js/pages/operator-directory.tsx');
+    const scope = page.slice(
+        page.indexOf('const resultKey ='),
+        page.indexOf('function DirectoryResults'),
+    );
+    for (const field of [
+        'filters.users_q',
+        'filters.users_status',
+        'filters.orgs_q',
+        'users.current_page',
+        'organizations.current_page',
+        'user.id',
+        'user.is_platform_owner',
+    ])
+        assert.ok(scope.includes(field), field);
+    assert.match(scope, /<DirectoryResults key=\{resultKey\}/);
+    assert.ok(
+        page.indexOf('const [selectedIds, setSelectedIds]') >
+            page.indexOf('function DirectoryResults'),
+    );
+    assert.match(page, /const ids = \[\.\.\.selectedVisibleIds\]/);
+});
+
+void test('catalog filters hide keyed editors without discarding unsaved forms', () => {
+    const manager = read(
+        '../resources/js/components/operator-product-manager.tsx',
+    );
+    assert.ok(manager.includes('orderedProducts.map((product)'));
+    assert.ok(manager.includes('key={product.id}'));
+    assert.ok(manager.includes('hidden={!shown.has(product)}'));
+    assert.ok(!manager.includes('shown.map((product)'));
+});
