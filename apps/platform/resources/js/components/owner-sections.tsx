@@ -29,7 +29,11 @@ export function useOwnerSection() {
         };
     }, []);
     useEffect(() => {
-        if (fragment.startsWith('commercial-orders-'))
+        if (
+            /^(commercial-orders-|gateway-|webhook-setup$|payment-live-requirements$|sandbox-settlement-evidence$|product-revenue-readiness$)/.test(
+                fragment,
+            )
+        )
             document
                 .getElementById(fragment)
                 ?.scrollIntoView({ block: 'center' });

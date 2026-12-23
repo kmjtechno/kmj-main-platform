@@ -1057,3 +1057,37 @@
     color: #b8c8df;
     overflow-wrap: anywhere;
 }
+#command-center[data-settings-open] > div:first-child {
+    background:
+        linear-gradient(90deg, #060c18 0%, #060c18e6 36%, #060c1805 75%),
+        url('/assets/owner-settings.webp') right center / auto 100% no-repeat,
+        #060c18;
+    border: 1px solid #354257;
+    border-radius: 14px;
+    min-height: 184px;
+    padding: 24px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+#command-center[data-settings-open] > div:first-child > div {
+    max-width: 54%;
+}
+#command-center[data-settings-open] > div:first-child p {
+    color: #c1cfe2;
+}
+#command-center[data-settings-open] > div:first-child a {
+    background: #121f32;
+}
+@media (max-width: 760px) {
+    #command-center[data-settings-open] > div:first-child {
+        padding: 18px;
+        background:
+            linear-gradient(90deg, #060c18f5, #060c18c9),
+            url('/assets/owner-settings.webp') right center / cover no-repeat;
+        overflow-wrap: anywhere;
+    }
+    #command-center[data-settings-open] > div:first-child > div {
+        max-width: 100%;
+    }
+}

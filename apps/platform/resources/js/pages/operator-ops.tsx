@@ -596,7 +596,7 @@ export default function OperatorOps({
                     </div>
                 </section>
                 <OwnerSections
-                    label="Operations views"
+                    label="System views"
                     items={operations}
                     active={active}
                 />

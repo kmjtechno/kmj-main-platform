@@ -654,6 +654,7 @@ export default function Operator({
                             className="bg-card rounded-2xl border p-4 sm:p-6"
                             aria-label="Owner task-first Command Center"
                             id="command-center"
+                            data-settings-open={settingsOpen || undefined}
                         >
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -668,9 +669,11 @@ export default function Operator({
                                               : 'Command Center'}
                                     </h1>
                                     <p className="text-muted-foreground mt-2 max-w-2xl text-sm">
-                                        Manage owner workspaces, review real
-                                        catalog and order evidence, and open
-                                        governed tools.
+                                        {settingsOpen
+                                            ? 'Choose a workspace to manage your business, access, services or infrastructure.'
+                                            : ordersOpen
+                                              ? 'Review payment evidence and fulfillment for each order.'
+                                              : 'Open a workspace or review catalog and access issues.'}
                                     </p>
                                 </div>
                                 <Link

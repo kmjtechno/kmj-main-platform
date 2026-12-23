@@ -47,7 +47,7 @@ try {
             { waitUntil: 'networkidle' },
         );
         await page
-            .getByRole('navigation', { name: 'Operations views' })
+            .getByRole('navigation', { name: 'System views' })
             .getByRole('link', { name: 'Release controls' })
             .click();
         const report = page.locator(
@@ -1507,7 +1507,7 @@ try {
             }
             if (name === 'owner-ops') {
                 const views = page.getByRole('navigation', {
-                    name: 'Operations views',
+                    name: 'System views',
                 });
                 for (const link of await views.getByRole('link').all()) {
                     await link.click();
@@ -1518,7 +1518,7 @@ try {
                             .locator('.owner-section:visible')
                             .count()) !== 1
                     )
-                        errors.push('Operations views must be isolated');
+                        errors.push('System views must be isolated');
                 }
                 await views
                     .getByRole('link', { name: 'System health' })
