@@ -414,8 +414,7 @@ export default function JmapOwnerInbox({
                     >
                         <RefreshCw
                             className={
-                                'size-3.5 ' +
-                                (activeBusy ? 'animate-spin' : '')
+                                'size-3.5 ' + (activeBusy ? 'animate-spin' : '')
                             }
                             aria-hidden="true"
                         />
