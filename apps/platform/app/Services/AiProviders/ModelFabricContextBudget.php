@@ -47,6 +47,7 @@ final class ModelFabricContextBudget
         if (! is_string($encoded)) {
             return null;
         }
+
         // Byte upper-bound plus bounded per-turn/chat-template overhead. This
         // intentionally overestimates many languages rather than truncating.
         return strlen($encoded) + count($messages) * 8 + 512;
