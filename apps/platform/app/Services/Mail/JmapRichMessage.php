@@ -156,7 +156,7 @@ final class JmapRichMessage
             $truncated = $truncated || (($body['isTruncated'] ?? false) === true);
         }
 
-        $html = $rawHtml !== '' ? (new JmapSafeHtmlSanitizer)->sanitize($rawHtml) : null;
+        $html = $rawHtml !== '' ? (new JmapSafeHtmlSanitizer)->sanitize($rawHtml, true) : null;
 
         return [
             'id' => $id,
