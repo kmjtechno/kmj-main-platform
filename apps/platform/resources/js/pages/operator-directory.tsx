@@ -179,7 +179,7 @@ export default function OperatorDirectory({
     return (
         <>
             <Head title="KMJ TECHNO — Customer Accounts & Organizations" />
-            <main className="owner-admin-page kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="owner-admin-page kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <div className="w-full">
                     <OperatorModuleNavigation active="customers" />
                 </div>
@@ -493,7 +493,7 @@ export default function OperatorDirectory({
                         <Pager data={organizations} />
                     </section>
                 </div>
-            </main>
+            </div>
         </>
     );
 }

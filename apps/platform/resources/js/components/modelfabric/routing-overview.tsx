@@ -191,7 +191,7 @@ export default function RoutingOverview({
                 ? 'Catalog matches still need live admission, source consent and a successful worker task.'
                 : 'Use a public sample first. Check Activity for the actual response.';
     return (
-        <main className="mf-home">
+        <div className="mf-home">
             <header>
                 <div>
                     <small>KMJ TECHNO / AI</small>
@@ -404,6 +404,6 @@ export default function RoutingOverview({
                     </button>
                 ))}
             </nav>
-        </main>
+        </div>
     );
 }

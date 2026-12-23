@@ -76,7 +76,7 @@ export default function OperatorPayments({
     return (
         <>
             <Head title="KMJ TECHNO — Payment Gateway Control" />
-            <main className="owner-admin-page kmj-admin-shell kmj-owner-payments flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="owner-admin-page kmj-admin-shell kmj-owner-payments flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <div className="w-full">
                     <OperatorModuleNavigation active="payments" />
                 </div>
@@ -388,7 +388,7 @@ export default function OperatorPayments({
                         licenses.
                     </p>
                 </section>
-            </main>
+            </div>
         </>
     );
 }

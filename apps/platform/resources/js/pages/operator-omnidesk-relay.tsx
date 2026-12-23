@@ -36,7 +36,7 @@ export default function OperatorOmniDeskRelay({
     return (
         <>
             <Head title="OmniDesk Relay Settings · Super Admin" />
-            <main className="owner-admin-page kmj-admin-shell mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
+            <div className="owner-admin-page kmj-admin-shell mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
                 <OperatorModuleNavigation active="omnidesk" />
                 <section className="bg-card rounded-2xl border p-6">
                     <div className="flex items-center gap-3">
@@ -240,7 +240,7 @@ export default function OperatorOmniDeskRelay({
                         Hub
                     </Link>
                 </section>
-            </main>
+            </div>
         </>
     );
 }

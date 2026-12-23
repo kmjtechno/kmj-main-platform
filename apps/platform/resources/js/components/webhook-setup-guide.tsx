@@ -29,7 +29,7 @@ function CopyButton({
     return (
         <button
             type="button"
-            className="border-border inline-flex min-h-9 items-center gap-1 rounded-lg border px-2"
+            className="border-border inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border px-2"
             onClick={() => copy(text)}
         >
             <Copy className="h-3 w-3" />
@@ -195,7 +195,7 @@ export default function WebhookSetupGuide({
                         <span className="mt-2 block">
                             Then Add New Webhook and fill:
                         </span>
-                        <dl className="mt-2 grid gap-2">
+                        <dl className="mt-2 grid min-w-0 grid-cols-1 gap-2">
                             <div>
                                 <dt className="text-foreground">Webhook URL</dt>
                                 <dd className="mt-1 flex items-center gap-2">
@@ -268,7 +268,7 @@ export default function WebhookSetupGuide({
                         >
                             Open Cashfree Webhooks (Test)
                         </a>
-                        <dl className="mt-2 grid gap-2">
+                        <dl className="mt-2 grid min-w-0 grid-cols-1 gap-2">
                             <div>
                                 <dt className="text-foreground">
                                     Endpoint URL
