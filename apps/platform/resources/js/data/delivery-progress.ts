@@ -3133,6 +3133,13 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         evidence:
             'PR #1691: PopularPaymentGatewayCatalog, PopularPaymentGatewayCatalogTest, PaymentGatewayQuickSetupCard and check-popular-payment-gateways.test.mjs; sandbox-only fail-closed guard preserved',
     },
+    {
+        id: 'native-mail-rich-html-reader-20261223',
+        title: 'Mail: native JMAP safe HTML reader and reading pane',
+        state: 'active',
+        detail: 'Server-sanitized HTML email reader with sandboxed iframe.',
+        evidence: 'JmapSafeHtmlSanitizer, JmapRichMessage, and unit tests.',
+    },
 ];
 
 export const verifiedDeliveryMilestones = deliveryMilestones.filter(

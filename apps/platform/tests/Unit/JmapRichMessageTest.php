@@ -47,7 +47,7 @@ final class JmapRichMessageTest extends TestCase
                         '2' => ['value' => '<h2>Welcome</h2><script>bad()</script><p>Rich body</p>', 'isTruncated' => false, 'isEncodingProblem' => false],
                     ],
                 ],
-            ]], 'rich-preview'],
+            ]], 'plain-preview'],
         ]];
 
         $result = (new JmapRichMessage)->parse($session, 'e1', 'inbox1', $response);

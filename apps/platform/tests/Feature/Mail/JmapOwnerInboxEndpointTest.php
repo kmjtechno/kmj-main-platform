@@ -235,7 +235,7 @@ final class JmapOwnerInboxEndpointTest extends TestCase
         self::assertSame('a1', $query['methodCalls'][0][1]['accountId']);
         $get = json_decode((string) $history[3]['request']->getBody(), true, 32, JSON_THROW_ON_ERROR);
         self::assertContains('keywords', $get['methodCalls'][0][1]['properties']);
-        self::assertFalse($get['methodCalls'][0][1]['fetchHTMLBodyValues']);
+        self::assertTrue($get['methodCalls'][0][1]['fetchHTMLBodyValues']);
     }
 
     public function test_native_starred_preview_rejects_removed_flag(): void

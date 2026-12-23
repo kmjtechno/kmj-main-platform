@@ -33,7 +33,7 @@ final class JmapRichMessage
                     'fetchHTMLBodyValues' => true,
                     'fetchAllBodyValues' => false,
                     'maxBodyValueBytes' => self::MAX_HTML_BYTES,
-                ], 'rich-preview'],
+                ], 'plain-preview'],
             ],
         ];
     }
@@ -59,7 +59,7 @@ final class JmapRichMessage
         }
         $call = $calls[0];
         if (! is_array($call) || ! array_is_list($call) || count($call) !== 3
-            || $call[0] !== 'Email/get' || $call[2] !== 'rich-preview' || ! is_array($call[1])) {
+            || $call[0] !== 'Email/get' || $call[2] !== 'plain-preview' || ! is_array($call[1])) {
             throw new UnexpectedValueException('Invalid native message preview.');
         }
         $data = $call[1];
