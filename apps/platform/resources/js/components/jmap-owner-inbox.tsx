@@ -317,9 +317,8 @@ export default function JmapOwnerInbox({
                         }
                     >
                         {visibleMessages.map((message, index) => {
-                            const originalIndex = activePage.messages.indexOf(
-                                message,
-                            );
+                            const originalIndex =
+                                activePage.messages.indexOf(message);
                             const isSelected = selectedId === message.id;
                             return (
                                 <li

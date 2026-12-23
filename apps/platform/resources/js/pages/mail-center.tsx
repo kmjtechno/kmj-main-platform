@@ -1,6 +1,7 @@
 import { INDIA_DISPLAY_LOCALE } from '@/lib/india-region.mjs';
 import { Head, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox, {
+    type NativeFolderStats,
     type NativePreview,
 } from '@/components/jmap-owner-inbox';
 import MailAiCopilot from '@/components/mail-ai-copilot';
@@ -196,6 +197,11 @@ export default function MailCenter({
     const [mailTab, setMailTab] = useState<
         'primary' | 'team' | 'updates' | 'system'
     >('primary');
+    const nativeOnlyMode =
+        audience === 'owner' && Boolean(jmapOwnerInboxEnabled);
+    const [nativeStats, setNativeStats] = useState<NativeFolderStats | null>(
+        null,
+    );
     const [composerMinimized, setComposerMinimized] = useState(false);
     const [composerFocused, setComposerFocused] = useState(false);
     const [composePreview, setComposePreview] = useState<{
@@ -741,9 +747,10 @@ export default function MailCenter({
                             <div>
                                 <small>Unread</small>
                                 <strong>
-                                    {mailMetrics.unread.toLocaleString(
-                                        INDIA_DISPLAY_LOCALE,
-                                    )}
+                                    {(nativeOnlyMode && nativeStats
+                                        ? nativeStats.unread
+                                        : mailMetrics.unread
+                                    ).toLocaleString(INDIA_DISPLAY_LOCALE)}
                                 </strong>
                             </div>
                         </div>
@@ -754,9 +761,10 @@ export default function MailCenter({
                             <div>
                                 <small>Total Messages</small>
                                 <strong>
-                                    {mailMetrics.total_messages.toLocaleString(
-                                        INDIA_DISPLAY_LOCALE,
-                                    )}
+                                    {(nativeOnlyMode && nativeStats
+                                        ? nativeStats.total
+                                        : mailMetrics.total_messages
+                                    ).toLocaleString(INDIA_DISPLAY_LOCALE)}
                                 </strong>
                             </div>
                         </div>
@@ -779,21 +787,24 @@ export default function MailCenter({
                                 <em>Authorized directory entries</em>
                             </div>
                         </div>
-                        <div className="kmj-mail-metric">
-                            <span className="kmj-mail-metric-icon">
-                                <Cloud size={22} />
-                            </span>
-                            <div>
-                                <small>Storage Used</small>
-                                <strong title="Approximate stored mail text only">
-                                    {mailMetrics.mail_text_bytes.toLocaleString(
-                                        INDIA_DISPLAY_LOCALE,
-                                    )}{' '}
-                                    B
-                                </strong>
-                                <em>Approx. mail text</em>
+                        {!nativeOnlyMode && (
+                            <div className="kmj-mail-metric">
+                                <span className="kmj-mail-metric-icon">
+                                    <Cloud size={22} />
+                                </span>
+                                <div>
+                                    <small>Storage Used</small>
+                                    <strong title="Approximate stored mail text only">
+                                        {mailMetrics.mail_text_bytes.toLocaleString(
+                                            INDIA_DISPLAY_LOCALE,
+                                        )}{' '}
+                                        B
+                                    </strong>
+                                    <em>Approx. mail text</em>
+                                </div>
                             </div>
-                        </div>
+                        )}
+
                         <div className="kmj-mail-metric">
                             <span className="kmj-mail-metric-icon">
                                 <Send size={22} />
@@ -998,46 +1009,51 @@ export default function MailCenter({
                         </div>
                         {(view === 'mail' || view === 'compose') && (
                             <>
-                                <div
-                                    className="kmj-mail-tabs"
-                                    role="tablist"
-                                    aria-label="On-page message filters"
-                                >
-                                    {(
-                                        [
-                                            ['primary', 'Primary'],
-                                            ['team', 'Team'],
-                                            ['updates', 'Updates'],
-                                            ['system', 'System'],
-                                        ] as const
-                                    ).map(([tab, label]) => (
+                                {!nativeOnlyMode && (
+                                    <div
+                                        className="kmj-mail-tabs"
+                                        role="tablist"
+                                        aria-label="On-page message filters"
+                                    >
+                                        {(
+                                            [
+                                                ['primary', 'Primary'],
+                                                ['team', 'Team'],
+                                                ['updates', 'Updates'],
+                                                ['system', 'System'],
+                                            ] as const
+                                        ).map(([tab, label]) => (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                key={tab}
+                                                aria-selected={mailTab === tab}
+                                                onClick={() => {
+                                                    setMailTab(tab);
+                                                    setSelectedIds([]);
+                                                }}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
                                         <button
                                             type="button"
-                                            role="tab"
-                                            key={tab}
-                                            aria-selected={mailTab === tab}
-                                            onClick={() => {
-                                                setMailTab(tab);
-                                                setSelectedIds([]);
-                                            }}
+                                            title="Clear filter"
+                                            aria-label="Show all messages on this page"
+                                            onClick={() =>
+                                                setMailTab('primary')
+                                            }
                                         >
-                                            {label}
+                                            <SlidersHorizontal className="size-4" />
                                         </button>
-                                    ))}
-                                    <button
-                                        type="button"
-                                        title="Clear filter"
-                                        aria-label="Show all messages on this page"
-                                        onClick={() => setMailTab('primary')}
-                                    >
-                                        <SlidersHorizontal className="size-4" />
-                                    </button>
-                                </div>
+                                    </div>
+                                )}
                                 <form
                                     className="mt-3 flex gap-2"
                                     onSubmit={(e) => {
                                         e.preventDefault();
-                                        navigate(folder, undefined, search);
+                                        if (!nativeOnlyMode)
+                                            navigate(folder, undefined, search);
                                     }}
                                 >
                                     <label className="relative min-w-0 flex-1">
@@ -1095,148 +1111,172 @@ export default function MailCenter({
                                         </button>
                                     </div>
                                 )}
-                                <div className="kmj-mail-toolbar bg-background/30 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2">
-                                    <label className="flex items-center gap-2 text-xs font-semibold">
-                                        <input
-                                            type="checkbox"
-                                            aria-label="Select all visible messages"
-                                            checked={allPageSelected}
-                                            onChange={() =>
-                                                setSelectedIds(
-                                                    allPageSelected
-                                                        ? []
-                                                        : visibleItems.map(
-                                                              (item) => item.id,
-                                                          ),
-                                                )
-                                            }
-                                            disabled={visibleItems.length === 0}
-                                            className="size-4 accent-red-500"
-                                        />
-                                        Select page
-                                    </label>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-muted-foreground text-xs">
-                                            {mailTab === 'primary'
-                                                ? mailbox.total + ' total'
-                                                : visibleItems.length +
-                                                  ' on this page'}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                navigate(
-                                                    folder,
-                                                    undefined,
-                                                    q,
-                                                    mailbox.page,
-                                                )
-                                            }
-                                            className="flex min-h-9 items-center gap-1 rounded-lg border px-2 text-xs font-semibold"
-                                            aria-label="Refresh mail list"
-                                        >
-                                            <RefreshCw className="size-3.5" />
-                                            Refresh
-                                        </button>
-                                    </div>
-                                </div>
-                                {selectedIds.length > 0 && (
-                                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-2">
-                                        <span className="text-xs font-bold text-red-500">
-                                            {selectedIds.length} selected
-                                        </span>
-                                        {(folder === 'inbox' ||
-                                            folder === 'archive') && (
-                                            <>
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        manageMessages('read')
-                                                    }
-                                                    className="rounded-lg border px-2 py-2 text-xs"
-                                                >
-                                                    Mark read
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        manageMessages('unread')
-                                                    }
-                                                    className="rounded-lg border px-2 py-2 text-xs"
-                                                >
-                                                    Mark unread
-                                                </button>
-                                            </>
-                                        )}
-                                        {folder === 'inbox' && (
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    manageMessages('archive')
-                                                }
-                                                className="rounded-lg border px-2 py-2 text-xs"
-                                            >
-                                                Archive
-                                            </button>
-                                        )}
-                                        {folder === 'archive' && (
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    manageMessages('unarchive')
-                                                }
-                                                className="rounded-lg border px-2 py-2 text-xs"
-                                            >
-                                                To inbox
-                                            </button>
-                                        )}
-                                        {folder !== 'trash' &&
-                                            folder !== 'drafts' && (
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        manageMessages(
-                                                            folder === 'starred'
-                                                                ? 'unstar'
-                                                                : 'star',
+                                {!nativeOnlyMode && (
+                                    <>
+                                        <div className="kmj-mail-toolbar bg-background/30 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-2">
+                                            <label className="flex items-center gap-2 text-xs font-semibold">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label="Select all visible messages"
+                                                    checked={allPageSelected}
+                                                    onChange={() =>
+                                                        setSelectedIds(
+                                                            allPageSelected
+                                                                ? []
+                                                                : visibleItems.map(
+                                                                      (item) =>
+                                                                          item.id,
+                                                                  ),
                                                         )
                                                     }
-                                                    className="rounded-lg border px-2 py-2 text-xs"
+                                                    disabled={
+                                                        visibleItems.length ===
+                                                        0
+                                                    }
+                                                    className="size-4 accent-red-500"
+                                                />
+                                                Select page
+                                            </label>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-muted-foreground text-xs">
+                                                    {mailTab === 'primary'
+                                                        ? mailbox.total +
+                                                          ' total'
+                                                        : visibleItems.length +
+                                                          ' on this page'}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        navigate(
+                                                            folder,
+                                                            undefined,
+                                                            q,
+                                                            mailbox.page,
+                                                        )
+                                                    }
+                                                    className="flex min-h-9 items-center gap-1 rounded-lg border px-2 text-xs font-semibold"
+                                                    aria-label="Refresh mail list"
                                                 >
-                                                    {folder === 'starred'
-                                                        ? 'Unstar'
-                                                        : 'Star'}
+                                                    <RefreshCw className="size-3.5" />
+                                                    Refresh
                                                 </button>
-                                            )}
-                                        {folder === 'trash' ? (
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    manageMessages('restore')
-                                                }
-                                                className="rounded-lg border px-2 py-2 text-xs"
-                                            >
-                                                Restore
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() =>
-                                                    manageMessages('trash')
-                                                }
-                                                className="rounded-lg border px-2 py-2 text-xs"
-                                            >
-                                                Move to Trash
-                                            </button>
+                                            </div>
+                                        </div>
+                                        {selectedIds.length > 0 && (
+                                            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-2">
+                                                <span className="text-xs font-bold text-red-500">
+                                                    {selectedIds.length}{' '}
+                                                    selected
+                                                </span>
+                                                {(folder === 'inbox' ||
+                                                    folder === 'archive') && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                manageMessages(
+                                                                    'read',
+                                                                )
+                                                            }
+                                                            className="rounded-lg border px-2 py-2 text-xs"
+                                                        >
+                                                            Mark read
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                manageMessages(
+                                                                    'unread',
+                                                                )
+                                                            }
+                                                            className="rounded-lg border px-2 py-2 text-xs"
+                                                        >
+                                                            Mark unread
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {folder === 'inbox' && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            manageMessages(
+                                                                'archive',
+                                                            )
+                                                        }
+                                                        className="rounded-lg border px-2 py-2 text-xs"
+                                                    >
+                                                        Archive
+                                                    </button>
+                                                )}
+                                                {folder === 'archive' && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            manageMessages(
+                                                                'unarchive',
+                                                            )
+                                                        }
+                                                        className="rounded-lg border px-2 py-2 text-xs"
+                                                    >
+                                                        To inbox
+                                                    </button>
+                                                )}
+                                                {folder !== 'trash' &&
+                                                    folder !== 'drafts' && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                manageMessages(
+                                                                    folder ===
+                                                                        'starred'
+                                                                        ? 'unstar'
+                                                                        : 'star',
+                                                                )
+                                                            }
+                                                            className="rounded-lg border px-2 py-2 text-xs"
+                                                        >
+                                                            {folder ===
+                                                            'starred'
+                                                                ? 'Unstar'
+                                                                : 'Star'}
+                                                        </button>
+                                                    )}
+                                                {folder === 'trash' ? (
+                                                    <button
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            manageMessages(
+                                                                'restore',
+                                                            )
+                                                        }
+                                                        className="rounded-lg border px-2 py-2 text-xs"
+                                                    >
+                                                        Restore
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            manageMessages(
+                                                                'trash',
+                                                            )
+                                                        }
+                                                        className="rounded-lg border px-2 py-2 text-xs"
+                                                    >
+                                                        Move to Trash
+                                                    </button>
+                                                )}
+                                            </div>
                                         )}
-                                    </div>
+                                    </>
                                 )}
                                 {isOwner &&
                                     jmapOwnerInboxEnabled &&
@@ -1245,6 +1285,10 @@ export default function MailCenter({
                                             key={`${page.url}:${folder}`}
                                             folder={folder}
                                             onPreview={setNativePreview}
+                                            autoLoad
+                                            primary
+                                            searchQuery={search}
+                                            onStats={setNativeStats}
                                         />
                                     )}
                                 {folder === 'inbox' &&
@@ -1326,206 +1370,233 @@ export default function MailCenter({
                                             )}
                                         </section>
                                     )}
-                                <div className="kmj-mail-message-list mt-3 space-y-1.5">
-                                    {visibleItems.map((item) => (
-                                        <div
-                                            key={item.id}
-                                            className="flex items-start gap-2"
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                aria-label={
-                                                    'Select ' +
-                                                    (item.subject || 'message')
-                                                }
-                                                checked={selectedIds.includes(
-                                                    item.id,
-                                                )}
-                                                onChange={(event) =>
-                                                    setSelectedIds(
-                                                        (previous) =>
-                                                            event.target.checked
-                                                                ? [
-                                                                      ...previous,
-                                                                      item.id,
-                                                                  ]
-                                                                : previous.filter(
-                                                                      (id) =>
-                                                                          id !==
-                                                                          item.id,
-                                                                  ),
-                                                    )
-                                                }
-                                                className="mt-5 size-4 shrink-0 accent-red-500"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    navigate(
-                                                        folder,
-                                                        item.id,
-                                                        q,
-                                                        mailbox.page,
-                                                    )
-                                                }
-                                                aria-current={
-                                                    selected?.id === item.id
-                                                        ? 'true'
-                                                        : undefined
-                                                }
-                                                className={
-                                                    'hover:bg-muted/50 min-w-0 flex-1 rounded-xl border p-4 text-left shadow-sm transition hover:border-red-500/40 focus-visible:outline-2 focus-visible:outline-red-500 ' +
-                                                    (selected?.id === item.id
-                                                        ? 'border-red-500/50 bg-red-500/5'
-                                                        : 'border-border/70 bg-background/35')
-                                                }
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-semibold">
-                                                        <span
-                                                            aria-hidden="true"
-                                                            className="kmj-mail-sender-avatar"
-                                                        >
-                                                            {(
-                                                                item.sender_email ??
-                                                                item.recipient_email ??
-                                                                contactName(
-                                                                    item.sender_user_id,
-                                                                )
+                                {!nativeOnlyMode && (
+                                    <>
+                                        <div className="kmj-mail-message-list mt-3 space-y-1.5">
+                                            {visibleItems.map((item) => (
+                                                <div
+                                                    key={item.id}
+                                                    className="flex items-start gap-2"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={
+                                                            'Select ' +
+                                                            (item.subject ||
+                                                                'message')
+                                                        }
+                                                        checked={selectedIds.includes(
+                                                            item.id,
+                                                        )}
+                                                        onChange={(event) =>
+                                                            setSelectedIds(
+                                                                (previous) =>
+                                                                    event.target
+                                                                        .checked
+                                                                        ? [
+                                                                              ...previous,
+                                                                              item.id,
+                                                                          ]
+                                                                        : previous.filter(
+                                                                              (
+                                                                                  id,
+                                                                              ) =>
+                                                                                  id !==
+                                                                                  item.id,
+                                                                          ),
                                                             )
-                                                                .slice(0, 1)
-                                                                .toUpperCase()}
-                                                        </span>
-                                                        {item.unread && (
-                                                            <span className="size-2 rounded-full bg-red-500" />
-                                                        )}
-                                                        {item.starred && (
-                                                            <Star className="size-3 fill-amber-400 text-amber-400" />
-                                                        )}
-                                                        {item.folder ===
-                                                            'inbox' ||
-                                                        item.folder ===
-                                                            'archive'
-                                                            ? (item.sender_email ??
-                                                              contactName(
-                                                                  item.sender_user_id,
-                                                              ))
-                                                            : (item.recipient_email ??
-                                                              contactName(
-                                                                  item.recipient_user_id,
-                                                              ))}
-                                                    </span>
-                                                    <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
-                                                        {item.at.slice(5, 10)}{' '}
-                                                        {item.at.slice(11, 16)}
-                                                    </span>
-                                                </div>
-                                                {deliveryLabel(
-                                                    item.delivery_state,
-                                                ) && (
-                                                    <span
+                                                        }
+                                                        className="mt-5 size-4 shrink-0 accent-red-500"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            navigate(
+                                                                folder,
+                                                                item.id,
+                                                                q,
+                                                                mailbox.page,
+                                                            )
+                                                        }
+                                                        aria-current={
+                                                            selected?.id ===
+                                                            item.id
+                                                                ? 'true'
+                                                                : undefined
+                                                        }
                                                         className={
-                                                            'mt-2 inline-block rounded-md border px-2 py-1 text-[10px] font-semibold ' +
-                                                            (item.delivery_state ===
-                                                                'failed' ||
-                                                            item.delivery_state ===
-                                                                'blocked'
-                                                                ? 'border-red-500/30 bg-red-500/10 text-red-400'
-                                                                : item.delivery_state ===
-                                                                        'queued' ||
-                                                                    item.delivery_state ===
-                                                                        'submitting'
-                                                                  ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
-                                                                  : 'border-slate-500/25 bg-slate-500/10 text-slate-300')
+                                                            'hover:bg-muted/50 min-w-0 flex-1 rounded-xl border p-4 text-left shadow-sm transition hover:border-red-500/40 focus-visible:outline-2 focus-visible:outline-red-500 ' +
+                                                            (selected?.id ===
+                                                            item.id
+                                                                ? 'border-red-500/50 bg-red-500/5'
+                                                                : 'border-border/70 bg-background/35')
                                                         }
                                                     >
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-semibold">
+                                                                <span
+                                                                    aria-hidden="true"
+                                                                    className="kmj-mail-sender-avatar"
+                                                                >
+                                                                    {(
+                                                                        item.sender_email ??
+                                                                        item.recipient_email ??
+                                                                        contactName(
+                                                                            item.sender_user_id,
+                                                                        )
+                                                                    )
+                                                                        .slice(
+                                                                            0,
+                                                                            1,
+                                                                        )
+                                                                        .toUpperCase()}
+                                                                </span>
+                                                                {item.unread && (
+                                                                    <span className="size-2 rounded-full bg-red-500" />
+                                                                )}
+                                                                {item.starred && (
+                                                                    <Star className="size-3 fill-amber-400 text-amber-400" />
+                                                                )}
+                                                                {item.folder ===
+                                                                    'inbox' ||
+                                                                item.folder ===
+                                                                    'archive'
+                                                                    ? (item.sender_email ??
+                                                                      contactName(
+                                                                          item.sender_user_id,
+                                                                      ))
+                                                                    : (item.recipient_email ??
+                                                                      contactName(
+                                                                          item.recipient_user_id,
+                                                                      ))}
+                                                            </span>
+                                                            <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                                                                {item.at.slice(
+                                                                    5,
+                                                                    10,
+                                                                )}{' '}
+                                                                {item.at.slice(
+                                                                    11,
+                                                                    16,
+                                                                )}
+                                                            </span>
+                                                        </div>
                                                         {deliveryLabel(
                                                             item.delivery_state,
+                                                        ) && (
+                                                            <span
+                                                                className={
+                                                                    'mt-2 inline-block rounded-md border px-2 py-1 text-[10px] font-semibold ' +
+                                                                    (item.delivery_state ===
+                                                                        'failed' ||
+                                                                    item.delivery_state ===
+                                                                        'blocked'
+                                                                        ? 'border-red-500/30 bg-red-500/10 text-red-400'
+                                                                        : item.delivery_state ===
+                                                                                'queued' ||
+                                                                            item.delivery_state ===
+                                                                                'submitting'
+                                                                          ? 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+                                                                          : 'border-slate-500/25 bg-slate-500/10 text-slate-300')
+                                                                }
+                                                            >
+                                                                {deliveryLabel(
+                                                                    item.delivery_state,
+                                                                )}
+                                                            </span>
                                                         )}
-                                                    </span>
-                                                )}
-                                                <div className="mt-2 truncate text-[15px] leading-6 font-bold">
-                                                    {item.subject ||
-                                                        '(No subject)'}
+                                                        <div className="mt-2 truncate text-[15px] leading-6 font-bold">
+                                                            {item.subject ||
+                                                                '(No subject)'}
+                                                        </div>
+                                                        <p className="text-muted-foreground mt-1 line-clamp-2 text-[13px] leading-[21px]">
+                                                            {item.snippet}
+                                                        </p>
+                                                    </button>
                                                 </div>
-                                                <p className="text-muted-foreground mt-1 line-clamp-2 text-[13px] leading-[21px]">
-                                                    {item.snippet}
-                                                </p>
-                                            </button>
-                                        </div>
-                                    ))}
-                                    {visibleItems.length === 0 && (
-                                        <div className="rounded-xl border border-dashed px-4 py-6 text-center">
-                                            <MailOpen className="text-muted-foreground mx-auto size-7" />
-                                            <p className="mt-2 text-sm font-semibold">
-                                                {activeSearch
-                                                    ? 'No messages match your search'
-                                                    : mailTab !== 'primary'
-                                                      ? 'No messages in this filter'
-                                                      : 'No messages in this folder'}
-                                            </p>
-                                            <p className="text-muted-foreground mt-1 text-xs">
-                                                {activeSearch
-                                                    ? 'Clear search to browse this folder.'
-                                                    : mailTab !== 'primary'
-                                                      ? 'Choose Primary to see all messages on this page.'
-                                                      : 'New conversations will appear here.'}
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-                                {mailbox.total > mailbox.page_size && (
-                                    <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3">
-                                        <span className="text-muted-foreground text-xs">
-                                            {Math.min(
-                                                (mailbox.page - 1) *
-                                                    mailbox.page_size +
-                                                    1,
-                                                mailbox.total,
+                                            ))}
+                                            {visibleItems.length === 0 && (
+                                                <div className="rounded-xl border border-dashed px-4 py-6 text-center">
+                                                    <MailOpen className="text-muted-foreground mx-auto size-7" />
+                                                    <p className="mt-2 text-sm font-semibold">
+                                                        {activeSearch
+                                                            ? 'No messages match your search'
+                                                            : mailTab !==
+                                                                'primary'
+                                                              ? 'No messages in this filter'
+                                                              : 'No messages in this folder'}
+                                                    </p>
+                                                    <p className="text-muted-foreground mt-1 text-xs">
+                                                        {activeSearch
+                                                            ? 'Clear search to browse this folder.'
+                                                            : mailTab !==
+                                                                'primary'
+                                                              ? 'Choose Primary to see all messages on this page.'
+                                                              : 'New conversations will appear here.'}
+                                                    </p>
+                                                </div>
                                             )}
-                                            –
-                                            {Math.min(
-                                                mailbox.page *
-                                                    mailbox.page_size,
-                                                mailbox.total,
-                                            )}{' '}
-                                            of {mailbox.total}
-                                        </span>
-                                        <div className="flex gap-2">
-                                            <button
-                                                type="button"
-                                                disabled={mailbox.page <= 1}
-                                                onClick={() =>
-                                                    navigate(
-                                                        folder,
-                                                        undefined,
-                                                        q,
-                                                        mailbox.page - 1,
-                                                    )
-                                                }
-                                                className="flex min-h-9 items-center gap-1 rounded-lg border px-3 text-xs disabled:opacity-40"
-                                            >
-                                                <ChevronLeft className="size-3.5" />
-                                                Previous
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={!mailbox.has_more}
-                                                onClick={() =>
-                                                    navigate(
-                                                        folder,
-                                                        undefined,
-                                                        q,
-                                                        mailbox.page + 1,
-                                                    )
-                                                }
-                                                className="flex min-h-9 items-center gap-1 rounded-lg border px-3 text-xs disabled:opacity-40"
-                                            >
-                                                Next
-                                                <ChevronRight className="size-3.5" />
-                                            </button>
                                         </div>
-                                    </div>
+                                        {mailbox.total > mailbox.page_size && (
+                                            <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3">
+                                                <span className="text-muted-foreground text-xs">
+                                                    {Math.min(
+                                                        (mailbox.page - 1) *
+                                                            mailbox.page_size +
+                                                            1,
+                                                        mailbox.total,
+                                                    )}
+                                                    –
+                                                    {Math.min(
+                                                        mailbox.page *
+                                                            mailbox.page_size,
+                                                        mailbox.total,
+                                                    )}{' '}
+                                                    of {mailbox.total}
+                                                </span>
+                                                <div className="flex gap-2">
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            mailbox.page <= 1
+                                                        }
+                                                        onClick={() =>
+                                                            navigate(
+                                                                folder,
+                                                                undefined,
+                                                                q,
+                                                                mailbox.page -
+                                                                    1,
+                                                            )
+                                                        }
+                                                        className="flex min-h-9 items-center gap-1 rounded-lg border px-3 text-xs disabled:opacity-40"
+                                                    >
+                                                        <ChevronLeft className="size-3.5" />
+                                                        Previous
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            !mailbox.has_more
+                                                        }
+                                                        onClick={() =>
+                                                            navigate(
+                                                                folder,
+                                                                undefined,
+                                                                q,
+                                                                mailbox.page +
+                                                                    1,
+                                                            )
+                                                        }
+                                                        className="flex min-h-9 items-center gap-1 rounded-lg border px-3 text-xs disabled:opacity-40"
+                                                    >
+                                                        Next
+                                                        <ChevronRight className="size-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
                                 )}
                             </>
                         )}
