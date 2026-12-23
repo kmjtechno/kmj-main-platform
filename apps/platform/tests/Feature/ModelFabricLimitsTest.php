@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricGateway;
 use App\Services\AiProviders\ModelFabricOwnerQuota;
+use App\Services\AiProviders\OpenAiCompatibleAdapter;
 use App\Services\AiProviders\ResolvesAiProviderScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -341,7 +342,7 @@ final class ModelFabricLimitsTest extends TestCase
     public function test_retry_after_date_and_late_429_preserve_the_longer_pause(): void
     {
         $this->freezeTime(function (): void {
-            $adapter = $this->app->make(\App\Services\AiProviders\OpenAiCompatibleAdapter::class);
+            $adapter = $this->app->make(OpenAiCompatibleAdapter::class);
             $parse = new \ReflectionMethod($adapter, 'retryAfter');
             $reset = gmdate(DATE_RFC7231, now()->getTimestamp() + 1800);
             $this->assertSame(1800, $parse->invoke($adapter, $reset));
