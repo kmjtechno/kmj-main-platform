@@ -54,7 +54,12 @@ final class ModelFabricController extends Controller
         $evidence = AiModelEvidence::query()->where('organization_id', $orgId)->orderBy('model_id')->get();
         $quotaUsage = ModelFabricOwnerQuota::usage($orgId);
 
+        // Count catalog candidates only. No account probe or inference on page load.
+        $nativeIds = $providers->where('preset', 'openrouter')->pluck('id')->all();
+        $candidates = $nativeIds === [] ? [] : $this->router->plan($orgId, 'code', true, true, false)['routes'];
+
         return Inertia::render('operator-modelfabric', [
+            'nativeCount' => count(array_filter($candidates, static fn (array $route): bool => in_array($route['provider_id'], $nativeIds, true))),
             'status' => session('status'),
             'canManage' => $scope['can_manage'],
             'maxEvidenceDays' => self::MAX_EVIDENCE_DAYS,
@@ -78,6 +83,8 @@ final class ModelFabricController extends Controller
                 $presented['daily_request_cap'] = $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap;
                 $presented['hourly_request_cap'] = $provider->hourly_request_cap;
                 $presented['monthly_request_cap'] = $provider->monthly_request_cap;
+                $pressure = ModelFabricOwnerQuota::pressure($provider, $quotaUsage[$provider->id] ?? null);
+                $presented['owner_pressure'] = $pressure['exhausted'] ?? ($pressure['near'] ? 'near' : 'normal');
                 $presented['used_hourly'] = $quotaUsage[$provider->id]['hourly'] ?? 0;
                 $presented['used_today'] = $quotaUsage[$provider->id]['daily'] ?? 0;
                 $presented['used_monthly'] = $quotaUsage[$provider->id]['monthly'] ?? 0;

@@ -14,7 +14,7 @@ use App\Models\AiProvider;
  */
 final class ModelFabricOwnerQuota
 {
-    /** @return array<string, array{hourly: int, daily: int, monthly: int}> */
+    /** @return array<string, array{hourly: int, daily: int, monthly: int, recent: int}> */
     public static function usage(string $organizationId, ?string $providerId = null): array
     {
         $instant = now()->utc()->toImmutable();
@@ -26,17 +26,17 @@ final class ModelFabricOwnerQuota
         if ($providerId !== null) {
             $query->where('ai_provider_id', $providerId);
         }
-        $rows = $query->selectRaw('ai_provider_id, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS hourly, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS daily, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS monthly', [$hour, $day, $month])
+        $rows = $query->selectRaw('ai_provider_id, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS hourly, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS daily, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS monthly, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recent', [$hour, $day, $month, $instant->subMinutes(5)])
             ->groupBy('ai_provider_id')->toBase()->get();
         $out = [];
         foreach ($rows as $row) {
-            $out[(string) $row->ai_provider_id] = ['hourly' => (int) $row->hourly, 'daily' => (int) $row->daily, 'monthly' => (int) $row->monthly];
+            $out[(string) $row->ai_provider_id] = ['hourly' => (int) $row->hourly, 'daily' => (int) $row->daily, 'monthly' => (int) $row->monthly, 'recent' => (int) $row->recent];
         }
 
         return $out;
     }
 
-    /** @param array{hourly: int, daily: int, monthly: int}|null $usage
+    /** @param array{hourly: int, daily: int, monthly: int, recent?: int}|null $usage
      * @return array{near: bool, exhausted: ?string}
      */
     public static function pressure(AiProvider $provider, ?array $usage): array
@@ -55,7 +55,11 @@ final class ModelFabricOwnerQuota
             if ($used >= $cap) {
                 return ['near' => true, 'exhausted' => $window.'_cap_reached'];
             }
-            if ($used * 5 >= $cap * 4) {
+            // A five-minute burst can consume the remaining allowance before
+            // the static threshold. Prefer a peer for the next ten minutes
+            // of projected traffic, but never deny a request on an estimate.
+            $recent = min($used, $usage['recent'] ?? 0);
+            if ($used * 5 >= $cap * 4 || ($cap >= 10 && $recent >= 3 && $cap - $used <= 2 * $recent)) {
                 $near = true;
             }
         }

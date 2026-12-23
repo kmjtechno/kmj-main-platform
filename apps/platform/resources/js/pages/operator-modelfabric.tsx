@@ -20,6 +20,7 @@ import {
     Zap,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
+import RoutingOverview from '@/components/modelfabric/routing-overview';
 import ModelFabricSafePlayground from '@/components/modelfabric-safe-playground';
 import AiProviders, {
     type Preset,
@@ -109,6 +110,7 @@ type Token = {
 };
 
 type Props = {
+    nativeCount: number;
     newToken?: string | null;
     tokens: Token[];
     status?: string | null;
@@ -620,6 +622,7 @@ function ConnectGuide({
 }
 
 export default function OperatorModelFabric({
+    nativeCount,
     newToken,
     tokens,
     status,
@@ -642,10 +645,16 @@ export default function OperatorModelFabric({
     const [tab, setTab] = useState<Tab>(
         newToken ? 'tokens' : initialTab === 'start' ? 'providers' : initialTab,
     );
+    const [overview, setOverview] = useState(
+        initialTab === 'start' &&
+            !newToken &&
+            !Object.keys(errors ?? {}).length,
+    );
     const [tokenName, setTokenName] = useState('');
     const [tokenDays, setTokenDays] = useState('30');
     const privateReady =
-        plans.privateSource.status !== 'NO_FREE_ROUTE_AVAILABLE';
+        plans.privateSource.status === 'ROUTE_AVAILABLE' &&
+        plans.privateSource.routes.length > 0;
     const [tokenPrivate, setTokenPrivate] = useState(privateReady);
     const [workflow, setWorkflow] = useState<'chat' | 'coding'>('chat');
     const [copied, setCopied] = useState(false);
@@ -716,7 +725,8 @@ export default function OperatorModelFabric({
     ).length;
     const requests24h = analytics.reduce((sum, row) => sum + row.requests, 0);
     const okRequests24h = analytics.reduce((sum, row) => sum + row.ok, 0);
-    const generalReady = plans.chat.status !== 'NO_FREE_ROUTE_AVAILABLE';
+    const generalReady =
+        plans.chat.status === 'ROUTE_AVAILABLE' && plans.chat.routes.length > 0;
     const canSave =
         canManage &&
         modelKnown &&
@@ -1126,10 +1136,46 @@ export default function OperatorModelFabric({
         { key: 'activity', label: 'Activity' },
     ];
 
+    if (overview && !newToken && !Object.keys(errors ?? {}).length) {
+        return (
+            <>
+                <Head title="KMJ TECHNO — ModelFabric" />
+                <RoutingOverview
+                    providers={providers}
+                    mode={workflow}
+                    setMode={setWorkflow}
+                    open={(destination) => {
+                        openWorkflowStep(destination);
+                        setOverview(false);
+                    }}
+                    status={status}
+                    canManage={canManage}
+                    routeCount={generalReady ? plans.chat.routes.length : 0}
+                    nativeCount={privateReady ? nativeCount : 0}
+                    tokenCount={
+                        workflow === 'coding' ? codingTokens : chatTokens
+                    }
+                    requests={requests24h}
+                    answers={okRequests24h}
+                    providerCount={providerPresets.length}
+                />
+            </>
+        );
+    }
+
     return (
         <>
             <Head title="KMJ TECHNO — ModelFabric & AI" />
             <div className="owner-main p-3 sm:p-4">
+                {!newToken && !Object.keys(errors ?? {}).length && (
+                    <button
+                        type="button"
+                        className={ghostButton}
+                        onClick={() => setOverview(true)}
+                    >
+                        ← Overview
+                    </button>
+                )}
                 <section className="owner-hero">
                     <img src="/assets/locked/owner-earth.webp" alt="" />
                     <div>
