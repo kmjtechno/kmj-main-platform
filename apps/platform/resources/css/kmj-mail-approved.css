@@ -1341,3 +1341,193 @@
         opacity: 0.4;
     }
 }
+
+/* Modern Enterprise Native-Only JMAP Mailbox (/operator/mail) redesign.
+ * Scoped strictly via :has([data-native-primary='true']) so locked legacy layout stays untouched. */
+.owner-module-shell[data-owner-mail='true']
+    .owner-module-content
+    .kmj-mail-approved-shell:has([data-native-primary='true']) {
+    grid-template-rows: auto minmax(calc(100dvh - 148px), 1fr);
+    gap: 10px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true']) > .kmj-mail-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 0;
+    padding: 8px 14px;
+    border-radius: 14px;
+    border-color: rgba(148, 163, 184, 0.16);
+    background: linear-gradient(100deg, #091322 0%, #0b1627 65%, #111629 100%);
+    box-shadow: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    :is(
+        .kmj-mail-globe,
+        .kmj-mail-eyebrow,
+        .kmj-mail-hero-subtitle,
+        .kmj-mail-secure-panel
+    ) {
+    display: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-hero-top {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    gap: 10px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-hero-brand {
+    align-items: center;
+    gap: 10px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-hero-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    h1 {
+    font-size: 1rem;
+    line-height: 1.2;
+    margin: 0;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    width: auto;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metric {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metric
+    > div {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metric-icon {
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #94a3b8;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metric
+    small {
+    font-size: 0.7rem;
+    color: #94a3b8;
+    margin: 0;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metric
+    strong {
+    font-size: 0.78rem;
+    line-height: 1.2;
+    margin: 0;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metric
+    em {
+    display: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    :is(
+        .kmj-mail-folders,
+        .kmj-mail-list,
+        .kmj-mail-reader,
+        .kmj-mail-copilot
+    ) {
+    border-color: rgba(148, 163, 184, 0.15);
+    background: #08101c;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true']) .kmj-mail-reader {
+    background: #0b1422;
+    min-height: 580px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-reader
+    > div
+    > p.text-muted-foreground.mt-4.text-xs:last-child {
+    display: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true']) .kmj-mail-list {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-list
+    .kmj-mail-list-head {
+    padding: 2px 4px 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-native-list {
+    max-height: max(360px, calc(100dvh - 295px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+@media (min-width: 1351px) {
+    .owner-module-shell[data-owner-mail='true']
+        .owner-module-content
+        .kmj-mail-approved-shell:has([data-native-primary='true']):has(
+            .kmj-mail-copilot[data-expanded='false']
+        ) {
+        grid-template-columns: minmax(168px, 188px) minmax(295px, 360px) minmax(
+                0,
+                1fr
+            ) 56px;
+    }
+}
+@media (max-width: 900px) {
+    .kmj-mail-approved-shell:has([data-native-primary='true'])
+        .kmj-mail-native-list {
+        max-height: 420px;
+    }
+}
+@media (max-width: 700px) {
+    .kmj-mail-approved-shell:has([data-native-primary='true'])
+        > .kmj-mail-hero {
+        padding: 8px 10px;
+    }
+    .kmj-mail-approved-shell:has([data-native-primary='true'])
+        .kmj-mail-reader {
+        min-height: 400px;
+    }
+}
