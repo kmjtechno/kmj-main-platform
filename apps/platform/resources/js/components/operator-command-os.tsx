@@ -183,6 +183,10 @@ const groups = [
     {
         title: 'OPERATIONS',
         items: [
+            ['Outbox', '/operator/ops#owner-outbox', Inbox],
+            ['Runtime & Recovery', '/operator/ops#owner-runtime', Activity],
+            ['Release Controls', '/operator/ops#elite-release-control', Rocket],
+            ['CodeBridge Staging', '/operator/ops#owner-stage', Cloud],
             ['System Health', '/operator/ops#owner-readiness', Activity],
             [
                 'Backups & Restore',
@@ -198,7 +202,8 @@ const groups = [
             ],
 
             ['Release Center', '/operator/release-center', Rocket],
-            ['Settings & Configuration', '/settings/profile', Settings],
+            ['Personal profile', '/settings/profile', Users],
+            ['Settings & Configuration', '/operator#owner-settings', Settings],
         ],
     },
 ];
@@ -530,6 +535,10 @@ export default function OperatorCommandOs({
             o.fulfillment_state === 'blocked_payment_evidence',
     ).length;
     const orderHref = quick[0][1];
+    const published = catalogProducts.filter((p) => p.is_public).length;
+    const degradedRows = healthRows.filter(
+        ([key]) => systemHealth?.rows[key]?.status === 'degraded',
+    );
     return (
         <div className="owner-lock kmj-panel dark owner-home">
             <a className="owner-skip" href="#owner-main">
@@ -695,6 +704,27 @@ export default function OperatorCommandOs({
                             </Link>
                         </div>
                     </section>
+                    {degradedRows.length > 0 && (
+                        <nav
+                            className="owner-attention"
+                            aria-label="Checks needing attention"
+                        >
+                            <strong>
+                                <Activity size={16} aria-hidden="true" />
+                                Needs review
+                            </strong>
+                            {degradedRows.map(([id, label, href]) => (
+                                <Link key={id} href={href}>
+                                    {label}
+                                    <span>{systemHealth?.rows[id]?.label}</span>
+                                    <ChevronRight
+                                        size={14}
+                                        aria-hidden="true"
+                                    />
+                                </Link>
+                            ))}
+                        </nav>
+                    )}
                     <section
                         className="owner-stats"
                         aria-label="Authoritative platform snapshot"
@@ -746,6 +776,14 @@ export default function OperatorCommandOs({
                                         <h2>{String(label)}</h2>
                                         <strong>{String(value)}</strong>
                                         <p>{String(caption)}</p>
+                                        {tone === 'green' &&
+                                            catalogProducts.length > 0 && (
+                                                <progress
+                                                    aria-label="Published catalog entries"
+                                                    value={published}
+                                                    max={catalogProducts.length}
+                                                />
+                                            )}
                                     </div>
                                 </article>
                             );
@@ -878,10 +916,17 @@ export default function OperatorCommandOs({
                                     </details>
                                 </>
                             ) : (
-                                <p className="owner-empty">
-                                    No confirmed INR orders with a valid date in
-                                    this sample.
-                                </p>
+                                <div className="owner-start">
+                                    <p>
+                                        No dated, confirmed INR orders in this
+                                        sample. The chart will appear when a
+                                        qualifying order is recorded.
+                                    </p>
+                                    <Link href="/operator/payments">
+                                        Review payment setup{' '}
+                                        <ChevronRight size={15} />
+                                    </Link>
+                                </div>
                             )}
                         </section>
                         <section className="owner-panel">
@@ -936,9 +981,17 @@ export default function OperatorCommandOs({
                                 </Link>
                             ))}
                             {!recentOrders.length && (
-                                <p className="owner-empty">
-                                    No commercial orders yet.
-                                </p>
+                                <div className="owner-start">
+                                    <p>
+                                        {metrics.orders === 0
+                                            ? 'No commercial orders yet. Review incoming enquiries or check the public catalog.'
+                                            : 'No orders in this recent sample.'}
+                                    </p>
+                                    <Link href="/operator/sales">
+                                        Open sales enquiries{' '}
+                                        <ChevronRight size={15} />
+                                    </Link>
+                                </div>
                             )}
                         </section>
                     </div>

@@ -1,3 +1,4 @@
+import { OwnerSections, useOwnerSection } from '@/components/owner-sections';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import '../../css/owner-payments-premium.css';
@@ -54,6 +55,14 @@ type PaymentReadiness = {
     providers: Gateway[];
 };
 
+const paymentViews = [
+    ['payment-overview', 'Readiness'],
+    ['payment-setup', 'Provider setup'],
+    ['payment-webhooks', 'Webhooks'],
+    ['payment-settlement', 'Settlement'],
+    ['payment-evidence', 'Provider evidence'],
+    ['payment-catalog', 'Product readiness'],
+] as const;
 export default function OperatorPayments({
     paymentReadiness,
     gatewaySettings,
@@ -63,6 +72,17 @@ export default function OperatorPayments({
     gatewaySettings: OwnerGatewaySetting[];
     productRevenueReadiness?: ProductRevenueSnapshot;
 }) {
+    const fragment = useOwnerSection();
+    const view = fragment.startsWith('gateway-')
+        ? 'payment-setup'
+        : fragment === 'webhook-setup'
+          ? 'payment-webhooks'
+          : fragment === 'sandbox-settlement-evidence'
+            ? 'payment-settlement'
+            : fragment === 'product-revenue-readiness'
+              ? 'payment-catalog'
+              : (paymentViews.find(([id]) => id === fragment)?.[0] ??
+                'payment-overview');
     const [selectedProvider, setSelectedProvider] =
         useState<OwnerGatewaySetting['provider']>('razorpay');
 
@@ -86,7 +106,7 @@ export default function OperatorPayments({
                         className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-2 text-sm"
                     >
                         <ArrowLeft className="h-4 w-4" />
-                        Back to Super Admin
+                        Back to Command Center
                     </Link>
                     <div className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8">
                         <div className="flex flex-wrap items-center gap-3">
@@ -212,163 +232,222 @@ export default function OperatorPayments({
                         </Link>
                     </nav>
                 </section>
-
-                <OwnerProductRevenueReadiness
-                    snapshot={productRevenueReadiness}
+                <OwnerSections
+                    label="Payment views"
+                    items={paymentViews}
+                    active={view}
                 />
-                <PaymentNextStep
-                    gatewaySettings={gatewaySettings}
-                    readiness={visibleGateways}
-                    provider={selectedProvider}
-                />
-                <div className="w-full min-w-0">
-                    <PaymentGatewayQuickSetupCard
-                        configuredIds={gatewaySettings
-                            .filter(
-                                (item) =>
-                                    item.storage_ready &&
-                                    item.client_id_stored &&
-                                    item.client_secret_stored,
-                            )
-                            .map((item): PopularGatewayId => item.provider)}
-                        onSelectGateway={(id) => {
-                            if (id === 'razorpay' || id === 'cashfree') {
-                                setSelectedProvider(id);
-                            }
-                        }}
+                <div
+                    id="payment-catalog"
+                    hidden={view !== 'payment-catalog'}
+                    className="owner-section"
+                >
+                    {' '}
+                    <OwnerProductRevenueReadiness
+                        snapshot={productRevenueReadiness}
                     />
                 </div>
-                <PaymentGatewayOnboarding
-                    gatewaySettings={gatewaySettings}
-                    provider={selectedProvider}
-                    onProviderChange={setSelectedProvider}
-                />
-                <OperatorPaymentSettings
-                    gatewaySettings={gatewaySettings}
-                    selectedProvider={selectedProvider}
-                />
-                {selectedGateway ? (
-                    <SandboxSettlementEvidence
-                        key={selectedProvider}
+                <div
+                    id="payment-overview"
+                    hidden={view !== 'payment-overview'}
+                    className="owner-section"
+                >
+                    {' '}
+                    <PaymentNextStep
+                        gatewaySettings={gatewaySettings}
+                        readiness={visibleGateways}
                         provider={selectedProvider}
-                        credentialsReady={
-                            selectedGateway.sandbox_credentials_present
-                        }
-                        captureAt={selectedGateway.sandbox_capture_proof_at}
-                        reportAt={selectedGateway.sandbox_settlement_report_at}
                     />
-                ) : null}
-                {selectedGateway ? (
-                    <section aria-label="Webhook setup" id="webhook-setup">
-                        <WebhookSetupGuide gateway={selectedGateway} />
-                    </section>
-                ) : null}
-                <section className="grid w-full gap-4 md:grid-cols-2">
-                    {paymentReadiness.providers
-                        .filter(
-                            (gateway) =>
-                                gateway.id === 'razorpay' ||
-                                gateway.id === 'cashfree',
-                        )
-                        .map((gateway) => (
-                            <article
-                                key={gateway.id}
-                                className="bg-card rounded-2xl border p-5"
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <h2 className="text-lg font-bold">
-                                            {gateway.label}
-                                        </h2>
-                                        <p className="text-muted-foreground mt-1 text-xs font-medium">
-                                            {gateway.id === 'razorpay' ||
-                                            gateway.id === 'cashfree'
-                                                ? 'Primary payment provider'
-                                                : 'Optional global provider'}
-                                        </p>
-                                    </div>
-                                    <span className="border-border text-muted-foreground rounded-full border px-3 py-1 text-xs font-semibold">
-                                        {gateway.status ===
-                                        'sandbox_validation_required'
-                                            ? 'Test credentials present'
-                                            : gateway.status ===
-                                                'credentials_required'
-                                              ? 'Configuration required'
-                                              : 'Not integrated'}
-                                    </span>
-                                </div>
-                                <dl className="text-foreground/90 mt-5 grid gap-3 text-sm">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <dt className="text-muted-foreground flex items-center gap-2">
-                                            <BadgeCheck className="h-4 w-4" />
-                                            Merchant status
-                                        </dt>
-                                        <dd className="text-right text-xs">
-                                            {gateway.merchant_approval ===
-                                            'reported_by_owner_not_api_verified'
-                                                ? 'Owner reported approved'
-                                                : 'Not verified'}
-                                        </dd>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-3">
-                                        <dt className="text-muted-foreground flex items-center gap-2">
-                                            <KeyRound className="h-4 w-4" />
-                                            Server credentials
-                                        </dt>
-                                        <dd className="text-right text-xs">
-                                            {gateway.sandbox_credentials_present
-                                                ? 'Present, testing pending'
-                                                : 'Not configured'}
-                                        </dd>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-3">
-                                        <dt className="text-muted-foreground flex items-center gap-2">
-                                            <Globe2 className="h-4 w-4" />
-                                            Cross-border approval
-                                        </dt>
-                                        <dd className="text-right text-xs">
-                                            {gateway.international_approval_recorded
-                                                ? 'Recorded, test still required'
-                                                : 'Not verified'}
-                                        </dd>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-3">
-                                        <dt className="text-muted-foreground flex items-center gap-2">
-                                            <ShieldCheck className="h-4 w-4" />
-                                            Live payment evidence
-                                        </dt>
-                                        <dd className="text-right text-xs">
-                                            {gateway.live_transaction_verified
-                                                ? 'Verified'
-                                                : 'Not verified'}
-                                        </dd>
-                                    </div>
-                                </dl>
-                            </article>
-                        ))}
-                </section>
-
-                <details className="bg-card w-full rounded-2xl border p-5">
-                    <summary className="text-foreground cursor-pointer text-sm font-semibold">
-                        Other payment options (planned, not integrated)
-                    </summary>
-                    <div className="mt-4 flex flex-wrap gap-2">
+                </div>
+                <div
+                    id="payment-setup"
+                    hidden={view !== 'payment-setup'}
+                    className="owner-section"
+                >
+                    {' '}
+                    <div className="w-full min-w-0">
+                        <PaymentGatewayQuickSetupCard
+                            configuredIds={gatewaySettings
+                                .filter(
+                                    (item) =>
+                                        item.storage_ready &&
+                                        item.client_id_stored &&
+                                        item.client_secret_stored,
+                                )
+                                .map((item): PopularGatewayId => item.provider)}
+                            onSelectGateway={(id) => {
+                                if (id === 'razorpay' || id === 'cashfree') {
+                                    setSelectedProvider(id);
+                                }
+                            }}
+                        />
+                    </div>
+                    <PaymentGatewayOnboarding
+                        gatewaySettings={gatewaySettings}
+                        provider={selectedProvider}
+                        onProviderChange={setSelectedProvider}
+                    />
+                    <OperatorPaymentSettings
+                        gatewaySettings={gatewaySettings}
+                        selectedProvider={selectedProvider}
+                    />
+                </div>
+                <div
+                    id="payment-settlement"
+                    hidden={view !== 'payment-settlement'}
+                    className="owner-section"
+                >
+                    {' '}
+                    {selectedGateway ? (
+                        <SandboxSettlementEvidence
+                            key={selectedProvider}
+                            provider={selectedProvider}
+                            credentialsReady={
+                                selectedGateway.sandbox_credentials_present
+                            }
+                            captureAt={selectedGateway.sandbox_capture_proof_at}
+                            reportAt={
+                                selectedGateway.sandbox_settlement_report_at
+                            }
+                        />
+                    ) : null}
+                    {!selectedGateway && (
+                        <p role="status">
+                            No readiness evidence for this provider. Check the
+                            gateway configuration.
+                        </p>
+                    )}
+                </div>
+                <div
+                    id="payment-webhooks"
+                    hidden={view !== 'payment-webhooks'}
+                    className="owner-section"
+                >
+                    {' '}
+                    {selectedGateway ? (
+                        <section aria-label="Webhook setup" id="webhook-setup">
+                            <WebhookSetupGuide gateway={selectedGateway} />
+                        </section>
+                    ) : null}
+                    {!selectedGateway && (
+                        <p role="status">
+                            No readiness evidence for this provider. Check the
+                            gateway configuration.
+                        </p>
+                    )}
+                </div>
+                <div
+                    id="payment-evidence"
+                    hidden={view !== 'payment-evidence'}
+                    className="owner-section"
+                >
+                    {' '}
+                    <section className="grid w-full gap-4 md:grid-cols-2">
                         {paymentReadiness.providers
                             .filter(
                                 (gateway) =>
-                                    gateway.id !== 'razorpay' &&
-                                    gateway.id !== 'cashfree',
+                                    gateway.id === 'razorpay' ||
+                                    gateway.id === 'cashfree',
                             )
                             .map((gateway) => (
-                                <span
+                                <article
                                     key={gateway.id}
-                                    className="border-border text-muted-foreground rounded-lg border px-3 py-2 text-xs"
+                                    className="bg-card rounded-2xl border p-5"
                                 >
-                                    {gateway.label} · Not integrated
-                                </span>
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div>
+                                            <h2 className="text-lg font-bold">
+                                                {gateway.label}
+                                            </h2>
+                                            <p className="text-muted-foreground mt-1 text-xs font-medium">
+                                                {gateway.id === 'razorpay' ||
+                                                gateway.id === 'cashfree'
+                                                    ? 'Primary payment provider'
+                                                    : 'Optional global provider'}
+                                            </p>
+                                        </div>
+                                        <span className="border-border text-muted-foreground rounded-full border px-3 py-1 text-xs font-semibold">
+                                            {gateway.status ===
+                                            'sandbox_validation_required'
+                                                ? 'Test credentials present'
+                                                : gateway.status ===
+                                                    'credentials_required'
+                                                  ? 'Configuration required'
+                                                  : 'Not integrated'}
+                                        </span>
+                                    </div>
+                                    <dl className="text-foreground/90 mt-5 grid gap-3 text-sm">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <dt className="text-muted-foreground flex items-center gap-2">
+                                                <BadgeCheck className="h-4 w-4" />
+                                                Merchant status
+                                            </dt>
+                                            <dd className="text-right text-xs">
+                                                {gateway.merchant_approval ===
+                                                'reported_by_owner_not_api_verified'
+                                                    ? 'Owner reported approved'
+                                                    : 'Not verified'}
+                                            </dd>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3">
+                                            <dt className="text-muted-foreground flex items-center gap-2">
+                                                <KeyRound className="h-4 w-4" />
+                                                Server credentials
+                                            </dt>
+                                            <dd className="text-right text-xs">
+                                                {gateway.sandbox_credentials_present
+                                                    ? 'Present, testing pending'
+                                                    : 'Not configured'}
+                                            </dd>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3">
+                                            <dt className="text-muted-foreground flex items-center gap-2">
+                                                <Globe2 className="h-4 w-4" />
+                                                Cross-border approval
+                                            </dt>
+                                            <dd className="text-right text-xs">
+                                                {gateway.international_approval_recorded
+                                                    ? 'Recorded, test still required'
+                                                    : 'Not verified'}
+                                            </dd>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3">
+                                            <dt className="text-muted-foreground flex items-center gap-2">
+                                                <ShieldCheck className="h-4 w-4" />
+                                                Live payment evidence
+                                            </dt>
+                                            <dd className="text-right text-xs">
+                                                {gateway.live_transaction_verified
+                                                    ? 'Verified'
+                                                    : 'Not verified'}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </article>
                             ))}
-                    </div>
-                </details>
+                    </section>
+                    <details className="bg-card w-full rounded-2xl border p-5">
+                        <summary className="text-foreground cursor-pointer text-sm font-semibold">
+                            Other payment options (planned, not integrated)
+                        </summary>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                            {paymentReadiness.providers
+                                .filter(
+                                    (gateway) =>
+                                        gateway.id !== 'razorpay' &&
+                                        gateway.id !== 'cashfree',
+                                )
+                                .map((gateway) => (
+                                    <span
+                                        key={gateway.id}
+                                        className="border-border text-muted-foreground rounded-lg border px-3 py-2 text-xs"
+                                    >
+                                        {gateway.label} · Not integrated
+                                    </span>
+                                ))}
+                        </div>
+                    </details>
+                </div>
                 <section className="bg-card w-full rounded-2xl border border-white/10 p-6">
                     <h2 className="text-lg font-bold">
                         Required before accepting money

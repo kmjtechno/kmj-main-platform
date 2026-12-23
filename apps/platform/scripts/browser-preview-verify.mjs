@@ -46,6 +46,10 @@ try {
             new URL('/operator/ops?syntheticPrepareReport=1', base).href,
             { waitUntil: 'networkidle' },
         );
+        await page
+            .getByRole('navigation', { name: 'System views' })
+            .getByRole('link', { name: 'Release controls' })
+            .click();
         const report = page.locator(
             '[data-test="release-prepare-broker-report"]',
         );
@@ -789,6 +793,28 @@ try {
                     errors.push('Owner developer card theme drifted');
             }
             if (name === 'owner-command') {
+                const views = page.getByRole('navigation', {
+                    name: 'Command Center views',
+                });
+                await views
+                    .getByRole('link', { name: 'Settings', exact: true })
+                    .click();
+                await page
+                    .locator('#owner-settings')
+                    .waitFor({ state: 'visible' });
+                if (await page.locator('#commercial-orders').isVisible())
+                    errors.push('Orders visible in settings');
+                await views
+                    .getByRole('link', { name: 'Orders & Payments' })
+                    .click();
+                await page
+                    .locator('#commercial-orders')
+                    .waitFor({ state: 'visible' });
+                await views.getByRole('link', { name: 'Workspaces' }).click();
+                await page
+                    .locator('#commercial-orders')
+                    .waitFor({ state: 'hidden' });
+
                 await page
                     .getByRole('region', {
                         name: 'Owner task-first Command Center',
@@ -1480,6 +1506,27 @@ try {
                 }
             }
             if (name === 'owner-ops') {
+                const views = page.getByRole('navigation', {
+                    name: 'System views',
+                });
+                for (const link of await views.getByRole('link').all()) {
+                    await link.click();
+                    const target = await link.getAttribute('href');
+                    await page.locator(target).waitFor({ state: 'visible' });
+                    if (
+                        (await page
+                            .locator('.owner-section:visible')
+                            .count()) !== 1
+                    )
+                        errors.push('System views must be isolated');
+                }
+                await views
+                    .getByRole('link', { name: 'System health' })
+                    .click();
+                await page
+                    .locator('#owner-readiness')
+                    .waitFor({ state: 'visible' });
+
                 if (
                     (await page
                         .getByRole('heading', {
