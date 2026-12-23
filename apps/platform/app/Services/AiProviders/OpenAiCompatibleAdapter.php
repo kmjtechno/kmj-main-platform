@@ -500,7 +500,25 @@ final class OpenAiCompatibleAdapter
 
     private function retryAfter(?string $value): ?int
     {
-        return is_string($value) && preg_match('/\A\d{1,6}\z/', $value) === 1 ? max(1, (int) $value) : null;
+        if ($value === null || strlen($value) > 64) {
+            return null;
+        }
+        $value = trim($value, " \t");
+        if (preg_match('/\A\d{1,6}\z/', $value) === 1) {
+            return max(1, (int) $value);
+        }
+        // IMF-fixdate only. Reject normalized invalid dates and relative expressions.
+        if (strlen($value) !== 29 || str_contains($value, "\0")) {
+            return null;
+        }
+        $utc = new \DateTimeZone('GMT');
+        $date = \DateTimeImmutable::createFromFormat('!'.DATE_RFC7231, $value, $utc);
+        if ($date === false || $date->format(DATE_RFC7231) !== $value) {
+            return null;
+        }
+        $seconds = $date->getTimestamp() - now()->getTimestamp();
+
+        return $seconds > 0 && $seconds <= 999999 ? $seconds : null;
     }
 
     /**
