@@ -6,6 +6,7 @@ namespace App\Services\AiProviders;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
@@ -265,20 +266,29 @@ final class OpenAiCompatibleAdapter
         if ($strictCodingTokens !== null) {
             // Independently verify this exact account and model before sending source.
             // Do not route unsupported providers through the general chat path.
-            if (! (new NativeOpenRouterAdmission($this->guard))->verify($target['base'], $apiKey, $approvedHosts, $model)) {
+            if ($target['base'] === 'https://openrouter.ai/api/v1') {
+                if (! (new NativeOpenRouterAdmission($this->guard))->verify($target['base'], $apiKey, $approvedHosts, $model)) {
+                    return ['ok' => false, 'content' => null, 'error_code' => 'native_account_unverified'];
+                }
+                $body['provider'] = [
+                    'allow_fallbacks' => false,
+                    'require_parameters' => true,
+                    'data_collection' => 'deny',
+                    'zdr' => true,
+                    'max_price' => ['prompt' => 0, 'completion' => 0, 'request' => 0, 'image' => 0],
+                ];
+                // Request exact usage accounting inline to avoid a later network
+                // receipt lookup when the provider supports usage.cost. An absent
+                // or unverifiable receipt still fails closed after completion.
+                $body['usage'] = ['include' => true];
+            } elseif ($target['base'] === 'https://api.groq.com/openai/v1'
+                && Config::get('ai_providers.native_coding_attested_groq_enabled') === true) {
+                if (! (new NativeGroqAdmission($this->guard))->verify($target['base'], $apiKey, $approvedHosts, $model)) {
+                    return ['ok' => false, 'content' => null, 'error_code' => 'native_account_unverified'];
+                }
+            } else {
                 return ['ok' => false, 'content' => null, 'error_code' => 'native_account_unverified'];
             }
-            $body['provider'] = [
-                'allow_fallbacks' => false,
-                'require_parameters' => true,
-                'data_collection' => 'deny',
-                'zdr' => true,
-                'max_price' => ['prompt' => 0, 'completion' => 0, 'request' => 0, 'image' => 0],
-            ];
-            // Request exact usage accounting inline to avoid a later network
-            // receipt lookup when the provider supports usage.cost. An absent
-            // or unverifiable receipt still fails closed after completion.
-            $body['usage'] = ['include' => true];
         }
 
         try {
@@ -358,9 +368,19 @@ final class OpenAiCompatibleAdapter
             if ($dispatchAllowed !== null && $dispatchAllowed() !== true) {
                 return $fail('native_device_consent_invalid');
             }
-            $receiptError = $this->structuredZeroReceipt($response, $target['base'], $target['host'], $target['ip'], $apiKey);
-            if ($receiptError !== null) {
-                return $fail($receiptError);
+            if ($target['base'] === 'https://openrouter.ai/api/v1') {
+                $receiptError = $this->structuredZeroReceipt($response, $target['base'], $target['host'], $target['ip'], $apiKey);
+                if ($receiptError !== null) {
+                    return $fail($receiptError);
+                }
+            } elseif ($target['base'] === 'https://api.groq.com/openai/v1'
+                && Config::get('ai_providers.native_coding_attested_groq_enabled') === true) {
+                $inlineCost = $response->json('usage.cost');
+                if ($inlineCost !== null && ! self::exactCostZero($inlineCost)) {
+                    return $fail(self::priceNumber($inlineCost) ? 'RESPONSE_COST_REPORTED_NONZERO' : 'RESPONSE_COST_NOT_VERIFIED_ZERO');
+                }
+            } else {
+                return $fail('RESPONSE_COST_NOT_VERIFIED_ZERO');
             }
 
             return ['ok' => true, 'content' => $content, 'error_code' => null, 'rate' => $rate];
