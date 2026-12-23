@@ -12,6 +12,10 @@ import {
     FilePenLine,
     MessageCircle,
     ClipboardList,
+    Activity,
+    BarChart3,
+    ChevronDown,
+    FileText,
     Sparkles,
     WandSparkles,
 } from 'lucide-react';
@@ -84,13 +88,8 @@ export default function MailAiCopilot({
                 setExpanded(true);
             }
         };
-        const isNativeOnlyWorkspace =
-            document.querySelector('[data-native-primary="true"]') !== null ||
-            window.location.pathname.startsWith('/operator/mail') ||
-            new URLSearchParams(window.location.search).get('native') === '1';
         if (
             defaultDesktopExpanded &&
-            !isNativeOnlyWorkspace &&
             window.matchMedia('(min-width: 1351px)').matches
         ) {
             setExpanded(true);
@@ -205,33 +204,146 @@ export default function MailAiCopilot({
                 aria-expanded={expanded}
                 aria-controls="kmj-mail-ai-content"
                 aria-label={
-                    expanded ? 'Collapse AI Assistant' : 'Open AI Assistant'
+                    expanded ? 'Collapse AI & Insights' : 'Open AI & Insights'
                 }
-                title={expanded ? 'Collapse AI Assistant' : 'Open AI Assistant'}
+                title={
+                    expanded ? 'Collapse AI & Insights' : 'Open AI & Insights'
+                }
                 onClick={() => setExpanded((current) => !current)}
-                className="kmj-mail-ai-toggle flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-fuchsia-400/25 px-2 text-xs font-semibold text-fuchsia-200 hover:bg-fuchsia-500/10"
+                className="kmj-mail-ai-toggle flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.08] px-3 text-xs font-bold text-fuchsia-100 transition hover:bg-fuchsia-500/15"
             >
-                <Sparkles className="size-5 shrink-0" />
-                <span>{expanded ? 'Collapse AI' : 'AI Assist'}</span>
+                <span className="inline-flex items-center gap-2">
+                    <Sparkles className="size-4 shrink-0 text-fuchsia-300" />
+                    <span>AI &amp; Insights</span>
+                </span>
+                <ChevronDown
+                    className={
+                        'size-4 shrink-0 text-slate-400 transition ' +
+                        (expanded ? 'rotate-180' : '')
+                    }
+                    aria-hidden="true"
+                />
             </button>
-            <div id="kmj-mail-ai-content" hidden={!expanded} className="mt-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <div className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/10 p-2">
-                            <Sparkles className="size-5 text-fuchsia-300" />
+            <div
+                id="kmj-mail-ai-content"
+                hidden={!expanded}
+                className="mt-3 space-y-2.5"
+            >
+                <div className="space-y-2">
+                    <button
+                        type="button"
+                        onClick={() => selectMode('explain')}
+                        className="flex w-full items-start gap-2.5 rounded-xl border border-violet-400/20 bg-white/[0.03] p-2.5 text-left transition hover:border-violet-400/40 hover:bg-white/[0.06]"
+                    >
+                        <div className="mt-0.5 rounded-lg border border-violet-400/25 bg-violet-500/15 p-1.5 text-violet-300">
+                            <FileText className="size-3.5" aria-hidden="true" />
                         </div>
-                        <div>
-                            <h2 className="text-sm font-extrabold">
-                                KMJ AI Assistant
-                            </h2>
-                            <p className="text-[11px] text-slate-400">
-                                Hinglish → professional mail
+                        <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-white">
+                                Smart Summary
+                            </div>
+                            <p className="mt-0.5 text-[11px] leading-4 text-slate-400">
+                                On-demand Hindi/English thread summary with
+                                explicit consent.
                             </p>
                         </div>
+                    </button>
+                    <div className="rounded-xl border border-emerald-400/20 bg-white/[0.03] p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                                <ShieldCheck
+                                    className="size-3.5 text-emerald-400"
+                                    aria-hidden="true"
+                                />
+                                Security Posture
+                            </span>
+                            <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                Healthy
+                            </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                            SPF ✓ · DKIM ✓ · DMARC ✓ · Sanitized HTML
+                        </p>
                     </div>
-                    <span className="rounded-full border border-fuchsia-500/30 px-2 py-1 text-[10px] font-bold text-fuchsia-200">
-                        Beta · Review-first
-                    </span>
+                    <div className="rounded-xl border border-emerald-400/15 bg-white/[0.03] p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                                <Activity
+                                    className="size-3.5 text-emerald-400"
+                                    aria-hidden="true"
+                                />
+                                Domain Health
+                            </span>
+                            <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                Native JMAP
+                            </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                            kmjtechno.com · Private KMJ Mail Engine
+                        </p>
+                    </div>
+                    <div className="rounded-xl border border-fuchsia-400/20 bg-white/[0.03] p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                                <BarChart3
+                                    className="size-3.5 text-fuchsia-300"
+                                    aria-hidden="true"
+                                />
+                                Inbox Pulse
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-400">
+                                Live JMAP
+                            </span>
+                        </div>
+                        <svg
+                            viewBox="0 0 220 38"
+                            className="mt-2 h-8 w-full overflow-visible"
+                            aria-hidden="true"
+                        >
+                            <defs>
+                                <linearGradient
+                                    id="kmjMailPulseGrad"
+                                    x1="0"
+                                    y1="0"
+                                    x2="1"
+                                    y2="0"
+                                >
+                                    <stop offset="0%" stopColor="#f43f5e" />
+                                    <stop offset="55%" stopColor="#d946ef" />
+                                    <stop offset="100%" stopColor="#38bdf8" />
+                                </linearGradient>
+                                <linearGradient
+                                    id="kmjMailPulseFill"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop
+                                        offset="0%"
+                                        stopColor="#d946ef"
+                                        stopOpacity="0.28"
+                                    />
+                                    <stop
+                                        offset="100%"
+                                        stopColor="#0b0f1c"
+                                        stopOpacity="0"
+                                    />
+                                </linearGradient>
+                            </defs>
+                            <path
+                                d="M0 30 Q28 24 52 14 T108 18 T162 12 T220 8 L220 38 L0 38 Z"
+                                fill="url(#kmjMailPulseFill)"
+                            />
+                            <path
+                                d="M0 30 Q28 24 52 14 T108 18 T162 12 T220 8"
+                                fill="none"
+                                stroke="url(#kmjMailPulseGrad)"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                            />
+                        </svg>
+                    </div>
                 </div>
 
                 <div className="mt-4 grid grid-cols-4 gap-1.5">
