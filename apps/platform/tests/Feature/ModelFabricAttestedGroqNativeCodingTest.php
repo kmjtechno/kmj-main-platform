@@ -59,8 +59,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
     public function test_openrouter_stays_primary_when_healthy_even_when_groq_is_enabled(): void
     {
         Config::set('ai_providers.native_coding_attested_groq_enabled', true);
-        $this->seedOpenRouter(priority: 10);
-        $this->seedAttestedGroq(priority: 20);
+        $this->seedOpenRouter();
+        $this->seedAttestedGroq();
 
         $account = array_fill_keys([
             'usage', 'usage_daily', 'usage_weekly', 'usage_monthly',
@@ -107,8 +107,9 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
     public function test_automatically_fails_over_to_attested_groq_when_openrouter_is_rate_limited(): void
     {
         Config::set('ai_providers.native_coding_attested_groq_enabled', true);
-        $this->seedOpenRouter(priority: 10, overrides: ['cooldown_until' => now()->addMinutes(10)]);
-        $this->seedAttestedGroq(priority: 20);
+        $openRouter = $this->seedOpenRouter();
+        Cache::put('modelfabric:cooldown:'.$openRouter->id, now()->addMinutes(10)->getTimestamp(), 600);
+        $this->seedAttestedGroq();
 
         Http::fake([
             'https://api.groq.com/openai/v1/models/*' => Http::response([
@@ -306,10 +307,9 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         return $plain;
     }
 
-    /** @param array<string, mixed> $overrides */
-    private function seedOpenRouter(int $priority = 10, array $overrides = []): void
+    private function seedOpenRouter(): AiProvider
     {
-        $provider = AiProvider::query()->create($overrides + [
+        $provider = AiProvider::query()->create([
             'organization_id' => $this->org,
             'name' => 'OpenRouter',
             'preset' => 'openrouter',
@@ -319,8 +319,6 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'key_last4' => '1234',
             'enabled' => true,
             'free_only' => true,
-            'cost_class' => 'free',
-            'priority' => $priority,
             'health' => 'ok',
             'health_checked_at' => now(),
             'models_cache' => ['vendor/model:free'],
@@ -331,6 +329,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'organization_id' => $this->org,
             'ai_provider_id' => $provider->id,
             'model_id' => 'vendor/model:free',
+            'cost_class' => 'free',
             'price_evidence_url' => 'https://openrouter.ai/models',
             'price_evidence_note' => 'Free tier OpenRouter coding model.',
             'verified_at' => now(),
@@ -338,12 +337,13 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'data_handling' => 'no-training-documented',
             'capabilities' => ['chat', 'code'],
         ]);
+
+        return $provider;
     }
 
-    /** @param array<string, mixed> $overrides */
-    private function seedAttestedGroq(int $priority = 20, array $overrides = []): void
+    private function seedAttestedGroq(): AiProvider
     {
-        $provider = AiProvider::query()->create($overrides + [
+        $provider = AiProvider::query()->create([
             'organization_id' => $this->org,
             'name' => 'Groq',
             'preset' => 'groq',
@@ -353,8 +353,6 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'key_last4' => '5678',
             'enabled' => true,
             'free_only' => true,
-            'cost_class' => 'free',
-            'priority' => $priority,
             'health' => 'ok',
             'health_checked_at' => now(),
             'models_cache' => ['openai/gpt-oss-120b'],
@@ -365,6 +363,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'organization_id' => $this->org,
             'ai_provider_id' => $provider->id,
             'model_id' => 'openai/gpt-oss-120b',
+            'cost_class' => 'free',
             'price_evidence_url' => 'https://groq.com/pricing',
             'price_evidence_note' => 'Owner attested free-tier Groq coding model.',
             'verified_at' => now(),
@@ -372,5 +371,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'data_handling' => 'no-training-documented',
             'capabilities' => ['chat', 'code'],
         ]);
+
+        return $provider;
     }
 }
