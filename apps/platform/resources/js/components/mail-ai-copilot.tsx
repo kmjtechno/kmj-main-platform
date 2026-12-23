@@ -14,8 +14,11 @@ import {
     ClipboardList,
     Activity,
     BarChart3,
+    Bell,
     ChevronDown,
+    ChevronRight,
     FileText,
+    Layers,
     Sparkles,
     WandSparkles,
 } from 'lucide-react';
@@ -28,10 +31,18 @@ type AiResponse = {
     needs_review: true;
 };
 
+type MailInsightStats = {
+    unread: number;
+    total: number;
+    transportReady: boolean;
+    folderLabel: string;
+};
+
 type Props = {
     base: string;
     defaultDesktopExpanded?: boolean;
     selectedMessageId: number | null;
+    stats?: MailInsightStats;
     onUseCompose: (subject: string, body: string) => void;
     onUseReply: (body: string) => void;
 };
@@ -50,6 +61,7 @@ export default function MailAiCopilot({
     base,
     defaultDesktopExpanded = false,
     selectedMessageId,
+    stats,
     onUseCompose,
     onUseReply,
 }: Props) {
@@ -65,7 +77,33 @@ export default function MailAiCopilot({
     >({});
     const [showTools, setShowTools] = useState(false);
     const [expanded, setExpanded] = useState(false);
+    const [liveStats, setLiveStats] = useState<MailInsightStats | undefined>(
+        stats,
+    );
+    const activeStats = stats ?? liveStats;
     const result = results[mode] ?? null;
+
+    useEffect(() => {
+        const onNativeStats = (event: Event) => {
+            const detail = (
+                event as CustomEvent<{
+                    total?: number;
+                    unread?: number;
+                    folderLabel?: string;
+                }>
+            ).detail;
+            if (!detail) return;
+            setLiveStats({
+                total: detail.total ?? 0,
+                unread: detail.unread ?? 0,
+                transportReady: true,
+                folderLabel: detail.folderLabel ?? 'Inbox',
+            });
+        };
+        window.addEventListener('kmj-mail-native-stats', onNativeStats);
+        return () =>
+            window.removeEventListener('kmj-mail-native-stats', onNativeStats);
+    }, []);
     const selectedRef = useRef(selectedMessageId);
     selectedRef.current = selectedMessageId;
 
@@ -231,14 +269,18 @@ export default function MailAiCopilot({
                     <button
                         type="button"
                         onClick={() => selectMode('explain')}
-                        className="flex w-full items-start gap-2.5 rounded-xl border border-violet-400/20 bg-white/[0.03] p-2.5 text-left transition hover:border-violet-400/40 hover:bg-white/[0.06]"
+                        className="flex w-full items-start gap-2.5 rounded-xl border border-violet-400/20 bg-white/[0.03] p-2.5 text-left transition hover:border-violet-400/45 hover:bg-white/[0.06]"
                     >
                         <div className="mt-0.5 rounded-lg border border-violet-400/25 bg-violet-500/15 p-1.5 text-violet-300">
                             <FileText className="size-3.5" aria-hidden="true" />
                         </div>
                         <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-white">
-                                Smart Summary
+                            <div className="flex items-center justify-between gap-2 text-xs font-bold text-white">
+                                <span>Smart Summary</span>
+                                <ChevronRight
+                                    className="size-3.5 text-slate-500"
+                                    aria-hidden="true"
+                                />
                             </div>
                             <p className="mt-0.5 text-[11px] leading-4 text-slate-400">
                                 On-demand Hindi/English thread summary with
@@ -246,6 +288,25 @@ export default function MailAiCopilot({
                             </p>
                         </div>
                     </button>
+                    <div className="rounded-xl border border-rose-400/20 bg-white/[0.03] p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                                <Bell
+                                    className="size-3.5 text-rose-400"
+                                    aria-hidden="true"
+                                />
+                                Follow-up Reminders
+                            </span>
+                            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                {activeStats ? activeStats.unread : 0}
+                            </span>
+                        </div>
+                        <p className="mt-1.5 text-[11px] leading-4 text-slate-400">
+                            {activeStats && activeStats.unread > 0
+                                ? `${activeStats.unread} unread in ${activeStats.folderLabel} awaiting review.`
+                                : `No pending unread items in ${activeStats?.folderLabel ?? 'Inbox'}.`}
+                        </p>
+                    </div>
                     <div className="rounded-xl border border-emerald-400/20 bg-white/[0.03] p-2.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
@@ -260,7 +321,7 @@ export default function MailAiCopilot({
                             </span>
                         </div>
                         <p className="mt-1 text-[11px] text-slate-400">
-                            SPF ✓ · DKIM ✓ · DMARC ✓ · Sanitized HTML
+                            SPF ✓ · DKIM ✓ · DMARC ✓
                         </p>
                     </div>
                     <div className="rounded-xl border border-emerald-400/15 bg-white/[0.03] p-2.5">
@@ -273,12 +334,44 @@ export default function MailAiCopilot({
                                 Domain Health
                             </span>
                             <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                                Native JMAP
+                                Healthy
                             </span>
                         </div>
                         <p className="mt-1 text-[11px] text-slate-400">
-                            kmjtechno.com · Private KMJ Mail Engine
+                            KMJTECHNO.COM · Native JMAP
                         </p>
+                    </div>
+                    <div className="rounded-xl border border-sky-400/20 bg-white/[0.03] p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                                <Layers
+                                    className="size-3.5 text-sky-400"
+                                    aria-hidden="true"
+                                />
+                                Queue Status
+                            </span>
+                            <span
+                                className={
+                                    'rounded-full border px-2 py-0.5 text-[10px] font-semibold ' +
+                                    (activeStats?.transportReady
+                                        ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
+                                        : 'border-amber-400/30 bg-amber-500/15 text-amber-300')
+                                }
+                            >
+                                {activeStats?.transportReady
+                                    ? 'Stable'
+                                    : 'Standby'}
+                            </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                            <span>
+                                Outbound:{' '}
+                                {activeStats?.transportReady
+                                    ? 'SMTP ready'
+                                    : 'Not activated'}
+                            </span>
+                            <span>Inbound: JMAP</span>
+                        </div>
                     </div>
                     <div className="rounded-xl border border-fuchsia-400/20 bg-white/[0.03] p-2.5">
                         <div className="flex items-center justify-between gap-2">
@@ -287,11 +380,39 @@ export default function MailAiCopilot({
                                     className="size-3.5 text-fuchsia-300"
                                     aria-hidden="true"
                                 />
-                                Inbox Pulse
+                                Inbox Analytics
                             </span>
                             <span className="text-[10px] font-medium text-slate-400">
-                                Live JMAP
+                                (live)
                             </span>
+                        </div>
+                        <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+                            <div className="rounded-lg bg-white/[0.03] px-1.5 py-1">
+                                <strong className="block text-xs font-extrabold text-white">
+                                    {activeStats ? activeStats.total : 0}
+                                </strong>
+                                <span className="text-[10px] text-slate-400">
+                                    Messages
+                                </span>
+                            </div>
+                            <div className="rounded-lg bg-white/[0.03] px-1.5 py-1">
+                                <strong className="block text-xs font-extrabold text-white">
+                                    {activeStats ? activeStats.unread : 0}
+                                </strong>
+                                <span className="text-[10px] text-slate-400">
+                                    Unread
+                                </span>
+                            </div>
+                            <div className="rounded-lg bg-white/[0.03] px-1.5 py-1">
+                                <strong className="block text-xs font-extrabold text-emerald-300">
+                                    {activeStats?.transportReady
+                                        ? 'Live'
+                                        : 'Draft'}
+                                </strong>
+                                <span className="text-[10px] text-slate-400">
+                                    Transport
+                                </span>
+                            </div>
                         </div>
                         <svg
                             viewBox="0 0 220 38"
