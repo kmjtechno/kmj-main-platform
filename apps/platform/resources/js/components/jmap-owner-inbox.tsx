@@ -20,7 +20,11 @@ export type NativePreview = {
     id: string;
     subject: string;
     sender: string;
+    senderEmail: string;
+    receivedAt: string;
+    hasAttachment: boolean;
     text: string | null;
+    html?: string | null;
     truncated: boolean;
 };
 
@@ -175,6 +179,7 @@ export default function JmapOwnerInbox({
                 message?: {
                     id: string;
                     text: string | null;
+                    html?: string | null;
                     truncated: boolean;
                 };
             };
@@ -189,6 +194,10 @@ export default function JmapOwnerInbox({
                     (message.text !== null &&
                         (typeof message.text !== 'string' ||
                             message.text.length > 32768)) ||
+                    (message.html !== undefined &&
+                        message.html !== null &&
+                        (typeof message.html !== 'string' ||
+                            message.html.length > 131072)) ||
                     typeof message.truncated !== 'boolean'
                 ) {
                     throw new Error('Invalid preview response');
@@ -196,9 +205,13 @@ export default function JmapOwnerInbox({
                 onPreview({
                     id: message.id,
                     text: message.text,
+                    html: message.html ?? null,
                     truncated: message.truncated,
                     subject: selection.message.subject || '(No subject)',
                     sender: senderLabel(selection.message),
+                    senderEmail: selection.message.from[0]?.email ?? '',
+                    receivedAt: selection.message.receivedAt,
+                    hasAttachment: selection.message.hasAttachment,
                 });
                 return;
             }

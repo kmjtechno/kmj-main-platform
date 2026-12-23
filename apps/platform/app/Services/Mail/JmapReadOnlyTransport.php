@@ -76,7 +76,7 @@ final class JmapReadOnlyTransport
         return $summary + ['position' => $page['position'], 'total' => $page['total']];
     }
 
-    /** @return array{id: string, text: ?string, truncated: bool} */
+    /** @return array{id: string, text: ?string, html: ?string, truncated: bool} */
     public function messagePreview(string $expectedUsername, #[\SensitiveParameter] string $token, int $position, string $folder, int $index, string $expectedId): array
     {
         if (! in_array($folder, JmapInboxQuery::FOLDERS, true)
@@ -98,7 +98,7 @@ final class JmapReadOnlyTransport
         }
 
         $mailboxId = $folder === 'starred' ? null : $payload['methodCalls'][0][1]['filter']['inMailbox'];
-        $preview = new JmapPlainMessage;
+        $preview = new JmapRichMessage;
         $response = $this->request('POST', $account['apiUrl'], $token, $preview->request($session, $id));
 
         return $preview->parse($session, $id, $mailboxId, $response, $folder === 'starred');

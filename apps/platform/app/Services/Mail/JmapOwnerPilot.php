@@ -43,7 +43,7 @@ final class JmapOwnerPilot
         return $this->transport->inboxSummary($grant['username'], $grant['token'], $position, $folder);
     }
 
-    /** @return array{id: string, text: ?string, truncated: bool} */
+    /** @return array{id: string, text: ?string, html: ?string, truncated: bool} */
     public function messagePreview(User $actor, int $position, string $folder, int $index, string $expectedId): array
     {
         $grant = $this->grant($actor);
