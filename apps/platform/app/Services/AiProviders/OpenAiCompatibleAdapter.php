@@ -128,7 +128,7 @@ final class OpenAiCompatibleAdapter
             return $this->result('auth_failed', [], $rate, 'auth_failed');
         }
         if ($status === 429) {
-            return $this->result('rate_limited', [], $rate, 'rate_limited', $this->retryAfter($response->header('Retry-After')));
+            return $this->result('rate_limited', [], $rate, 'rate_limited', $this->responseRetryAfter($response, $target['host']));
         }
         if ($status >= 300) {
             return $this->result('unreachable', [], $rate, $status >= 500 ? 'provider_unavailable' : 'unexpected_status');
@@ -302,7 +302,7 @@ final class OpenAiCompatibleAdapter
         $rate = [
             'requests_remaining' => $limit['requests_remaining'] ?? null,
             'tokens_remaining' => $limit['tokens_remaining'] ?? null,
-            'retry_after' => $this->retryAfter($response->header('Retry-After')),
+            'retry_after' => $this->responseRetryAfter($response, $target['host']),
         ];
         // Only Groq's documented request headers are known to describe its daily window.
         if ($target['host'] === 'api.groq.com') {
@@ -481,6 +481,21 @@ final class OpenAiCompatibleAdapter
         $seconds = (int) ceil((int) ($parts[1] ?? 0) * 3600 + (int) ($parts[2] ?? 0) * 60 + (float) ($parts[3] ?? 0));
 
         return $seconds > 0 && $seconds <= 86400 ? $seconds : null;
+    }
+
+    private function responseRetryAfter(Response $response, string $host): ?int
+    {
+        $hint = $this->retryAfter($response->header('Retry-After'));
+        if ($host !== 'openrouter.ai' || $response->status() !== 429) {
+            return $hint;
+        }
+
+        return OpenRouterThrottle::delay(
+            $hint,
+            $response->header('X-RateLimit-Remaining'),
+            $response->header('X-RateLimit-Reset'),
+            now()->getTimestamp(),
+        );
     }
 
     private function retryAfter(?string $value): ?int

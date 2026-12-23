@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-openrouter-cooldown-20261223',
+        title: 'ModelFabric free coding route recovery',
+        state: 'active',
+        detail: 'New coding tickets prefer eligible routes without a recent 429. Exhausted OpenRouter windows respect the later reset time. Live generation is pending.',
+        evidence: 'PR #1709 and OpenRouterThrottleTest',
+    },
+    {
         id: 'mail-jmap-throttle-20261222',
         title: 'KMJ Mailbox: native JMAP inbox focus and throttle fix',
         state: 'active',

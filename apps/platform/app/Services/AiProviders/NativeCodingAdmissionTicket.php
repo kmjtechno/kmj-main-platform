@@ -34,6 +34,7 @@ final class NativeCodingAdmissionTicket
             return null;
         }
         $routes = $this->router->plan($token->organization_id, 'code', true, true)['routes'];
+        $routes = OpenRouterThrottle::rank($routes, static fn (string $key): bool => Cache::get($key) === true);
         $normal = [];
         $near = [];
         foreach ($routes as $route) {
