@@ -153,8 +153,9 @@ final class ModelFabricGateway
         // Existing metadata ledger, scoped to this tenant and a bounded recent
         // window; no new provider inference or untrusted quality claims.
         $reliability = app(ModelFabricReliability::class)->recent($organizationId, $plan['routes']);
+        $expectedTokens = ModelFabricContextBudget::routingReserve($messages, $structuredSchema !== null ? 4096 : ($maxCodingTokens ?? 1024));
         $plan['routes'] = $this->scorer->order($plan['routes'], $profile, fn (string $id, string $model): array => [
-            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false)) || $this->nearOwnerCap($limits[$id] ?? null),
+            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false), $expectedTokens) || $this->nearOwnerCap($limits[$id] ?? null),
             'fails' => (int) Cache::get($this->failKey($id), 0),
             'priority' => (int) ($limits[$id]['priority'] ?? 100),
             'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
@@ -168,7 +169,7 @@ final class ModelFabricGateway
         // Sticky sessions are a preference only. Apply quota partitioning AFTER stickiness so
         // continuity and owner priority cannot keep sending work to a nearly exhausted route.
         $plan['routes'] = $this->preferSticky($plan['routes'], $organizationId, $sessionKey);
-        $plan['routes'] = $this->sinkNearQuota($organizationId, $plan['routes'], $creditUsed, $limits);
+        $plan['routes'] = $this->sinkNearQuota($organizationId, $plan['routes'], $creditUsed, $limits, $expectedTokens);
 
         $attempts = 0;
         $last = 'all_routes_cooling_down';
@@ -349,7 +350,7 @@ final class ModelFabricGateway
      * @param  array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
      * @return list<array<string, mixed>>
      */
-    private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits): array
+    private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits, int $expectedTokens): array
     {
         $normal = [];
         $near = [];
@@ -361,7 +362,7 @@ final class ModelFabricGateway
             $limit = $limits[$providerId] ?? null;
             $nearCreditCap = ($route['cost_class'] ?? 'free') === 'credit-limited' && $cap > 0 && $used * 10 >= $cap * 8;
             if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearOwnerCap($limit)
-                || $this->nearLimit($providerId, (string) $route['model'], (bool) ($limit['model_scoped'] ?? false))) {
+                || $this->nearLimit($providerId, (string) $route['model'], (bool) ($limit['model_scoped'] ?? false), $expectedTokens)) {
                 $near[] = $route;
             } else {
                 $normal[] = $route;
@@ -536,7 +537,7 @@ final class ModelFabricGateway
         return $observations;
     }
 
-    private function nearLimit(string $providerId, string $model, bool $modelScoped): bool
+    private function nearLimit(string $providerId, string $model, bool $modelScoped, int $expectedTokens = 2048): bool
     {
         $daily = $modelScoped ? Cache::get($this->dailyRateKey($providerId, $model)) : null;
         $seen = Cache::get($this->rateKey($providerId, $model, $modelScoped));
@@ -544,6 +545,7 @@ final class ModelFabricGateway
         return ModelFabricQuotaRadar::forecast(
             is_array($seen) ? $seen : null,
             is_array($daily) ? $daily : null,
+            expectedTokens: $expectedTokens,
         )['near_limit'];
     }
 
