@@ -1394,9 +1394,7 @@
     height: 32px;
     border-radius: 10px;
 }
-.kmj-mail-approved-shell:has([data-native-primary='true'])
-    > .kmj-mail-hero
-    h1 {
+.kmj-mail-approved-shell:has([data-native-primary='true']) > .kmj-mail-hero h1 {
     font-size: 1rem;
     line-height: 1.2;
     margin: 0;
