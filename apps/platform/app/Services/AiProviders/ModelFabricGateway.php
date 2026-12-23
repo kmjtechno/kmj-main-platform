@@ -69,9 +69,10 @@ final class ModelFabricGateway
      * @param  array{provider_id: string, model: string}|null  $nativeRoute
      * @param  array<string, mixed>|null  $structuredSchema
      * @param  (\Closure(): bool)|null  $dispatchAllowed
-     * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int}
+     * @param  list<string>|null  $allowedToolNames
+     * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int, tool_calls?: list<array{id: string, type: 'function', function: array{name: string, arguments: string}}>, tool_call_dialect?: ?string}
      */
-    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
+    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null, ?array $allowedToolNames = null): array
     {
         $profile = $this->profiler->classify($messages, $capability);
         if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
@@ -173,6 +174,8 @@ final class ModelFabricGateway
 
         $attempts = 0;
         $last = 'all_routes_cooling_down';
+        $retryTracker = new RetryHintTracker;
+        $hadNonRateLimitAttempt = false;
         foreach ($plan['routes'] as $route) {
             if ($attempts >= self::MAX_ATTEMPTS) {
                 break;
@@ -230,6 +233,25 @@ final class ModelFabricGateway
             ]);
             $this->learnLimits($providerId, (string) $route['model'], (bool) ($limits[$providerId]['model_scoped'] ?? false), $result['rate'] ?? null);
             if ($result['ok']) {
+                $rescued = null;
+                if ($allowedToolNames !== null && $allowedToolNames !== [] && is_string($result['content'])) {
+                    $rescued = ToolCallRescue::rescue($result['content'], $allowedToolNames);
+                    if ($rescued['status'] === 'dead_turn') {
+                        $last = 'malformed_tool_call';
+                        $hadNonRateLimitAttempt = true;
+                        $retryTracker->record($last, null);
+                        $attempt->update([
+                            'outcome' => 'failed',
+                            'error_code' => $last,
+                        ]);
+                        $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
+                        if ($structuredSchema !== null || $privateSource) {
+                            break;
+                        }
+
+                        continue;
+                    }
+                }
                 if ($provider->preset === 'openrouter') {
                     Cache::forget(OpenRouterThrottle::key($providerId, (string) $route['model']));
                     Cache::forget(OpenRouterThrottle::sourceKey($providerId));
@@ -238,6 +260,7 @@ final class ModelFabricGateway
                 if ($sessionKey !== null) {
                     Cache::put($this->stickyKey($organizationId, $sessionKey), $providerId.'|'.(string) $route['model'], self::STICKY_TTL);
                 }
+                $this->degradationStatus($organizationId);
 
                 return [
                     'ok' => true,
@@ -247,10 +270,18 @@ final class ModelFabricGateway
                     'model' => (string) $route['model'],
                     'attempts' => $attempts,
                     'profile' => $profile,
+                    ...($rescued !== null && $rescued['status'] === 'rescued' ? [
+                        'tool_calls' => $rescued['tool_calls'],
+                        'tool_call_dialect' => $rescued['dialect'],
+                    ] : []),
                 ];
             }
 
             $last = (string) ($result['error_code'] ?? 'unknown');
+            if ($last !== 'rate_limited') {
+                $hadNonRateLimitAttempt = true;
+            }
+            $retryTracker->record($last, $result['rate']['retry_after'] ?? null);
             $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
             // Public non-streaming chat has not exposed the rejected reply, so
             // the existing bounded verified-free fallback can carry the full
@@ -264,8 +295,8 @@ final class ModelFabricGateway
         // A retry hint is emitted only when a CURRENT, already-admitted
         // route is actually cooling. Account billing credits and unknown daily
         // reset windows are never guessed or represented as a Retry-After.
-        $retryAfter = null;
-        if (in_array($last, ['rate_limited', 'model_rate_limited', 'all_routes_cooling_down'], true)) {
+        $retryAfter = $retryTracker->retryAfterSeconds();
+        if ($retryAfter === null && ! $hadNonRateLimitAttempt && in_array($last, ['rate_limited', 'model_rate_limited', 'all_routes_cooling_down'], true)) {
             $now = now()->getTimestamp();
             foreach ($plan['routes'] as $route) {
                 $providerId = (string) $route['provider_id'];
@@ -448,6 +479,29 @@ final class ModelFabricGateway
     }
 
     /**
+     * Evaluate hysteresis-guarded global degraded-mode state for an organization's enabled providers.
+     *
+     * @return array{state: 'normal'|'degraded', healthy_providers: int, total_providers: int, ratio: float, degraded_at: ?int}
+     */
+    public function degradationStatus(string $organizationId, ?int $nowTimestamp = null): array
+    {
+        $providers = AiProvider::query()
+            ->where('organization_id', $organizationId)
+            ->where('enabled', true)
+            ->get(['id', 'health']);
+
+        $total = $providers->count();
+        $healthy = 0;
+        foreach ($providers as $provider) {
+            if ($provider->health === 'ok' && self::coolingUntil($provider->id) === null) {
+                $healthy++;
+            }
+        }
+
+        return app(DegradationTracker::class)->evaluate($organizationId, $healthy, $total, $nowTimestamp);
+    }
+
+    /**
      * Pre-emptive shift: remember the provider's own remaining-quota headers for a short window so the
      * scorer moves work away BEFORE the limit is hit. Counts come only from what the provider reports.
      *
@@ -581,7 +635,7 @@ final class ModelFabricGateway
         $seconds = match ($code) {
             'rate_limited' => $retryAfter !== null ? max(5, $retryAfter) : self::RATE_LIMIT_COOLDOWN,
             'auth_failed' => self::AUTH_COOLDOWN,
-            'provider_unavailable', 'connection_failed', 'empty_response', 'incomplete_response', 'unexpected_status', 'response_too_large' => $this->softFailure($provider->id),
+            'provider_unavailable', 'connection_failed', 'empty_response', 'incomplete_response', 'unexpected_status', 'response_too_large', 'malformed_tool_call' => $this->softFailure($provider->id),
             // Admission refusals (zero_spend_blocked, model_not_discovered, ...) are not provider faults.
             default => 0,
         };
@@ -599,6 +653,10 @@ final class ModelFabricGateway
                 $until = max(self::coolingUntil($provider->id) ?? 0, $now + $seconds);
                 Cache::put($key, $until, $until - $now);
             });
+            if (($code === 'rate_limited' && $retryAfter !== null && $retryAfter > 0) || $code === 'auth_failed') {
+                CooldownProbeService::markAuthoritativeCooldown($provider->id, $seconds);
+            }
+            $this->degradationStatus($provider->organization_id);
         }
     }
 
