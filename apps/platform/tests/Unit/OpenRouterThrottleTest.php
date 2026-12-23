@@ -39,4 +39,32 @@ final class OpenRouterThrottleTest extends TestCase
         self::assertSame([], OpenRouterThrottle::rank([], $recent));
         self::assertSame([$a, $b], OpenRouterThrottle::rank([$a, $b], static fn (): bool => true));
     }
+
+    public function test_classifies_openrouter_limit_source_and_enforces_allowlist(): void
+    {
+        foreach (['account', 'account_minute', 'account-minute', 'FREE-MODELS-PER-MIN', ' key '] as $value) {
+            self::assertSame(
+                OpenRouterThrottle::SOURCE_ACCOUNT_MINUTE,
+                OpenRouterThrottle::classifyLimitSource($value),
+            );
+        }
+        foreach (['upstream', 'upstream_shared_pool', 'upstream-shared-pool', 'provider', 'SHARED_POOL'] as $value) {
+            self::assertSame(
+                OpenRouterThrottle::SOURCE_UPSTREAM_POOL,
+                OpenRouterThrottle::classifyLimitSource($value),
+            );
+        }
+        foreach ([null, '', '   ', 429, ['account'], 'Bearer sk-secret', "account\0", str_repeat('a', 65)] as $value) {
+            self::assertSame(
+                OpenRouterThrottle::SOURCE_UNKNOWN,
+                OpenRouterThrottle::classifyLimitSource($value),
+            );
+        }
+
+        self::assertSame('account_minute', OpenRouterThrottle::allowlistedSource('account_minute'));
+        self::assertSame('upstream_shared_pool', OpenRouterThrottle::allowlistedSource('upstream_shared_pool'));
+        self::assertSame('unknown', OpenRouterThrottle::allowlistedSource('unknown'));
+        self::assertNull(OpenRouterThrottle::allowlistedSource('raw provider error body'));
+        self::assertNull(OpenRouterThrottle::allowlistedSource(null));
+    }
 }

@@ -232,6 +232,7 @@ final class ModelFabricGateway
             if ($result['ok']) {
                 if ($provider->preset === 'openrouter') {
                     Cache::forget(OpenRouterThrottle::key($providerId, (string) $route['model']));
+                    Cache::forget(OpenRouterThrottle::sourceKey($providerId));
                 }
                 Cache::forget($this->failKey($providerId));
                 if ($sessionKey !== null) {
@@ -450,7 +451,7 @@ final class ModelFabricGateway
      * Pre-emptive shift: remember the provider's own remaining-quota headers for a short window so the
      * scorer moves work away BEFORE the limit is hit. Counts come only from what the provider reports.
      *
-     * @param  array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}|null  $rate
+     * @param  array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int, rate_limit_source?: string}|null  $rate
      */
     private function learnLimits(string $providerId, string $model, bool $modelScoped, ?array $rate): void
     {
@@ -501,13 +502,16 @@ final class ModelFabricGateway
             ))];
         }
         $providerCooling = self::coolingUntil($provider->id);
+        $rateLimitSource = $provider->preset === 'openrouter'
+            ? OpenRouterThrottle::allowlistedSource(Cache::get(OpenRouterThrottle::sourceKey($provider->id)))
+            : null;
         $observations = [];
         foreach (array_slice($modelsToShow, 0, 12) as $model) {
             $observed = Cache::get($this->rateKey($provider->id, $model, $modelScoped));
             $daily = $modelScoped ? Cache::get($this->dailyRateKey($provider->id, $model)) : null;
             $modelCooling = $modelScoped ? $this->modelCoolingUntil($provider->id, $model) : null;
             $cooling = max($providerCooling ?? 0, $modelCooling ?? 0);
-            if (! is_array($observed) && ! is_array($daily) && $cooling === 0) {
+            if (! is_array($observed) && ! is_array($daily) && $cooling === 0 && $rateLimitSource === null) {
                 continue;
             }
             // Forecast is advisory only, not proof of price, billing credit,
@@ -523,6 +527,7 @@ final class ModelFabricGateway
                 'pressure_reasons' => $forecast['reasons'],
                 'cooling_until' => $cooling > 0 ? date('c', $cooling) : null,
                 'cooldown_scope' => $cooling === 0 ? null : ($modelCooling !== null && $modelCooling >= ($providerCooling ?? 0) ? 'model' : 'provider'),
+                'rate_limit_source' => $rateLimitSource,
                 'model' => $model,
                 'scope' => $modelScoped ? 'model' : 'provider',
                 'requests_remaining' => is_array($observed) && is_int($observed['requests'] ?? null) ? $observed['requests'] : null,
@@ -549,13 +554,16 @@ final class ModelFabricGateway
         )['near_limit'];
     }
 
-    /** @param array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}|null $rate */
+    /** @param array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int, rate_limit_source?: string}|null $rate */
     private function penalize(AiProvider $provider, string $model, string $code, ?array $rate = null): void
     {
         $retryAfter = $rate['retry_after'] ?? null;
         if ($code === 'rate_limited' && $provider->preset === 'openrouter') {
             // Soft ranking only, after the mandatory provider cooldown expires.
-            Cache::put(OpenRouterThrottle::key($provider->id, $model), true, max(5, $retryAfter ?? self::RATE_LIMIT_COOLDOWN) + 7200);
+            $ttl = max(5, $retryAfter ?? self::RATE_LIMIT_COOLDOWN) + 7200;
+            Cache::put(OpenRouterThrottle::key($provider->id, $model), true, $ttl);
+            $source = OpenRouterThrottle::allowlistedSource($rate['rate_limit_source'] ?? null) ?? OpenRouterThrottle::SOURCE_UNKNOWN;
+            Cache::put(OpenRouterThrottle::sourceKey($provider->id), $source, $ttl);
         }
         if ($code === 'rate_limited' && $provider->preset === 'kilo-free') {
             // All anonymous Kilo requests share the same Elite egress-IP quota.

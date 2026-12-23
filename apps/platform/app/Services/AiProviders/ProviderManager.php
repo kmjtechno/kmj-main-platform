@@ -303,7 +303,7 @@ final class ProviderManager
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array<string, mixed>|null  $structuredSchema
      * @param  (\Closure(): bool)|null  $dispatchAllowed
-     * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
+     * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int, rate_limit_source?: string}}
      */
     public function complete(AiProvider $provider, string $model, array $messages, ?int $strictCodingTokens = null, ?AiModelRequest $attempt = null, bool $publicPromptsConfirmed = false, bool $privateData = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
     {

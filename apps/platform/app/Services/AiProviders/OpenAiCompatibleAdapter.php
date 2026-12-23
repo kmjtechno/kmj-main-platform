@@ -189,7 +189,7 @@ final class OpenAiCompatibleAdapter
      * @param  list<array{role: string, content: string}>  $messages
      * @param  array<string, mixed>|null  $structuredSchema
      * @param  (\Closure(): bool)|null  $dispatchAllowed
-     * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int}}
+     * @return array{ok: bool, content: ?string, error_code: ?string, rate?: array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int, rate_limit_source?: string}}
      */
     public function complete(string $baseUrl, string $apiKey, array $approvedHosts, string $model, array $messages, ?int $strictCodingTokens = null, bool $privateData = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null): array
     {
@@ -314,9 +314,14 @@ final class OpenAiCompatibleAdapter
                 $rate['daily_reset_seconds'] = $reset;
             }
         }
-        $fail = static fn (string $code): array => ['ok' => false, 'content' => null, 'error_code' => $code, 'rate' => $rate];
-
         $status = $response->status();
+        if ($target['host'] === 'openrouter.ai' && $status === 429) {
+            $limitSource = strlen($response->body()) <= self::MAX_BODY
+                ? $response->json('error.metadata.limit_source')
+                : null;
+            $rate['rate_limit_source'] = OpenRouterThrottle::classifyLimitSource($limitSource);
+        }
+        $fail = static fn (string $code): array => ['ok' => false, 'content' => null, 'error_code' => $code, 'rate' => $rate];
         if ($status === 401 || $status === 403) {
             return $fail('auth_failed');
         }

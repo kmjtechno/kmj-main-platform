@@ -12,6 +12,7 @@ use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricGateway;
 use App\Services\AiProviders\ModelFabricOwnerQuota;
 use App\Services\AiProviders\OpenAiCompatibleAdapter;
+use App\Services\AiProviders\OpenRouterThrottle;
 use App\Services\AiProviders\ResolvesAiProviderScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -361,5 +362,61 @@ final class ModelFabricLimitsTest extends TestCase
             }
             $this->assertNull(ModelFabricGateway::coolingUntil((string) Str::uuid()));
         });
+    }
+
+    public function test_openrouter_429_classifies_allowlisted_limit_source_without_caching_raw_body(): void
+    {
+        $provider = $this->provider('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'z-ai/glm-5.3:free');
+        $gateway = app(ModelFabricGateway::class);
+
+        Http::fakeSequence()
+            ->push([
+                'error' => [
+                    'message' => 'Rate limit exceeded for secret-token-value',
+                    'metadata' => ['limit_source' => 'account'],
+                ],
+            ], 429, ['Retry-After' => '60'])
+            ->push([
+                'error' => [
+                    'message' => 'Upstream temporarily rate-limited',
+                    'metadata' => ['limit_source' => 'upstream'],
+                ],
+            ], 429, ['Retry-After' => '60'])
+            ->push([
+                'error' => [
+                    'message' => 'Raw provider dump',
+                    'metadata' => ['limit_source' => 'Bearer sk-or-v1-never-cache'],
+                ],
+            ], 429, ['Retry-After' => '60'])
+            ->push([
+                'choices' => [['message' => ['content' => 'ok'], 'finish_reason' => 'stop']],
+            ], 200);
+
+        $cases = [
+            OpenRouterThrottle::SOURCE_ACCOUNT_MINUTE,
+            OpenRouterThrottle::SOURCE_UPSTREAM_POOL,
+            OpenRouterThrottle::SOURCE_UNKNOWN,
+        ];
+        foreach ($cases as $expectedSource) {
+            Cache::forget('modelfabric:cooldown:'.$provider->id);
+            $result = $gateway->complete($this->org, [['role' => 'user', 'content' => 'hi']]);
+            $this->assertFalse($result['ok']);
+            $this->assertSame('rate_limited', $result['error_code']);
+            $this->assertSame($expectedSource, Cache::get(OpenRouterThrottle::sourceKey($provider->id)));
+            $observations = $gateway->quotaObservations($provider, ['z-ai/glm-5.3:free']);
+            $this->assertCount(1, $observations);
+            $this->assertSame($expectedSource, $observations[0]['rate_limit_source']);
+        }
+
+        // Poisoned cache value must never pass through quotaObservations.
+        Cache::put(OpenRouterThrottle::sourceKey($provider->id), 'sk-or-poisoned-raw', 300);
+        $this->assertNull($gateway->quotaObservations($provider, ['z-ai/glm-5.3:free'])[0]['rate_limit_source']);
+
+        // Successful completion clears the cached 429 source diagnostic.
+        Cache::forget('modelfabric:cooldown:'.$provider->id);
+        Cache::put(OpenRouterThrottle::sourceKey($provider->id), OpenRouterThrottle::SOURCE_UPSTREAM_POOL, 300);
+        $ok = $gateway->complete($this->org, [['role' => 'user', 'content' => 'hi']]);
+        $this->assertTrue($ok['ok']);
+        $this->assertNull(Cache::get(OpenRouterThrottle::sourceKey($provider->id)));
     }
 }
