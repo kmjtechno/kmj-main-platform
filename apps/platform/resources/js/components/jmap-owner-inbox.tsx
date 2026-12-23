@@ -1,4 +1,5 @@
 import { formatIstStamp } from '@/lib/format-ist-date-time';
+import { Paperclip, RefreshCw, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 type Summary = {
@@ -11,9 +12,37 @@ type Summary = {
     hasAttachment: boolean;
 };
 
+const avatarTones = [
+    'from-rose-500/80 to-red-700/80',
+    'from-sky-500/80 to-blue-700/80',
+    'from-emerald-500/80 to-teal-700/80',
+    'from-amber-500/80 to-orange-700/80',
+    'from-violet-500/80 to-indigo-700/80',
+    'from-fuchsia-500/80 to-pink-700/80',
+];
+
 function senderLabel(message: Summary): string {
     const names = message.from.map((sender) => sender.name || sender.email);
     return names.join(', ') || 'Unknown sender';
+}
+
+function senderInitials(label: string): string {
+    const parts = label
+        .replace(/<[^>]*>/g, '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    if (parts.length === 0) return 'M';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function avatarTone(seed: string): string {
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) {
+        hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+    }
+    return avatarTones[hash % avatarTones.length];
 }
 
 export type NativePreview = {
@@ -276,6 +305,7 @@ export default function JmapOwnerInbox({
 
     return (
         <section
+            data-native-primary={primary ? 'true' : undefined}
             aria-label={`Native mail engine ${label}`}
             className={
                 primary ? 'mt-2 space-y-2' : 'mt-4 rounded-xl border p-4'
@@ -314,8 +344,16 @@ export default function JmapOwnerInbox({
                     type="button"
                     disabled={activeBusy}
                     onClick={() => void load(0)}
-                    className="min-h-8 rounded-lg border border-white/15 px-2.5 text-xs font-semibold transition hover:border-red-400/60 hover:text-white disabled:opacity-50"
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-2.5 text-xs font-semibold text-slate-200 transition hover:border-red-400/50 hover:bg-white/[0.07] hover:text-white disabled:opacity-50"
                 >
+                    {primary && (
+                        <RefreshCw
+                            className={
+                                'size-3.5 ' + (activeBusy ? 'animate-spin' : '')
+                            }
+                            aria-hidden="true"
+                        />
+                    )}
                     {activeBusy
                         ? 'Loading…'
                         : primary
@@ -343,13 +381,20 @@ export default function JmapOwnerInbox({
                 <>
                     <ul
                         className={
-                            primary ? 'mt-2 space-y-1.5' : 'mt-2 divide-y'
+                            primary
+                                ? 'kmj-mail-native-list mt-2 space-y-1.5 pr-0.5'
+                                : 'mt-2 divide-y'
                         }
                     >
                         {visibleMessages.map((message, index) => {
                             const originalIndex =
                                 activePage.messages.indexOf(message);
                             const isSelected = selectedId === message.id;
+                            const sender = senderLabel(message);
+                            const stamp = formatIstStamp(
+                                message.receivedAt,
+                                message.receivedAt,
+                            );
                             return (
                                 <li
                                     key={message.id}
@@ -357,8 +402,8 @@ export default function JmapOwnerInbox({
                                         primary
                                             ? 'rounded-xl border transition ' +
                                               (isSelected
-                                                  ? 'border-red-500/60 bg-red-500/10'
-                                                  : 'border-white/10 bg-white/[0.02] hover:border-red-400/40')
+                                                  ? 'border-red-500/55 bg-red-500/[0.11] shadow-[inset_3px_0_0_0_#ef4444]'
+                                                  : 'border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.045]')
                                             : 'py-3'
                                     }
                                 >
@@ -378,39 +423,118 @@ export default function JmapOwnerInbox({
                                             })
                                         }
                                         className={
-                                            (primary ? 'p-3 ' : '') +
+                                            (primary ? 'p-2.5 ' : '') +
                                             'w-full text-left disabled:opacity-50'
                                         }
                                     >
-                                        <span className="flex items-center gap-2 text-sm font-semibold break-words hover:text-red-400">
-                                            {!message.isRead && (
-                                                <span
-                                                    aria-hidden="true"
-                                                    className="size-2 shrink-0 rounded-full bg-red-500"
-                                                />
-                                            )}
-                                            <span className="truncate">
-                                                {message.subject ||
-                                                    '(No subject)'}
-                                            </span>
-                                        </span>
-                                        <p className="text-muted-foreground mt-1 truncate text-xs">
-                                            {senderLabel(message)}
-                                        </p>
-                                        <p className="text-muted-foreground mt-1 text-[11px]">
-                                            {formatIstStamp(
-                                                message.receivedAt,
-                                                message.receivedAt,
-                                            )}{' '}
-                                            ·{' '}
-                                            {message.isRead ? 'Read' : 'Unread'}
-                                            {message.isFlagged
-                                                ? ' · Starred'
-                                                : ''}
-                                            {message.hasAttachment
-                                                ? ' · Has attachment'
-                                                : ''}
-                                        </p>
+                                        {primary ? (
+                                            <div className="flex items-start gap-2.5">
+                                                <div className="relative mt-0.5 shrink-0">
+                                                    <div
+                                                        aria-hidden="true"
+                                                        className={
+                                                            'flex size-8 items-center justify-center rounded-full bg-gradient-to-br text-[11px] font-bold text-white shadow-inner ' +
+                                                            avatarTone(sender)
+                                                        }
+                                                    >
+                                                        {senderInitials(sender)}
+                                                    </div>
+                                                    {!message.isRead && (
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#08101c] bg-red-500"
+                                                        />
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-baseline justify-between gap-2">
+                                                        <span
+                                                            className={
+                                                                'truncate text-xs ' +
+                                                                (!message.isRead
+                                                                    ? 'font-bold text-white'
+                                                                    : 'font-medium text-slate-300')
+                                                            }
+                                                        >
+                                                            {sender}
+                                                        </span>
+                                                        <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
+                                                            {stamp.slice(0, 14)}
+                                                        </span>
+                                                    </div>
+                                                    <p
+                                                        className={
+                                                            'mt-0.5 truncate text-[13px] ' +
+                                                            (!message.isRead
+                                                                ? 'font-semibold text-slate-50'
+                                                                : 'font-normal text-slate-300')
+                                                        }
+                                                    >
+                                                        {message.subject ||
+                                                            '(No subject)'}
+                                                    </p>
+                                                    {(!message.isRead ||
+                                                        message.isFlagged ||
+                                                        message.hasAttachment) && (
+                                                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                                            {!message.isRead && (
+                                                                <span className="rounded-full bg-red-500/15 px-1.5 py-0.5 font-semibold text-red-300">
+                                                                    Unread
+                                                                </span>
+                                                            )}
+                                                            {message.isFlagged && (
+                                                                <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-300">
+                                                                    <Star
+                                                                        className="size-2.5"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    Starred
+                                                                </span>
+                                                            )}
+                                                            {message.hasAttachment && (
+                                                                <span className="inline-flex items-center gap-0.5 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-slate-300">
+                                                                    <Paperclip
+                                                                        className="size-2.5"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    Attachment
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <span className="flex items-center gap-2 text-sm font-semibold break-words hover:text-red-400">
+                                                    {!message.isRead && (
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="size-2 shrink-0 rounded-full bg-red-500"
+                                                        />
+                                                    )}
+                                                    <span className="truncate">
+                                                        {message.subject ||
+                                                            '(No subject)'}
+                                                    </span>
+                                                </span>
+                                                <p className="text-muted-foreground mt-1 truncate text-xs">
+                                                    {sender}
+                                                </p>
+                                                <p className="text-muted-foreground mt-1 text-[11px]">
+                                                    {stamp} ·{' '}
+                                                    {message.isRead
+                                                        ? 'Read'
+                                                        : 'Unread'}
+                                                    {message.isFlagged
+                                                        ? ' · Starred'
+                                                        : ''}
+                                                    {message.hasAttachment
+                                                        ? ' · Has attachment'
+                                                        : ''}
+                                                </p>
+                                            </>
+                                        )}
                                     </button>
                                 </li>
                             );

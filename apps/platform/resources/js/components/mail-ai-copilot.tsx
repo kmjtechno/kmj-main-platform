@@ -84,8 +84,13 @@ export default function MailAiCopilot({
                 setExpanded(true);
             }
         };
+        const isNativeOnlyWorkspace =
+            document.querySelector('[data-native-primary="true"]') !== null ||
+            window.location.pathname.startsWith('/operator/mail') ||
+            new URLSearchParams(window.location.search).get('native') === '1';
         if (
             defaultDesktopExpanded &&
+            !isNativeOnlyWorkspace &&
             window.matchMedia('(min-width: 1351px)').matches
         ) {
             setExpanded(true);
