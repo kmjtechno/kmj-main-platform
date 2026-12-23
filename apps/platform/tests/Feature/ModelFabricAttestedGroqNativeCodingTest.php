@@ -8,7 +8,6 @@ use App\Models\AiModelEvidence;
 use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
-use App\Services\AiProviders\NativeCodingAdmissionTicket;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -44,7 +43,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         Http::fake();
         $plain = $this->token();
         $body = ['messages' => [['role' => 'user', 'content' => 'patch']], 'max_tokens' => 1024];
-        $digest = NativeCodingAdmissionTicket::requestDigest($body);
+        $digest = $this->requestDigest($plain, $body);
 
         $this->getJson('/api/modelfabric/v1/models', [
             'Authorization' => 'Bearer '.$plain,
@@ -64,7 +63,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->fakeGroq('openai/gpt-oss-120b', 'applied patch');
         $plain = $this->token();
         $body = ['messages' => [['role' => 'user', 'content' => 'patch']], 'max_tokens' => 1024];
-        $digest = NativeCodingAdmissionTicket::requestDigest($body);
+        $digest = $this->requestDigest($plain, $body);
 
         $admission = $this->getJson('/api/modelfabric/v1/models', [
             'Authorization' => 'Bearer '.$plain,
@@ -101,7 +100,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->evidencedGroq('openai/gpt-oss-120b');
         $plain = $this->token();
         $body = ['messages' => [['role' => 'user', 'content' => 'patch']], 'max_tokens' => 1024];
-        $digest = NativeCodingAdmissionTicket::requestDigest($body);
+        $digest = $this->requestDigest($plain, $body);
 
         // 1. OpenRouter healthy -> OpenRouter stays primary.
         $account = array_fill_keys(['usage', 'usage_daily', 'usage_weekly', 'usage_monthly', 'byok_usage', 'byok_usage_daily', 'byok_usage_weekly', 'byok_usage_monthly'], 0);
@@ -170,7 +169,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->evidencedGroq('openai/gpt-oss-120b');
         $plain = $this->token();
         $body = ['messages' => [['role' => 'user', 'content' => 'patch']], 'max_tokens' => 1024];
-        $digest = NativeCodingAdmissionTicket::requestDigest($body);
+        $digest = $this->requestDigest($plain, $body);
 
         Http::fake([
             'https://api.groq.com/openai/v1/models' => Http::response(['data' => [[
@@ -208,7 +207,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         Http::fake();
         $plain = $this->token();
         $body = ['messages' => [['role' => 'user', 'content' => 'patch']], 'max_tokens' => 1024];
-        $digest = NativeCodingAdmissionTicket::requestDigest($body);
+        $digest = $this->requestDigest($plain, $body);
 
         $this->getJson('/api/modelfabric/v1/models', [
             'Authorization' => 'Bearer '.$plain,
@@ -239,7 +238,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->evidencedGroq('openai/gpt-oss-120b');
         $plain = $this->token();
         $body = ['messages' => [['role' => 'user', 'content' => 'patch']], 'max_tokens' => 1024];
-        $digest = NativeCodingAdmissionTicket::requestDigest($body);
+        $digest = $this->requestDigest($plain, $body);
 
         // Incomplete finish_reason => length must fail closed.
         $this->fakeGroq('openai/gpt-oss-120b', 'partial', 'length');
@@ -270,6 +269,12 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
             'X-ModelFabric-Admission-Ticket' => $ticket2,
         ])->assertStatus(502)
             ->assertJsonPath('error.code', 'RESPONSE_COST_REPORTED_NONZERO');
+    }
+
+    /** @param array<string, mixed> $body */
+    private function requestDigest(string $plain, array $body): string
+    {
+        return hash('sha256', "https://kmjtechno.com/api/modelfabric/v1/chat/completions\n".$plain."\n".json_encode($body, JSON_THROW_ON_ERROR));
     }
 
     private function fakeGroq(string $model, string $content, string $finish = 'stop', string|int|null $reportedCost = null): void
