@@ -11,7 +11,11 @@ import './routing-overview.css';
 
 type Mode = 'chat' | 'coding';
 type Destination =
-    'providers' | 'models' | 'tokens' | 'playground' | 'activity';
+    | 'providers'
+    | 'models'
+    | 'tokens'
+    | 'playground'
+    | 'activity';
 type Connection = {
     id: string;
     name: string;
