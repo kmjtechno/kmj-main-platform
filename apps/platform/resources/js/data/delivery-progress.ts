@@ -20,7 +20,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'modelfabric-openrouter-cooldown-20261223',
         title: 'ModelFabric free coding route recovery',
         state: 'active',
-        detail: 'New coding tickets prefer eligible routes without a recent 429. Exhausted OpenRouter windows respect the later reset time. Live generation is pending.',
+        detail: 'New coding tickets prefer eligible routes without a recent 429. Provider cooldowns accept GMT retry dates and retain the later deadline when failures arrive out of order. Live generation is pending.',
         evidence: 'PR #1709 and OpenRouterThrottleTest',
     },
     {
