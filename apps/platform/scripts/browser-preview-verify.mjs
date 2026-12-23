@@ -1126,6 +1126,27 @@ try {
                     )
                 )
                     errors.push('Command search failed');
+                const picker = page.getByRole('dialog');
+                await picker.getByRole('textbox').fill('kmj-codebridge');
+                const product = picker
+                    .getByRole('link')
+                    .filter({ hasText: 'Catalog product' });
+                if (
+                    (await product.count()) !== 1 ||
+                    (await product.getAttribute('href')) !==
+                        '/operator/products?product=kmj-codebridge'
+                )
+                    errors.push(
+                        'Product search lost the selected catalog editor',
+                    );
+                if (
+                    await page
+                        .locator('.owner-stat')
+                        .filter({ hasText: /NaN|undefined/ })
+                        .count()
+                )
+                    errors.push('Invalid owner snapshot amount');
+
                 await page.keyboard.press('Escape');
                 await page.getByRole('dialog').waitFor({ state: 'hidden' });
                 if (width <= 390) {

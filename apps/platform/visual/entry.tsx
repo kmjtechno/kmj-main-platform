@@ -510,6 +510,9 @@ function OwnerDashboardPreview() {
                 orders: 0,
                 confirmed_orders: 0,
                 confirmed_inr_revenue_minor: 0,
+                confirmed_inr_refunds_minor: 0,
+                confirmed_inr_net_recorded_minor: 0,
+                confirmed_inr_refund_review_orders: 0,
             }}
             catalogProducts={catalog.map((product) => ({
                 ...product,

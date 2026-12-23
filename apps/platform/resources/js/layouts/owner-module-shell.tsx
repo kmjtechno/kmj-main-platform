@@ -304,7 +304,7 @@ export default function OwnerModuleShell({
                     ? url + activeHash
                     : '/operator/ops#owner-readiness')
             );
-        return href === url;
+        return href.split('#')[0] === url;
     }
     return (
         <div
