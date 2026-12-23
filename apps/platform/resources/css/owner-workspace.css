@@ -971,10 +971,10 @@
     scroll-margin-top: 170px;
 }
 .owner-settings-grid section {
-    background: linear-gradient(130deg, #151f30, #0d1520);
-    border-radius: 16px;
+    background: var(--owner-sheet);
+    border-radius: var(--owner-radius);
     padding: 18px;
-    border: 1px solid #304156;
+    border: 1px solid var(--owner-line);
 }
 .owner-settings-grid h2,
 .owner-settings-grid a {
@@ -1009,13 +1009,30 @@
     color: #b8c8df;
     overflow-wrap: anywhere;
 }
+.owner-module-content > div:has(> #command-center) {
+    padding: 0;
+    gap: 16px;
+}
+.owner-module-content #command-center.bg-card {
+    margin-inline: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+#command-center > div:first-child {
+    border: 1px solid #3b4551;
+    border-radius: 12px;
+    min-height: 128px;
+    padding: clamp(16px, 2vw, 26px);
+    background:
+        linear-gradient(95deg, #070c11 10%, #070c11ed 45%, #070c1199),
+        url('/assets/locked/owner-earth.webp') center 52% / cover #070c11;
+}
 #command-center[data-settings-open] > div:first-child {
     background:
         linear-gradient(90deg, #060c18 0%, #060c18e6 36%, #060c1805 75%),
         url('/assets/owner-settings.webp') right center / auto 100% no-repeat,
         #060c18;
-    border: 1px solid #354257;
-    border-radius: 14px;
     min-height: 184px;
     padding: 24px;
     flex-direction: column;

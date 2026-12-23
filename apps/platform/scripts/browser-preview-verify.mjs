@@ -946,7 +946,11 @@ try {
                             radius:
                                 panel &&
                                 getComputedStyle(panel).borderTopLeftRadius,
-                            inset: main.getBoundingClientRect().left,
+                            inset: (
+                                title?.closest(
+                                    '.owner-hero, .owner-admin-hero, #command-center',
+                                ) ?? main
+                            ).getBoundingClientRect().left,
                         };
                     });
                 const inset = width <= 700 ? 10 : width <= 1000 ? 223 : 256;
