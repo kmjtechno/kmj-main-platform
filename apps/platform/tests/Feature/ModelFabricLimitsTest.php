@@ -10,6 +10,7 @@ use App\Models\AiProvider;
 use App\Models\User;
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricGateway;
+use App\Services\AiProviders\ModelFabricOwnerQuota;
 use App\Services\AiProviders\ResolvesAiProviderScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -63,6 +64,51 @@ final class ModelFabricLimitsTest extends TestCase
 
         $this->assertSame('gemini', $result['content']);
         Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), 'api.groq.com'));
+    }
+
+    public function test_recent_burst_shifts_new_work_before_eighty_percent_without_blocking_the_provider(): void
+    {
+        $groq = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'llama-free');
+        $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'gemini-free');
+        $groq->monthly_request_cap = 10;
+        $groq->save();
+        foreach ([1, 2, 3, 4] as $_) {
+            AiModelRequest::query()->create(['organization_id' => $this->org, 'ai_provider_id' => $groq->id, 'model_id' => 'llama-free', 'outcome' => 'ok', 'latency_ms' => 5]);
+        }
+        $usage = ModelFabricOwnerQuota::usage($this->org, $groq->id);
+        $pressure = ModelFabricOwnerQuota::pressure($groq, $usage[$groq->id]);
+        $this->assertTrue($pressure['near']);
+        $this->assertNull($pressure['exhausted']);
+        Http::fake([
+            'api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'groq']]]], 200),
+            'generativelanguage.googleapis.com/*' => Http::response(['choices' => [['message' => ['content' => 'gemini']]]], 200),
+        ]);
+
+        $result = app(ModelFabricGateway::class)->complete($this->org, [['role' => 'user', 'content' => 'hi']]);
+
+        $this->assertSame('gemini', $result['content']);
+        Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), 'api.groq.com'));
+        $this->travel(6)->minutes();
+        $usage = ModelFabricOwnerQuota::usage($this->org, $groq->id);
+        $this->assertFalse(ModelFabricOwnerQuota::pressure($groq, $usage[$groq->id])['near']);
+    }
+
+    public function test_token_headroom_moves_a_large_request_off_the_sticky_route(): void
+    {
+        $first = $this->provider('groq', 'A Groq', 'https://api.groq.com/openai/v1', 'same-model');
+        $this->provider('gemini', 'B Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'same-model');
+        $first->priority = 1;
+        $first->save();
+        Http::fake([
+            'api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'first']]]], 200, ['x-ratelimit-remaining-tokens' => '3000']),
+            'generativelanguage.googleapis.com/*' => Http::response(['choices' => [['message' => ['content' => 'second']]]], 200),
+        ]);
+        $gateway = app(ModelFabricGateway::class);
+        $small = [['role' => 'user', 'content' => 'Hi']];
+        $large = [['role' => 'user', 'content' => str_repeat('a', 3500)]];
+        $this->assertSame('first', $gateway->complete($this->org, $small, sessionKey: 'burst')['content']);
+        $this->assertSame('second', $gateway->complete($this->org, $large, sessionKey: 'burst')['content']);
+        Http::assertSentCount(2);
     }
 
     public function test_only_capped_provider_left_means_daily_cap_reached_and_no_call(): void
