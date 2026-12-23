@@ -1239,6 +1239,16 @@ try {
             if (name === 'owner-devices') {
                 if (
                     (await page
+                        .locator(
+                            '.owner-sidebar a[aria-current="page"][href="/services/kmj-codebridge#codebridge-device-control"]',
+                        )
+                        .count()) !== 1
+                )
+                    errors.push(
+                        'CodeBridge owner plan lost its active sidebar link',
+                    );
+                if (
+                    (await page
                         .getByRole('heading', {
                             name: 'CodeBridge Control Center',
                             exact: true,

@@ -637,9 +637,9 @@ export default function OperatorWebsite({
     return (
         <>
             <Head title="Website controls" />
-            <div className="w-full space-y-3 p-3">
+            <div className="owner-admin-page w-full space-y-3">
                 <OperatorModuleNavigation active="website" />
-                <header>
+                <header className="owner-admin-hero">
                     <h1 className="text-2xl font-black">Website controls</h1>
                     <p className="text-muted-foreground mt-1 text-sm">
                         Control the public website. Product names, text,

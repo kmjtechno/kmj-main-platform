@@ -192,7 +192,7 @@ export default function RoutingOverview({
                 : 'Use a public sample first. Check Activity for the actual response.';
     return (
         <div className="mf-home">
-            <header>
+            <header className="owner-admin-hero">
                 <div>
                     <small>KMJ TECHNO / AI</small>
                     <h1>ModelFabric</h1>

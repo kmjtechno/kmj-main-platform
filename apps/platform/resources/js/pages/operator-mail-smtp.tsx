@@ -150,14 +150,14 @@ export default function OperatorMailSmtp({
     return (
         <>
             <Head title="KMJ Mail Engine · SMTP settings" />
-            <div className="w-full space-y-3 p-3">
+            <div className="owner-admin-page w-full space-y-3">
                 <Link
                     href="/operator/mail-engine"
                     className="text-muted-foreground inline-flex items-center gap-2 text-sm"
                 >
                     <ArrowLeft className="size-4" /> Back to Mail Engine
                 </Link>
-                <header className="rounded-2xl border border-slate-700 bg-gradient-to-br from-[#0d1827] to-[#301021] p-6 text-white">
+                <header className="owner-admin-hero">
                     <Mail className="size-7 text-red-400" />
                     <h1 className="mt-3 text-2xl font-bold">SMTP settings</h1>
                     <p className="mt-2 text-sm text-slate-300">

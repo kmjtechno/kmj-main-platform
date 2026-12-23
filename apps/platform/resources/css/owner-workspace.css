@@ -1081,7 +1081,8 @@
         .owner-admin-page,
         .owner-admin-surface,
         .owner-shared-page,
-        .owner-admin-settings
+        .owner-admin-settings,
+        .mf-home
     ) {
     padding: 0;
     gap: 16px;
