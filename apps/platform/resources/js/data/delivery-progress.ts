@@ -10,6 +10,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-usage-guidance-20261223',
+        title: 'ModelFabric usage forecasts and provider overview',
+        state: 'active',
+        detail: 'Routing considers five-minute bursts and estimated token demand. The overview separates chat and private coding, owner caps and observed provider balances.',
+        evidence: 'ModelFabricLimitsTest and isolated responsive checks',
+    },
+    {
         id: 'modelfabric-openrouter-cooldown-20261223',
         title: 'ModelFabric free coding route recovery',
         state: 'active',
