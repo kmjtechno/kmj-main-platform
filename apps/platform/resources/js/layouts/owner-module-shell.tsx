@@ -154,6 +154,26 @@ const groups: { title: string; items: Workspace[] }[] = [
         title: 'OPERATIONS',
         items: [
             {
+                label: 'Outbox',
+                href: '/operator/ops#owner-outbox',
+                icon: Inbox,
+            },
+            {
+                label: 'Runtime & Recovery',
+                href: '/operator/ops#owner-runtime',
+                icon: Activity,
+            },
+            {
+                label: 'Release Controls',
+                href: '/operator/ops#elite-release-control',
+                icon: Rocket,
+            },
+            {
+                label: 'CodeBridge Staging',
+                href: '/operator/ops#owner-stage',
+                icon: Cloud,
+            },
+            {
                 label: 'System Health',
                 href: '/operator/ops#owner-readiness',
                 icon: Activity,
@@ -186,7 +206,7 @@ const groups: { title: string; items: Workspace[] }[] = [
             },
             {
                 label: 'Settings & Configuration',
-                href: '/settings/profile',
+                href: '/operator#owner-settings',
                 icon: Settings,
             },
         ],
@@ -310,6 +330,14 @@ export default function OwnerModuleShell({
                 url === href ||
                 url.startsWith('/operator/mail-engine/') ||
                 url === '/operator/mail/smtp'
+            );
+        if (href === '/operator#owner-settings')
+            return url === '/operator' && activeHash === '#owner-settings';
+        if (href === '/operator')
+            return (
+                url === '/operator' &&
+                !orderActive &&
+                activeHash !== '#owner-settings'
             );
         if (href === '/operator#commercial-orders')
             return url === '/operator' && orderActive;
@@ -512,7 +540,11 @@ export default function OwnerModuleShell({
                 <Link
                     href="/operator"
                     aria-current={
-                        url === '/operator' && !orderActive ? 'page' : undefined
+                        url === '/operator' &&
+                        !orderActive &&
+                        activeHash !== '#owner-settings'
+                            ? 'page'
+                            : undefined
                     }
                     onClick={() => {
                         setNavOpen(false);

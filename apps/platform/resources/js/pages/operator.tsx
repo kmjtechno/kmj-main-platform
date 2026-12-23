@@ -1,3 +1,5 @@
+import OwnerSettings from '@/components/owner-settings';
+import { OwnerSections, useOwnerSection } from '@/components/owner-sections';
 import {
     formatMinorAmount,
     minorDigits,
@@ -466,9 +468,15 @@ export default function Operator({
     recentOrders,
     systemHealth,
 }: OperatorProps) {
+    const fragment = useOwnerSection();
+    const settingsOpen = fragment === 'owner-settings';
+    const ordersOpen =
+        fragment === 'commercial-orders' ||
+        fragment.startsWith('commercial-orders-');
     const commercialOrdersSection = (
         <section
             id="commercial-orders"
+            hidden={!ordersOpen}
             className="bg-card rounded-2xl border p-5 sm:p-6"
         >
             <div className="flex items-center justify-between gap-4">
@@ -645,6 +653,7 @@ export default function Operator({
                         <section
                             className="bg-card rounded-2xl border p-4 sm:p-6"
                             aria-label="Owner task-first Command Center"
+                            id="command-center"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -652,7 +661,11 @@ export default function Operator({
                                         KMJ TECHNO · Protected Owner Workspace
                                     </p>
                                     <h1 className="mt-1 text-2xl font-bold">
-                                        Command Center
+                                        {ordersOpen
+                                            ? 'Orders & Payments'
+                                            : settingsOpen
+                                              ? 'Settings & Configuration'
+                                              : 'Command Center'}
                                     </h1>
                                     <p className="text-muted-foreground mt-2 max-w-2xl text-sm">
                                         Manage owner workspaces, review real
@@ -667,7 +680,26 @@ export default function Operator({
                                     Back to Enterprise Dashboard
                                 </Link>
                             </div>
-                            <div className="mt-6">
+                            <OwnerSections
+                                label="Command Center views"
+                                items={[
+                                    ['command-center', 'Workspaces'],
+                                    ['owner-settings', 'Settings'],
+                                    ['commercial-orders', 'Orders & Payments'],
+                                ]}
+                                active={
+                                    ordersOpen
+                                        ? 'commercial-orders'
+                                        : settingsOpen
+                                          ? 'owner-settings'
+                                          : 'command-center'
+                                }
+                            />
+                            {settingsOpen && <OwnerSettings />}
+                            <div
+                                hidden={ordersOpen || settingsOpen}
+                                className="mt-6"
+                            >
                                 <OperatorControlOverview
                                     products={catalogProducts}
                                     orders={recentOrders}

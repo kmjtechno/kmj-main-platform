@@ -1,3 +1,8 @@
+import {
+    operations,
+    OwnerSections,
+    useOwnerSection,
+} from '@/components/owner-sections';
 import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { Head, router } from '@inertiajs/react';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
@@ -309,6 +314,9 @@ export default function OperatorOps({
     eliteRelease,
     releasePrepare,
 }: Props) {
+    const fragment = useOwnerSection();
+    const active =
+        operations.find(([id]) => id === fragment)?.[0] ?? 'owner-readiness';
     const [refreshing, setRefreshing] = useState(false);
     const [restarting, setRestarting] = useState(false);
     const [activationRequesting, setActivationRequesting] = useState(false);
@@ -587,675 +595,759 @@ export default function OperatorOps({
                         </button>
                     </div>
                 </section>
-
-                <section
-                    id="elite-release-control"
-                    className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
-                    aria-label="KMJ Elite release preflight"
+                <OwnerSections
+                    label="Operations views"
+                    items={operations}
+                    active={active}
+                />
+                <div
+                    className="owner-section"
+                    hidden={active !== 'elite-release-control'}
                 >
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <ShieldCheck className="h-4 w-4 text-red-500" />
-                                <h2 className="font-bold">
-                                    Elite-only release control
-                                </h2>
-                            </div>
-                            <p className="text-muted-foreground mt-2 max-w-2xl text-xs leading-5">
-                                One server: KMJ-elite. Staging, restore and
-                                production each require independently verified
-                                evidence. This read-only receipt is not a deploy
-                                authorization.
-                            </p>
-                        </div>
-                        <StatusPill status={eliteRelease.status} />
-                    </div>
-                    <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                        {[
-                            {
-                                label: '1 · Stage',
-                                value: 'Requires exact staged-origin SHA',
-                            },
-                            {
-                                label: '2 · Verify',
-                                value: 'Owner QA, local restore, rollback and protected SHA',
-                            },
-                            {
-                                label: '3 · Deploy',
-                                value: 'Fixed privileged broker not connected to this page',
-                            },
-                        ].map((step) => (
-                            <div
-                                key={step.label}
-                                className="bg-muted/20 rounded-xl border p-4"
-                            >
-                                <div className="text-xs font-black">
-                                    {step.label}
+                    {' '}
+                    <section
+                        id="elite-release-control"
+                        className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                        aria-label="KMJ Elite release preflight"
+                    >
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <ShieldCheck className="h-4 w-4 text-red-500" />
+                                    <h2 className="font-bold">
+                                        Elite-only release control
+                                    </h2>
                                 </div>
-                                <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                    {step.value}
+                                <p className="text-muted-foreground mt-2 max-w-2xl text-xs leading-5">
+                                    One server: KMJ-elite. Staging, restore and
+                                    production each require independently
+                                    verified evidence. This read-only receipt is
+                                    not a deploy authorization.
                                 </p>
                             </div>
-                        ))}
-                    </div>
-                    <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-                        <div className="rounded-xl border p-3">
-                            <div className="text-muted-foreground font-semibold">
-                                Trusted root preflight
-                            </div>
-                            <div className="mt-1 font-mono break-all">
-                                {eliteRelease.reason}
-                            </div>
+                            <StatusPill status={eliteRelease.status} />
                         </div>
-                        <div className="rounded-xl border p-3">
-                            <div className="text-muted-foreground font-semibold">
-                                Current release / approved SHA
-                            </div>
-                            <div className="mt-1 font-mono break-all">
-                                {eliteRelease.current_release ??
-                                    'Not independently observed'}
-                            </div>
-                            <div className="text-muted-foreground mt-1 font-mono break-all">
-                                {eliteRelease.approved_sha ??
-                                    'No trusted approval receipt'}
-                            </div>
-                        </div>
-                    </div>
-                    <p className="text-muted-foreground mt-3 text-[11px]">
-                        {eliteRelease.captured_at_unix
-                            ? `Root snapshot: ${formatIstStamp(eliteRelease.captured_at_unix * 1000)} · `
-                            : 'No fresh root receipt · '}
-                        {eliteRelease.status === 'already_live_observed'
-                            ? 'The approved release is already live. No further activation is needed. '
-                            : 'This snapshot does not trigger deployment. '}
-                        Independent disaster recovery not verified. Google VPS
-                        is not a Main Platform dependency.
-                    </p>
-                    <button
-                        type="button"
-                        onClick={refresh}
-                        disabled={refreshing}
-                        className="hover:bg-muted mt-4 inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            className={`size-4 ${refreshing ? 'animate-spin' : ''}`}
-                        />
-                        Check release readiness
-                    </button>
-                    {intentError && (
-                        <p
-                            role="alert"
-                            className="mt-3 text-xs text-amber-600 dark:text-amber-300"
-                            data-testid="release-intent-error"
-                        >
-                            {intentError}
-                        </p>
-                    )}
-                    {intentNotice && (
-                        <p
-                            role="status"
-                            className="text-muted-foreground mt-3 text-xs"
-                            data-testid="release-intent-notice"
-                        >
-                            {intentNotice}
-                        </p>
-                    )}
-                    <button
-                        type="button"
-                        onClick={requestActivation}
-                        disabled={!canRequestActivation || activationRequesting}
-                        className="mt-4 ml-2 inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                        <ShieldCheck className="size-4" aria-hidden="true" />
-                        {activationRequesting
-                            ? 'Submitting owner request...'
-                            : 'Request approved activation'}
-                    </button>
-                    {!canRequestActivation && (
-                        <p
-                            className="text-muted-foreground mt-2 text-[11px]"
-                            data-testid="activation-disabled-reason"
-                        >
-                            Disabled: this enables only when the release state
-                            is preflight_ready_only with READY_APPROVED_RELEASE
-                            for the approved SHA. Current state:{' '}
-                            {String(eliteRelease.status)} /{' '}
-                            {String(eliteRelease.reason)}.
-                        </p>
-                    )}
-                    <label className="mt-4 flex max-w-xl items-start gap-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={qaAttested}
-                            onChange={(event) =>
-                                setQaAttested(event.target.checked)
-                            }
-                            className="mt-0.5"
-                        />
-                        <span>
-                            I personally signed in on staging and completed
-                            authenticated QA for this exact SHA.
-                        </span>
-                    </label>
-                    <button
-                        type="button"
-                        onClick={requestAdmission}
-                        disabled={
-                            !canRequestAdmission ||
-                            !qaAttested ||
-                            admissionRequesting
-                        }
-                        className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                        <ShieldCheck className="size-4" aria-hidden="true" />
-                        {admissionRequesting
-                            ? 'Submitting admission request...'
-                            : 'Request release admission'}
-                    </button>
-                    {(!canRequestAdmission || !qaAttested) && (
-                        <p
-                            className="text-muted-foreground mt-2 text-[11px]"
-                            data-testid="admission-disabled-reason"
-                        >
-                            Disabled:{' '}
-                            {!canRequestAdmission
-                                ? 'this enables only while the release state is blocked with BLOCKED_ACCEPTANCE_SCHEMA.'
-                                : 'tick the staging QA confirmation above first.'}
-                        </p>
-                    )}
-                    <p className="text-muted-foreground mt-2 text-[11px]">
-                        Enabled only while the fixed root preflight is waiting
-                        for admission evidence. The root broker independently
-                        re-verifies every receipt; this never writes the
-                        admission itself and never deploys.
-                    </p>
-                    <p className="text-muted-foreground mt-2 text-[11px]">
-                        Enabled only for a fresh exact-SHA trusted preflight.
-                        Requesting never supplies backup or rollback approvals,
-                        never overwrites a pending request, and never proves a
-                        production switch. The fixed root broker must be
-                        independently installed and verify every protected gate.
-                    </p>
-                </section>
-
-                <section className="rounded-2xl border p-4">
-                    <h2 className="text-sm font-bold">
-                        Prepare release (stage and approve)
-                    </h2>
-                    <p className="text-muted-foreground mt-1 text-xs">
-                        Candidate: current main{' '}
-                        <code>{prepareSha ?? 'unverified'}</code>
-                        {releasePrepare.status
-                            ? ' | broker report below'
-                            : ' | broker status: none reported'}
-                    </p>
-                    {releasePrepare.status && (
-                        <p
-                            className="text-muted-foreground mt-2 text-xs break-all"
-                            data-test="release-prepare-broker-report"
-                        >
-                            Reported SHA:{' '}
-                            <code>{releasePrepare.status.approved_sha}</code>
-                            {' | '}
-                            {prepareSha === null
-                                ? 'Current main unavailable — comparison unknown'
-                                : releasePrepare.status.approved_sha ===
-                                    prepareSha
-                                  ? 'Matches current main'
-                                  : 'Different candidate — historical report'}
-                            {' | '}
-                            {formatIstStamp(
-                                releasePrepare.status.updated_at_unix * 1000,
-                            )}
-                            {' | '}
-                            {releasePrepare.status.state} (
-                            {releasePrepare.status.detail}). Report only, not
-                            proof of deployment.
-                        </p>
-                    )}
-                    <label className="mt-3 flex max-w-xl items-start gap-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={backupRollbackAttested}
-                            onChange={(event) =>
-                                setBackupRollbackAttested(event.target.checked)
-                            }
-                            className="mt-0.5"
-                        />
-                        <span>
-                            I attest the backup and rollback checks the release
-                            helper performs are my approval for this exact SHA.
-                        </span>
-                    </label>
-                    <label className="mt-2 flex max-w-xl items-start gap-2 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={migrateAccepted}
-                            onChange={(event) =>
-                                setMigrateAccepted(event.target.checked)
-                            }
-                            className="mt-0.5"
-                        />
-                        <span>
-                            Run database migrations automatically once this SHA
-                            is live.
-                        </span>
-                    </label>
-                    <button
-                        type="button"
-                        onClick={requestPrepare}
-                        disabled={
-                            !canRequestPrepare ||
-                            !backupRollbackAttested ||
-                            !migrateAccepted ||
-                            prepareRequesting
-                        }
-                        className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        <ShieldCheck className="size-4" aria-hidden="true" />
-                        {prepareRequesting
-                            ? 'Submitting prepare request...'
-                            : 'Request release prepare'}
-                    </button>
-                    {(!canRequestPrepare ||
-                        !backupRollbackAttested ||
-                        !migrateAccepted) && (
-                        <p
-                            className="text-muted-foreground mt-2 text-[11px]"
-                            data-testid="prepare-disabled-reason"
-                        >
-                            Disabled:{' '}
-                            {prepareBusy
-                                ? 'a prepare is already running.'
-                                : !canRequestPrepare
-                                  ? 'the main head is unknown or is already the current release.'
-                                  : 'tick both confirmations above first.'}
-                        </p>
-                    )}
-                    <p className="text-muted-foreground mt-2 text-[11px]">
-                        This only queues an intent. The root broker re-verifies
-                        main head, exact-head CI and the pinned helper, never
-                        activates production, and a status here is a report, not
-                        proof of a release.
-                    </p>
-                </section>
-
-                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <MetricCard
-                        icon={Activity}
-                        label="CPU load estimate"
-                        value={`${snapshot.cpu.load_percent_estimate.toFixed(1)}%`}
-                        detail={`${snapshot.cpu.cores} cores · load ${snapshot.cpu.load_1m} / ${snapshot.cpu.load_5m} / ${snapshot.cpu.load_15m}`}
-                        gauge={snapshot.cpu.load_percent_estimate}
-                    />
-                    <MetricCard
-                        icon={MemoryStick}
-                        label="RAM allocation"
-                        value={`${snapshot.memory.used_percent.toFixed(1)}%`}
-                        detail={`${bytes(snapshot.memory.used_bytes)} / ${bytes(snapshot.memory.total_bytes)}`}
-                        gauge={snapshot.memory.used_percent}
-                    />
-                    <MetricCard
-                        icon={HardDrive}
-                        label="Disk capacity"
-                        value={`${snapshot.disk.used_percent.toFixed(1)}%`}
-                        detail={`${bytes(snapshot.disk.used_bytes)} used · ${bytes(snapshot.disk.free_bytes)} free`}
-                        gauge={snapshot.disk.used_percent}
-                    />
-                    <MetricCard
-                        icon={Database}
-                        label="Database"
-                        value={databaseHealthy ? 'Healthy' : 'Degraded'}
-                        detail={`${snapshot.failed_jobs} failed queue job${snapshot.failed_jobs === 1 ? '' : 's'}`}
-                    />
-                </section>
-
-                <section id="owner-readiness" className="scroll-mt-6">
-                    <div className="mb-3 flex items-end justify-between gap-3">
-                        <div>
-                            <h2 className="font-black">
-                                Readiness & guardrails
-                            </h2>
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                Evidence only. External systems are never marked
-                                healthy unless this runtime can actually observe
-                                them.
-                            </p>
-                        </div>
-                        <StatusPill
-                            status={readiness.compliance_guard.status}
-                        />
-                    </div>
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        <ReadinessCard
-                            icon={Server}
-                            label="Deployment"
-                            status={readiness.deployment.status}
-                            detail="Local deployed SHA plus database health. GitHub workflow state is validated by the deployment pipeline, not fabricated here."
-                        >
-                            <div className="text-muted-foreground mt-3 font-mono text-[10px] break-all">
-                                {readiness.deployment.deployed_sha ??
-                                    'SHA unavailable'}
-                            </div>
-                        </ReadinessCard>
-                        <ReadinessCard
-                            icon={Bot}
-                            label="Autonomous worker"
-                            status={readiness.autonomous_worker.status}
-                            detail="Execution lives in GitHub Actions. This VPS reports only gates available to its own runtime."
-                        >
-                            <div className="text-muted-foreground mt-3 text-[11px]">
-                                execution{' '}
-                                {readiness.autonomous_worker.execution_gate} ·
-                                write {readiness.autonomous_worker.write_gate}
-                            </div>
-                        </ReadinessCard>
-                        <ReadinessCard
-                            icon={CloudCog}
-                            label="Free AI router"
-                            status={readiness.free_ai_router.status}
-                            detail="Strict verified-zero policy remains enforced. Credential presence is shown without revealing any credential value."
-                        >
-                            <div className="text-muted-foreground mt-3 text-[11px]">
-                                {providers.length > 0
-                                    ? `${providers.length} configured: ${providers.join(', ')}`
-                                    : 'No provider credential observed by this app'}
-                            </div>
-                        </ReadinessCard>
-                        <ReadinessCard
-                            icon={ShieldEllipsis}
-                            label="Compliance guard"
-                            status={readiness.compliance_guard.status}
-                            detail="Internal operational thresholds only. Provider legal-policy enforcement stays off until approved policy rules exist."
-                        >
-                            <div className="text-muted-foreground mt-3 text-[11px]">
-                                provider rules:{' '}
+                        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                            {[
                                 {
-                                    readiness.compliance_guard
-                                        .provider_policy_enforcement
-                                }
-                            </div>
-                        </ReadinessCard>
-                    </div>
-                </section>
-
-                <section className="bg-card rounded-2xl border p-5 sm:p-6">
-                    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <RotateCw className="h-4 w-4 text-red-500" />
-                                <h2 className="font-bold">
-                                    Transactional outbox
-                                </h2>
-                            </div>
-                            <p className="text-muted-foreground mt-1 text-xs leading-5">
-                                Pending delivery, scheduled retry and
-                                exhausted-message state from the durable event
-                                outbox.
-                            </p>
-                        </div>
-                        <StatusPill status={outbox.status} />
-                    </div>
-
-                    <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                        {[
-                            ['Pending', outbox.pending],
-                            ['Due now', outbox.due],
-                            ['Retrying', outbox.retrying],
-                            ['Exhausted', outbox.exhausted],
-                            ['Published', outbox.published],
-                        ].map(([label, value]) => (
-                            <div
-                                key={String(label)}
-                                className="rounded-xl border p-4"
-                            >
-                                <div className="text-muted-foreground text-[10px] font-black tracking-wide uppercase">
-                                    {label}
-                                </div>
-                                <div className="mt-2 text-2xl font-black">
-                                    {value}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {outbox.recent_exhausted.length > 0 ? (
-                        <div className="mt-5 overflow-hidden rounded-xl border">
-                            <div className="border-b px-4 py-3 text-xs font-black">
-                                Recent exhausted messages
-                            </div>
-                            <div className="divide-y">
-                                {outbox.recent_exhausted.map((message) => (
-                                    <div
-                                        key={message.id}
-                                        className="grid gap-1 px-4 py-3 text-xs md:grid-cols-[1fr_1fr_auto]"
-                                    >
-                                        <div>
-                                            <div className="font-black">
-                                                {message.event_type}
-                                            </div>
-                                            <div className="text-muted-foreground mt-1 font-mono text-[10px]">
-                                                {message.aggregate_type}:
-                                                {message.aggregate_id}
-                                            </div>
-                                        </div>
-                                        <div className="text-muted-foreground">
-                                            {message.last_error ??
-                                                'No failure detail recorded'}
-                                        </div>
-                                        <div className="font-black">
-                                            {message.attempts}/
-                                            {outbox.max_attempts}
-                                        </div>
+                                    label: '1 · Stage',
+                                    value: 'Requires exact staged-origin SHA',
+                                },
+                                {
+                                    label: '2 · Verify',
+                                    value: 'Owner QA, local restore, rollback and protected SHA',
+                                },
+                                {
+                                    label: '3 · Deploy',
+                                    value: 'Fixed privileged broker not connected to this page',
+                                },
+                            ].map((step) => (
+                                <div
+                                    key={step.label}
+                                    className="bg-muted/20 rounded-xl border p-4"
+                                >
+                                    <div className="text-xs font-black">
+                                        {step.label}
                                     </div>
-                                ))}
-                            </div>
+                                    <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                        {step.value}
+                                    </p>
+                                </div>
+                            ))}
                         </div>
-                    ) : null}
-                </section>
-
-                <CodeBridgeStageControl stage={codebridgeStage} />
-
-                <section
-                    id="owner-backup-freshness"
-                    className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
-                >
-                    <div className="flex items-center gap-2">
-                        <ArchiveRestore className="h-4 w-4 text-red-500" />
-                        <h2 className="font-bold">Backup freshness evidence</h2>
-                    </div>
-                    <p className="text-muted-foreground mt-1 text-xs leading-5">
-                        A marker is written only after encrypted remote upload
-                        succeeds. Missing markers are shown as unknown/missing,
-                        never assumed healthy. Upload freshness does not prove
-                        independent offsite retrieval, PostgreSQL restore, or
-                        recovered application acceptance.
-                    </p>
-                    <div className="mt-5 grid gap-3 md:grid-cols-3">
-                        {(['daily', 'weekly', 'monthly'] as const).map(
-                            (tier) => {
-                                const backup = readiness.backups[tier];
-
-                                return (
-                                    <div
-                                        key={tier}
-                                        className="rounded-xl border p-4"
-                                    >
-                                        <div className="flex items-center justify-between gap-3">
-                                            <span className="text-xs font-black tracking-wide uppercase">
-                                                {tier}
-                                            </span>
-                                            <StatusPill
-                                                status={backup.status}
-                                            />
-                                        </div>
-                                        <p className="text-muted-foreground mt-3 text-[11px]">
-                                            {backupDetail(backup)}
-                                        </p>
-                                        {backup.completed_at ? (
-                                            <p className="text-muted-foreground mt-1 text-[10px]">
-                                                {formatIstStamp(
-                                                    backup.completed_at,
-                                                )}
-                                            </p>
-                                        ) : null}
-                                    </div>
-                                );
-                            },
-                        )}
-                    </div>
-                </section>
-
-                <section className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-                    <div className="bg-card rounded-2xl border p-5 sm:p-6">
-                        <div className="flex items-center gap-2">
-                            <Server className="h-4 w-4 text-red-500" />
-                            <h2 className="font-bold">Runtime evidence</h2>
-                        </div>
-                        <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
-                            <div className="rounded-xl border p-4">
-                                <div className="text-muted-foreground text-xs">
-                                    Environment
+                        <div className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
+                            <div className="rounded-xl border p-3">
+                                <div className="text-muted-foreground font-semibold">
+                                    Trusted root preflight
                                 </div>
-                                <div className="mt-1 font-bold">
-                                    {snapshot.environment}
+                                <div className="mt-1 font-mono break-all">
+                                    {eliteRelease.reason}
                                 </div>
                             </div>
-                            <div className="rounded-xl border p-4">
-                                <div className="text-muted-foreground text-xs">
-                                    Server uptime
+                            <div className="rounded-xl border p-3">
+                                <div className="text-muted-foreground font-semibold">
+                                    Current release / approved SHA
                                 </div>
-                                <div className="mt-1 font-bold">
-                                    {uptime(snapshot.uptime_seconds)}
+                                <div className="mt-1 font-mono break-all">
+                                    {eliteRelease.current_release ??
+                                        'Not independently observed'}
                                 </div>
-                            </div>
-                            <div className="rounded-xl border p-4">
-                                <div className="text-muted-foreground text-xs">
-                                    PHP memory
-                                </div>
-                                <div className="mt-1 font-bold">
-                                    {bytes(snapshot.php.memory_usage_bytes)} ·
-                                    limit {snapshot.php.memory_limit}
-                                </div>
-                            </div>
-                            <div className="rounded-xl border p-4">
-                                <div className="text-muted-foreground text-xs">
-                                    Deployed SHA
-                                </div>
-                                <div className="mt-1 font-mono text-xs font-bold break-all">
-                                    {snapshot.deployed_sha ?? 'Unavailable'}
+                                <div className="text-muted-foreground mt-1 font-mono break-all">
+                                    {eliteRelease.approved_sha ??
+                                        'No trusted approval receipt'}
                                 </div>
                             </div>
                         </div>
-                        <div className="text-muted-foreground mt-4 text-[11px]">
-                            Snapshot {formatIstStamp(snapshot.captured_at)} ·
-                            auto-refresh every 15 seconds
-                        </div>
-                    </div>
-
-                    <div className="bg-card rounded-2xl border p-5 sm:p-6">
-                        <div className="flex items-center gap-2">
-                            <RotateCw className="h-4 w-4 text-red-500" />
-                            <h2 className="font-bold">Safe recovery actions</h2>
-                        </div>
-                        <p className="text-muted-foreground mt-2 text-xs leading-5">
-                            Only allow-listed, reversible or low-risk actions
-                            belong here. Every action is audited.
+                        <p className="text-muted-foreground mt-3 text-[11px]">
+                            {eliteRelease.captured_at_unix
+                                ? `Root snapshot: ${formatIstStamp(eliteRelease.captured_at_unix * 1000)} · `
+                                : 'No fresh root receipt · '}
+                            {eliteRelease.status === 'already_live_observed'
+                                ? 'The approved release is already live. No further activation is needed. '
+                                : 'This snapshot does not trigger deployment. '}
+                            Independent disaster recovery not verified. Google
+                            VPS is not a Main Platform dependency.
                         </p>
                         <button
                             type="button"
-                            onClick={restartQueue}
-                            disabled={restarting}
-                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-red-500 disabled:opacity-50"
+                            onClick={refresh}
+                            disabled={refreshing}
+                            className="hover:bg-muted mt-4 inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold disabled:opacity-50"
                         >
-                            <RotateCw
-                                className={`h-4 w-4 ${restarting ? 'animate-spin' : ''}`}
+                            <RefreshCw
+                                className={`size-4 ${refreshing ? 'animate-spin' : ''}`}
                             />
-                            Restart queue workers
+                            Check release readiness
                         </button>
-                        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/15 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">
-                            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                            Production deploy, DNS, billing, destructive DB and
-                            raw shell remain owner-approved outside this
-                            console.
-                        </div>
-                    </div>
-                </section>
-
-                <section
-                    id="owner-guardrail-signals"
-                    className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
-                >
-                    <h2 className="font-bold">Operational guardrail signals</h2>
-                    <p className="text-muted-foreground mt-1 text-xs">
-                        These are KMJ internal warning thresholds, not claims
-                        about a hosting provider&apos;s legal or contractual
-                        limits.
-                    </p>
-                    <div className="mt-5 grid gap-2 lg:grid-cols-2">
-                        {readiness.compliance_guard.signals.map((signal) => (
-                            <div
-                                key={signal.code}
-                                className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3"
+                        {intentError && (
+                            <p
+                                role="alert"
+                                className="mt-3 text-xs text-amber-600 dark:text-amber-300"
+                                data-testid="release-intent-error"
                             >
-                                <div>
-                                    <div className="text-xs font-bold">
-                                        {signal.code}
-                                    </div>
-                                    <div className="text-muted-foreground mt-1 text-[10px]">
-                                        value{' '}
-                                        {signal.value === null
-                                            ? 'unavailable'
-                                            : `${signal.value} ${signal.unit}`}
-                                    </div>
-                                </div>
-                                <StatusPill status={signal.status} />
-                            </div>
-                        ))}
-                    </div>
-                </section>
+                                {intentError}
+                            </p>
+                        )}
+                        {intentNotice && (
+                            <p
+                                role="status"
+                                className="text-muted-foreground mt-3 text-xs"
+                                data-testid="release-intent-notice"
+                            >
+                                {intentNotice}
+                            </p>
+                        )}
+                        <button
+                            type="button"
+                            onClick={requestActivation}
+                            disabled={
+                                !canRequestActivation || activationRequesting
+                            }
+                            className="mt-4 ml-2 inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            <ShieldCheck
+                                className="size-4"
+                                aria-hidden="true"
+                            />
+                            {activationRequesting
+                                ? 'Submitting owner request...'
+                                : 'Request approved activation'}
+                        </button>
+                        {!canRequestActivation && (
+                            <p
+                                className="text-muted-foreground mt-2 text-[11px]"
+                                data-testid="activation-disabled-reason"
+                            >
+                                Disabled: this enables only when the release
+                                state is preflight_ready_only with
+                                READY_APPROVED_RELEASE for the approved SHA.
+                                Current state: {String(eliteRelease.status)} /{' '}
+                                {String(eliteRelease.reason)}.
+                            </p>
+                        )}
+                        <label className="mt-4 flex max-w-xl items-start gap-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={qaAttested}
+                                onChange={(event) =>
+                                    setQaAttested(event.target.checked)
+                                }
+                                className="mt-0.5"
+                            />
+                            <span>
+                                I personally signed in on staging and completed
+                                authenticated QA for this exact SHA.
+                            </span>
+                        </label>
+                        <button
+                            type="button"
+                            onClick={requestAdmission}
+                            disabled={
+                                !canRequestAdmission ||
+                                !qaAttested ||
+                                admissionRequesting
+                            }
+                            className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            <ShieldCheck
+                                className="size-4"
+                                aria-hidden="true"
+                            />
+                            {admissionRequesting
+                                ? 'Submitting admission request...'
+                                : 'Request release admission'}
+                        </button>
+                        {(!canRequestAdmission || !qaAttested) && (
+                            <p
+                                className="text-muted-foreground mt-2 text-[11px]"
+                                data-testid="admission-disabled-reason"
+                            >
+                                Disabled:{' '}
+                                {!canRequestAdmission
+                                    ? 'this enables only while the release state is blocked with BLOCKED_ACCEPTANCE_SCHEMA.'
+                                    : 'tick the staging QA confirmation above first.'}
+                            </p>
+                        )}
+                        <p className="text-muted-foreground mt-2 text-[11px]">
+                            Enabled only while the fixed root preflight is
+                            waiting for admission evidence. The root broker
+                            independently re-verifies every receipt; this never
+                            writes the admission itself and never deploys.
+                        </p>
+                        <p className="text-muted-foreground mt-2 text-[11px]">
+                            Enabled only for a fresh exact-SHA trusted
+                            preflight. Requesting never supplies backup or
+                            rollback approvals, never overwrites a pending
+                            request, and never proves a production switch. The
+                            fixed root broker must be independently installed
+                            and verify every protected gate.
+                        </p>
+                    </section>
+                    <section className="rounded-2xl border p-4">
+                        <h2 className="text-sm font-bold">
+                            Prepare release (stage and approve)
+                        </h2>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                            Candidate: current main{' '}
+                            <code>{prepareSha ?? 'unverified'}</code>
+                            {releasePrepare.status
+                                ? ' | broker report below'
+                                : ' | broker status: none reported'}
+                        </p>
+                        {releasePrepare.status && (
+                            <p
+                                className="text-muted-foreground mt-2 text-xs break-all"
+                                data-test="release-prepare-broker-report"
+                            >
+                                Reported SHA:{' '}
+                                <code>
+                                    {releasePrepare.status.approved_sha}
+                                </code>
+                                {' | '}
+                                {prepareSha === null
+                                    ? 'Current main unavailable — comparison unknown'
+                                    : releasePrepare.status.approved_sha ===
+                                        prepareSha
+                                      ? 'Matches current main'
+                                      : 'Different candidate — historical report'}
+                                {' | '}
+                                {formatIstStamp(
+                                    releasePrepare.status.updated_at_unix *
+                                        1000,
+                                )}
+                                {' | '}
+                                {releasePrepare.status.state} (
+                                {releasePrepare.status.detail}). Report only,
+                                not proof of deployment.
+                            </p>
+                        )}
+                        <label className="mt-3 flex max-w-xl items-start gap-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={backupRollbackAttested}
+                                onChange={(event) =>
+                                    setBackupRollbackAttested(
+                                        event.target.checked,
+                                    )
+                                }
+                                className="mt-0.5"
+                            />
+                            <span>
+                                I attest the backup and rollback checks the
+                                release helper performs are my approval for this
+                                exact SHA.
+                            </span>
+                        </label>
+                        <label className="mt-2 flex max-w-xl items-start gap-2 text-xs">
+                            <input
+                                type="checkbox"
+                                checked={migrateAccepted}
+                                onChange={(event) =>
+                                    setMigrateAccepted(event.target.checked)
+                                }
+                                className="mt-0.5"
+                            />
+                            <span>
+                                Run database migrations automatically once this
+                                SHA is live.
+                            </span>
+                        </label>
+                        <button
+                            type="button"
+                            onClick={requestPrepare}
+                            disabled={
+                                !canRequestPrepare ||
+                                !backupRollbackAttested ||
+                                !migrateAccepted ||
+                                prepareRequesting
+                            }
+                            className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <ShieldCheck
+                                className="size-4"
+                                aria-hidden="true"
+                            />
+                            {prepareRequesting
+                                ? 'Submitting prepare request...'
+                                : 'Request release prepare'}
+                        </button>
+                        {(!canRequestPrepare ||
+                            !backupRollbackAttested ||
+                            !migrateAccepted) && (
+                            <p
+                                className="text-muted-foreground mt-2 text-[11px]"
+                                data-testid="prepare-disabled-reason"
+                            >
+                                Disabled:{' '}
+                                {prepareBusy
+                                    ? 'a prepare is already running.'
+                                    : !canRequestPrepare
+                                      ? 'the main head is unknown or is already the current release.'
+                                      : 'tick both confirmations above first.'}
+                            </p>
+                        )}
+                        <p className="text-muted-foreground mt-2 text-[11px]">
+                            This only queues an intent. The root broker
+                            re-verifies main head, exact-head CI and the pinned
+                            helper, never activates production, and a status
+                            here is a report, not proof of a release.
+                        </p>
+                    </section>
+                </div>
 
-                <section
-                    id="owner-action-audit"
-                    className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-readiness'}
                 >
-                    <h2 className="font-bold">Operator action audit</h2>
-                    <p className="text-muted-foreground mt-1 text-xs">
-                        Latest privileged actions recorded by the control plane.
-                    </p>
-                    {recentActions.length === 0 ? (
-                        <div className="text-muted-foreground mt-5 rounded-xl border border-dashed p-8 text-center text-sm">
-                            No operator actions recorded yet.
+                    {' '}
+                    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <MetricCard
+                            icon={Activity}
+                            label="CPU load estimate"
+                            value={`${snapshot.cpu.load_percent_estimate.toFixed(1)}%`}
+                            detail={`${snapshot.cpu.cores} cores · load ${snapshot.cpu.load_1m} / ${snapshot.cpu.load_5m} / ${snapshot.cpu.load_15m}`}
+                            gauge={snapshot.cpu.load_percent_estimate}
+                        />
+                        <MetricCard
+                            icon={MemoryStick}
+                            label="RAM allocation"
+                            value={`${snapshot.memory.used_percent.toFixed(1)}%`}
+                            detail={`${bytes(snapshot.memory.used_bytes)} / ${bytes(snapshot.memory.total_bytes)}`}
+                            gauge={snapshot.memory.used_percent}
+                        />
+                        <MetricCard
+                            icon={HardDrive}
+                            label="Disk capacity"
+                            value={`${snapshot.disk.used_percent.toFixed(1)}%`}
+                            detail={`${bytes(snapshot.disk.used_bytes)} used · ${bytes(snapshot.disk.free_bytes)} free`}
+                            gauge={snapshot.disk.used_percent}
+                        />
+                        <MetricCard
+                            icon={Database}
+                            label="Database"
+                            value={databaseHealthy ? 'Healthy' : 'Degraded'}
+                            detail={`${snapshot.failed_jobs} failed queue job${snapshot.failed_jobs === 1 ? '' : 's'}`}
+                        />
+                    </section>
+                    <section id="owner-readiness" className="scroll-mt-6">
+                        <div className="mb-3 flex items-end justify-between gap-3">
+                            <div>
+                                <h2 className="font-black">
+                                    Readiness & guardrails
+                                </h2>
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                    Evidence only. External systems are never
+                                    marked healthy unless this runtime can
+                                    actually observe them.
+                                </p>
+                            </div>
+                            <StatusPill
+                                status={readiness.compliance_guard.status}
+                            />
                         </div>
-                    ) : (
-                        <div className="mt-5 divide-y overflow-hidden rounded-xl border">
-                            {recentActions.map((event) => (
+                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                            <ReadinessCard
+                                icon={Server}
+                                label="Deployment"
+                                status={readiness.deployment.status}
+                                detail="Local deployed SHA plus database health. GitHub workflow state is validated by the deployment pipeline, not fabricated here."
+                            >
+                                <div className="text-muted-foreground mt-3 font-mono text-[10px] break-all">
+                                    {readiness.deployment.deployed_sha ??
+                                        'SHA unavailable'}
+                                </div>
+                            </ReadinessCard>
+                            <ReadinessCard
+                                icon={Bot}
+                                label="Autonomous worker"
+                                status={readiness.autonomous_worker.status}
+                                detail="Execution lives in GitHub Actions. This VPS reports only gates available to its own runtime."
+                            >
+                                <div className="text-muted-foreground mt-3 text-[11px]">
+                                    execution{' '}
+                                    {readiness.autonomous_worker.execution_gate}{' '}
+                                    · write{' '}
+                                    {readiness.autonomous_worker.write_gate}
+                                </div>
+                            </ReadinessCard>
+                            <ReadinessCard
+                                icon={CloudCog}
+                                label="Free AI router"
+                                status={readiness.free_ai_router.status}
+                                detail="Strict verified-zero policy remains enforced. Credential presence is shown without revealing any credential value."
+                            >
+                                <div className="text-muted-foreground mt-3 text-[11px]">
+                                    {providers.length > 0
+                                        ? `${providers.length} configured: ${providers.join(', ')}`
+                                        : 'No provider credential observed by this app'}
+                                </div>
+                            </ReadinessCard>
+                            <ReadinessCard
+                                icon={ShieldEllipsis}
+                                label="Compliance guard"
+                                status={readiness.compliance_guard.status}
+                                detail="Internal operational thresholds only. Provider legal-policy enforcement stays off until approved policy rules exist."
+                            >
+                                <div className="text-muted-foreground mt-3 text-[11px]">
+                                    provider rules:{' '}
+                                    {
+                                        readiness.compliance_guard
+                                            .provider_policy_enforcement
+                                    }
+                                </div>
+                            </ReadinessCard>
+                        </div>
+                    </section>
+                </div>
+
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-outbox'}
+                    id="owner-outbox"
+                >
+                    {' '}
+                    <section className="bg-card rounded-2xl border p-5 sm:p-6">
+                        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <RotateCw className="h-4 w-4 text-red-500" />
+                                    <h2 className="font-bold">
+                                        Transactional outbox
+                                    </h2>
+                                </div>
+                                <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                    Pending delivery, scheduled retry and
+                                    exhausted-message state from the durable
+                                    event outbox.
+                                </p>
+                            </div>
+                            <StatusPill status={outbox.status} />
+                        </div>
+
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                            {[
+                                ['Pending', outbox.pending],
+                                ['Due now', outbox.due],
+                                ['Retrying', outbox.retrying],
+                                ['Exhausted', outbox.exhausted],
+                                ['Published', outbox.published],
+                            ].map(([label, value]) => (
                                 <div
-                                    key={event.id}
-                                    className="grid gap-2 px-4 py-3 text-xs sm:grid-cols-[1fr_auto_auto] sm:items-center"
+                                    key={String(label)}
+                                    className="rounded-xl border p-4"
                                 >
-                                    <div className="font-semibold">
-                                        {event.action}
+                                    <div className="text-muted-foreground text-[10px] font-black tracking-wide uppercase">
+                                        {label}
                                     </div>
-                                    <div
-                                        className={
-                                            event.outcome === 'success'
-                                                ? 'font-bold text-emerald-600 dark:text-emerald-400'
-                                                : 'font-bold text-red-500'
-                                        }
-                                    >
-                                        {event.outcome}
-                                    </div>
-                                    <div className="text-muted-foreground">
-                                        {event.created_at
-                                            ? formatIstStamp(event.created_at)
-                                            : 'Unknown time'}
+                                    <div className="mt-2 text-2xl font-black">
+                                        {value}
                                     </div>
                                 </div>
                             ))}
                         </div>
-                    )}
-                </section>
+
+                        {outbox.recent_exhausted.length > 0 ? (
+                            <div className="mt-5 overflow-hidden rounded-xl border">
+                                <div className="border-b px-4 py-3 text-xs font-black">
+                                    Recent exhausted messages
+                                </div>
+                                <div className="divide-y">
+                                    {outbox.recent_exhausted.map((message) => (
+                                        <div
+                                            key={message.id}
+                                            className="grid gap-1 px-4 py-3 text-xs md:grid-cols-[1fr_1fr_auto]"
+                                        >
+                                            <div>
+                                                <div className="font-black">
+                                                    {message.event_type}
+                                                </div>
+                                                <div className="text-muted-foreground mt-1 font-mono text-[10px]">
+                                                    {message.aggregate_type}:
+                                                    {message.aggregate_id}
+                                                </div>
+                                            </div>
+                                            <div className="text-muted-foreground">
+                                                {message.last_error ??
+                                                    'No failure detail recorded'}
+                                            </div>
+                                            <div className="font-black">
+                                                {message.attempts}/
+                                                {outbox.max_attempts}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+                    </section>
+                </div>
+
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-stage'}
+                    id="owner-stage"
+                >
+                    {' '}
+                    <CodeBridgeStageControl stage={codebridgeStage} />
+                </div>
+
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-backup-freshness'}
+                >
+                    {' '}
+                    <section
+                        id="owner-backup-freshness"
+                        className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                    >
+                        <div className="flex items-center gap-2">
+                            <ArchiveRestore className="h-4 w-4 text-red-500" />
+                            <h2 className="font-bold">
+                                Backup freshness evidence
+                            </h2>
+                        </div>
+                        <p className="text-muted-foreground mt-1 text-xs leading-5">
+                            A marker is written only after encrypted remote
+                            upload succeeds. Missing markers are shown as
+                            unknown/missing, never assumed healthy. Upload
+                            freshness does not prove independent offsite
+                            retrieval, PostgreSQL restore, or recovered
+                            application acceptance.
+                        </p>
+                        <div className="mt-5 grid gap-3 md:grid-cols-3">
+                            {(['daily', 'weekly', 'monthly'] as const).map(
+                                (tier) => {
+                                    const backup = readiness.backups[tier];
+
+                                    return (
+                                        <div
+                                            key={tier}
+                                            className="rounded-xl border p-4"
+                                        >
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-xs font-black tracking-wide uppercase">
+                                                    {tier}
+                                                </span>
+                                                <StatusPill
+                                                    status={backup.status}
+                                                />
+                                            </div>
+                                            <p className="text-muted-foreground mt-3 text-[11px]">
+                                                {backupDetail(backup)}
+                                            </p>
+                                            {backup.completed_at ? (
+                                                <p className="text-muted-foreground mt-1 text-[10px]">
+                                                    {formatIstStamp(
+                                                        backup.completed_at,
+                                                    )}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    );
+                                },
+                            )}
+                        </div>
+                    </section>
+                </div>
+
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-runtime'}
+                    id="owner-runtime"
+                >
+                    {' '}
+                    <section className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+                        <div className="bg-card rounded-2xl border p-5 sm:p-6">
+                            <div className="flex items-center gap-2">
+                                <Server className="h-4 w-4 text-red-500" />
+                                <h2 className="font-bold">Runtime evidence</h2>
+                            </div>
+                            <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+                                <div className="rounded-xl border p-4">
+                                    <div className="text-muted-foreground text-xs">
+                                        Environment
+                                    </div>
+                                    <div className="mt-1 font-bold">
+                                        {snapshot.environment}
+                                    </div>
+                                </div>
+                                <div className="rounded-xl border p-4">
+                                    <div className="text-muted-foreground text-xs">
+                                        Server uptime
+                                    </div>
+                                    <div className="mt-1 font-bold">
+                                        {uptime(snapshot.uptime_seconds)}
+                                    </div>
+                                </div>
+                                <div className="rounded-xl border p-4">
+                                    <div className="text-muted-foreground text-xs">
+                                        PHP memory
+                                    </div>
+                                    <div className="mt-1 font-bold">
+                                        {bytes(snapshot.php.memory_usage_bytes)}{' '}
+                                        · limit {snapshot.php.memory_limit}
+                                    </div>
+                                </div>
+                                <div className="rounded-xl border p-4">
+                                    <div className="text-muted-foreground text-xs">
+                                        Deployed SHA
+                                    </div>
+                                    <div className="mt-1 font-mono text-xs font-bold break-all">
+                                        {snapshot.deployed_sha ?? 'Unavailable'}
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="text-muted-foreground mt-4 text-[11px]">
+                                Snapshot {formatIstStamp(snapshot.captured_at)}{' '}
+                                · auto-refresh every 15 seconds
+                            </div>
+                        </div>
+
+                        <div className="bg-card rounded-2xl border p-5 sm:p-6">
+                            <div className="flex items-center gap-2">
+                                <RotateCw className="h-4 w-4 text-red-500" />
+                                <h2 className="font-bold">
+                                    Safe recovery actions
+                                </h2>
+                            </div>
+                            <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                Only allow-listed, reversible or low-risk
+                                actions belong here. Every action is audited.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={restartQueue}
+                                disabled={restarting}
+                                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-red-500 disabled:opacity-50"
+                            >
+                                <RotateCw
+                                    className={`h-4 w-4 ${restarting ? 'animate-spin' : ''}`}
+                                />
+                                Restart queue workers
+                            </button>
+                            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/15 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">
+                                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                                Production deploy, DNS, billing, destructive DB
+                                and raw shell remain owner-approved outside this
+                                console.
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-guardrail-signals'}
+                >
+                    {' '}
+                    <section
+                        id="owner-guardrail-signals"
+                        className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                    >
+                        <h2 className="font-bold">
+                            Operational guardrail signals
+                        </h2>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                            These are KMJ internal warning thresholds, not
+                            claims about a hosting provider&apos;s legal or
+                            contractual limits.
+                        </p>
+                        <div className="mt-5 grid gap-2 lg:grid-cols-2">
+                            {readiness.compliance_guard.signals.map(
+                                (signal) => (
+                                    <div
+                                        key={signal.code}
+                                        className="flex items-center justify-between gap-4 rounded-xl border px-4 py-3"
+                                    >
+                                        <div>
+                                            <div className="text-xs font-bold">
+                                                {signal.code}
+                                            </div>
+                                            <div className="text-muted-foreground mt-1 text-[10px]">
+                                                value{' '}
+                                                {signal.value === null
+                                                    ? 'unavailable'
+                                                    : `${signal.value} ${signal.unit}`}
+                                            </div>
+                                        </div>
+                                        <StatusPill status={signal.status} />
+                                    </div>
+                                ),
+                            )}
+                        </div>
+                    </section>
+                </div>
+
+                <div
+                    className="owner-section"
+                    hidden={active !== 'owner-action-audit'}
+                >
+                    {' '}
+                    <section
+                        id="owner-action-audit"
+                        className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
+                    >
+                        <h2 className="font-bold">Operator action audit</h2>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                            Latest privileged actions recorded by the control
+                            plane.
+                        </p>
+                        {recentActions.length === 0 ? (
+                            <div className="text-muted-foreground mt-5 rounded-xl border border-dashed p-8 text-center text-sm">
+                                No operator actions recorded yet.
+                            </div>
+                        ) : (
+                            <div className="mt-5 divide-y overflow-hidden rounded-xl border">
+                                {recentActions.map((event) => (
+                                    <div
+                                        key={event.id}
+                                        className="grid gap-2 px-4 py-3 text-xs sm:grid-cols-[1fr_auto_auto] sm:items-center"
+                                    >
+                                        <div className="font-semibold">
+                                            {event.action}
+                                        </div>
+                                        <div
+                                            className={
+                                                event.outcome === 'success'
+                                                    ? 'font-bold text-emerald-600 dark:text-emerald-400'
+                                                    : 'font-bold text-red-500'
+                                            }
+                                        >
+                                            {event.outcome}
+                                        </div>
+                                        <div className="text-muted-foreground">
+                                            {event.created_at
+                                                ? formatIstStamp(
+                                                      event.created_at,
+                                                  )
+                                                : 'Unknown time'}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </section>
+                </div>
             </div>
         </>
     );

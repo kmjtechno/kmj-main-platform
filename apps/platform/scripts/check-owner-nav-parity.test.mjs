@@ -91,3 +91,28 @@ void test('both payment URL grids can shrink beside Copy', () => {
     assert.equal(grids?.length, 2);
     assert.match(guide, /inline-flex min-h-9 shrink-0/);
 });
+
+void test('settings opens a dedicated directory and keeps the personal profile accessible', () => {
+    for (const items of [dashboardItems, shellItems])
+        assert.equal(
+            items.get('Settings & Configuration'),
+            '/operator#owner-settings',
+        );
+    const settings = read('../resources/js/components/owner-settings.tsx');
+    assert.match(settings, /\/settings\/profile/);
+    assert.match(settings, /\/operator\/mail-engine/);
+    assert.doesNotMatch(settings, /router\.(put|post|delete|patch)\(/);
+});
+
+void test('every operations view has a unique destination in both navigation menus', () => {
+    const ops = read('../resources/js/pages/operator-ops.tsx');
+    const tabs = read('../resources/js/components/owner-sections.tsx');
+    const ids = [...tabs.matchAll(/\['([\w-]+)', '/g)].map((match) => match[1]);
+    assert.equal(new Set(ids).size, 8);
+    for (const id of ids) {
+        assert.equal(ops.split('id="' + id + '"').length, 2, id);
+        assert.ok(ops.includes("active !== '" + id + "'"), id);
+        for (const menu of [dashboard, shell])
+            assert.ok(menu.includes('/operator/ops#' + id), id);
+    }
+});
