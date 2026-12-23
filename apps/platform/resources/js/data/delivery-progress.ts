@@ -21,7 +21,8 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         title: 'KMJ Mail V7: safe inline HTML styles/images, always-visible inbox in compose, and theme/signature bar',
         state: 'active',
         detail: 'Preserves safe inline CSS, bgcolor, % dimensions and bounded data:image/https images in JmapSafeHtmlSanitizer and iframe CSP, keeps JmapOwnerInbox visible beside Compose smarter, and exposes the 6 KMJ Enterprise HTML themes with JSON switching.',
-        evidence: 'PR #1715: JmapSafeHtmlSanitizer, JmapRichMessageTest, OwnerNativeSmtpController, NativeMailController, mail-center.tsx, kmj-mail-approved.css.',
+        evidence:
+            'PR #1715: JmapSafeHtmlSanitizer, JmapRichMessageTest, OwnerNativeSmtpController, NativeMailController, mail-center.tsx, kmj-mail-approved.css.',
     },
     {
         id: 'modelfabric-openrouter-429-source-20261223',
