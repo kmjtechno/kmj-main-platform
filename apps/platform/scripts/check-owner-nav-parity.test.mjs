@@ -116,3 +116,25 @@ void test('every operations view has a unique destination in both navigation men
             assert.ok(menu.includes('/operator/ops#' + id), id);
     }
 });
+
+void test('payment views preserve guided setup and isolate evidence', () => {
+    const source = read('../resources/js/pages/operator-payments.tsx');
+    for (const id of [
+        'payment-overview',
+        'payment-setup',
+        'payment-webhooks',
+        'payment-settlement',
+        'payment-evidence',
+        'payment-catalog',
+    ]) {
+        assert.equal(source.split('id="' + id + '"').length, 2);
+        assert.ok(source.includes("view !== '" + id + "'"));
+    }
+    for (const anchor of [
+        'gateway-',
+        'webhook-setup',
+        'sandbox-settlement-evidence',
+        'product-revenue-readiness',
+    ])
+        assert.ok(source.includes("'" + anchor + "'"));
+});

@@ -46,6 +46,10 @@ try {
             new URL('/operator/ops?syntheticPrepareReport=1', base).href,
             { waitUntil: 'networkidle' },
         );
+        await page
+            .getByRole('navigation', { name: 'Operations views' })
+            .getByRole('link', { name: 'Release controls' })
+            .click();
         const report = page.locator(
             '[data-test="release-prepare-broker-report"]',
         );

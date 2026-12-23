@@ -202,6 +202,7 @@ const groups = [
             ],
 
             ['Release Center', '/operator/release-center', Rocket],
+            ['Personal profile', '/settings/profile', Users],
             ['Settings & Configuration', '/operator#owner-settings', Settings],
         ],
     },

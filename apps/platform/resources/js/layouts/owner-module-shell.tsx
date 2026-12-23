@@ -205,6 +205,11 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Rocket,
             },
             {
+                label: 'Personal profile',
+                href: '/settings/profile',
+                icon: Users,
+            },
+            {
                 label: 'Settings & Configuration',
                 href: '/operator#owner-settings',
                 icon: Settings,
