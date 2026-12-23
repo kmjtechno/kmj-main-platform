@@ -373,8 +373,7 @@ final class OpenAiCompatibleAdapter
                 if ($receiptError !== null) {
                     return $fail($receiptError);
                 }
-            } elseif ($target['base'] === 'https://api.groq.com/openai/v1'
-                && Config::get('ai_providers.native_coding_attested_groq_enabled') === true) {
+            } elseif (Config::get('ai_providers.native_coding_attested_groq_enabled') === true) {
                 $inlineCost = $response->json('usage.cost');
                 if ($inlineCost !== null && ! self::exactCostZero($inlineCost)) {
                     return $fail(self::priceNumber($inlineCost) ? 'RESPONSE_COST_REPORTED_NONZERO' : 'RESPONSE_COST_NOT_VERIFIED_ZERO');
