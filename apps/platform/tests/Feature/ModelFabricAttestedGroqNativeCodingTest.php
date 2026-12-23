@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\AiModelEvidence;
-use App\Models\AiModelRequest;
 use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use App\Services\AiProviders\EndpointGuard;
@@ -82,9 +81,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
                 'choices' => [['message' => ['content' => 'FROM_OPENROUTER'], 'finish_reason' => 'stop']],
                 'usage' => ['cost' => 0],
             ]),
-            'https://api.groq.com/openai/v1/models/*' => Http::response([
-                'id' => 'openai/gpt-oss-120b',
-                'active' => true,
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'openai/gpt-oss-120b', 'active' => true]],
             ], 200, ['x-ratelimit-remaining-requests' => '120']),
             'https://api.groq.com/openai/v1/chat/completions' => Http::response([
                 'choices' => [['message' => ['content' => 'FROM_GROQ'], 'finish_reason' => 'stop']],
@@ -98,7 +96,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
             'Authorization' => 'Bearer '.$plain,
             'X-ModelFabric-Policy' => 'strict-free-cloud',
-            'X-ModelFabric-Native-Ticket' => $ticket,
+            'X-ModelFabric-Admission-Ticket' => $ticket,
         ])->assertOk()->assertJsonPath('choices.0.message.content', 'FROM_OPENROUTER');
 
         Http::assertNotSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.groq.com/'));
@@ -112,9 +110,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->seedAttestedGroq();
 
         Http::fake([
-            'https://api.groq.com/openai/v1/models/*' => Http::response([
-                'id' => 'openai/gpt-oss-120b',
-                'active' => true,
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'openai/gpt-oss-120b', 'active' => true]],
             ], 200, ['x-ratelimit-remaining-requests' => '120']),
             'https://api.groq.com/openai/v1/chat/completions' => Http::response([
                 'choices' => [['message' => ['content' => 'FROM_ATTESTED_GROQ'], 'finish_reason' => 'stop']],
@@ -132,6 +129,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('modelfabric.native_admission.source', 'kmj_native_provider_admission')
             ->assertJsonPath('modelfabric.native_admission.route_kind', 'verified-free-cloud')
+            ->assertJsonPath('modelfabric.native_admission.zero_cost_verification', 'owner_attested_free_tier_groq')
             ->assertJsonPath('modelfabric.native_admission.account_no_charge_verified', true)
             ->assertJsonPath('modelfabric.native_admission.exact_route_binding_verified', true)
             ->assertJsonPath('modelfabric.native_admission.no_paid_fallback', true)
@@ -144,7 +142,7 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
             'Authorization' => 'Bearer '.$plain,
             'X-ModelFabric-Policy' => 'strict-free-cloud',
-            'X-ModelFabric-Native-Ticket' => $ticket,
+            'X-ModelFabric-Admission-Ticket' => $ticket,
         ])->assertOk()->assertJsonPath('choices.0.message.content', 'FROM_ATTESTED_GROQ');
 
         Http::assertNotSent(fn ($request): bool => str_starts_with($request->url(), 'https://openrouter.ai/'));
@@ -156,9 +154,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->seedAttestedGroq();
 
         Http::fake([
-            'https://api.groq.com/openai/v1/models/*' => Http::response([
-                'id' => 'openai/gpt-oss-120b',
-                'active' => false,
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'openai/gpt-oss-120b', 'active' => false]],
             ], 200, ['x-ratelimit-remaining-requests' => '120']),
         ]);
 
@@ -179,9 +176,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->seedAttestedGroq();
 
         Http::fake([
-            'https://api.groq.com/openai/v1/models/*' => Http::response([
-                'id' => 'openai/gpt-oss-120b',
-                'active' => true,
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'openai/gpt-oss-120b', 'active' => true]],
             ], 200, ['x-ratelimit-remaining-requests' => '0']),
         ]);
 
@@ -202,9 +198,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->seedAttestedGroq();
 
         Http::fake([
-            'https://api.groq.com/openai/v1/models/*' => Http::response([
-                'id' => 'openai/gpt-oss-120b',
-                'active' => true,
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'openai/gpt-oss-120b', 'active' => true]],
             ], 200, ['x-ratelimit-remaining-requests' => '50']),
             'https://api.groq.com/openai/v1/chat/completions' => Http::response([
                 'choices' => [['message' => ['content' => 'partial'], 'finish_reason' => 'length']],
@@ -218,12 +213,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
             'Authorization' => 'Bearer '.$plain,
             'X-ModelFabric-Policy' => 'strict-free-cloud',
-            'X-ModelFabric-Native-Ticket' => $ticket,
-        ])->assertStatus(503);
-
-        $logged = AiModelRequest::query()->latest('id')->first();
-        $this->assertNotNull($logged);
-        $this->assertSame('incomplete_coding_output', $logged->error_code);
+            'X-ModelFabric-Admission-Ticket' => $ticket,
+        ])->assertStatus(502)->assertJsonPath('error.code', 'incomplete_coding_output');
     }
 
     public function test_attested_groq_rejects_nonzero_reported_cost(): void
@@ -232,9 +223,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->seedAttestedGroq();
 
         Http::fake([
-            'https://api.groq.com/openai/v1/models/*' => Http::response([
-                'id' => 'openai/gpt-oss-120b',
-                'active' => true,
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'openai/gpt-oss-120b', 'active' => true]],
             ], 200, ['x-ratelimit-remaining-requests' => '50']),
             'https://api.groq.com/openai/v1/chat/completions' => Http::response([
                 'choices' => [['message' => ['content' => 'OK'], 'finish_reason' => 'stop']],
@@ -249,12 +239,8 @@ final class ModelFabricAttestedGroqNativeCodingTest extends TestCase
         $this->postJson('/api/modelfabric/v1/chat/completions', $body, [
             'Authorization' => 'Bearer '.$plain,
             'X-ModelFabric-Policy' => 'strict-free-cloud',
-            'X-ModelFabric-Native-Ticket' => $ticket,
-        ])->assertStatus(503);
-
-        $logged = AiModelRequest::query()->latest('id')->first();
-        $this->assertNotNull($logged);
-        $this->assertSame('RESPONSE_COST_REPORTED_NONZERO', $logged->error_code);
+            'X-ModelFabric-Admission-Ticket' => $ticket,
+        ])->assertStatus(502)->assertJsonPath('error.code', 'RESPONSE_COST_REPORTED_NONZERO');
     }
 
     /** @return array<string, mixed> */
