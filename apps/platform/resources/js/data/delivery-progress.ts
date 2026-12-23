@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-openrouter-429-source-20261223',
+        title: 'ModelFabric OpenRouter 429 limit-source diagnostics',
+        state: 'active',
+        detail: 'Classifies OpenRouter 429 error.metadata.limit_source into allowlisted account-minute, upstream shared pool, or unknown labels for quota observations and the routing overview without caching raw bodies or secrets.',
+        evidence: 'OpenRouterThrottleTest and ModelFabricLimitsTest',
+    },
+    {
         id: 'modelfabric-usage-guidance-20261223',
         title: 'ModelFabric usage forecasts and provider overview',
         state: 'active',
