@@ -656,8 +656,9 @@ final class ModelFabricGateway
             if (($code === 'rate_limited' && $retryAfter !== null && $retryAfter > 0) || $code === 'auth_failed') {
                 CooldownProbeService::markAuthoritativeCooldown($provider->id, $seconds);
             }
-            if (is_string($provider->organization_id) && $provider->organization_id !== '') {
-                $this->degradationStatus($provider->organization_id);
+            $organizationId = $provider->getAttribute('organization_id');
+            if (is_string($organizationId) && $organizationId !== '') {
+                $this->degradationStatus($organizationId);
             }
         }
     }
