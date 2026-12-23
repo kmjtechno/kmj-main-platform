@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'native-mail-v7-html-styles-compose-20261223',
+        title: 'KMJ Mail V7: safe inline HTML styles/images, always-visible inbox in compose, and theme/signature bar',
+        state: 'active',
+        detail: 'Preserves safe inline CSS, bgcolor, % dimensions and bounded data:image/https images in JmapSafeHtmlSanitizer and iframe CSP, keeps JmapOwnerInbox visible beside Compose smarter, and exposes the 6 KMJ Enterprise HTML themes with JSON switching.',
+        evidence: 'PR #1715: JmapSafeHtmlSanitizer, JmapRichMessageTest, OwnerNativeSmtpController, NativeMailController, mail-center.tsx, kmj-mail-approved.css.',
+    },
+    {
         id: 'modelfabric-usage-guidance-20261223',
         title: 'ModelFabric usage forecasts and provider overview',
         state: 'active',

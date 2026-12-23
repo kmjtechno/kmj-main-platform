@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Mail\EnterpriseMailTheme;
 use App\Services\Mail\ExternalRecipientSet;
 use App\Services\Mail\JmapOwnerPilot;
 use App\Services\Mail\MailEngineAccessPolicy;
@@ -88,6 +89,8 @@ final class NativeMailController
                 && app(OwnerNativeSmtpSettings::class)->activeProfile() === 'loopback',
             'transportCanAttempt' => app(RegistrationMailReadiness::class)->canAttemptDelivery(),
             'testEnabled' => config('services.kmj_workforce_mail.preview_enabled', false) === true,
+            'enterpriseTheme' => EnterpriseMailTheme::selected(),
+            'enterpriseThemes' => EnterpriseMailTheme::catalog(),
         ]);
     }
 
