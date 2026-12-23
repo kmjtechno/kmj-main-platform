@@ -998,8 +998,12 @@ export default function MailCenter({
                                 </h2>
                                 <p className="text-muted-foreground mt-1 text-xs">
                                     {view === 'mail' || view === 'compose'
-                                        ? 'Your private mailbox · ' +
-                                          mailbox.total +
+                                        ? (nativeOnlyMode
+                                              ? 'KMJ Native Mail · '
+                                              : 'Your private mailbox · ') +
+                                          (nativeOnlyMode
+                                              ? (nativeStats?.total ?? '…')
+                                              : mailbox.total) +
                                           ' messages'
                                         : view === 'templates'
                                           ? 'Readable, reusable, fully KMJ-branded.'
@@ -2805,7 +2809,10 @@ export default function MailCenter({
                                         </p>
                                     </div>
                                     <div className="text-muted-foreground rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs">
-                                        {mailbox.total} in this folder
+                                        {nativeOnlyMode
+                                            ? (nativeStats?.total ?? '…')
+                                            : mailbox.total}{' '}
+                                        in this folder
                                     </div>
                                 </div>
                                 <div className="relative flex flex-1 items-center justify-center p-6 sm:p-10">
@@ -2814,33 +2821,54 @@ export default function MailCenter({
                                             <MailOpen className="size-8 text-[#ff4763]" />
                                         </div>
                                         <h2 className="mt-5 text-2xl leading-tight font-semibold tracking-tight">
-                                            {visibleItems.length
-                                                ? 'Select a conversation'
-                                                : activeSearch
-                                                  ? 'No matching conversations'
-                                                  : mailTab !== 'primary'
-                                                    ? 'No messages in this filter'
-                                                    : folder === 'inbox'
-                                                      ? 'Inbox is clear'
-                                                      : folderLabel +
-                                                        ' is empty'}
+                                            {nativeOnlyMode
+                                                ? nativeStats === null
+                                                    ? 'Loading ' +
+                                                      folderLabel +
+                                                      '…'
+                                                    : nativeStats.total > 0
+                                                      ? 'Select a message to read'
+                                                      : folder === 'inbox'
+                                                        ? 'Inbox is clear'
+                                                        : folderLabel +
+                                                          ' is empty'
+                                                : visibleItems.length
+                                                  ? 'Select a conversation'
+                                                  : activeSearch
+                                                    ? 'No matching conversations'
+                                                    : mailTab !== 'primary'
+                                                      ? 'No messages in this filter'
+                                                      : folder === 'inbox'
+                                                        ? 'Inbox is clear'
+                                                        : folderLabel +
+                                                          ' is empty'}
                                         </h2>
                                         <p className="text-muted-foreground mt-3 max-w-md text-sm leading-7">
-                                            {visibleItems.length
-                                                ? 'Select a message from the list to read its conversation and delivery status.'
-                                                : activeSearch
-                                                  ? 'Clear your search or try another term.'
-                                                  : mailTab !== 'primary'
-                                                    ? 'Choose Primary to see the complete page of messages.'
-                                                    : folder === 'inbox' &&
-                                                        externalInbox &&
-                                                        externalInbox.matching >
-                                                            0
-                                                      ? isOwner &&
-                                                        jmapOwnerInboxEnabled
-                                                          ? 'Click "Load latest" in Native mail engine · Inbox to view your live messages.'
-                                                          : 'No internal conversations. Select an incoming email from External Inbox to read it.'
-                                                      : 'There are no private conversations in this folder. Start a new message or choose another folder.'}
+                                            {nativeOnlyMode
+                                                ? nativeStats === null
+                                                    ? 'Syncing live messages from KMJ Native Mail Engine…'
+                                                    : nativeStats.total > 0
+                                                      ? 'Choose any email from ' +
+                                                        folderLabel +
+                                                        ' on the left to inspect its headers and message body.'
+                                                      : 'No live messages in ' +
+                                                        folderLabel +
+                                                        '. Compose a new email or switch folders.'
+                                                : visibleItems.length
+                                                  ? 'Select a message from the list to read its conversation and delivery status.'
+                                                  : activeSearch
+                                                    ? 'Clear your search or try another term.'
+                                                    : mailTab !== 'primary'
+                                                      ? 'Choose Primary to see the complete page of messages.'
+                                                      : folder === 'inbox' &&
+                                                          externalInbox &&
+                                                          externalInbox.matching >
+                                                              0
+                                                        ? isOwner &&
+                                                          jmapOwnerInboxEnabled
+                                                            ? 'Click "Load latest" in Native mail engine · Inbox to view your live messages.'
+                                                            : 'No internal conversations. Select an incoming email from External Inbox to read it.'
+                                                        : 'There are no private conversations in this folder. Start a new message or choose another folder.'}
                                         </p>
                                         <div className="mt-6 flex flex-wrap gap-3">
                                             {activeSearch !== '' && (

@@ -269,24 +269,39 @@ export default function JmapOwnerInbox({
             }
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h3 className="text-sm font-semibold">
-                        {primary
-                            ? `KMJ Native Mail · ${label}`
-                            : `Native mail engine · ${label}`}
-                    </h3>
-                    {!primary && (
+                {primary ? (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="text-muted-foreground text-xs"
+                    >
+                        {activeError ||
+                            (activeBusy
+                                ? 'Loading private native mail…'
+                                : activePage
+                                  ? normalizedQuery
+                                      ? `${visibleMessages.length} matching of ${activePage.total} in ${label}`
+                                      : activePage.total +
+                                        ' messages in ' +
+                                        label
+                                  : 'Not loaded.')}
+                    </div>
+                ) : (
+                    <div>
+                        <h3 className="text-sm font-semibold">
+                            Native mail engine · {label}
+                        </h3>
                         <p className="text-muted-foreground mt-1 text-xs">
                             Read-only native mail. Plain-text preview; no
                             attachment downloads.
                         </p>
-                    )}
-                </div>
+                    </div>
+                )}
                 <button
                     type="button"
                     disabled={activeBusy}
                     onClick={() => void load(0)}
-                    className="min-h-9 rounded-lg border border-white/15 px-3 text-xs font-semibold transition hover:border-red-400/60 hover:text-white disabled:opacity-50"
+                    className="min-h-8 rounded-lg border border-white/15 px-2.5 text-xs font-semibold transition hover:border-red-400/60 hover:text-white disabled:opacity-50"
                 >
                     {activeBusy
                         ? 'Loading…'
@@ -295,20 +310,22 @@ export default function JmapOwnerInbox({
                           : 'Load latest'}
                 </button>
             </div>
-            <div
-                role="status"
-                aria-live="polite"
-                className="text-muted-foreground text-xs"
-            >
-                {activeError ||
-                    (activeBusy
-                        ? 'Loading private native mail…'
-                        : activePage
-                          ? normalizedQuery
-                              ? `${visibleMessages.length} matching of ${activePage.total} in ${label}`
-                              : activePage.total + ' messages in ' + label
-                          : 'Not loaded.')}
-            </div>
+            {!primary && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="text-muted-foreground text-xs"
+                >
+                    {activeError ||
+                        (activeBusy
+                            ? 'Loading private native mail…'
+                            : activePage
+                              ? normalizedQuery
+                                  ? `${visibleMessages.length} matching of ${activePage.total} in ${label}`
+                                  : activePage.total + ' messages in ' + label
+                              : 'Not loaded.')}
+                </div>
+            )}
             {activePage && (
                 <>
                     <ul
