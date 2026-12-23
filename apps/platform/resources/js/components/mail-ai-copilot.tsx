@@ -204,11 +204,9 @@ export default function MailAiCopilot({
                 aria-expanded={expanded}
                 aria-controls="kmj-mail-ai-content"
                 aria-label={
-                    expanded ? 'Collapse AI & Insights' : 'Open AI & Insights'
+                    expanded ? 'Collapse AI Assistant' : 'Open AI Assistant'
                 }
-                title={
-                    expanded ? 'Collapse AI & Insights' : 'Open AI & Insights'
-                }
+                title={expanded ? 'Collapse AI Assistant' : 'Open AI Assistant'}
                 onClick={() => setExpanded((current) => !current)}
                 className="kmj-mail-ai-toggle flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.08] px-3 text-xs font-bold text-fuchsia-100 transition hover:bg-fuchsia-500/15"
             >
