@@ -27,7 +27,8 @@ final class JmapRichMessageTest extends TestCase
 
     public function test_rich_message_parses_text_and_sanitized_html(): void
     {
-        $mail = 'urn:ietf:params:jmap:mail';$session = [
+        $mail = 'urn:ietf:params:jmap:mail';
+        $session = [
             'apiUrl' => 'https://mail.kmjtechno.com/jmap/',
             'capabilities' => ['urn:ietf:params:jmap:core' => [], $mail => []],
             'primaryAccounts' => [$mail => 'a1'],
@@ -49,7 +50,7 @@ final class JmapRichMessageTest extends TestCase
             ]], 'rich-preview'],
         ]];
 
-        $result = (new JmapRichMessage)->parse($session, 'e1', 'inbox1',$response);
+        $result = (new JmapRichMessage)->parse($session, 'e1', 'inbox1', $response);
         self::assertSame('e1', $result['id']);
         self::assertSame('Plain copy', $result['text']);
         self::assertNotNull($result['html']);
