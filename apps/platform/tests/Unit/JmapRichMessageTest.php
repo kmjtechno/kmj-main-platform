@@ -72,4 +72,21 @@ final class JmapRichMessageTest extends TestCase
         self::assertStringNotContainsString('onclick', $clean);
         self::assertStringNotContainsString('<script', $clean);
     }
+
+    public function test_sanitizer_preserves_safe_email_styles_bgcolor_and_inline_data_images(): void
+    {
+        $png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+        $dirty = '<table width="100%" bgcolor="#0b1425" style="background-color:#0b1425; padding:16px; position:fixed; background:url(https://evil.invalid/bg.png)"><tr><td style="color:#ffffff; border-radius:8px"><img src="'.$png.'" width="100%" style="max-width:600px"><img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="></td></tr></table>';
+        $clean = (new JmapSafeHtmlSanitizer)->sanitize($dirty, true);
+        self::assertNotNull($clean);
+        self::assertStringContainsString('bgcolor="#0b1425"', $clean);
+        self::assertStringContainsString('width="100%"', $clean);
+        self::assertStringContainsString('background-color: #0b1425', $clean);
+        self::assertStringContainsString('padding: 16px', $clean);
+        self::assertStringContainsString('color: #ffffff', $clean);
+        self::assertStringContainsString('src="'.$png.'"', $clean);
+        self::assertStringNotContainsString('position:fixed', $clean);
+        self::assertStringNotContainsString('evil.invalid', $clean);
+        self::assertStringNotContainsString('svg+xml', $clean);
+    }
 }

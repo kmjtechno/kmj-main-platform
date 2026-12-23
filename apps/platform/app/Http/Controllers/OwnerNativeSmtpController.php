@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Mail\EnterpriseMailTheme;
 use App\Services\Mail\MailEngineAccessPolicy;
 use App\Services\Mail\OwnerNativeSmtpSettings;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -54,11 +55,18 @@ final class OwnerNativeSmtpController
         return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine/smtp' : '/operator/mail/smtp')->with('status', 'Credentials encrypted and saved. Test the provider before activating.');
     }
 
-    public function theme(Request $request, OwnerNativeSmtpSettings $settings): RedirectResponse
+    public function theme(Request $request, OwnerNativeSmtpSettings $settings): RedirectResponse|JsonResponse
     {
         $actor = $this->actor($request);
         $values = $request->validate(['theme' => ['required', 'string', 'in:'.implode(',', array_keys(EnterpriseMailTheme::catalog()))]]);
         $settings->saveTheme($actor, (string) $values['theme']);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'theme' => (string) $values['theme'],
+                'status' => 'Default KMJ email branding saved.',
+            ]);
+        }
 
         return redirect()->to($request->routeIs('kmj-mail-engine.*') ? '/operator/mail-engine/smtp' : '/operator/mail/smtp')->with('status', 'Default KMJ email branding saved. Existing SMTP transport is unchanged.');
     }

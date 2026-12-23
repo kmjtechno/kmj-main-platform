@@ -9,7 +9,7 @@ import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
 import SubmittedMailAttachments from '@/components/submitted-mail-attachments';
 import '../../css/kmj-mail-approved.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useCallback, useState } from 'react';
 import {
     recipientListIssue,
     useMailDraftAutosave,
@@ -213,6 +213,12 @@ export default function MailCenter({
         body: string;
         revision: number;
     } | null>(null);
+    const handleNativePreview = useCallback((preview: typeof nativePreview) => {
+        setNativePreview(preview);
+        if (preview) {
+            setView((current) => (current === 'compose' ? 'mail' : current));
+        }
+    }, []);
     const preferredComposerFocus = () =>
         window.matchMedia('(max-width: 1120px)').matches;
     const [search, setSearch] = useState(q);
@@ -1288,11 +1294,11 @@ export default function MailCenter({
                                 )}
                                 {isOwner &&
                                     jmapOwnerInboxEnabled &&
-                                    view === 'mail' && (
+                                    (view === 'mail' || view === 'compose') && (
                                         <JmapOwnerInbox
                                             key={`${page.url}:${folder}`}
                                             folder={folder}
-                                            onPreview={setNativePreview}
+                                            onPreview={handleNativePreview}
                                             autoLoad
                                             primary
                                             searchQuery={search}
@@ -2573,8 +2579,8 @@ export default function MailCenter({
                                         <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
                                             <span>
                                                 Sanitized HTML view · Scripts
-                                                &amp; remote tracking images
-                                                blocked
+                                                &amp; forms blocked · Safe HTTPS
+                                                &amp; inline images enabled
                                             </span>
                                         </div>
                                         <iframe
@@ -2582,7 +2588,7 @@ export default function MailCenter({
                                             sandbox="allow-popups allow-popups-to-escape-sandbox"
                                             referrerPolicy="no-referrer"
                                             srcDoc={
-                                                '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\';"><style>body{margin:0;padding:24px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.65;word-wrap:break-word;}a{color:#dc2626;text-decoration:underline;}table{max-width:100%!important;border-collapse:collapse;}td,th{padding:6px 8px;vertical-align:top;}pre{background:#f3f4f6;padding:12px;border-radius:8px;overflow:auto;}blockquote{margin:12px 0;padding-left:12px;border-left:3px solid #e5e7eb;color:#4b5563;}</style></head><body>' +
+                                                '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src https: data:;"><style>body{margin:0;padding:24px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.65;word-wrap:break-word;}a{color:#dc2626;text-decoration:underline;}img{max-width:100%!important;height:auto!important;border-radius:6px;}table{max-width:100%!important;border-collapse:collapse;}td,th{padding:6px 8px;vertical-align:top;}pre{background:#f3f4f6;padding:12px;border-radius:8px;overflow:auto;}blockquote{margin:12px 0;padding-left:12px;border-left:3px solid #e5e7eb;color:#4b5563;}</style></head><body>' +
                                                 nativePreview.html +
                                                 '</body></html>'
                                             }
