@@ -25,14 +25,30 @@ final class ModelFabricContextBudget
         if ($verifiedContextLimit <= 0 || $outputReserve < 1 || $outputReserve >= $verifiedContextLimit) {
             return false;
         }
+        $envelope = self::inputEnvelope($messages);
+
+        return $envelope !== null && $envelope <= $verifiedContextLimit - $outputReserve;
+    }
+
+    /**
+     * Advisory token headroom, never quota or a reason to truncate a prompt.
+     *
+     * @param  list<array{role: string, content: string}>  $messages
+     */
+    public static function routingReserve(array $messages, int $outputReserve): int
+    {
+        return max(2048, (self::inputEnvelope($messages) ?? 0) + $outputReserve);
+    }
+
+    /** @param  list<array{role: string, content: string}>  $messages */
+    private static function inputEnvelope(array $messages): ?int
+    {
         $encoded = json_encode($messages, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (! is_string($encoded)) {
-            return false;
+            return null;
         }
         // Byte upper-bound plus bounded per-turn/chat-template overhead. This
         // intentionally overestimates many languages rather than truncating.
-        $envelope = strlen($encoded) + count($messages) * 8 + 512;
-
-        return $envelope <= $verifiedContextLimit - $outputReserve;
+        return strlen($encoded) + count($messages) * 8 + 512;
     }
 }
