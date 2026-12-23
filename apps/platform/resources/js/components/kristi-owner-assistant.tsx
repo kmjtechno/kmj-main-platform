@@ -340,7 +340,10 @@ export default function KristiOwnerAssistant({
                         )
                     }
                     className="rounded-lg border border-white/15 px-2 py-2 text-xs hover:bg-white/10 disabled:opacity-40"
-                    aria-label="Change voice language between Hindi and English"
+                    aria-label={
+                        (voiceLanguage === 'en-IN' ? 'EN' : 'हिंदी') +
+                        ' · Change voice language between Hindi and English'
+                    }
                     title="Voice language"
                 >
                     {voiceLanguage === 'en-IN' ? 'EN' : 'हिंदी'}

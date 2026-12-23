@@ -52,3 +52,42 @@ void test('revenue anchor targets a page that owns it', () => {
         '/super-admin#owner-revenue',
     );
 });
+
+void test('owner shortcuts distinguish the relay from individual product settings', () => {
+    for (const items of [dashboardItems, shellItems]) {
+        assert.equal(items.get('OmniDesk Relay'), '/operator/omnidesk/relay');
+        assert.equal(
+            items.get('Cinema product settings'),
+            '/operator/products?product=kmj-cinema-platform',
+        );
+        assert.equal(
+            items.get('Calibration product settings'),
+            '/operator/products?product=kmj-calibration-pro',
+        );
+    }
+});
+
+void test('owner modules leave the main landmark to the shell', () => {
+    assert.match(shell, /<main id="owner-main"/);
+    for (const path of [
+        '../resources/js/pages/operator-codebridge-owner.tsx',
+        '../resources/js/pages/operator-directory.tsx',
+        '../resources/js/pages/operator-payments.tsx',
+        '../resources/js/pages/operator-products.tsx',
+        '../resources/js/pages/operator-omnidesk-relay.tsx',
+        '../resources/js/pages/operator-kristi-mobile.tsx',
+        '../resources/js/pages/operator-order-quote.tsx',
+        '../resources/js/components/modelfabric/routing-overview.tsx',
+    ]) {
+        assert.doesNotMatch(read(path), /<main\b|role="main"/, path);
+    }
+});
+
+void test('both payment URL grids can shrink beside Copy', () => {
+    const guide = read('../resources/js/components/webhook-setup-guide.tsx');
+    const grids = guide.match(
+        /<dl className="mt-2 grid min-w-0 grid-cols-1 gap-2"/g,
+    );
+    assert.equal(grids?.length, 2);
+    assert.match(guide, /inline-flex min-h-9 shrink-0/);
+});

@@ -1,4 +1,8 @@
-import { minorDigits, toMinorUnits } from '@/lib/money-minor';
+import {
+    formatMinorAmount,
+    minorDigits,
+    toMinorUnits,
+} from '@/lib/money-minor';
 import { rupees } from '@/lib/price-labels';
 import { type FormEvent, useState } from 'react';
 import {
@@ -210,14 +214,14 @@ function ManualPaymentConfirmation({ order }: { order: RecentOrder }) {
     };
 
     return (
-        <form onSubmit={submit} className="grid min-w-64 gap-2">
+        <form onSubmit={submit} className="grid min-w-0 gap-2">
             <Link
                 href={`/operator/orders/${order.id}/quote`}
                 className="rounded-lg border px-3 py-2 text-center text-xs"
             >
                 Review or approve final quote
             </Link>
-            <div className="grid grid-cols-[72px_1fr] gap-2">
+            <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
                 <input
                     value={form.data.currency}
                     onChange={(event) =>
@@ -489,7 +493,8 @@ export default function Operator({
                         {recentOrders.map((order) => (
                             <div
                                 key={order.id}
-                                className="grid gap-3 px-4 py-4 text-xs lg:grid-cols-[1.15fr_0.9fr_0.65fr_1fr_0.8fr_1.35fr] lg:items-center"
+                                id={`commercial-orders-${order.id}`}
+                                className="owner-order-row"
                             >
                                 <div>
                                     <div className="font-bold">{order.id}</div>
@@ -498,7 +503,11 @@ export default function Operator({
                                     </div>
                                 </div>
                                 <div className="text-muted-foreground">
-                                    Product {order.product_id}
+                                    {catalogProducts.find(
+                                        (product) =>
+                                            product.id === order.product_id,
+                                    )?.name ?? 'Product'}{' '}
+                                    · {order.product_id}
                                     <OrderPlanSummary order={order} />
                                 </div>
                                 <div className="font-semibold tracking-wide uppercase">
@@ -519,7 +528,10 @@ export default function Operator({
                                 <div className="font-bold lg:text-right">
                                     {order.amount_minor !== null &&
                                     order.currency
-                                        ? `${order.currency} ${(order.amount_minor / 100).toFixed(2)}`
+                                        ? formatMinorAmount(
+                                              order.amount_minor,
+                                              order.currency,
+                                          )
                                         : 'Pending'}
                                 </div>
                                 <div className="lg:text-right">
@@ -570,10 +582,13 @@ export default function Operator({
                                             className="text-muted-foreground mt-1 text-[10px]"
                                             data-test="refunded-total"
                                         >
-                                            Refunded {order.currency}{' '}
-                                            {(
-                                                order.refunded_minor / 100
-                                            ).toFixed(2)}
+                                            Refunded{' '}
+                                            {order.currency
+                                                ? formatMinorAmount(
+                                                      order.refunded_minor,
+                                                      order.currency,
+                                                  )
+                                                : '—'}
                                         </div>
                                     )}
                                 </div>
@@ -606,8 +621,7 @@ export default function Operator({
 
                     <details className="kmj-os-advanced rounded-2xl border p-4 sm:p-6">
                         <summary className="cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500">
-                            Advanced owner insights and audit-safe legacy
-                            controls
+                            More tools and catalog checks
                         </summary>
                         <Link
                             href="/operator/products"
@@ -624,7 +638,6 @@ export default function Operator({
                             />
                         </div>
                     </details>
-                    {commercialOrdersSection}
                 </div>
             ) : (
                 <OwnerModuleShell>

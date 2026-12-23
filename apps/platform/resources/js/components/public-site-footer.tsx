@@ -6,7 +6,7 @@ import {
     Building2,
     Globe2,
     LayoutDashboard,
-    Linkedin,
+    ExternalLink,
     LogIn,
     Scale,
     Send,
@@ -132,7 +132,7 @@ export default function PublicSiteFooter({
                             target="_blank"
                             rel="noopener noreferrer"
                         >
-                            <Linkedin aria-hidden="true" size={15} />
+                            <ExternalLink aria-hidden="true" size={15} />
                             Contact our team <ArrowRight size={12} />
                         </a>
                         <a

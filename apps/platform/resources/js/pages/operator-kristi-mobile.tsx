@@ -104,7 +104,7 @@ export default function OperatorKristiMobile({
     return (
         <>
             <Head title="Kristi Mobile Control" />
-            <main className="min-h-screen bg-slate-950 text-slate-100">
+            <div className="min-h-screen bg-slate-950 text-slate-100">
                 <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-3 py-5">
                     <header className="flex items-center justify-between gap-2">
                         <div>
@@ -153,7 +153,7 @@ export default function OperatorKristiMobile({
 
                     <KristiMobileChatPanel onSendCommand={handleSendCommand} />
                 </div>
-            </main>
+            </div>
         </>
     );
 }

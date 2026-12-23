@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { minorDigits, toMinorUnits } from '../resources/js/lib/money-minor.ts';
+import {
+    formatMinorAmount,
+    minorDigits,
+    toMinorUnits,
+} from '../resources/js/lib/money-minor.ts';
 
 void test('typed amounts convert to exact integer minor units', () => {
     assert.equal(toMinorUnits('1499', 'INR'), 149900);
@@ -38,4 +42,11 @@ void test('the confirm form submits minor units and blocks invalid amounts', () 
     assert.match(page, /amount_minor: String\(minor\)/);
     assert.match(page, /disabled=\{form\.processing \|\| minor === null\}/);
     assert.doesNotMatch(page, /Amount in paise\/cents/);
+});
+
+void test('order and refund labels use the recorded currency precision', () => {
+    assert.equal(formatMinorAmount(12345678, 'INR'), 'INR 1,23,456.78');
+    assert.equal(formatMinorAmount(1234, 'JPY'), 'JPY 1,234');
+    assert.equal(formatMinorAmount(1234, 'KWD'), 'KWD 1.234');
+    assert.equal(formatMinorAmount(0, 'USD'), 'USD 0.00');
 });

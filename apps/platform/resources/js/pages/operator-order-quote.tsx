@@ -77,7 +77,7 @@ export default function OperatorOrderQuote({
     return (
         <>
             <Head title="Approve order quote" />
-            <main className="mx-auto w-full max-w-2xl space-y-5 p-4 sm:p-6">
+            <div className="mx-auto w-full max-w-2xl space-y-5 p-4 sm:p-6">
                 <Link
                     href="/operator#commercial-orders"
                     className="text-sm font-semibold underline"
@@ -238,7 +238,7 @@ export default function OperatorOrderQuote({
                         )}
                     </section>
                 )}
-            </main>
+            </div>
         </>
     );
 }

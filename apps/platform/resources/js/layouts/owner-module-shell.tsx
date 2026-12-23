@@ -26,7 +26,6 @@ import {
     ShieldCheck,
     ShoppingCart,
     Users,
-    Zap,
     type LucideIcon,
 } from 'lucide-react';
 import LockedBrand from '@/components/locked-brand';
@@ -37,7 +36,19 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { UserMenuContent } from '@/components/user-menu-content';
 import '../../css/owner-lock.css';
+import {
+    Dialog,
+    DialogContent,
+    DialogTitle,
+    DialogDescription,
+} from '@/components/ui/dialog';
+import {
+    OwnerGroup,
+    OwnerResults,
+    useOwnerDrawer,
+} from '@/components/owner-navigation';
 import '../../css/owner-module-shell.css';
+import '../../css/owner-workspace.css';
 
 type Workspace = {
     label: string;
@@ -56,11 +67,7 @@ const groups: { title: string; items: Workspace[] }[] = [
                 href: '/operator/products',
                 icon: Package,
             },
-            {
-                label: 'Website & Team',
-                href: '/operator/website',
-                icon: Globe2,
-            },
+
             {
                 label: 'Sales Enquiries',
                 href: '/operator/sales',
@@ -107,18 +114,23 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Gauge,
             },
             {
-                label: 'CloudOS & Infrastructure',
+                label: 'Platform operations',
                 href: '/operator/ops',
                 icon: Cloud,
             },
             {
-                label: 'OmniDesk Remote Access',
-                href: '/operator/products?product=kmj-omnidesk',
+                label: 'OmniDesk Relay',
+                href: '/operator/omnidesk/relay',
                 icon: Globe2,
             },
             {
-                label: 'CineCore & Calibration',
+                label: 'Cinema product settings',
                 href: '/operator/products?product=kmj-cinema-platform',
+                icon: Gauge,
+            },
+            {
+                label: 'Calibration product settings',
+                href: '/operator/products?product=kmj-calibration-pro',
                 icon: Gauge,
             },
             {
@@ -166,7 +178,7 @@ const groups: { title: string; items: Workspace[] }[] = [
                 href: '/operator/ops#owner-guardrail-signals',
                 icon: Bell,
             },
-            { label: 'Task Automation', href: '/operator/ops', icon: Zap },
+
             {
                 label: 'Release Center',
                 href: '/operator/release-center',
@@ -202,10 +214,11 @@ export default function OwnerModuleShell({
         );
         if (statuses.includes('degraded')) return '#ff8989';
         if (statuses.includes('partial')) return '#d9b778';
-        if (statuses.includes('healthy')) return '#65d6a2';
+        if (statuses.length && statuses.every((status) => status === 'healthy'))
+            return '#65d6a2';
         return '#9eacb8';
     })();
-    const url = pageUrl.split('?')[0];
+    const url = pageUrl.split(/[?#]/)[0];
     const isMailPage = url === '/operator/mail';
     const [mailSearch, setMailSearch] = useState(
         new URLSearchParams(pageUrl.split('?')[1] ?? '').get('q') ?? '',
@@ -219,7 +232,24 @@ export default function OwnerModuleShell({
     const [navOpen, setNavOpen] = useState(false);
     const [activeHash, setActiveHash] = useState('');
     const menuButton = useRef<HTMLButtonElement>(null);
-
+    useOwnerDrawer(navOpen, setNavOpen, menuButton);
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const searchTrigger = useRef<HTMLButtonElement>(null);
+    function openPicker() {
+        setNavOpen(false);
+        setQuery('');
+        setOpen(true);
+    }
+    const matches = [
+        { label: 'Dashboard', href: '/super-admin' },
+        { label: 'Command Center', href: '/operator' },
+        ...groups.flatMap((g) => g.items),
+    ]
+        .filter((item) =>
+            item.label.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .map(({ label, href }) => ({ label, href, category: 'Workspace' }));
     useEffect(() => {
         const syncHash = () => setActiveHash(window.location.hash);
         syncHash();
@@ -228,14 +258,14 @@ export default function OwnerModuleShell({
     }, [url]);
 
     useEffect(() => {
-        if (!isMailPage) return;
         const shortcut = (event: KeyboardEvent) => {
             if (
                 (event.ctrlKey || event.metaKey) &&
                 event.key.toLowerCase() === 'k'
             ) {
                 event.preventDefault();
-                searchRef.current?.focus();
+                if (isMailPage) searchRef.current?.focus();
+                else openPicker();
             }
             if (
                 event.key === 'Escape' &&
@@ -260,6 +290,38 @@ export default function OwnerModuleShell({
         return () => window.removeEventListener('keydown', closeOnEscape);
     }, [navOpen]);
 
+    const productSlug = new URLSearchParams(
+        pageUrl.split('#')[0].split('?')[1] ?? '',
+    ).get('product');
+    const selectedProductHref = productSlug
+        ? '/operator/products?product=' + encodeURIComponent(productSlug)
+        : null;
+    const productShortcut = groups.some((group) =>
+        group.items.some((item) => item.href === selectedProductHref),
+    );
+    const orderActive =
+        activeHash === '#commercial-orders' ||
+        activeHash.startsWith('#commercial-orders-');
+    function current(href: string) {
+        if (url === '/operator/products' && productShortcut)
+            return href === selectedProductHref;
+        if (href === '/operator/mail-engine')
+            return (
+                url === href ||
+                url.startsWith('/operator/mail-engine/') ||
+                url === '/operator/mail/smtp'
+            );
+        if (href === '/operator#commercial-orders')
+            return url === '/operator' && orderActive;
+        if (url === '/operator/ops')
+            return (
+                href ===
+                (activeHash
+                    ? url + activeHash
+                    : '/operator/ops#owner-readiness')
+            );
+        return href.split('#')[0] === url;
+    }
     return (
         <div
             className="owner-lock owner-module-shell kmj-panel dark"
@@ -346,14 +408,49 @@ export default function OwnerModuleShell({
                     </>
                 ) : (
                     <>
-                        <Link
-                            href="/operator"
+                        <button
+                            type="button"
                             className="owner-search"
+                            ref={searchTrigger}
+                            onClick={openPicker}
                             aria-label="Open Command Center search"
+                            aria-labelledby="owner-find-workspace owner-shortcut"
+                            aria-keyshortcuts="Control+k Meta+k"
                         >
                             <Search size={17} aria-hidden="true" />
-                            <span>Search in Command Center</span>
-                        </Link>
+                            <span id="owner-find-workspace">
+                                Find a workspace
+                            </span>
+                            <kbd id="owner-shortcut">Ctrl K</kbd>
+                        </button>
+                        <Dialog open={open} onOpenChange={setOpen}>
+                            <DialogContent
+                                className="owner-picker"
+                                onCloseAutoFocus={(event) => {
+                                    event.preventDefault();
+                                    searchTrigger.current?.focus();
+                                }}
+                            >
+                                <DialogTitle>Find a workspace</DialogTitle>
+                                <DialogDescription>
+                                    Search by name. Press Escape to close.
+                                </DialogDescription>
+                                <input
+                                    autoFocus
+                                    aria-label="Search owner workspaces"
+                                    value={query}
+                                    onChange={(event) =>
+                                        setQuery(event.target.value)
+                                    }
+                                    placeholder="Try payments or backups"
+                                />
+                                <OwnerResults
+                                    items={matches}
+                                    total={matches.length}
+                                    close={() => setOpen(false)}
+                                />
+                            </DialogContent>
+                        </Dialog>
                         <Link
                             href="/operator/ops"
                             className="owner-status"
@@ -372,12 +469,21 @@ export default function OwnerModuleShell({
                             type="button"
                             className="owner-identity"
                             aria-label="Open profile and logout menu"
+                            aria-labelledby="owner-avatar owner-full-name owner-menu-action"
                             data-test="owner-profile-menu-trigger"
                         >
-                            <span className="owner-initials">{initials}</span>
-                            <span className="owner-identity-details">
-                                <strong>{name}</strong>
+                            <span id="owner-avatar" className="owner-initials">
+                                {initials}
+                            </span>{' '}
+                            <span
+                                id="owner-full-name"
+                                className="owner-identity-details"
+                            >
+                                <strong>{name}</strong>{' '}
                                 <small>Platform Owner / Super Admin</small>
+                            </span>{' '}
+                            <span className="sr-only" id="owner-menu-action">
+                                Open profile and logout menu
                             </span>
                             <ChevronRight size={13} aria-hidden="true" />
                         </button>
@@ -406,10 +512,7 @@ export default function OwnerModuleShell({
                 <Link
                     href="/operator"
                     aria-current={
-                        url === '/operator' &&
-                        activeHash !== '#commercial-orders'
-                            ? 'page'
-                            : undefined
+                        url === '/operator' && !orderActive ? 'page' : undefined
                     }
                     onClick={() => {
                         setNavOpen(false);
@@ -421,33 +524,20 @@ export default function OwnerModuleShell({
                     <ChevronRight size={12} aria-hidden="true" />
                 </Link>
                 {groups.map((group) => (
-                    <nav key={group.title} aria-label={group.title}>
-                        <h2>{group.title}</h2>
+                    <OwnerGroup
+                        key={group.title}
+                        title={group.title}
+                        expanded={
+                            group.title === 'BUSINESS' ||
+                            group.items.some((item) => current(item.href))
+                        }
+                    >
                         {group.items.map(({ label, href, icon: Icon }) => (
                             <Link
                                 key={label}
                                 href={href}
                                 aria-current={
-                                    (href.split('#')[0] === url ||
-                                        (href === '/operator/mail-engine' &&
-                                            (url.startsWith(
-                                                '/operator/mail-engine/',
-                                            ) ||
-                                                url ===
-                                                    '/operator/mail/smtp'))) &&
-                                    (href === '/operator#commercial-orders'
-                                        ? activeHash === '#commercial-orders'
-                                        : href.startsWith('/operator/ops#')
-                                          ? activeHash
-                                              ? href.endsWith(activeHash)
-                                              : label === 'System Health'
-                                          : href === '/operator/ops'
-                                            ? label === 'System Health'
-                                            : href === '/operator/products'
-                                              ? label === 'Products & Catalog'
-                                              : true)
-                                        ? 'page'
-                                        : undefined
+                                    current(href) ? 'page' : undefined
                                 }
                                 onClick={() => {
                                     setNavOpen(false);
@@ -462,7 +552,7 @@ export default function OwnerModuleShell({
                                 {label}
                             </Link>
                         ))}
-                    </nav>
+                    </OwnerGroup>
                 ))}
                 <Link
                     href="/super-admin#owner-kristi"
