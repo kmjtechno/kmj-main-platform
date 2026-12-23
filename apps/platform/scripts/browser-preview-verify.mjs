@@ -921,6 +921,51 @@ try {
                     )
                     .waitFor();
             if (
+                [
+                    'super-admin',
+                    'owner-command',
+                    'owner-ops',
+                    'owner-products',
+                    'owner-devices',
+                ].includes(name)
+            ) {
+                const theme = await page
+                    .locator('.owner-main')
+                    .first()
+                    .evaluate((main) => {
+                        const title = main.querySelector('h1');
+                        const root = main.closest('.owner-lock');
+                        const panel = main.querySelector(
+                            '.owner-panel, .kmj-admin-metric, [data-slot="card"]:not(.owner-admin-hero)',
+                        );
+                        return {
+                            base: root && getComputedStyle(root).fontSize,
+                            heading:
+                                title &&
+                                parseFloat(getComputedStyle(title).fontSize),
+                            radius:
+                                panel &&
+                                getComputedStyle(panel).borderTopLeftRadius,
+                            inset: main.getBoundingClientRect().left,
+                        };
+                    });
+                const inset = width <= 700 ? 10 : width <= 1000 ? 223 : 256;
+                if (
+                    theme.base !== '13px' ||
+                    !theme.heading ||
+                    Math.abs(
+                        theme.heading -
+                            Math.max(23, Math.min(34, width * 0.022)),
+                    ) > 0.1 ||
+                    (theme.radius && theme.radius !== '11px') ||
+                    Math.abs(theme.inset - inset) > 1
+                ) {
+                    errors.push(
+                        'Owner locked theme drift ' + JSON.stringify(theme),
+                    );
+                }
+            }
+            if (
                 width >= 1170 &&
                 ['owner-products', 'owner-ops', 'owner-devices'].includes(name)
             ) {
