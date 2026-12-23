@@ -114,18 +114,23 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Gauge,
             },
             {
-                label: 'CloudOS & Infrastructure',
+                label: 'Platform operations',
                 href: '/operator/ops',
                 icon: Cloud,
             },
             {
-                label: 'OmniDesk Remote Access',
-                href: '/operator/products?product=kmj-omnidesk',
+                label: 'OmniDesk Relay',
+                href: '/operator/omnidesk/relay',
                 icon: Globe2,
             },
             {
-                label: 'CineCore & Calibration',
+                label: 'Cinema product settings',
                 href: '/operator/products?product=kmj-cinema-platform',
+                icon: Gauge,
+            },
+            {
+                label: 'Calibration product settings',
+                href: '/operator/products?product=kmj-calibration-pro',
                 icon: Gauge,
             },
             {
@@ -285,10 +290,21 @@ export default function OwnerModuleShell({
         return () => window.removeEventListener('keydown', closeOnEscape);
     }, [navOpen]);
 
+    const productSlug = new URLSearchParams(
+        pageUrl.split('#')[0].split('?')[1] ?? '',
+    ).get('product');
+    const selectedProductHref = productSlug
+        ? '/operator/products?product=' + encodeURIComponent(productSlug)
+        : null;
+    const productShortcut = groups.some((group) =>
+        group.items.some((item) => item.href === selectedProductHref),
+    );
     const orderActive =
         activeHash === '#commercial-orders' ||
         activeHash.startsWith('#commercial-orders-');
     function current(href: string) {
+        if (url === '/operator/products' && productShortcut)
+            return href === selectedProductHref;
         if (href === '/operator/mail-engine')
             return (
                 url === href ||

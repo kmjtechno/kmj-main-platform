@@ -52,3 +52,17 @@ void test('revenue anchor targets a page that owns it', () => {
         '/super-admin#owner-revenue',
     );
 });
+
+void test('owner shortcuts distinguish the relay from individual product settings', () => {
+    for (const items of [dashboardItems, shellItems]) {
+        assert.equal(items.get('OmniDesk Relay'), '/operator/omnidesk/relay');
+        assert.equal(
+            items.get('Cinema product settings'),
+            '/operator/products?product=kmj-cinema-platform',
+        );
+        assert.equal(
+            items.get('Calibration product settings'),
+            '/operator/products?product=kmj-calibration-pro',
+        );
+    }
+});
