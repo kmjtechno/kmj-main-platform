@@ -22,6 +22,11 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         state: 'active',
         detail: 'Preserves safe inline CSS, bgcolor, % dimensions and bounded data:image/https images in JmapSafeHtmlSanitizer and iframe CSP, keeps JmapOwnerInbox visible beside Compose smarter, and exposes the 6 KMJ Enterprise HTML themes with JSON switching.',
         evidence: 'PR #1715: JmapSafeHtmlSanitizer, JmapRichMessageTest, OwnerNativeSmtpController, NativeMailController, mail-center.tsx, kmj-mail-approved.css.',
+        id: 'modelfabric-openrouter-429-source-20261223',
+        title: 'ModelFabric OpenRouter 429 limit-source diagnostics',
+        state: 'active',
+        detail: 'Classifies OpenRouter 429 error.metadata.limit_source into allowlisted account-minute, upstream shared pool, or unknown labels for quota observations and the routing overview without caching raw bodies or secrets.',
+        evidence: 'OpenRouterThrottleTest and ModelFabricLimitsTest',
     },
     {
         id: 'modelfabric-usage-guidance-20261223',

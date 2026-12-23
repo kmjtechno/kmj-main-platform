@@ -32,6 +32,11 @@ type Connection = {
     quota_observations?: {
         near_limit?: boolean;
         cooling_until: string | null;
+        rate_limit_source?:
+            | 'account_minute'
+            | 'upstream_shared_pool'
+            | 'unknown'
+            | null;
         daily_remaining: number | null;
         tokens_remaining: number | null;
         requests_remaining: number | null;
@@ -52,6 +57,21 @@ type Props = {
     answers: number;
     providerCount: number;
 };
+
+function rateLimitSourceLabel(
+    source?: 'account_minute' | 'upstream_shared_pool' | 'unknown' | null,
+): string | null {
+    if (source === 'account_minute') {
+        return 'Account minute limit';
+    }
+    if (source === 'upstream_shared_pool') {
+        return 'Upstream shared pool';
+    }
+    if (source === 'unknown') {
+        return 'Rate limit source unknown';
+    }
+    return null;
+}
 
 function quota(p: Connection) {
     const limits = [
@@ -324,6 +344,21 @@ export default function RoutingOverview({
                                     not guarantee availability.
                                 </p>
                             )}
+                            {observations
+                                .filter(
+                                    (o) =>
+                                        rateLimitSourceLabel(
+                                            o.rate_limit_source,
+                                        ) !== null,
+                                )
+                                .map((o) => (
+                                    <p key={`${o.model}-429-source`}>
+                                        Last 429 source ·{' '}
+                                        {rateLimitSourceLabel(
+                                            o.rate_limit_source,
+                                        )}
+                                    </p>
+                                ))}
                             {canManage && (
                                 <button
                                     type="button"
