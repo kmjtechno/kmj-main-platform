@@ -59,7 +59,7 @@ final class ModelFabricOwnerQuota
             // the static threshold. Prefer a peer for the next ten minutes
             // of projected traffic, but never deny a request on an estimate.
             $recent = min($used, $usage['recent'] ?? 0);
-            if ($used * 5 >= $cap * 4 || ($recent >= 3 && $cap - $used <= 2 * $recent)) {
+            if ($used * 5 >= $cap * 4 || ($cap >= 10 && $recent >= 3 && $cap - $used <= 2 * $recent)) {
                 $near = true;
             }
         }
