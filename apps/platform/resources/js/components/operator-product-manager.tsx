@@ -806,13 +806,15 @@ export function ProductManager({
     const hiddenCount = orderedProducts.length - publicCount;
     const allowReorder =
         search.trim() === '' && category === 'all' && lifecycle === 'all';
-    const shown = orderedProducts.filter(
-        (product) =>
-            (category === 'all' || product.category === category) &&
-            (lifecycle === 'all' || product.lifecycle === lifecycle) &&
-            `${product.name} ${product.slug} ${product.summary ?? ''}`
-                .toLowerCase()
-                .includes(search.trim().toLowerCase()),
+    const shown = new Set(
+        orderedProducts.filter(
+            (product) =>
+                (category === 'all' || product.category === category) &&
+                (lifecycle === 'all' || product.lifecycle === lifecycle) &&
+                `${product.name} ${product.slug} ${product.summary ?? ''}`
+                    .toLowerCase()
+                    .includes(search.trim().toLowerCase()),
+        ),
     );
 
     return (
@@ -865,19 +867,25 @@ export function ProductManager({
                 fail-closed unless the product is Available.
             </div>
             <div className="relative grid gap-3">
-                {shown.map((product) => (
-                    <ManagedProductEditor
+                {/* Keep each draft mounted while filters hide its editor. */}
+                {orderedProducts.map((product) => (
+                    <div
                         key={product.id}
-                        product={product}
-                        initiallyEditing={product.id === activeProductId}
-                        products={orderedProducts}
-                        onDragStart={setDraggedId}
-                        onDrop={drop}
-                        allowReorder={allowReorder}
-                        generation={generation}
-                    />
+                        hidden={!shown.has(product)}
+                        className="min-w-0"
+                    >
+                        <ManagedProductEditor
+                            product={product}
+                            initiallyEditing={product.id === activeProductId}
+                            products={orderedProducts}
+                            onDragStart={setDraggedId}
+                            onDrop={drop}
+                            allowReorder={allowReorder}
+                            generation={generation}
+                        />
+                    </div>
                 ))}
-                {shown.length === 0 && (
+                {shown.size === 0 && (
                     <p
                         role="status"
                         className="rounded-xl border border-dashed border-white/20 p-8 text-center text-sm text-white/70"

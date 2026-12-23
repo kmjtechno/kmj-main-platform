@@ -162,3 +162,13 @@ void test('preserved directory navigation scopes bulk selection to the current r
     );
     assert.match(page, /const ids = \[\.\.\.selectedVisibleIds\]/);
 });
+
+void test('catalog filters hide keyed editors without discarding unsaved forms', () => {
+    const manager = read(
+        '../resources/js/components/operator-product-manager.tsx',
+    );
+    assert.ok(manager.includes('orderedProducts.map((product)'));
+    assert.ok(manager.includes('key={product.id}'));
+    assert.ok(manager.includes('hidden={!shown.has(product)}'));
+    assert.ok(!manager.includes('shown.map((product)'));
+});
