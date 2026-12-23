@@ -174,7 +174,8 @@
 .owner-guide .kmj-os-kristi-art img {
     object-fit: contain;
 }
-.owner-home .owner-body {
+.owner-lock:is(.owner-home, .owner-module-shell):not([data-owner-mail])
+    .owner-body {
     margin-left: 244px;
     display: block;
     padding: 20px 24px 0 12px;
@@ -645,7 +646,8 @@
     .owner-lock .owner-sidebar {
         width: 198px;
     }
-    .owner-home .owner-body {
+    .owner-lock:is(.owner-home, .owner-module-shell):not([data-owner-mail])
+        .owner-body {
         margin-left: 215px;
         padding: 14px 14px 0 8px;
     }
@@ -686,7 +688,8 @@
     .owner-lock .owner-sidebar a {
         min-height: 44px;
     }
-    .owner-home .owner-body {
+    .owner-lock:is(.owner-home, .owner-module-shell):not([data-owner-mail])
+        .owner-body {
         margin: 0;
         padding: 12px 10px 0;
     }
@@ -841,51 +844,6 @@
     background: #202d3e;
 }
 
-/* Enterprise workspace: keep operational exceptions above the ledger. */
-.owner-home .owner-hero {
-    background-color: #080f1b;
-    box-shadow:
-        inset 0 1px #ffffff14,
-        0 14px 38px #0003;
-}
-@media (min-width: 1100px) {
-    .owner-home .owner-hero {
-        min-height: 174px;
-        padding: 32px;
-    }
-    .owner-home .owner-hero h1,
-    .owner-home .owner-hero > div > p:first-child {
-        font-size: clamp(28px, 2.3vw, 42px);
-    }
-}
-.owner-home .owner-hero:after {
-    background: linear-gradient(95deg, #060e1bf5 8%, #0b162b35 63%, #07101ab8);
-}
-.owner-home .owner-stat.cyan {
-    --glow: #22d3ee;
-}
-.owner-home .owner-stat.purple {
-    --glow: #c084fc;
-}
-.owner-home .owner-stat.amber {
-    --glow: #fbbf24;
-}
-.owner-home .owner-stat.green {
-    --glow: #34d399;
-}
-.owner-home .owner-stat {
-    background:
-        radial-gradient(
-            ellipse at top right,
-            color-mix(in srgb, var(--glow) 13%, transparent),
-            transparent 74%
-        ),
-        linear-gradient(120deg, #151e2c, #0c131f);
-    border-top-color: color-mix(in srgb, var(--glow) 36%, #263445);
-    box-shadow:
-        inset 0 1px #ffffff08,
-        0 8px 24px #0002;
-}
 .owner-home .owner-stat progress {
     display: block;
     width: 100%;
@@ -895,12 +853,6 @@
 }
 .owner-home .owner-insights {
     align-items: stretch;
-}
-.owner-home .owner-panel {
-    background: linear-gradient(145deg, #131d2b, #0e151f 68%);
-    box-shadow:
-        inset 0 1px #ffffff08,
-        0 6px 18px #0002;
 }
 .owner-home .owner-start {
     display: flex;
@@ -1019,10 +971,10 @@
     scroll-margin-top: 170px;
 }
 .owner-settings-grid section {
-    background: linear-gradient(130deg, #151f30, #0d1520);
-    border-radius: 16px;
+    background: var(--owner-sheet);
+    border-radius: var(--owner-radius);
     padding: 18px;
-    border: 1px solid #304156;
+    border: 1px solid var(--owner-line);
 }
 .owner-settings-grid h2,
 .owner-settings-grid a {
@@ -1057,13 +1009,30 @@
     color: #b8c8df;
     overflow-wrap: anywhere;
 }
+.owner-module-content > div:has(> #command-center) {
+    padding: 0;
+    gap: 16px;
+}
+.owner-module-content #command-center.bg-card {
+    margin-inline: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+#command-center > div:first-child {
+    border: 1px solid #3b4551;
+    border-radius: 12px;
+    min-height: 128px;
+    padding: clamp(16px, 2vw, 26px);
+    background:
+        linear-gradient(95deg, #070c11 10%, #070c11ed 45%, #070c1199),
+        url('/assets/locked/owner-earth.webp') center 52% / cover #070c11;
+}
 #command-center[data-settings-open] > div:first-child {
     background:
         linear-gradient(90deg, #060c18 0%, #060c18e6 36%, #060c1805 75%),
         url('/assets/owner-settings.webp') right center / auto 100% no-repeat,
         #060c18;
-    border: 1px solid #354257;
-    border-radius: 14px;
     min-height: 184px;
     padding: 24px;
     flex-direction: column;
@@ -1090,4 +1059,92 @@
     #command-center[data-settings-open] > div:first-child > div {
         max-width: 100%;
     }
+}
+
+/* One owner canvas. Mail has a separate toolbar and surface contract. */
+.owner-lock:is(.owner-home, .owner-module-shell):not([data-owner-mail]) {
+    --owner-line: #394451;
+    --owner-radius: 11px;
+    --owner-sheet: linear-gradient(130deg, #0b1016, #070c11);
+    --owner-title: clamp(23px, 2.2vw, 34px);
+    font:
+        13px/1.5 Arial,
+        Helvetica,
+        sans-serif;
+    background: #070c11;
+    color: #eef2f7;
+}
+.owner-lock.owner-module-shell:not([data-owner-mail])
+    .owner-module-content
+    > :is(
+        .kmj-admin-shell,
+        .owner-admin-page,
+        .owner-admin-surface,
+        .owner-shared-page,
+        .owner-admin-settings
+    ) {
+    padding: 0;
+    gap: 16px;
+    font-family: inherit;
+    margin-inline: 0;
+    max-width: none;
+}
+.owner-lock.owner-module-shell:not([data-owner-mail]) .owner-module-main {
+    padding-bottom: 28px;
+}
+.owner-lock:not([data-owner-mail])
+    .owner-body
+    .owner-main
+    :is(.owner-hero > div > p:first-child, h1) {
+    font-size: var(--owner-title);
+    line-height: 1.25;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.owner-lock:not([data-owner-mail])
+    .owner-body
+    .owner-main
+    :is(
+        .owner-hero,
+        .owner-admin-hero,
+        .kmj-admin-hero,
+        .owner-admin-surface > section:first-of-type
+    ) {
+    border: 1px solid #3b4551;
+    border-radius: 12px;
+    min-height: 128px;
+    padding: clamp(16px, 2vw, 26px);
+    box-shadow: none;
+}
+.owner-lock.owner-module-shell:not([data-owner-mail])
+    .owner-module-main
+    :is(
+        .owner-admin-hero,
+        .kmj-admin-hero,
+        .owner-admin-surface > section:first-of-type:has(h1)
+    ) {
+    background:
+        linear-gradient(95deg, #070c11 10%, #070c11ed 45%, #070c1199),
+        url('/assets/locked/owner-earth.webp') center 52% / cover #070c11;
+}
+.owner-lock:not([data-owner-mail])
+    .owner-body
+    .owner-main
+    :is(
+        .owner-panel,
+        .kmj-admin-metric,
+        .kmj-admin-module-card,
+        .bg-card,
+        [data-slot='card']
+    ):not(.owner-admin-hero, .kmj-admin-hero, [role='alert']) {
+    border-color: var(--owner-line);
+    border-radius: var(--owner-radius);
+    background: var(--owner-sheet);
+    box-shadow: none;
+}
+.owner-home.owner-lock .owner-stat {
+    border-radius: var(--owner-radius);
+    border-color: #35414e;
+    background: linear-gradient(130deg, #242b35, #091117);
 }
