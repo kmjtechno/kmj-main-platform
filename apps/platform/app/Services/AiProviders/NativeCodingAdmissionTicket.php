@@ -7,6 +7,7 @@ namespace App\Services\AiProviders;
 use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Str;
 
 /**
@@ -18,13 +19,16 @@ final class NativeCodingAdmissionTicket
 {
     private const TTL = 25;
 
-    private const MAX_CANDIDATES = 3;
+    private const MAX_CANDIDATES = 4;
+
+    private const GROQ_BASE = 'https://api.groq.com/openai/v1';
 
     public function __construct(
         private readonly ModelFabricRouter $router,
         private readonly ProviderManager $manager,
         private readonly NativeOpenRouterAdmission $admission,
         private readonly ModelFabricGateway $gateway,
+        private readonly ?NativeGroqAdmission $groqAdmission = null,
     ) {}
 
     /** @return array<string, mixed>|null */
@@ -33,31 +37,48 @@ final class NativeCodingAdmissionTicket
         if (! $token->private_source || ! $token->isUsable() || preg_match('/\A[a-f0-9]{64}\z/', $digest) !== 1) {
             return null;
         }
+        $groqEnabled = Config::get('ai_providers.native_coding_attested_groq_enabled') === true;
         $routes = $this->router->plan($token->organization_id, 'code', true, true)['routes'];
         $routes = OpenRouterThrottle::rank($routes, static fn (string $key): bool => Cache::get($key) === true);
         $normal = [];
         $near = [];
+        $groqNormal = [];
+        $groqNear = [];
         foreach ($routes as $route) {
             $provider = AiProvider::query()->where('organization_id', $token->organization_id)->whereKey($route['provider_id'])->first();
-            if ($provider === null || $provider->preset !== 'openrouter'
-                || ($route['cost_class'] ?? null) !== 'free'
+            if ($provider === null || ($route['cost_class'] ?? null) !== 'free'
                 || ! $this->gateway->nativePreflightAllowed($provider, (string) $route['model'])) {
                 continue;
             }
             $model = (string) $route['model'];
-            if ($this->gateway->nativeQuotaNear($provider, $model)) {
-                $near[] = [$provider, $model];
-            } else {
-                $normal[] = [$provider, $model];
+            if ($provider->preset === 'openrouter') {
+                if ($this->gateway->nativeQuotaNear($provider, $model)) {
+                    $near[] = [$provider, $model];
+                } else {
+                    $normal[] = [$provider, $model];
+                }
+
+                continue;
+            }
+            if ($groqEnabled && $provider->preset === 'groq'
+                && $provider->base_url === self::GROQ_BASE
+                && $provider->free_only
+                && ($route['data_handling'] ?? null) === 'no-training-documented') {
+                if ($this->gateway->nativeQuotaNear($provider, $model)) {
+                    $groqNear[] = [$provider, $model];
+                } else {
+                    $groqNormal[] = [$provider, $model];
+                }
             }
         }
         // The account quota is shared across its models. Give distinct provider
         // connections a chance within the bounded probe budget before trying
-        // another model from the same connection.
+        // another model from the same connection. OpenRouter remains primary;
+        // attested free-tier Groq is tried automatically if OpenRouter is cooling or unavailable.
         $first = [];
         $rest = [];
         $seen = [];
-        foreach ([...$normal, ...$near] as [$provider, $model]) {
+        foreach ([...$normal, ...$near, ...$groqNormal, ...$groqNear] as [$provider, $model]) {
             if (isset($seen[$provider->id])) {
                 $rest[] = [$provider, $model];
             } else {
@@ -75,7 +96,9 @@ final class NativeCodingAdmissionTicket
             if (isset($pressured[$provider->id])) {
                 continue;
             }
-            $quota = $this->admission->verifiedQuota($provider->base_url, $provider->api_key, $this->manager->approvedHosts(), $model);
+            $quota = $provider->preset === 'groq'
+                ? $this->groq()->verifiedQuota($provider->base_url, $provider->api_key, $this->manager->approvedHosts(), $model)
+                : $this->admission->verifiedQuota($provider->base_url, $provider->api_key, $this->manager->approvedHosts(), $model);
             if ($quota === null || ! $this->gateway->nativePreflightAllowed($provider, $model)) {
                 continue;
             }
@@ -131,6 +154,9 @@ final class NativeCodingAdmissionTicket
             // fallback. Dispatch must still reverify price/quota/consent.
             'route_model' => 'modelfabric-auto',
             'route_kind' => 'verified-free-cloud',
+            'zero_cost_verification' => $provider->preset === 'groq'
+                ? 'owner_attested_free_tier_groq'
+                : 'openrouter_exact_zero_receipt',
             'account_no_charge_verified' => true,
             'exact_route_binding_verified' => true,
             'no_paid_fallback' => true,
@@ -176,6 +202,11 @@ final class NativeCodingAdmissionTicket
 
             return ['provider_id' => $entry['provider_id'], 'model' => $entry['model']];
         }) ?: null;
+    }
+
+    private function groq(): NativeGroqAdmission
+    {
+        return $this->groqAdmission ?? app(NativeGroqAdmission::class);
     }
 
     private function key(string $ticket): string

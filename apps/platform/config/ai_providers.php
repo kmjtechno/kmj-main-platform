@@ -49,6 +49,9 @@ return [
         'custom' => ['label' => 'Custom HTTPS endpoint', 'base_url' => null, 'free_tier' => 'none'],
     ],
     'approved_hosts' => $csv('AI_PROVIDER_APPROVED_HOSTS'),
+    // Explicit owner opt-in for attested free-tier Groq strict native coding.
+    // Default false (fail-closed). OpenRouter exact-zero receipt remains primary.
+    'native_coding_attested_groq_enabled' => filter_var(env('MODELFABRIC_NATIVE_CODING_GROQ_ENABLED', false), FILTER_VALIDATE_BOOL),
     // Exact model ids the owner has verified as free on the provider's own pricing page.
     'free_models' => [
         'groq' => $csv('AI_PROVIDER_FREE_MODELS_GROQ'),
