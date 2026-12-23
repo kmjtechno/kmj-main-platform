@@ -1292,7 +1292,14 @@ export default function MailCenter({
                                         <JmapOwnerInbox
                                             key={`${page.url}:${folder}`}
                                             folder={folder}
-                                            onPreview={(preview) => { setNativePreview(preview); if (preview && view === 'compose') setView('mail'); }}
+                                            onPreview={(preview) => {
+                                                setNativePreview(preview);
+                                                if (
+                                                    preview &&
+                                                    view === 'compose'
+                                                )
+                                                    setView('mail');
+                                            }}
                                             autoLoad
                                             primary
                                             searchQuery={search}
