@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-intelligence-wiring-20261223',
+        title: 'ModelFabric live wiring of RetryHintTracker, DegradationTracker, ToolCallRescue, and scheduled CooldownProbeService',
+        state: 'active',
+        detail: 'Wires honest multi-route RetryHintTracker, hysteresis-guarded DegradationTracker, opt-in schema-gated inline ToolCallRescue, and automatic 2-minute modelfabric:probe-cooldowns early recovery directly into ModelFabricGateway and Laravel console scheduling.',
+        evidence: 'ModelFabricIntelligenceWiringTest',
+    },
+    {
         id: 'modelfabric-freellmapi-intelligence-20261223',
         title: 'ModelFabric FreeLLMAPI (MIT) routing & resilience intelligence modules',
         state: 'active',
