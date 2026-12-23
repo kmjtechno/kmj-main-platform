@@ -17,7 +17,7 @@ final class JmapSafeHtmlSanitizer
         'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed',
         'applet', 'form', 'input', 'button', 'select', 'textarea', 'link',
         'meta', 'base', 'svg', 'math', 'noscript', 'template', 'head',
-        'title', 'audio', 'video', 'source', 'track', 'canvas', 'img',
+        'title', 'audio', 'video', 'source', 'track', 'canvas',
         'picture', 'map', 'area',
     ];
 
@@ -32,7 +32,7 @@ final class JmapSafeHtmlSanitizer
         'td', 'tfoot', 'th', 'thead', 'time', 'tr', 'u', 'ul',
     ];
 
-    public function sanitize(string $rawHtml): ?string
+    public function sanitize(string $rawHtml, bool $allowRemoteImages = false): ?string
     {
         $trimmed = trim($rawHtml);
         if ($trimmed === '' || strlen($trimmed) > self::MAX_BYTES) {
@@ -59,7 +59,7 @@ final class JmapSafeHtmlSanitizer
             return null;
         }
 
-        $this->cleanNode($body);
+        $this->cleanNode($body, $allowRemoteImages);
         $html = '';
         foreach ($body->childNodes as $child) {
             $chunk = $doc->saveHTML($child);
@@ -75,7 +75,7 @@ final class JmapSafeHtmlSanitizer
         return $html;
     }
 
-    private function cleanNode(DOMNode $node): void
+    private function cleanNode(DOMNode $node, bool $allowRemoteImages = false): void
     {
         $children = [];
         foreach ($node->childNodes as $child) {
@@ -93,13 +93,25 @@ final class JmapSafeHtmlSanitizer
             }
 
             $tag = strtolower($child->tagName);
+            if ($tag === 'img') {
+                if (! $allowRemoteImages) {
+                    $node->removeChild($child);
+
+                    continue;
+                }
+                if (! $this->cleanImageElement($child)) {
+                    $node->removeChild($child);
+                }
+
+                continue;
+            }
             if (in_array($tag, self::DROP_ELEMENTS, true)) {
                 $node->removeChild($child);
 
                 continue;
             }
 
-            $this->cleanNode($child);
+            $this->cleanNode($child, $allowRemoteImages);
 
             if (! in_array($tag, self::ALLOWED_ELEMENTS, true)) {
                 while ($child->firstChild !== null) {
@@ -159,5 +171,46 @@ final class JmapSafeHtmlSanitizer
         foreach ($keep as $k => $v) {
             $el->setAttribute($k, $v);
         }
+    }
+
+    private function cleanImageElement(DOMElement $el): bool
+    {
+        $src = trim($el->getAttribute('src'));
+        if ($src === ''
+            || strlen($src) > 2048
+            || preg_match('/\Ahttps:\/\//i', $src) !== 1
+            || preg_match('/[\x00-\x1F\x7F\s]/', $src) === 1) {
+            return false;
+        }
+
+        $keep = [
+            'src' => $src,
+            'loading' => 'lazy',
+            'referrerpolicy' => 'no-referrer',
+        ];
+        foreach (['alt', 'title'] as $textAttr) {
+            $val = trim($el->getAttribute($textAttr));
+            if ($val !== '' && preg_match('/[\x00-\x1F\x7F]/', $val) !== 1) {
+                $keep[$textAttr] = mb_substr($val, 0, 200, 'UTF-8');
+            }
+        }
+        foreach (['width', 'height'] as $dimAttr) {
+            $val = trim($el->getAttribute($dimAttr));
+            if ($val !== '' && preg_match('/\A[0-9]{1,4}\z/', $val) === 1) {
+                $keep[$dimAttr] = $val;
+            }
+        }
+
+        while ($el->attributes->length > 0) {
+            $attr = $el->attributes->item(0);
+            if ($attr !== null) {
+                $el->removeAttributeNode($attr);
+            }
+        }
+        foreach ($keep as $k => $v) {
+            $el->setAttribute($k, $v);
+        }
+
+        return true;
     }
 }
