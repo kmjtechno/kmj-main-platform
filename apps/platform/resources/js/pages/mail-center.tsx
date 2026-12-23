@@ -9,7 +9,7 @@ import MailAiCopilot from '@/components/mail-ai-copilot';
 import MailHtmlPreview from '@/components/mail-html-preview';
 import SubmittedMailAttachments from '@/components/submitted-mail-attachments';
 import '../../css/kmj-mail-approved.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useCallback, useState } from 'react';
 import {
     recipientListIssue,
     useMailDraftAutosave,
@@ -213,6 +213,12 @@ export default function MailCenter({
         body: string;
         revision: number;
     } | null>(null);
+    const handleNativePreview = useCallback((preview: typeof nativePreview) => {
+        setNativePreview(preview);
+        if (preview) {
+            setView((current) => (current === 'compose' ? 'mail' : current));
+        }
+    }, []);
     const preferredComposerFocus = () =>
         window.matchMedia('(max-width: 1120px)').matches;
     const [search, setSearch] = useState(q);
@@ -1292,14 +1298,7 @@ export default function MailCenter({
                                         <JmapOwnerInbox
                                             key={`${page.url}:${folder}`}
                                             folder={folder}
-                                            onPreview={(preview) => {
-                                                setNativePreview(preview);
-                                                if (
-                                                    preview &&
-                                                    view === 'compose'
-                                                )
-                                                    setView('mail');
-                                            }}
+                                            onPreview={handleNativePreview}
                                             autoLoad
                                             primary
                                             searchQuery={search}
