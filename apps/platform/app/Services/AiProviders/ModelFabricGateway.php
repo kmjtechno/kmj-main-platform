@@ -584,7 +584,13 @@ final class ModelFabricGateway
             $provider->save();
         }
         if ($seconds > 0) {
-            Cache::put('modelfabric:cooldown:'.$provider->id, now()->getTimestamp() + $seconds, $seconds);
+            // A late, shorter response must not erase a known provider reset.
+            $key = 'modelfabric:cooldown:'.$provider->id;
+            Cache::lock($key.':write', 5)->block(2, static function () use ($provider, $seconds, $key): void {
+                $now = now()->getTimestamp();
+                $until = max(self::coolingUntil($provider->id) ?? 0, $now + $seconds);
+                Cache::put($key, $until, $until - $now);
+            });
         }
     }
 
