@@ -337,4 +337,28 @@ final class ModelFabricLimitsTest extends TestCase
 
         return $user;
     }
+
+    public function test_retry_after_date_and_late_429_preserve_the_longer_pause(): void
+    {
+        $this->freezeTime(function (): void {
+            $adapter = $this->app->make(\App\Services\AiProviders\OpenAiCompatibleAdapter::class);
+            $parse = new \ReflectionMethod($adapter, 'retryAfter');
+            $reset = gmdate(DATE_RFC7231, now()->getTimestamp() + 1800);
+            $this->assertSame(1800, $parse->invoke($adapter, $reset));
+            $this->assertSame(5, $parse->invoke($adapter, '5'));
+            $this->assertNull($parse->invoke($adapter, 'next Tuesday'));
+            $this->assertNull($parse->invoke($adapter, gmdate(DATE_RFC7231, now()->getTimestamp() - 1)));
+
+            $provider = new AiProvider;
+            $provider->id = (string) Str::uuid();
+            $provider->preset = 'openrouter';
+            $gateway = $this->app->make(ModelFabricGateway::class);
+            $penalize = new \ReflectionMethod($gateway, 'penalize');
+            foreach ([1800, 5, 2400] as $delay) {
+                $penalize->invoke($gateway, $provider, 'test/model:free', 'rate_limited', ['retry_after' => $delay]);
+                $this->assertSame(now()->getTimestamp() + max(1800, $delay), ModelFabricGateway::coolingUntil($provider->id));
+            }
+            $this->assertNull(ModelFabricGateway::coolingUntil((string) Str::uuid()));
+        });
+    }
 }
