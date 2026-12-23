@@ -58,4 +58,18 @@ final class JmapRichMessageTest extends TestCase
         self::assertStringNotContainsString('<script', $result['html']);
         self::assertFalse($result['truncated']);
     }
+
+    public function test_sanitizer_allows_safe_https_images_when_enabled(): void
+    {
+        $dirty = '<div><img src="https://cdn.kmjtechno.com/banner.png" alt="Banner" width="600" onclick="evil()"><img src="http://insecure.invalid/a.png"><img src="javascript:alert(1)"><script>bad()</script></div>';
+        $clean = (new JmapSafeHtmlSanitizer)->sanitize($dirty, true);
+        self::assertNotNull($clean);
+        self::assertStringContainsString('src="https://cdn.kmjtechno.com/banner.png"', $clean);
+        self::assertStringContainsString('referrerpolicy="no-referrer"', $clean);
+        self::assertStringContainsString('loading="lazy"', $clean);
+        self::assertStringNotContainsString('insecure.invalid', $clean);
+        self::assertStringNotContainsString('javascript:', $clean);
+        self::assertStringNotContainsString('onclick', $clean);
+        self::assertStringNotContainsString('<script', $clean);
+    }
 }
