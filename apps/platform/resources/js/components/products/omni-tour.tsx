@@ -177,12 +177,24 @@ export function OmniAvailability({ contact }: { contact: string }) {
                 <Download aria-hidden="true" className="text-rose-400" />
                 <h2 className="mt-4 text-2xl font-bold">Windows download</h2>
                 <p className="my-4 text-sm leading-6 text-white/80">
-                    The public installer is still in testing. Tell us how many
-                    PCs you support and ask about pilot access.
+                    Version 1.0.0 is available on GitHub for evaluation. Windows
+                    publisher verification and multi-PC testing are pending.
+                    Keep Windows security checks enabled.
+                </p>
+                <a
+                    className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-5 font-bold text-white hover:bg-red-800"
+                    href="https://github.com/kmjtechno/kmj-omnidesk-releases/releases/tag/v1.0.0"
+                >
+                    Windows installer &amp; checksums{' '}
+                    <ArrowUpRight aria-hidden="true" size={16} />
+                </a>
+                <p className="my-4 text-sm leading-6 text-white/80">
+                    Under Assets, choose the setup EXE (2.8 MB). Ask us about
+                    pilot access for your team.
                 </p>
                 <a
                     href={contact}
-                    className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-5 font-bold text-white hover:bg-red-800"
+                    className="inline-flex min-h-12 items-center gap-2 font-bold text-white underline underline-offset-4"
                 >
                     Talk to sales <ArrowUpRight aria-hidden="true" size={16} />
                 </a>
