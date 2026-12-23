@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Linkedin, Users } from 'lucide-react';
+import { ArrowRight, ExternalLink, Users } from 'lucide-react';
 import PublicSeo from '@/components/public-seo';
 import PublicSiteFooter from '@/components/public-site-footer';
 import PublicSiteHeader from '@/components/public-site-header';
@@ -136,7 +136,7 @@ export default function Team({
                                                 aria-label={`${member.name} on LinkedIn`}
                                                 className="relative z-10 mt-6 grid h-11 w-11 place-items-center rounded-full border border-white/15 hover:border-[#ff3a4c] hover:bg-[#c1121f]"
                                             >
-                                                <Linkedin
+                                                <ExternalLink
                                                     aria-hidden="true"
                                                     size={18}
                                                 />

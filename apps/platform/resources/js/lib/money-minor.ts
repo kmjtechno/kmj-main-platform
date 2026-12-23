@@ -26,3 +26,16 @@ export function toMinorUnits(input: string, currency: string): number | null {
 
     return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
+
+/** Format the stored integer in the same units as the manual payment form. */
+export function formatMinorAmount(value: number, currency: string): string {
+    const digits = minorDigits(currency);
+    return (
+        currency +
+        ' ' +
+        (value / 10 ** digits).toLocaleString('en-IN', {
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits,
+        })
+    );
+}

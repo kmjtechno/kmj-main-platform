@@ -2,14 +2,15 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Activity,
-    ArrowRight,
     Bell,
     Boxes,
     ChartNoAxesCombined,
     ChevronRight,
     Cloud,
     CreditCard,
-    Crown,
+    Sparkles,
+    ClipboardCheck,
+    LayoutGrid,
     Database,
     FileText,
     Gauge,
@@ -20,8 +21,6 @@ import {
     Mail,
     Menu,
     Package,
-    PanelRightClose,
-    PanelRightOpen,
     Plus,
     Rocket,
     Search,
@@ -29,7 +28,6 @@ import {
     ShieldCheck,
     ShoppingCart,
     Users,
-    Zap,
 } from 'lucide-react';
 import {
     Dialog,
@@ -47,9 +45,20 @@ import { UserMenuContent } from '@/components/user-menu-content';
 import ProductArtwork from '@/components/product-artwork';
 import KristiOwnerAssistant from '@/components/kristi-owner-assistant';
 import { ownerGreetingForHour } from '@/components/owner-greeting.mjs';
-import { formatIstDateTime, getIstHour } from '@/lib/format-ist-date-time';
+import {
+    formatIstDateTime,
+    formatIstDate,
+    getIstHour,
+} from '@/lib/format-ist-date-time';
 import { ownerProductImageForSlug } from '@/lib/product-image-identity';
+import { formatMinorAmount } from '@/lib/money-minor';
+import {
+    OwnerGroup,
+    OwnerResults,
+    useOwnerDrawer,
+} from '@/components/owner-navigation';
 import '../../css/owner-lock.css';
+import '../../css/owner-workspace.css';
 
 type Product = {
     id: string;
@@ -140,6 +149,7 @@ const groups = [
             ['Sales Enquiries', '/operator/sales', Inbox],
             ['Customers & Orgs', '/operator/directory', Users],
             ['Orders & Payments', '/operator#commercial-orders', ShoppingCart],
+            ['Payment Gateways', '/operator/payments', CreditCard],
             ['KMJ Licensing Hub', '/operator/kslp', KeyRound],
             ['Revenue & Analytics', '#owner-revenue', ChartNoAxesCombined],
         ],
@@ -185,30 +195,34 @@ const groups = [
                 '/operator/ops#owner-guardrail-signals',
                 Bell,
             ],
-            ['Task Automation', '/operator/ops', Zap],
+
             ['Release Center', '/operator/release-center', Rocket],
             ['Settings & Configuration', '/settings/profile', Settings],
         ],
     },
 ];
-const quick = [
-    ['Add Product', '/operator/products?create=1', Plus],
-    ['Sales Enquiries', '/operator/sales', Inbox],
-    ['Add Customer', '/operator/directory', Users],
+const quick: [string, string, typeof Home][] = [
     ['Manage Orders', '/operator#commercial-orders', ShoppingCart],
-    ['Issue License', '/operator/kslp', KeyRound],
-    ['Payment Settings', '/operator/payments', CreditCard],
-    ['View Analytics', '#owner-revenue', ChartNoAxesCombined],
-    ['Manage Content', '/operator/products', FileText],
-    ['Contact Support', '/products/kmj-codebridge/support', Mail],
-    ['System Settings', '/operator/ops', Settings],
+    ['Sales Enquiries', '/operator/sales', Inbox],
+    ['Customers', '/operator/directory', Users],
+    ['Licensing', '/operator/kslp', KeyRound],
+    ['Website', '/operator/website', FileText],
     ['Backup Status', '/operator/ops#owner-backup-freshness', Database],
 ];
+// Split the platform's DDMMYYYY stamp for compact labels on the chart.
+function dayLabel(date: string) {
+    return date.length === 8
+        ? [date.slice(0, 2), date.slice(2, 4), date.slice(4)].join('·')
+        : date;
+}
+
 function PanelTitle({
+    icon: Icon = Activity,
     title,
     href,
     label = 'View All',
 }: {
+    icon?: typeof Activity;
     title: string;
     href?: string;
     label?: string;
@@ -216,7 +230,7 @@ function PanelTitle({
     return (
         <div className="owner-panel-title">
             <h2>
-                <Activity size={17} />
+                <Icon size={18} aria-hidden="true" />
                 {title}
             </h2>
             {href && (
@@ -237,7 +251,7 @@ const healthRows = [
         'CodeBridge Gateway',
         '/services/kmj-codebridge#codebridge-device-control',
     ],
-    ['mail', 'Mail Service', '/operator/mail'],
+    ['mail', 'Mail Service', '/operator/mail-engine'],
     ['payments', 'Payment Gateways', '/operator/payments'],
     ['backup', 'Backup System', '/operator/ops#owner-backup-freshness'],
 ];
@@ -342,30 +356,77 @@ export default function OperatorCommandOs({
         (nameParts[0]?.[0] ?? '') + (nameParts.at(-1)?.[0] ?? '')
     ).toLocaleUpperCase();
     const [searchOpen, setSearchOpen] = useState(false);
-    const [kristiCollapsed, setKristiCollapsed] = useState(false);
-    const [query, setQuery] = useState('');
+    const menuButton = useRef<HTMLButtonElement>(null);
     const [navOpen, setNavOpen] = useState(false);
+    const [assistantOpen, setAssistantOpen] = useState(false);
+    useEffect(() => {
+        if (!navOpen) return;
+        function escape(e: KeyboardEvent) {
+            if (e.key === 'Escape') {
+                setNavOpen(false);
+                menuButton.current?.focus();
+            }
+        }
+        window.addEventListener('keydown', escape);
+        return () => window.removeEventListener('keydown', escape);
+    }, [navOpen]);
+    const [chosenDay, setChosenDay] = useState('');
+    const [canBack, setCanBack] = useState(false);
+    const [canAdvance, setCanAdvance] = useState(false);
+
+    const searchButton = useRef<HTMLButtonElement>(null);
+    const assistantButton = useRef<HTMLButtonElement>(null);
+    const [query, setQuery] = useState('');
+
+    useOwnerDrawer(navOpen, setNavOpen, menuButton);
+    function openSearch() {
+        setNavOpen(false);
+        setQuery('');
+        setSearchOpen(true);
+    }
     // Local time exists only in the browser. Never render a hard-coded
     // evening greeting for an owner opening the dashboard in the morning.
     const [greeting, setGreeting] = useState('Welcome,');
     const track = useRef<HTMLDivElement>(null);
     useEffect(() => {
         setGreeting(ownerGreetingForHour(getIstHour()));
+        if (window.location.hash === '#owner-kristi') setAssistantOpen(true);
     }, []);
     useEffect(() => {
-        const listener = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        function listener(e: KeyboardEvent) {
+            if (
+                (e.ctrlKey || e.metaKey) &&
+                e.key.toLowerCase() === 'k' &&
+                !assistantOpen
+            ) {
                 e.preventDefault();
-                setSearchOpen((v) => !v);
+                if (searchOpen) setSearchOpen(false);
+                else openSearch();
             }
-            if (e.key === 'Escape') {
-                setSearchOpen(false);
-                setNavOpen(false);
-            }
-        };
+        }
         window.addEventListener('keydown', listener);
         return () => window.removeEventListener('keydown', listener);
-    }, []);
+    }, [assistantOpen, searchOpen]);
+    useEffect(() => {
+        const element = track.current;
+        if (!element) return;
+        function measure() {
+            if (!element) return;
+            setCanBack(element.scrollLeft > 1);
+            setCanAdvance(
+                element.scrollLeft + element.clientWidth <
+                    element.scrollWidth - 1,
+            );
+        }
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        element.addEventListener('scroll', measure);
+        measure();
+        return () => {
+            observer.disconnect();
+            element.removeEventListener('scroll', measure);
+        };
+    }, [catalogProducts]);
     function scrollProducts(distance: number) {
         track.current?.scrollBy({
             left: distance,
@@ -376,9 +437,13 @@ export default function OperatorCommandOs({
         });
     }
     const results = useMemo(() => {
-        const needle = query.toLowerCase();
+        const needle = query.trim().toLowerCase();
         const workspaces = groups
             .flatMap((g) => g.items)
+            .concat([
+                ['Command Center', '/operator', Gauge],
+                ['Add Product', '/operator/products?create=1', Plus],
+            ])
             .filter(([label]) => String(label).toLowerCase().includes(needle))
             .map(([label, href]) => ({
                 label: String(label),
@@ -391,19 +456,24 @@ export default function OperatorCommandOs({
                     .toLowerCase()
                     .includes(needle),
             )
-            .map((product) => ({
-                label: product.name,
-                href: '/operator/products',
+            .map((p) => ({
+                label: p.name,
+                href: `/operator/products?product=${encodeURIComponent(p.slug)}`,
                 category: 'Catalog product',
             }));
-        return [...workspaces, ...products].slice(0, 20);
+        const matches = [...workspaces, ...products];
+        return { items: matches.slice(0, 20), total: matches.length };
     }, [query, catalogProducts]);
-    const confirmed = recentOrders.filter(
-        (o) =>
-            o.status === 'confirmed' &&
-            o.fulfillment_state !== 'blocked_payment_evidence' &&
-            o.currency === 'INR' &&
-            typeof o.amount_minor === 'number',
+    const confirmed = useMemo(
+        () =>
+            recentOrders.filter(
+                (o) =>
+                    o.status === 'confirmed' &&
+                    o.fulfillment_state !== 'blocked_payment_evidence' &&
+                    o.currency === 'INR' &&
+                    typeof o.amount_minor === 'number',
+            ),
+        [recentOrders],
     );
     // The KPI uses the backend's complete confirmed-INR aggregate; the
     // 20-row recentOrders collection below is only a chart preview.
@@ -412,34 +482,48 @@ export default function OperatorCommandOs({
     const recordedNet = metrics.confirmed_inr_net_recorded_minor;
     const revenueDetail =
         recordedNet === null
-            ? `Manual evidence · ${metrics.confirmed_inr_refund_review_orders} order(s) need ledger review · net unavailable`
+            ? `Manual evidence · ledger review needed for ${metrics.confirmed_inr_refund_review_orders} · net unavailable`
             : `Manual gross · refunds ₹\u00A0${refunds.toLocaleString('en-IN')} · net before fees ₹\u00A0${(recordedNet / 100).toLocaleString('en-IN')}`;
-    const revenueByDay = useMemo(() => {
-        const map = new Map<string, number>();
-        for (const o of confirmed) {
-            if (!o.created_at) continue;
-            const d = o.created_at.slice(0, 10);
-            map.set(d, (map.get(d) || 0) + (o.amount_minor || 0) / 100);
+    const days = useMemo(() => {
+        const totals = new Map<string, number>();
+        for (const order of confirmed) {
+            const date = formatIstDate(order.created_at, '');
+            if (!date || order.amount_minor == null) continue;
+            const day = date.slice(4) + date.slice(2, 4) + date.slice(0, 2);
+            totals.set(day, (totals.get(day) ?? 0) + order.amount_minor);
         }
-        return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+        return Array.from(totals, ([day, amount]) => ({
+            day,
+            amount,
+            label: dayLabel(day.slice(6) + day.slice(4, 6) + day.slice(0, 4)),
+        })).sort((a, b) => a.day.localeCompare(b.day));
     }, [confirmed]);
-    const max = Math.max(1, ...revenueByDay.map(([, v]) => v));
-    const points = revenueByDay
-        .map(
-            ([, v], i) =>
-                `${25 + (i * 365) / Math.max(1, revenueByDay.length - 1)},${145 - (v / max) * 120}`,
-        )
-        .join(' ');
+    const selected = days.find((d) => d.day === chosenDay) ?? days.at(-1);
+    const max = Math.max(1, ...days.map((d) => d.amount));
+    const review = recentOrders.filter(
+        (o) =>
+            o.status === 'requested' ||
+            o.fulfillment_state === 'ready' ||
+            o.fulfillment_state === 'blocked_refund_review' ||
+            o.fulfillment_state === 'blocked_payment_evidence',
+    ).length;
+    const orderHref = quick[0][1];
     return (
-        <div className="owner-lock kmj-panel dark">
+        <div className="owner-lock kmj-panel dark owner-home">
             <a className="owner-skip" href="#owner-main">
                 Skip to dashboard
             </a>
             <header className="owner-header">
-                <Link href="/" className="owner-brand">
+                <Link
+                    href="/"
+                    className="owner-brand"
+                    aria-label="KMJ TECHNO home"
+                >
                     <LockedBrand compact />
                 </Link>
                 <button
+                    ref={menuButton}
+                    aria-controls="owner-module-navigation"
                     className="owner-mobile-nav"
                     aria-label="Toggle owner navigation"
                     aria-expanded={navOpen}
@@ -448,31 +532,38 @@ export default function OperatorCommandOs({
                     <Menu />
                 </button>
                 <button
+                    ref={searchButton}
                     className="owner-search"
-                    onClick={() => setSearchOpen(true)}
+                    aria-label="Search workspaces and products"
+                    onClick={openSearch}
                 >
                     <Search size={17} />
-                    <span>Search anything… (Ctrl + K)</span>
+                    <span>Find a workspace or product</span>
+                    <kbd>Ctrl K</kbd>
                 </button>
-                <Link href="/operator/ops" className="owner-status">
-                    <span
-                        style={{
-                            background: (() => {
-                                const statuses = Object.values(
-                                    systemHealth?.rows ?? {},
-                                ).map((row) => row.status);
-                                if (statuses.includes('degraded'))
-                                    return healthTones.degraded;
-                                if (statuses.includes('partial'))
-                                    return healthTones.partial;
-                                if (statuses.includes('healthy'))
-                                    return healthTones.healthy;
-                                return '#9eacb8';
-                            })(),
-                        }}
-                    />
-                    System Status
-                </Link>
+                {healthSummary.tone === 'red' && (
+                    <a
+                        className="owner-warning"
+                        href="#owner-health"
+                        aria-label={
+                            healthSummary.detail + '. Open system health'
+                        }
+                    >
+                        <Bell size={17} />
+                        <span>{healthSummary.label}</span>
+                    </a>
+                )}
+                <button
+                    type="button"
+                    ref={assistantButton}
+                    id="owner-kristi"
+                    className="owner-help"
+                    onClick={() => setAssistantOpen(true)}
+                    aria-label="Ask Kristi"
+                >
+                    <Sparkles size={17} />
+                    <span>Ask Kristi</span>
+                </button>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <button
@@ -495,10 +586,16 @@ export default function OperatorCommandOs({
                 </DropdownMenu>
             </header>
             <aside
+                id="owner-module-navigation"
                 className={'owner-sidebar ' + (navOpen ? 'is-open' : '')}
                 aria-label="Owner navigation"
             >
-                <Link href="/super-admin" className="owner-nav-active">
+                <Link
+                    href="/super-admin"
+                    aria-current="page"
+                    onClick={() => setNavOpen(false)}
+                    className="owner-nav-active"
+                >
                     <Home size={17} />
                     Dashboard
                 </Link>
@@ -508,92 +605,58 @@ export default function OperatorCommandOs({
                     <ChevronRight size={12} />
                 </Link>
                 {groups.map((group) => (
-                    <nav key={group.title} aria-label={group.title}>
-                        <h2>{group.title}</h2>
+                    <OwnerGroup
+                        key={group.title}
+                        title={group.title}
+                        expanded={group.title === 'BUSINESS'}
+                    >
                         {group.items.map(([label, href, Icon]) => {
                             const I = Icon as typeof Home;
+                            const Item = String(href).startsWith('#')
+                                ? 'a'
+                                : Link;
                             return (
-                                <Link
+                                <Item
                                     key={String(label)}
                                     href={String(href)}
                                     onClick={() => setNavOpen(false)}
                                 >
                                     <I size={17} />
                                     {String(label)}
-                                </Link>
+                                </Item>
                             );
                         })}
-                    </nav>
+                    </OwnerGroup>
                 ))}
-                <a
-                    href="#owner-kristi"
-                    className="owner-sidebar-kristi"
-                    onClick={() => setKristiCollapsed(false)}
-                >
-                    <img src="/assets/locked/kristi-owner.webp" alt="" />
-                    <div>
-                        <strong>Kristi AI Assistant</strong>
-                        <small>Your Intelligent Copilot</small>
-                        <em>Guided mode</em>
-                    </div>
-                </a>
             </aside>
-            <div
-                className="owner-body"
-                data-kristi-collapsed={kristiCollapsed ? 'true' : undefined}
-            >
+            <div className="owner-body">
                 <main id="owner-main" className="owner-main">
                     <section className="owner-hero">
                         <img src="/assets/locked/owner-earth.webp" alt="" />
+                        <span className="owner-eyebrow">Super Admin</span>
                         <div>
                             <p>{greeting}</p>
-                            <h1>
-                                {name} <Crown size={25} />
-                            </h1>
-                            <h2>
-                                Super Admin • KMJ TECHNO Enterprise Command OS
-                            </h2>
-                            <p className="owner-hero-description">
-                                Manage your products, customers, licensing,
-                                payments, infrastructure and everything
-                                <br /> from a single intelligent platform.
-                            </p>
-                            <div className="owner-hero-actions">
-                                <a
-                                    href="#owner-quick"
-                                    className="owner-primary"
-                                >
-                                    <Zap size={16} />
-                                    Quick Actions
-                                    <ChevronRight size={16} />
-                                </a>
-                                <button onClick={() => setSearchOpen(true)}>
-                                    <Boxes size={16} />
-                                    Explore Workspaces
-                                </button>
-                            </div>
+                            <h1>{nameParts[0]}</h1>
                         </div>
-                        <aside>
-                            <strong>
-                                <b>KMJ</b> TECHNO
-                            </strong>
-                            <p>
-                                Global Innovation Platform
-                                <br />
-                                for a Smarter Tomorrow
-                            </p>
-                            <div>
-                                <span>
-                                    <b>{catalogProducts.length}</b>Products
-                                </span>
-                                <span>
-                                    <b>Global</b>Platform
-                                </span>
-                                <span>
-                                    <b>AI Powered</b>Vision
-                                </span>
-                            </div>
-                        </aside>
+                        <div className="owner-hero-actions">
+                            <Link href="/operator/products?create=1">
+                                <Plus size={17} />
+                                Add product
+                            </Link>
+                            <Link
+                                className="owner-primary"
+                                href={orderHref}
+                                title={
+                                    review +
+                                    ' of the latest ' +
+                                    recentOrders.length +
+                                    ' orders need review'
+                                }
+                            >
+                                <ClipboardCheck size={17} />
+                                Review orders {review > 0 && <b>{review}</b>}
+                            </Link>
+                        </div>
                     </section>
                     <section
                         className="owner-stats"
@@ -603,9 +666,7 @@ export default function OperatorCommandOs({
                             [
                                 CreditCard,
                                 'Recorded Revenue',
-                                metrics.confirmed_orders
-                                    ? '₹ ' + revenue.toLocaleString('en-IN')
-                                    : '—',
+                                '₹ ' + revenue.toLocaleString('en-IN'),
                                 revenueDetail,
                                 'cyan',
                             ],
@@ -614,14 +675,14 @@ export default function OperatorCommandOs({
                                 'Total Customers',
                                 metrics.customers?.toLocaleString('en-IN') ??
                                     '—',
-                                'Customer accounts (not staff or owner)',
+                                'Excludes staff and owners',
                                 'purple',
                             ],
                             [
                                 KeyRound,
-                                'Entitlements',
+                                'Access grants',
                                 metrics.entitlements.toLocaleString('en-IN'),
-                                'Granted access rights',
+                                'Product entitlements',
                                 'amber',
                             ],
                             [
@@ -631,15 +692,8 @@ export default function OperatorCommandOs({
                                     .length +
                                     ' / ' +
                                     catalogProducts.length,
-                                'Public catalog visibility',
+                                'Visible in the store',
                                 'green',
-                            ],
-                            [
-                                ShieldCheck,
-                                'System Health',
-                                healthSummary.label,
-                                healthSummary.detail,
-                                healthSummary.tone,
                             ],
                         ].map(([Icon, label, value, caption, tone]) => {
                             const I = Icon as typeof Home;
@@ -660,15 +714,203 @@ export default function OperatorCommandOs({
                             );
                         })}
                     </section>
+                    <div className="owner-insights">
+                        <section id="owner-revenue" className="owner-panel">
+                            <PanelTitle
+                                title="Revenue & Growth"
+                                icon={ChartNoAxesCombined}
+                            />
+                            <p className="owner-panel-subtitle">
+                                Last 20 orders, confirmed INR only · Gross by
+                                order date (IST)
+                            </p>
+                            {selected ? (
+                                <>
+                                    <div
+                                        className="owner-readout"
+                                        aria-live="polite"
+                                    >
+                                        <strong>
+                                            ₹
+                                            {(
+                                                selected.amount / 100
+                                            ).toLocaleString('en-IN')}
+                                        </strong>
+                                        <span>{selected.label} IST</span>
+                                    </div>
+                                    <div
+                                        className="owner-bars"
+                                        role="group"
+                                        aria-label="Gross revenue by date. Select a bar for its value."
+                                    >
+                                        {days.map(({ day, label, amount }) => (
+                                            <button
+                                                key={day}
+                                                type="button"
+                                                aria-label={
+                                                    label +
+                                                    ' IST, ₹' +
+                                                    (
+                                                        amount / 100
+                                                    ).toLocaleString('en-IN')
+                                                }
+                                                aria-pressed={
+                                                    day === selected.day
+                                                }
+                                                onFocus={() =>
+                                                    setChosenDay(day)
+                                                }
+                                                onClick={() =>
+                                                    setChosenDay(day)
+                                                }
+                                            >
+                                                <span
+                                                    style={{
+                                                        height:
+                                                            (amount / max) *
+                                                                100 +
+                                                            '%',
+                                                    }}
+                                                />
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="owner-axis">
+                                        <span>{days[0].label}</span>
+                                        {days.length > 1 && (
+                                            <span>{days.at(-1)?.label}</span>
+                                        )}
+                                    </div>
+                                    <details className="owner-data">
+                                        <summary>Daily amounts</summary>
+                                        <dl>
+                                            {days.map(
+                                                ({ day, label, amount }) => (
+                                                    <div key={day}>
+                                                        <dt>{label}</dt>
+                                                        <dd>
+                                                            ₹
+                                                            {(
+                                                                amount / 100
+                                                            ).toLocaleString(
+                                                                'en-IN',
+                                                            )}
+                                                        </dd>
+                                                    </div>
+                                                ),
+                                            )}
+                                        </dl>
+                                    </details>
+                                </>
+                            ) : (
+                                <p className="owner-empty">
+                                    No confirmed INR orders with a valid date in
+                                    this sample.
+                                </p>
+                            )}
+                        </section>
+                        <section className="owner-panel">
+                            <PanelTitle
+                                icon={ShoppingCart}
+                                title="Recent Orders"
+                                href="/operator#commercial-orders"
+                            />
+                            {recentOrders.slice(0, 4).map((o) => (
+                                <Link
+                                    className="owner-order"
+                                    key={o.id}
+                                    href={`/operator#commercial-orders-${encodeURIComponent(o.id)}`}
+                                >
+                                    <ShoppingCart size={19} />
+                                    <span>
+                                        <strong>
+                                            {catalogProducts.find(
+                                                (p) => p.id === o.product_id,
+                                            )?.name || 'Commercial order'}
+                                        </strong>
+                                        <small title={o.id}>
+                                            #{o.id.slice(-8)} ·{' '}
+                                            {dayLabel(
+                                                formatIstDate(
+                                                    o.created_at,
+                                                    'Date unavailable',
+                                                ),
+                                            )}
+                                        </small>
+                                    </span>
+                                    <div>
+                                        <strong>
+                                            {o.amount_minor != null &&
+                                            o.currency
+                                                ? formatMinorAmount(
+                                                      o.amount_minor,
+                                                      o.currency,
+                                                  )
+                                                : '—'}
+                                        </strong>
+                                        <em
+                                            className={
+                                                o.status === 'confirmed'
+                                                    ? 'confirmed'
+                                                    : ''
+                                            }
+                                        >
+                                            {o.status}
+                                        </em>
+                                    </div>
+                                </Link>
+                            ))}
+                            {!recentOrders.length && (
+                                <p className="owner-empty">
+                                    No commercial orders yet.
+                                </p>
+                            )}
+                        </section>
+                    </div>
+                    <div className="owner-tools">
+                        <section className="owner-panel" id="owner-health">
+                            <PanelTitle
+                                title="System Health"
+                                href="/operator/ops"
+                                label="Details"
+                            />
+                            <p className="owner-panel-subtitle">
+                                {systemHealth
+                                    ? `${healthSummary.label} · ${systemHealth.environment} · ${formatIstDateTime(systemHealth.captured_at)}`
+                                    : 'Not verified · No checks received'}
+                            </p>
+                            <SystemHealthRows systemHealth={systemHealth} />
+                        </section>
+                        <section id="owner-quick" className="owner-panel">
+                            <PanelTitle
+                                title="Quick Tools & Actions"
+                                icon={LayoutGrid}
+                            />
+                            <div className="owner-quick">
+                                {quick.map(([label, href, Icon]) => {
+                                    const I = Icon;
+                                    return (
+                                        <Link
+                                            href={String(href)}
+                                            key={String(label)}
+                                        >
+                                            <I size={18} />
+                                            {String(label)}
+                                            <ChevronRight size={15} />
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    </div>
                     <section className="owner-panel owner-suite">
                         <PanelTitle
+                            icon={Package}
                             title="Product Suite Overview"
                             href="/operator/products"
                             label="View All Products"
                         />
-                        <p className="owner-panel-subtitle">
-                            Manage all KMJ products and services
-                        </p>
+
                         <div className="owner-product-track" ref={track}>
                             {catalogProducts.map((p) => (
                                 <article key={p.id} className="owner-product">
@@ -676,24 +918,7 @@ export default function OperatorCommandOs({
                                         <Package size={16} />
                                         {p.name}
                                     </h3>
-                                    <p>
-                                        {p.slug
-                                            .replace('kmj-', '')
-                                            .replaceAll('-', ' ')
-                                            .replace(/\bcloudos\b/i, 'CloudOS')
-                                            .replace(
-                                                /\bomnidesk\b/i,
-                                                'OmniDesk',
-                                            )
-                                            .replace(
-                                                /\bcodebridge\b/i,
-                                                'CodeBridge',
-                                            )
-                                            .replace(
-                                                /\bcinecore\b/i,
-                                                'CineCore',
-                                            )}
-                                    </p>
+
                                     <Link
                                         href={`/operator/products?product=${encodeURIComponent(p.slug)}`}
                                     >
@@ -719,15 +944,10 @@ export default function OperatorCommandOs({
                                         </Link>
                                         <Link
                                             href={`/operator/products?product=${encodeURIComponent(p.slug)}`}
-                                        >
-                                            <ChartNoAxesCombined size={14} />
-                                            Catalog
-                                        </Link>
-                                        <Link
-                                            href={`/operator/products?product=${encodeURIComponent(p.slug)}`}
+                                            aria-label={'Edit ' + p.name}
                                         >
                                             <Settings size={14} />
-                                            Settings
+                                            Edit product
                                         </Link>
                                     </div>
                                 </article>
@@ -735,6 +955,7 @@ export default function OperatorCommandOs({
                         </div>
                         <button
                             className="owner-track-next"
+                            disabled={!canAdvance}
                             aria-label="Next products"
                             onClick={() => scrollProducts(260)}
                         >
@@ -742,6 +963,7 @@ export default function OperatorCommandOs({
                         </button>
                         <button
                             className="owner-track-previous"
+                            disabled={!canBack}
                             aria-label="Previous products"
                             onClick={() => scrollProducts(-260)}
                         >
@@ -753,290 +975,74 @@ export default function OperatorCommandOs({
                             </p>
                         )}
                     </section>
-                    <div className="owner-middle">
-                        <section id="owner-revenue" className="owner-panel">
-                            <PanelTitle title="Revenue & Growth" />
-                            <p className="owner-panel-subtitle">
-                                Last 20 orders, confirmed INR only (no tests)
-                            </p>
-                            <div className="owner-chart">
-                                <svg
-                                    viewBox="0 0 420 180"
-                                    role="img"
-                                    aria-label={
-                                        confirmed.length
-                                            ? 'Recent confirmed INR order revenue by date'
-                                            : 'No confirmed INR revenue to chart'
-                                    }
-                                >
-                                    <defs>
-                                        <linearGradient
-                                            id="revenueFill"
-                                            x2="0"
-                                            y2="1"
-                                        >
-                                            <stop
-                                                stopColor="#ec1238"
-                                                stopOpacity=".45"
-                                            />
-                                            <stop
-                                                offset="1"
-                                                stopColor="#ec1238"
-                                                stopOpacity="0"
-                                            />
-                                        </linearGradient>
-                                    </defs>
-                                    {[25, 65, 105, 145].map((y) => (
-                                        <line
-                                            key={y}
-                                            x1="25"
-                                            x2="400"
-                                            y1={y}
-                                            y2={y}
-                                            stroke="#29323b"
-                                        />
-                                    ))}
-                                    {[25, 100, 175, 250, 325, 400].map((x) => (
-                                        <line
-                                            key={x}
-                                            x1={x}
-                                            x2={x}
-                                            y1="25"
-                                            y2="145"
-                                            stroke="#202930"
-                                        />
-                                    ))}
-                                    {revenueByDay.length > 1 && (
-                                        <>
-                                            <polygon
-                                                points={
-                                                    '25,145 ' +
-                                                    points +
-                                                    ' 390,145'
-                                                }
-                                                fill="url(#revenueFill)"
-                                            />
-                                            <polyline
-                                                points={points}
-                                                stroke="#ff123e"
-                                                strokeWidth="2"
-                                                fill="none"
-                                            />
-                                        </>
-                                    )}
-                                    {revenueByDay.map(([day, v], i) => (
-                                        <circle
-                                            key={day}
-                                            cx={
-                                                25 +
-                                                (i * 365) /
-                                                    Math.max(
-                                                        1,
-                                                        revenueByDay.length - 1,
-                                                    )
-                                            }
-                                            cy={145 - (v / max) * 120}
-                                            r="3"
-                                            fill="#ff3154"
-                                        />
-                                    ))}
-                                    <text
-                                        x="25"
-                                        y="170"
-                                        fill="#aab6c6"
-                                        fontSize="10"
-                                    >
-                                        {revenueByDay[0]?.[0] ||
-                                            'No confirmed orders'}
-                                    </text>
-                                    <text
-                                        x="400"
-                                        y="170"
-                                        fill="#aab6c6"
-                                        fontSize="10"
-                                        textAnchor="end"
-                                    >
-                                        {revenueByDay.at(-1)?.[0] || ''}
-                                    </text>
-                                </svg>
-                            </div>
-                        </section>
-                        <section className="owner-panel">
-                            <PanelTitle
-                                title="Recent Orders"
-                                href="/operator#commercial-orders"
-                            />
-                            {recentOrders.slice(0, 4).map((o) => (
-                                <Link
-                                    className="owner-order"
-                                    key={o.id}
-                                    href="/operator#commercial-orders"
-                                >
-                                    <ShoppingCart size={19} />
-                                    <span>
-                                        <strong>{o.id}</strong>
-                                        <small>
-                                            {catalogProducts.find(
-                                                (p) => p.id === o.product_id,
-                                            )?.name || 'Commercial order'}
-                                        </small>
-                                    </span>
-                                    <div>
-                                        <strong>
-                                            {o.amount_minor != null &&
-                                            o.currency
-                                                ? o.currency +
-                                                  ' ' +
-                                                  (
-                                                      o.amount_minor / 100
-                                                  ).toLocaleString('en-IN')
-                                                : '—'}
-                                        </strong>
-                                        <small>
-                                            {o.created_at?.slice(0, 10) ||
-                                                'Date unavailable'}
-                                        </small>
-                                    </div>
-                                    <em
-                                        className={
-                                            o.status === 'confirmed'
-                                                ? 'confirmed'
-                                                : ''
-                                        }
-                                    >
-                                        {o.status}
-                                    </em>
-                                </Link>
-                            ))}
-                            {!recentOrders.length && (
-                                <p className="owner-empty">
-                                    No commercial orders yet.
-                                </p>
-                            )}
-                        </section>
-                        <section className="owner-panel">
-                            <PanelTitle
-                                title="System Health"
-                                href="/operator/ops"
-                                label="Details"
-                            />
-                            <p className="owner-panel-subtitle">
-                                {systemHealth
-                                    ? `Local evidence · ${systemHealth.environment}`
-                                    : 'Live checks require operational evidence'}
-                            </p>
-                            <SystemHealthRows systemHealth={systemHealth} />
-                        </section>
-                    </div>
-                    <div className="owner-bottom">
-                        <section className="owner-panel">
-                            <PanelTitle
-                                title="Recent Platform Activity"
-                                href="/operator/ops"
-                                label="View All Activity"
-                            />
-                            <div className="owner-activity">
-                                <Link href="/operator#commercial-orders">
-                                    <ShoppingCart />
-                                    <span>
-                                        <strong>
-                                            {metrics.orders} commercial orders
-                                        </strong>
-                                        <small>
-                                            {metrics.confirmed_orders} confirmed
-                                            orders
-                                        </small>
-                                    </span>
-                                </Link>
-                                <Link href="/operator/products">
-                                    <Package />
-                                    <span>
-                                        <strong>
-                                            {catalogProducts.length} catalog
-                                            products
-                                        </strong>
-                                        <small>
-                                            {missingCanonicalSlugs.length
-                                                ? missingCanonicalSlugs.length +
-                                                  ' catalog entries need review'
-                                                : 'Catalog snapshot loaded'}
-                                        </small>
-                                    </span>
-                                </Link>
-                                <Link href="/operator/directory">
-                                    <Users />
-                                    <span>
-                                        <strong>
-                                            {metrics.users} registered users
-                                        </strong>
-                                        <small>
-                                            {metrics.organizations}{' '}
-                                            organizations
-                                        </small>
-                                    </span>
-                                </Link>
-                                <Link href="/operator/kslp">
-                                    <KeyRound />
-                                    <span>
-                                        <strong>
-                                            {metrics.entitlements} entitlements
-                                        </strong>
-                                        <small>Governed platform access</small>
-                                    </span>
-                                </Link>
-                            </div>
-                        </section>
-                        <section id="owner-quick" className="owner-panel">
-                            <PanelTitle title="Quick Tools & Actions" />
-                            <div className="owner-quick">
-                                {quick.map(([label, href, Icon]) => {
-                                    const I = Icon as typeof Home;
-                                    return (
-                                        <Link
-                                            href={String(href)}
-                                            key={String(label)}
-                                        >
-                                            <I size={19} />
-                                            {String(label)}
-                                        </Link>
-                                    );
-                                })}
-                            </div>
-                        </section>
-                    </div>
+                    <details className="owner-panel owner-totals">
+                        <summary>Recent Platform Activity &amp; totals</summary>
+
+                        <div className="owner-activity">
+                            <Link href="/operator#commercial-orders">
+                                <ShoppingCart />
+                                <span>
+                                    <strong>
+                                        {metrics.orders} commercial orders
+                                    </strong>
+                                    <small>
+                                        {metrics.confirmed_orders} confirmed
+                                        orders
+                                    </small>
+                                </span>
+                            </Link>
+                            <Link href="/operator/products">
+                                <Package />
+                                <span>
+                                    <strong>
+                                        {catalogProducts.length} catalog
+                                        products
+                                    </strong>
+                                    <small>
+                                        {missingCanonicalSlugs.length
+                                            ? missingCanonicalSlugs.length +
+                                              ' catalog entries need review'
+                                            : 'Catalog snapshot loaded'}
+                                    </small>
+                                </span>
+                            </Link>
+                            <Link href="/operator/directory">
+                                <Users />
+                                <span>
+                                    <strong>
+                                        {metrics.users} registered users
+                                    </strong>
+                                    <small>
+                                        {metrics.organizations} organizations
+                                    </small>
+                                </span>
+                            </Link>
+                            <Link href="/operator/kslp">
+                                <KeyRound />
+                                <span>
+                                    <strong>
+                                        {metrics.entitlements} entitlements
+                                    </strong>
+                                    <small>Governed platform access</small>
+                                </span>
+                            </Link>
+                        </div>
+                    </details>
                 </main>
-                <div id="owner-kristi" className="owner-assistant">
-                    <div className="owner-kristi-rail-bar">
-                        <button
-                            type="button"
-                            className="owner-kristi-toggle"
-                            aria-expanded={!kristiCollapsed}
-                            aria-label={
-                                kristiCollapsed
-                                    ? 'Expand Kristi AI panel'
-                                    : 'Collapse Kristi AI panel'
-                            }
-                            title={
-                                kristiCollapsed
-                                    ? 'Expand Kristi AI'
-                                    : 'Collapse Kristi AI'
-                            }
-                            onClick={() => setKristiCollapsed((prev) => !prev)}
-                        >
-                            {kristiCollapsed ? (
-                                <PanelRightOpen size={15} aria-hidden="true" />
-                            ) : (
-                                <>
-                                    <PanelRightClose
-                                        size={14}
-                                        aria-hidden="true"
-                                    />
-                                    <span>Hide rail</span>
-                                </>
-                            )}
-                        </button>
-                    </div>
-                    {!kristiCollapsed && (
+            </div>
+            <Dialog open={assistantOpen} onOpenChange={setAssistantOpen}>
+                <DialogContent
+                    className="owner-guide"
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        assistantButton.current?.focus();
+                    }}
+                >
+                    <DialogTitle className="sr-only">Ask Kristi</DialogTitle>
+                    <DialogDescription className="sr-only">
+                        Guided help for Super Admin
+                    </DialogDescription>
+                    <div className="owner-assistant">
                         <KristiOwnerAssistant
                             counts={{
                                 orders: metrics.orders,
@@ -1044,15 +1050,20 @@ export default function OperatorCommandOs({
                                 products: catalogProducts.length,
                             }}
                         />
-                    )}
-                </div>
-            </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
             <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-                <DialogContent className="border-red-900 bg-[#0b1119] text-white">
+                <DialogContent
+                    className="owner-picker"
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        searchButton.current?.focus();
+                    }}
+                >
                     <DialogTitle>Find a workspace or product</DialogTitle>
                     <DialogDescription>
-                        Search your platform workspaces. Escape closes this
-                        window.
+                        Search by name. Press Escape to close.
                     </DialogDescription>
                     <input
                         autoFocus
@@ -1060,22 +1071,12 @@ export default function OperatorCommandOs({
                         className="rounded-lg border border-white/20 p-3"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Search anything…"
+                        placeholder="Try payments or CodeBridge"
                     />
-                    <nav className="grid max-h-80 overflow-auto">
-                        {results.map(({ label, href, category }) => (
-                            <Link
-                                key={String(label)}
-                                href={String(href)}
-                                className="rounded p-3 hover:bg-white/10"
-                                onClick={() => setSearchOpen(false)}
-                            >
-                                {String(label)} <small>{category}</small>
-                                <ArrowRight className="float-right" size={14} />
-                            </Link>
-                        ))}
-                        {!results.length && <p>No matching workspaces.</p>}
-                    </nav>
+                    <OwnerResults
+                        {...results}
+                        close={() => setSearchOpen(false)}
+                    />
                 </DialogContent>
             </Dialog>
         </div>
