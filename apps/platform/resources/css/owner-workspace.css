@@ -400,7 +400,7 @@
     height: 153px;
     display: flex;
     align-items: end;
-    gap: clamp(3px, 0.45vw, 8px);
+    gap: 4px;
     margin: 15px 0 7px;
     overflow-x: auto;
     background: repeating-linear-gradient(
@@ -815,4 +815,28 @@
     .owner-home .owner-header .owner-brand {
         width: clamp(72px, 26vw, 90px);
     }
+}
+
+.owner-chart-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 9px;
+    color: var(--owner-muted);
+    font-size: 12px;
+}
+.owner-chart-controls button {
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid #435163;
+    color: #f6f8fc;
+}
+.owner-chart-controls button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+.owner-chart-controls button:enabled:hover {
+    background: #202d3e;
 }

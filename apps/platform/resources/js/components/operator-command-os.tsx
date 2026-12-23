@@ -285,7 +285,7 @@ function SystemHealthRows({
                 className="owner-health"
                 key={id}
                 title={description}
-                aria-label={`${label}: ${statusLabel}. ${detail}`}
+                aria-description={description}
             >
                 <span style={{ backgroundColor: tone }} />
                 {label}
@@ -371,6 +371,20 @@ export default function OperatorCommandOs({
         return () => window.removeEventListener('keydown', escape);
     }, [navOpen]);
     const [chosenDay, setChosenDay] = useState('');
+    const [capacity, setCapacity] = useState(7);
+    const revenuePanel = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const panel = revenuePanel.current;
+        if (!panel) return;
+        const observer = new ResizeObserver(([entry]) => {
+            // Leave room for a 24px pointer target plus the 4px gap.
+            setCapacity(
+                Math.max(1, Math.floor((entry.contentRect.width + 4) / 28)),
+            );
+        });
+        observer.observe(panel);
+        return () => observer.disconnect();
+    }, []);
     const [canBack, setCanBack] = useState(false);
     const [canAdvance, setCanAdvance] = useState(false);
 
@@ -499,6 +513,13 @@ export default function OperatorCommandOs({
         })).sort((a, b) => a.day.localeCompare(b.day));
     }, [confirmed]);
     const selected = days.find((d) => d.day === chosenDay) ?? days.at(-1);
+    // Page backwards from the latest day so the newest values are always together.
+    const selection = selected ? days.indexOf(selected) : -1;
+    const end =
+        days.length -
+        Math.floor((days.length - 1 - selection) / capacity) * capacity;
+    const start = Math.max(0, end - capacity);
+    const visibleDays = days.slice(start, end);
     const max = Math.max(1, ...days.map((d) => d.amount));
     const review = recentOrders.filter(
         (o) =>
@@ -534,19 +555,25 @@ export default function OperatorCommandOs({
                 <button
                     ref={searchButton}
                     className="owner-search"
-                    aria-label="Search workspaces and products"
+                    aria-labelledby="owner-find-workspace owner-shortcut"
+                    aria-keyshortcuts="Control+k Meta+k"
                     onClick={openSearch}
                 >
                     <Search size={17} />
-                    <span>Find a workspace or product</span>
-                    <kbd>Ctrl K</kbd>
+                    <span id="owner-find-workspace">
+                        Find a workspace or product
+                    </span>{' '}
+                    <kbd id="owner-shortcut">Ctrl K</kbd>
                 </button>
                 {healthSummary.tone === 'red' && (
                     <a
                         className="owner-warning"
                         href="#owner-health"
                         aria-label={
-                            healthSummary.detail + '. Open system health'
+                            healthSummary.label +
+                            '. ' +
+                            healthSummary.detail +
+                            '. Open system health'
                         }
                     >
                         <Bell size={17} />
@@ -570,12 +597,21 @@ export default function OperatorCommandOs({
                             type="button"
                             className="owner-identity"
                             aria-label="Open profile and logout menu"
+                            aria-labelledby="owner-avatar owner-full-name owner-menu-action"
                             data-test="owner-profile-menu-trigger"
                         >
-                            <span className="owner-initials">{initials}</span>
-                            <span className="owner-identity-details">
-                                <strong>{name}</strong>
+                            <span id="owner-avatar" className="owner-initials">
+                                {initials}
+                            </span>{' '}
+                            <span
+                                id="owner-full-name"
+                                className="owner-identity-details"
+                            >
+                                <strong>{name}</strong>{' '}
                                 <small>Platform Owner / Super Admin</small>
+                            </span>{' '}
+                            <span className="sr-only" id="owner-menu-action">
+                                Open profile and logout menu
                             </span>
                             <ChevronRight size={13} aria-hidden="true" />
                         </button>
@@ -715,7 +751,11 @@ export default function OperatorCommandOs({
                         })}
                     </section>
                     <div className="owner-insights">
-                        <section id="owner-revenue" className="owner-panel">
+                        <section
+                            ref={revenuePanel}
+                            id="owner-revenue"
+                            className="owner-panel"
+                        >
                             <PanelTitle
                                 title="Revenue & Growth"
                                 icon={ChartNoAxesCombined}
@@ -743,44 +783,78 @@ export default function OperatorCommandOs({
                                         role="group"
                                         aria-label="Gross revenue by date. Select a bar for its value."
                                     >
-                                        {days.map(({ day, label, amount }) => (
-                                            <button
-                                                key={day}
-                                                type="button"
-                                                aria-label={
-                                                    label +
-                                                    ' IST, ₹' +
-                                                    (
-                                                        amount / 100
-                                                    ).toLocaleString('en-IN')
-                                                }
-                                                aria-pressed={
-                                                    day === selected.day
-                                                }
-                                                onFocus={() =>
-                                                    setChosenDay(day)
-                                                }
-                                                onClick={() =>
-                                                    setChosenDay(day)
-                                                }
-                                            >
-                                                <span
-                                                    style={{
-                                                        height:
-                                                            (amount / max) *
-                                                                100 +
-                                                            '%',
-                                                    }}
-                                                />
-                                            </button>
-                                        ))}
-                                    </div>
-                                    <div className="owner-axis">
-                                        <span>{days[0].label}</span>
-                                        {days.length > 1 && (
-                                            <span>{days.at(-1)?.label}</span>
+                                        {visibleDays.map(
+                                            ({ day, label, amount }) => (
+                                                <button
+                                                    key={day}
+                                                    type="button"
+                                                    aria-label={
+                                                        label +
+                                                        ' IST, ₹' +
+                                                        (
+                                                            amount / 100
+                                                        ).toLocaleString(
+                                                            'en-IN',
+                                                        )
+                                                    }
+                                                    aria-pressed={
+                                                        day === selected.day
+                                                    }
+                                                    onFocus={() =>
+                                                        setChosenDay(day)
+                                                    }
+                                                    onClick={() =>
+                                                        setChosenDay(day)
+                                                    }
+                                                >
+                                                    <span
+                                                        style={{
+                                                            height:
+                                                                (amount / max) *
+                                                                    100 +
+                                                                '%',
+                                                        }}
+                                                    />
+                                                </button>
+                                            ),
                                         )}
                                     </div>
+                                    <div className="owner-axis">
+                                        <span>{visibleDays[0].label}</span>
+                                        {visibleDays.length > 1 && (
+                                            <span>
+                                                {visibleDays.at(-1)?.label}
+                                            </span>
+                                        )}
+                                    </div>
+                                    {days.length > capacity && (
+                                        <div className="owner-chart-controls">
+                                            <button
+                                                type="button"
+                                                disabled={start === 0}
+                                                onClick={() =>
+                                                    setChosenDay(
+                                                        days[start - 1].day,
+                                                    )
+                                                }
+                                            >
+                                                Earlier
+                                            </button>
+                                            <span>
+                                                {start + 1}–{end} of{' '}
+                                                {days.length} dates
+                                            </span>
+                                            <button
+                                                type="button"
+                                                disabled={end === days.length}
+                                                onClick={() =>
+                                                    setChosenDay(days[end].day)
+                                                }
+                                            >
+                                                Later
+                                            </button>
+                                        </div>
+                                    )}
                                     <details className="owner-data">
                                         <summary>Daily amounts</summary>
                                         <dl>
@@ -944,7 +1018,9 @@ export default function OperatorCommandOs({
                                         </Link>
                                         <Link
                                             href={`/operator/products?product=${encodeURIComponent(p.slug)}`}
-                                            aria-label={'Edit ' + p.name}
+                                            aria-label={
+                                                'Edit product ' + p.name
+                                            }
                                         >
                                             <Settings size={14} />
                                             Edit product

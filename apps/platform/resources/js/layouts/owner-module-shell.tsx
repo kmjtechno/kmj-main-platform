@@ -398,10 +398,14 @@ export default function OwnerModuleShell({
                             ref={searchTrigger}
                             onClick={openPicker}
                             aria-label="Open Command Center search"
+                            aria-labelledby="owner-find-workspace owner-shortcut"
+                            aria-keyshortcuts="Control+k Meta+k"
                         >
                             <Search size={17} aria-hidden="true" />
-                            <span>Find a workspace</span>
-                            <kbd>Ctrl K</kbd>
+                            <span id="owner-find-workspace">
+                                Find a workspace
+                            </span>
+                            <kbd id="owner-shortcut">Ctrl K</kbd>
                         </button>
                         <Dialog open={open} onOpenChange={setOpen}>
                             <DialogContent
@@ -449,12 +453,21 @@ export default function OwnerModuleShell({
                             type="button"
                             className="owner-identity"
                             aria-label="Open profile and logout menu"
+                            aria-labelledby="owner-avatar owner-full-name owner-menu-action"
                             data-test="owner-profile-menu-trigger"
                         >
-                            <span className="owner-initials">{initials}</span>
-                            <span className="owner-identity-details">
-                                <strong>{name}</strong>
+                            <span id="owner-avatar" className="owner-initials">
+                                {initials}
+                            </span>{' '}
+                            <span
+                                id="owner-full-name"
+                                className="owner-identity-details"
+                            >
+                                <strong>{name}</strong>{' '}
                                 <small>Platform Owner / Super Admin</small>
+                            </span>{' '}
+                            <span className="sr-only" id="owner-menu-action">
+                                Open profile and logout menu
                             </span>
                             <ChevronRight size={13} aria-hidden="true" />
                         </button>
