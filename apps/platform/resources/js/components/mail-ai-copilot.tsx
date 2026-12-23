@@ -477,7 +477,11 @@ export default function MailAiCopilot({
                               [
                                   ['pending', 'My Pending', Clock],
                                   ['followup', 'Follow-up', Zap],
-                                  ['attachments', 'With Attachments', Paperclip],
+                                  [
+                                      'attachments',
+                                      'With Attachments',
+                                      Paperclip,
+                                  ],
                               ] as const
                           ).map(([id, text, Icon]) => (
                               <button
@@ -1018,16 +1022,16 @@ export default function MailAiCopilot({
                                         type="button"
                                         onClick={() => selectMode('compose')}
                                     >
-                                        <FilePenLine size={15} /> नई ईमेल लिखें
-                                        (AI Compose)
+                                        <FilePenLine size={15} /> नई ईमेल लिखें (AI
+                                        Compose)
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => selectMode('explain')}
                                         disabled={selectedMessageId === null}
                                     >
-                                        <ClipboardList size={15} /> ईमेल का
-                                        हिंदी सार (Summarize)
+                                        <ClipboardList size={15} /> ईमेल का हिंदी
+                                        सार (Summarize)
                                     </button>
                                     <button
                                         type="button"
