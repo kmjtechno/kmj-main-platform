@@ -1127,9 +1127,11 @@ export default function MailAiCopilot({
                                     </div>
                                     <p className="mt-3 flex gap-2 text-[11px] leading-5 text-slate-400">
                                         <ShieldCheck className="size-4 shrink-0" />
-                                        AI can make mistakes. Check facts,
-                                        recipients and tone. AI cannot send your
-                                        email.
+                                        <span>
+                                            AI can make mistakes. Check facts,
+                                            recipients and tone.{' '}
+                                            {'AI cannot send your email.'}
+                                        </span>
                                     </p>
                                 </div>
                             )}
