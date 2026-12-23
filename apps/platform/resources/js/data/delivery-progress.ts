@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-freellmapi-intelligence-20261223',
+        title: 'ModelFabric FreeLLMAPI (MIT) routing & resilience intelligence modules',
+        state: 'active',
+        detail: 'Adopts honest RetryHintTracker, hysteresis-guarded DegradationTracker, schema-gated inline ToolCallRescue, and heuristic CooldownProbeService while preserving verified zero-cost, owner-attested, fail-closed PostgreSQL routing.',
+        evidence: 'ModelFabricFreeLlmApiIntelligenceTest',
+    },
+    {
         id: 'modelfabric-attested-groq-native-coding-20261223',
         title: 'ModelFabric attested free-tier Groq native coding route (opt-in)',
         state: 'active',
