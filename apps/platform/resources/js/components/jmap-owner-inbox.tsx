@@ -1,4 +1,4 @@
-import { formatIstStamp } from '@/lib/format-ist-date-time';
+import { formatIstDate, formatIstStamp } from '@/lib/format-ist-date-time';
 import { Paperclip, RefreshCw, Star, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -45,27 +45,12 @@ function avatarTone(seed: string): string {
     return avatarTones[hash % avatarTones.length];
 }
 
-function istDateKey(iso: string): string {
-    try {
-        return new Intl.DateTimeFormat('en-CA', {
-            timeZone: 'Asia/Kolkata',
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        }).format(new Date(iso));
-    } catch {
-        return '';
-    }
-}
-
 function dateBucketLabel(iso: string): 'Today' | 'Yesterday' | 'Earlier' {
-    const key = istDateKey(iso);
+    const key = formatIstDate(iso, '');
     if (!key) return 'Earlier';
     const now = Date.now();
-    if (key === istDateKey(new Date(now).toISOString())) return 'Today';
-    if (key === istDateKey(new Date(now - 86400000).toISOString())) {
-        return 'Yesterday';
-    }
+    if (key === formatIstDate(now, '')) return 'Today';
+    if (key === formatIstDate(now - 86400000, '')) return 'Yesterday';
     return 'Earlier';
 }
 
