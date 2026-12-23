@@ -1166,7 +1166,7 @@ export default function OperatorModelFabric({
     return (
         <>
             <Head title="KMJ TECHNO — ModelFabric & AI" />
-            <div className="owner-main p-3 sm:p-4">
+            <div className="owner-main owner-admin-page">
                 {!newToken && !Object.keys(errors ?? {}).length && (
                     <button
                         type="button"
