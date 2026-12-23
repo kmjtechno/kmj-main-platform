@@ -37,7 +37,7 @@ final class ModelFabricIntelligenceWiringTest extends TestCase
         $this->app->instance(EndpointGuard::class, new EndpointGuard(fn (): array => ['93.184.216.34']));
     }
 
-    public function test_retry_hint_tracker_emits_soonest_delay_across_rate_limited_chain_and_omits_on_mixed_errors(): void
+    public function test_retry_hint_tracker_emits_soonest_delay_across_rate_limited_chain(): void
     {
         $this->seedProvider('OpenRouter', 'openrouter', 'https://openrouter.ai/api/v1', 'vendor/alpha:free', 10);
         $this->seedProvider('Groq', 'groq', 'https://api.groq.com/openai/v1', 'openai/gpt-oss-120b', 20);
@@ -56,14 +56,19 @@ final class ModelFabricIntelligenceWiringTest extends TestCase
 
         $this->assertFalse($res['ok']);
         $this->assertSame(15, $res['retry_after_seconds'] ?? null);
+    }
 
-        // Mixed failure (503 + 429 with Retry-After) must NOT emit a false Retry-After hint.
-        Cache::flush();
+    public function test_retry_hint_tracker_omits_retry_after_on_mixed_errors(): void
+    {
+        $this->seedProvider('OpenRouter', 'openrouter', 'https://openrouter.ai/api/v1', 'vendor/alpha:free', 10);
+        $this->seedProvider('Groq', 'groq', 'https://api.groq.com/openai/v1', 'openai/gpt-oss-120b', 20);
+
         Http::fake([
             'https://openrouter.ai/api/v1/chat/completions' => Http::response(['error' => 'unavailable'], 503),
             'https://api.groq.com/openai/v1/chat/completions' => Http::response(['error' => 'rate limited'], 429, ['Retry-After' => '30']),
         ]);
 
+        $gateway = app(ModelFabricGateway::class);
         $mixed = $gateway->complete(
             $this->org,
             [['role' => 'user', 'content' => 'Hello again']],
@@ -119,8 +124,8 @@ final class ModelFabricIntelligenceWiringTest extends TestCase
         Http::fake([
             'https://openrouter.ai/api/v1/chat/completions' => Http::response(['error' => 'upstream down'], 503),
             'https://api.groq.com/openai/v1/chat/completions' => Http::response(['error' => 'rate limited'], 429, ['Retry-After' => '120']),
-            'https://openrouter.ai/api/v1/models' => Http::response(['data' => [['id' => 'vendor/alpha:free']]], 200),
-            'https://api.groq.com/openai/v1/models' => Http::response(['data' => [['id' => 'openai/gpt-oss-120b']]], 200),
+            'https://openrouter.ai/api/v1/models*' => Http::response(['data' => [['id' => 'vendor/alpha:free']]], 200),
+            'https://api.groq.com/openai/v1/models*' => Http::response(['data' => [['id' => 'openai/gpt-oss-120b']]], 200),
         ]);
 
         $gateway = app(ModelFabricGateway::class);
