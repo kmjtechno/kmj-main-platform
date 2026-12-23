@@ -1,6 +1,10 @@
 <?php
 
+use App\Models\AiProvider;
 use App\Models\User;
+use App\Services\AiProviders\CooldownProbeService;
+use App\Services\AiProviders\ModelFabricGateway;
+use App\Services\AiProviders\ProviderManager;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -149,4 +153,47 @@ Artisan::command('codebridge:agent-origin-doctor', function () {
         : Command::FAILURE;
 })->purpose('Read-only, secret-free Home Office agent pairing configuration preflight');
 
+Artisan::command('modelfabric:probe-cooldowns {--max=5}', function () {
+    $maxOption = $this->option('max');
+    $max = is_numeric($maxOption) ? max(1, min(20, (int) $maxOption)) : 5;
+    $disabled = config('services.modelfabric.cooldown_probe_disabled', false) === true;
+
+    /** @var list<AiProvider> $providers */
+    $providers = AiProvider::query()
+        ->where('enabled', true)
+        ->orderBy('id')
+        ->get()
+        ->all();
+
+    $manager = app(ProviderManager::class);
+    $gateway = app(ModelFabricGateway::class);
+    $prober = app(CooldownProbeService::class);
+
+    $stats = $prober->probeHeuristicCooldowns(
+        $providers,
+        static fn (AiProvider $provider): bool => $manager->test($provider)->health === 'ok',
+        maxPerPass: $max,
+        disabled: $disabled,
+    );
+
+    $orgIds = [];
+    foreach ($providers as $provider) {
+        $orgIds[$provider->organization_id] = true;
+    }
+    foreach (array_keys($orgIds) as $organizationId) {
+        $gateway->degradationStatus((string) $organizationId);
+    }
+
+    $this->line(sprintf(
+        'MODELFABRIC_COOLDOWN_PROBE probed=%d recovered=%d skipped_authoritative=%d skipped_backoff=%d',
+        $stats['probed'],
+        $stats['recovered'],
+        $stats['skipped_authoritative'],
+        $stats['skipped_backoff'],
+    ));
+
+    return Command::SUCCESS;
+})->purpose('Probe heuristically cooled ModelFabric providers for early recovery and refresh degradation state');
+
 Schedule::command('modelfabric:refresh')->everySixHours()->withoutOverlapping();
+Schedule::command('modelfabric:probe-cooldowns')->everyTwoMinutes()->withoutOverlapping(2);
