@@ -1613,3 +1613,154 @@
         min-height: 400px;
     }
 }
+
+/* === KMJ Mail Enterprise V5 Reference-Exact UI & UX === */
+.kmj-mail-approved-shell .kmj-mail-hero-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.kmj-mail-approved-shell .kmj-mail-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #f8fafc;
+    background: rgba(15, 20, 36, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    white-space: nowrap;
+}
+.kmj-mail-approved-shell .kmj-mail-hero-badge.is-amber {
+    border-color: rgba(245, 158, 11, 0.55);
+    box-shadow: 0 0 16px -6px rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+}
+.kmj-mail-approved-shell .kmj-mail-hero-badge.is-indigo {
+    border-color: rgba(99, 102, 241, 0.55);
+    box-shadow: 0 0 16px -6px rgba(99, 102, 241, 0.55);
+    color: #c7d2fe;
+}
+.kmj-mail-approved-shell .kmj-mail-hero-badge.is-violet {
+    border-color: rgba(192, 132, 252, 0.6);
+    box-shadow: 0 0 18px -6px rgba(192, 132, 252, 0.6);
+    color: #f5d0fe;
+}
+.kmj-mail-approved-shell .kmj-mail-feature-strip {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+.kmj-mail-approved-shell .kmj-mail-feature-tile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: 11px;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    background: linear-gradient(
+        135deg,
+        rgba(20, 26, 44, 0.82),
+        rgba(11, 15, 28, 0.88)
+    );
+    color: #f1f5f9;
+    text-align: left;
+    text-decoration: none;
+    transition:
+        border-color 150ms ease,
+        background 150ms ease,
+        transform 150ms ease;
+}
+.kmj-mail-approved-shell .kmj-mail-feature-tile:hover {
+    border-color: rgba(244, 63, 94, 0.5);
+    background: linear-gradient(
+        135deg,
+        rgba(38, 22, 48, 0.9),
+        rgba(15, 20, 36, 0.94)
+    );
+    transform: translateY(-1px);
+}
+.kmj-mail-approved-shell .kmj-mail-feature-tile > span {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.kmj-mail-approved-shell .kmj-mail-feature-tile strong {
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.kmj-mail-approved-shell .kmj-mail-feature-tile small {
+    font-size: 10px;
+    line-height: 1.2;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-secure-panel,
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    > .kmj-mail-hero
+    .kmj-mail-metrics {
+    display: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true']) .kmj-mail-folders {
+    display: flex;
+    flex-direction: column;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-folders
+    .kmj-mail-saved-views {
+    order: 3;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-folders
+    #kmj-mail-help {
+    order: 5;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-reader
+    .kmj-mail-floating-compose {
+    width: 100%;
+    margin: 0;
+    border-color: rgba(148, 163, 184, 0.14);
+    background: #0b101d;
+    box-shadow: none;
+}
+.kmj-mail-approved-shell:has([data-native-primary='true'])
+    .kmj-mail-reader
+    .kmj-mail-compose-head {
+    border-bottom-color: rgba(148, 163, 184, 0.12);
+    background: linear-gradient(
+        90deg,
+        rgba(30, 20, 42, 0.65),
+        rgba(11, 16, 29, 0.85)
+    );
+}
+@media (max-width: 1350px) {
+    .kmj-mail-approved-shell .kmj-mail-feature-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@media (max-width: 700px) {
+    .kmj-mail-approved-shell .kmj-mail-feature-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .kmj-mail-approved-shell .kmj-mail-hero-badges {
+        justify-content: flex-start;
+    }
+}
