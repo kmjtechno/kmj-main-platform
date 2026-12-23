@@ -229,6 +229,9 @@ final class ModelFabricGateway
             ]);
             $this->learnLimits($providerId, (string) $route['model'], (bool) ($limits[$providerId]['model_scoped'] ?? false), $result['rate'] ?? null);
             if ($result['ok']) {
+                if ($provider->preset === 'openrouter') {
+                    Cache::forget(OpenRouterThrottle::key($providerId, (string) $route['model']));
+                }
                 Cache::forget($this->failKey($providerId));
                 if ($sessionKey !== null) {
                     Cache::put($this->stickyKey($organizationId, $sessionKey), $providerId.'|'.(string) $route['model'], self::STICKY_TTL);
@@ -548,6 +551,10 @@ final class ModelFabricGateway
     private function penalize(AiProvider $provider, string $model, string $code, ?array $rate = null): void
     {
         $retryAfter = $rate['retry_after'] ?? null;
+        if ($code === 'rate_limited' && $provider->preset === 'openrouter') {
+            // Soft ranking only, after the mandatory provider cooldown expires.
+            Cache::put(OpenRouterThrottle::key($provider->id, $model), true, max(5, $retryAfter ?? self::RATE_LIMIT_COOLDOWN) + 7200);
+        }
         if ($code === 'rate_limited' && $provider->preset === 'kilo-free') {
             // All anonymous Kilo requests share the same Elite egress-IP quota.
             $seconds = max(60, $retryAfter ?? 3600);
