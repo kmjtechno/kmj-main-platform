@@ -1,3 +1,4 @@
+import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { INDIA_DISPLAY_LOCALE } from '@/lib/india-region.mjs';
 import { Head, router, usePage } from '@inertiajs/react';
 import JmapOwnerInbox, {
@@ -193,6 +194,9 @@ export default function MailCenter({
     const [view, setView] = useState<View>('mail');
     const [nativePreview, setNativePreview] = useState<NativePreview | null>(
         null,
+    );
+    const [nativeBodyMode, setNativeBodyMode] = useState<'html' | 'plain'>(
+        'html',
     );
     const [mailTab, setMailTab] = useState<
         'primary' | 'team' | 'updates' | 'system'
@@ -2398,29 +2402,199 @@ export default function MailCenter({
                                 />
                             </>
                         ) : nativePreview && view === 'mail' ? (
-                            <div className="p-5">
-                                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
-                                    <span className="text-xs font-bold text-red-400">
-                                        NATIVE MAIL · READ ONLY
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setNativePreview(null)}
-                                        className="rounded-lg border px-3 py-2 text-xs"
-                                    >
-                                        Close preview
-                                    </button>
+                            <div className="flex h-full flex-col p-5 sm:p-6">
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-emerald-300">
+                                            <ShieldCheck className="size-3.5" />
+                                            KMJ Native Mail
+                                        </span>
+                                        {nativePreview.hasAttachment && (
+                                            <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] text-slate-300">
+                                                <FileText className="size-3" />
+                                                Attachment
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {nativePreview.html && (
+                                            <div className="inline-flex rounded-lg border border-white/15 bg-white/[0.03] p-0.5 text-xs">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setNativeBodyMode(
+                                                            'html',
+                                                        )
+                                                    }
+                                                    className={
+                                                        'rounded-md px-2.5 py-1 font-medium transition ' +
+                                                        (nativeBodyMode ===
+                                                        'html'
+                                                            ? 'bg-red-500/20 text-white'
+                                                            : 'text-slate-400 hover:text-white')
+                                                    }
+                                                >
+                                                    HTML
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setNativeBodyMode(
+                                                            'plain',
+                                                        )
+                                                    }
+                                                    className={
+                                                        'rounded-md px-2.5 py-1 font-medium transition ' +
+                                                        (nativeBodyMode ===
+                                                        'plain'
+                                                            ? 'bg-red-500/20 text-white'
+                                                            : 'text-slate-400 hover:text-white')
+                                                    }
+                                                >
+                                                    Plain text
+                                                </button>
+                                            </div>
+                                        )}
+                                        {nativePreview.senderEmail && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (!startCompose()) return;
+                                                    setRecipientType(
+                                                        'external',
+                                                    );
+                                                    setRecipientEmail(
+                                                        nativePreview.senderEmail,
+                                                    );
+                                                    setRecipientId('');
+                                                    setSubject(
+                                                        /^re:/i.test(
+                                                            nativePreview.subject,
+                                                        )
+                                                            ? nativePreview.subject
+                                                            : 'Re: ' +
+                                                                  nativePreview.subject,
+                                                    );
+                                                    setBody(
+                                                        '\n\n--- Original message ---\nFrom: ' +
+                                                            nativePreview.sender +
+                                                            '\n\n' +
+                                                            (nativePreview.text ??
+                                                                ''),
+                                                    );
+                                                }}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white transition hover:border-red-400/50 hover:bg-red-500/15"
+                                            >
+                                                <RotateCcw className="size-3.5" />
+                                                Reply
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (!startCompose()) return;
+                                                setRecipientType('external');
+                                                setRecipientEmail('');
+                                                setRecipientId('');
+                                                setSubject(
+                                                    /^fwd:/i.test(
+                                                        nativePreview.subject,
+                                                    )
+                                                        ? nativePreview.subject
+                                                        : 'Fwd: ' +
+                                                              nativePreview.subject,
+                                                );
+                                                setBody(
+                                                    '\n\n--- Forwarded message ---\nFrom: ' +
+                                                        nativePreview.sender +
+                                                        '\nSubject: ' +
+                                                        nativePreview.subject +
+                                                        '\n\n' +
+                                                        (nativePreview.text ??
+                                                            ''),
+                                                );
+                                            }}
+                                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white/30"
+                                        >
+                                            <Forward className="size-3.5" />
+                                            Forward
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setNativePreview(null)
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-300 transition hover:border-white/30 hover:text-white"
+                                        >
+                                            <X className="size-3.5" />
+                                            Close preview
+                                        </button>
+                                    </div>
                                 </div>
-                                <h2 className="my-4 text-2xl font-bold break-words">
-                                    {nativePreview.subject}
-                                </h2>
-                                <p className="text-muted-foreground text-sm break-all">
-                                    From: {nativePreview.sender}
-                                </p>
-                                <div className="mt-5 rounded-xl border border-slate-700 p-4 text-sm leading-7 break-words whitespace-pre-wrap">
-                                    {nativePreview.text ??
-                                        'No plain-text body is available.'}
+                                <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+                                    <h2 className="text-xl font-bold tracking-tight break-words text-white sm:text-2xl">
+                                        {nativePreview.subject}
+                                    </h2>
+                                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                            <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-red-500/80 to-rose-700/80 text-sm font-bold text-white">
+                                                {(
+                                                    nativePreview.sender.trim()[0] ||
+                                                    'M'
+                                                ).toUpperCase()}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="truncate text-sm font-semibold text-white">
+                                                    {nativePreview.sender}
+                                                </div>
+                                                {nativePreview.senderEmail && (
+                                                    <div className="truncate text-xs text-slate-400">
+                                                        &lt;
+                                                        {
+                                                            nativePreview.senderEmail
+                                                        }
+                                                        &gt;
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        {nativePreview.receivedAt && (
+                                            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-300">
+                                                {formatIstStamp(
+                                                    nativePreview.receivedAt,
+                                                )}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
+                                {nativePreview.html &&
+                                nativeBodyMode === 'html' ? (
+                                    <div className="mt-4 flex flex-1 flex-col gap-2">
+                                        <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
+                                            <span>
+                                                Sanitized HTML view · Scripts
+                                                &amp; remote tracking images
+                                                blocked
+                                            </span>
+                                        </div>
+                                        <iframe
+                                            title="Native HTML message"
+                                            sandbox="allow-popups allow-popups-to-escape-sandbox"
+                                            referrerPolicy="no-referrer"
+                                            srcDoc={
+                                                '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'none\';"><style>body{margin:0;padding:24px;background:#ffffff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.65;word-wrap:break-word;}a{color:#dc2626;text-decoration:underline;}table{max-width:100%!important;border-collapse:collapse;}td,th{padding:6px 8px;vertical-align:top;}pre{background:#f3f4f6;padding:12px;border-radius:8px;overflow:auto;}blockquote{margin:12px 0;padding-left:12px;border-left:3px solid #e5e7eb;color:#4b5563;}</style></head><body>' +
+                                                nativePreview.html +
+                                                '</body></html>'
+                                            }
+                                            className="min-h-[540px] w-full flex-1 rounded-2xl border border-white/15 bg-white shadow-sm"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm leading-7 break-words whitespace-pre-wrap text-slate-200">
+                                        {nativePreview.text ??
+                                            'No plain-text body is available.'}
+                                    </div>
+                                )}
                                 {nativePreview.truncated && (
                                     <p className="mt-3 text-xs text-amber-300">
                                         Preview truncated to the safe size
