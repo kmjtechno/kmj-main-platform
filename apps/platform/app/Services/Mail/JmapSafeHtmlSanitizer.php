@@ -12,6 +12,8 @@ final class JmapSafeHtmlSanitizer
 {
     private const MAX_BYTES = 131072;
 
+    private const MAX_DATA_IMAGE_BYTES = 65536;
+
     /** @var list<string> */
     private const DROP_ELEMENTS = [
         'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed',
@@ -30,6 +32,26 @@ final class JmapSafeHtmlSanitizer
         'li', 'main', 'mark', 'nav', 'ol', 'p', 'pre', 'q', 's', 'section',
         'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody',
         'td', 'tfoot', 'th', 'thead', 'time', 'tr', 'u', 'ul',
+    ];
+
+    /** @var list<string> */
+    private const ALLOWED_STYLE_PROPERTIES = [
+        'color', 'background', 'background-color', 'font-family', 'font-size',
+        'font-weight', 'font-style', 'line-height', 'letter-spacing',
+        'text-align', 'text-decoration', 'text-transform',
+        'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+        'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+        'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
+        'border-radius', 'border-collapse', 'border-spacing',
+        'width', 'max-width', 'min-width', 'height', 'max-height',
+        'display', 'vertical-align', 'white-space', 'word-break',
+        'overflow-wrap', 'table-layout',
+    ];
+
+    /** @var list<string> */
+    private const ALLOWED_DISPLAY_VALUES = [
+        'block', 'inline', 'inline-block', 'table', 'table-row', 'table-cell',
+        'flex', 'none',
     ];
 
     public function sanitize(string $rawHtml, bool $allowRemoteImages = false): ?string
@@ -146,6 +168,12 @@ final class JmapSafeHtmlSanitizer
                     $keep[$numAttr] = $val;
                 }
             }
+            foreach (['width', 'height'] as $dimAttr) {
+                $val = trim($el->getAttribute($dimAttr));
+                if ($val !== '' && preg_match('/\A[0-9]{1,4}(?:%|px)?\z/i', $val) === 1) {
+                    $keep[$dimAttr] = $val;
+                }
+            }
             $align = strtolower(trim($el->getAttribute('align')));
             if (in_array($align, ['left', 'center', 'right', 'justify'], true)) {
                 $keep['align'] = $align;
@@ -154,12 +182,20 @@ final class JmapSafeHtmlSanitizer
             if (in_array($valign, ['top', 'middle', 'bottom'], true)) {
                 $keep['valign'] = $valign;
             }
+            $bgcolor = trim($el->getAttribute('bgcolor'));
+            if ($bgcolor !== '' && preg_match('/\A#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\z/', $bgcolor) === 1) {
+                $keep['bgcolor'] = $bgcolor;
+            }
         }
         if (in_array($tag, ['div', 'p', 'span', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true)) {
             $dir = strtolower(trim($el->getAttribute('dir')));
             if (in_array($dir, ['ltr', 'rtl', 'auto'], true)) {
                 $keep['dir'] = $dir;
             }
+        }
+        $safeStyle = $this->sanitizeStyle($el->getAttribute('style'));
+        if ($safeStyle !== null) {
+            $keep['style'] = $safeStyle;
         }
 
         while ($el->attributes->length > 0) {
@@ -176,10 +212,15 @@ final class JmapSafeHtmlSanitizer
     private function cleanImageElement(DOMElement $el): bool
     {
         $src = trim($el->getAttribute('src'));
-        if ($src === ''
-            || strlen($src) > 2048
-            || preg_match('/\Ahttps:\/\//i', $src) !== 1
-            || preg_match('/[\x00-\x1F\x7F\s]/', $src) === 1) {
+        if ($src === '' || preg_match('/[\x00-\x1F\x7F\s]/', $src) === 1) {
+            return false;
+        }
+
+        $isHttps = strlen($src) <= 2048 && preg_match('/\Ahttps:\/\//i', $src) === 1;
+        $isSafeDataImage = strlen($src) <= self::MAX_DATA_IMAGE_BYTES
+            && preg_match('/\Adata:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+\/=]+\z/i', $src) === 1;
+
+        if (! $isHttps && ! $isSafeDataImage) {
             return false;
         }
 
@@ -196,9 +237,13 @@ final class JmapSafeHtmlSanitizer
         }
         foreach (['width', 'height'] as $dimAttr) {
             $val = trim($el->getAttribute($dimAttr));
-            if ($val !== '' && preg_match('/\A[0-9]{1,4}\z/', $val) === 1) {
+            if ($val !== '' && preg_match('/\A[0-9]{1,4}(?:%|px)?\z/i', $val) === 1) {
                 $keep[$dimAttr] = $val;
             }
+        }
+        $safeStyle = $this->sanitizeStyle($el->getAttribute('style'));
+        if ($safeStyle !== null) {
+            $keep['style'] = $safeStyle;
         }
 
         while ($el->attributes->length > 0) {
@@ -212,5 +257,38 @@ final class JmapSafeHtmlSanitizer
         }
 
         return true;
+    }
+
+    private function sanitizeStyle(string $rawStyle): ?string
+    {
+        $trimmed = trim($rawStyle);
+        if ($trimmed === '' || strlen($trimmed) > 2048 || preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+            return null;
+        }
+
+        $safe = [];
+        foreach (explode(';', $trimmed) as $declaration) {
+            $parts = explode(':', $declaration, 2);
+            if (count($parts) !== 2) {
+                continue;
+            }
+            $prop = strtolower(trim($parts[0]));
+            $val = trim($parts[1]);
+            if ($prop === '' || $val === '' || ! in_array($prop, self::ALLOWED_STYLE_PROPERTIES, true)) {
+                continue;
+            }
+            if (preg_match('/url\s*\(|expression\s*\(|javascript:|@import|behavior\s*:|-moz-binding|\\\\/i', $val) === 1) {
+                continue;
+            }
+            if ($prop === 'display' && ! in_array(strtolower($val), self::ALLOWED_DISPLAY_VALUES, true)) {
+                continue;
+            }
+            if (preg_match('/\A[A-Za-z0-9#%.,()\/"\'\s+_-]{1,200}\z/', $val) !== 1) {
+                continue;
+            }
+            $safe[] = $prop.': '.$val;
+        }
+
+        return $safe === [] ? null : implode('; ', $safe);
     }
 }
