@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-attested-groq-native-coding-20261223',
+        title: 'ModelFabric attested free-tier Groq native coding route (opt-in)',
+        state: 'active',
+        detail: 'Adds fail-closed NativeGroqAdmission and explicit MODELFABRIC_NATIVE_CODING_GROQ_ENABLED opt-in (default off) for owner-attested free no-training Groq coding routes while keeping OpenRouter exact-zero receipt primary and unchanged.',
+        evidence: 'ModelFabricAttestedGroqNativeCodingTest',
+    },
+    {
         id: 'native-mail-v7-html-styles-compose-20261223',
         title: 'KMJ Mail V7: safe inline HTML styles/images, always-visible inbox in compose, and theme/signature bar',
         state: 'active',
