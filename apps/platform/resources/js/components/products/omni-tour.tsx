@@ -167,136 +167,187 @@ export function OmniTour() {
     );
 }
 
-export function OmniAvailability({ contact }: { contact: string }) {
+const latest =
+    'https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest';
+const artwork = '/assets/products/kmj-omnidesk-design-v7.webp';
+
+export function OmniHero() {
     // Set only after the free MSIX listing is published and tested.
     const id = import.meta.env.VITE_OMNIDESK_STORE_ID?.trim().toUpperCase();
     const store =
         id && /^[A-Z0-9]{12}$/.test(id)
             ? `https://apps.microsoft.com/detail/${id}`
             : null;
+
+    return (
+        <div
+            id="windows"
+            className="mt-10 grid scroll-mt-32 items-center gap-10 lg:grid-cols-[0.78fr_1.22fr]"
+        >
+            <div>
+                <p className="flex items-center gap-3 text-xs font-bold tracking-[0.16em] text-[#ff6877] uppercase">
+                    <span className="h-px w-8 bg-red-500" />
+                    Windows x64 · Evaluation
+                </p>
+                <h1 className="mt-5 text-[clamp(2rem,4.7vw,4rem)] leading-tight font-black tracking-[-0.055em]">
+                    KMJ OmniDesk
+                </h1>
+                <p className="mt-4 text-2xl leading-tight font-bold tracking-tight sm:text-3xl">
+                    Remote support for Windows.
+                </p>
+                <p className="mt-4 max-w-md text-base leading-7 text-white/75">
+                    Help a colleague troubleshoot their PC from anywhere.
+                    OmniDesk is designed to connect directly when possible and
+                    use a relay when needed.
+                </p>
+                <div className="mt-7 flex flex-wrap items-center gap-5">
+                    <a
+                        className="inline-flex min-h-14 items-center gap-3 rounded-xl bg-[#c1121f] px-5 font-bold text-white shadow-xl shadow-red-950/50 hover:bg-red-700"
+                        href={latest}
+                    >
+                        <Download size={20} aria-hidden="true" />
+                        Download for Windows
+                    </a>
+                    <a
+                        href="#tour"
+                        className="inline-flex min-h-11 items-center gap-1 text-sm font-bold hover:underline"
+                    >
+                        Explore features{' '}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                    </a>
+                </div>
+                <p className="mt-4 max-w-sm text-sm leading-6 text-white/70">
+                    GitHub Releases · Unsigned installer. Multi-PC testing is
+                    pending. Keep Windows security checks enabled.
+                </p>
+                <details className="mt-2 text-sm">
+                    <summary className="cursor-pointer font-semibold text-rose-300">
+                        How to verify the download
+                    </summary>
+                    <p className="my-4 text-sm leading-6 text-white/80">
+                        Download the setup EXE and SHA256SUMS.txt from the same
+                        release. In PowerShell, run{' '}
+                        <code className="break-all">
+                            Get-FileHash -Algorithm SHA256 .\installer.exe
+                        </code>{' '}
+                        using the downloaded filename. If the hash differs from
+                        the matching entry, do not run the installer. A matching
+                        hash does not verify the publisher.
+                    </p>
+                </details>
+                {store && (
+                    <a className="inline-block py-3 underline" href={store}>
+                        Get it from Microsoft Store
+                    </a>
+                )}
+            </div>
+            <a href={artwork} className="group min-w-0">
+                <img
+                    src={artwork}
+                    width={1672}
+                    height={941}
+                    className="w-full rounded-2xl border border-white/15 shadow-2xl shadow-red-950/40 group-hover:border-red-400/60"
+                    alt="OmniDesk dashboard design showing local device ID and remote connection controls"
+                />
+                <span className="mt-4 flex items-center justify-center gap-2 text-xs text-white/65">
+                    Design preview · View full size{' '}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                </span>
+            </a>
+        </div>
+    );
+}
+
+export function OmniAvailability({ contact }: { contact: string }) {
     return (
         <section
+            id="tour"
             aria-label="OmniDesk availability"
-            className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-5 pb-14 sm:px-8 lg:grid-cols-[1fr_2fr]"
+            className="mx-auto grid max-w-[1280px] scroll-mt-24 grid-cols-1 items-center gap-10 border-t border-white/10 px-5 py-14 sm:px-8 lg:grid-cols-2"
         >
-            <div className="rounded-3xl border border-white/15 bg-gradient-to-br from-rose-950/60 to-black p-6">
-                <Download aria-hidden="true" className="text-rose-400" />
-                <h2 className="mt-4 text-2xl font-bold">Windows download</h2>
-                {store ? (
-                    <>
-                        <p className="my-4 text-sm leading-6 text-white/80">
-                            Install KMJ OmniDesk for Windows x64 from Microsoft
-                            Store. Microsoft Store manages app updates.
-                        </p>
-                        <a
-                            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-5 font-bold text-white hover:bg-red-800"
-                            href={store}
-                        >
-                            Get it from Microsoft Store{' '}
-                            <ArrowUpRight aria-hidden="true" size={16} />
-                        </a>
-                        <p className="my-4 text-sm leading-6 text-white/80">
-                            Select Install on the Microsoft page. Only share
-                            access with someone you trust.
-                        </p>
-                    </>
-                ) : (
-                    <>
-                        <p className="my-4 text-sm leading-6 text-white/80">
-                            Get the latest Windows build on GitHub for
-                            evaluation. Publisher verification and multi-PC
-                            testing are pending. Keep Windows security checks
-                            enabled.
-                        </p>
-                        <a
-                            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-5 font-bold text-white hover:bg-red-800"
-                            href="https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest"
-                        >
-                            Windows installer &amp; checksums{' '}
-                            <ArrowUpRight aria-hidden="true" size={16} />
-                        </a>
-                        <p className="my-4 text-sm leading-6 text-white/80">
-                            Download the setup EXE and SHA256SUMS.txt from the
-                            same release. In PowerShell, run{' '}
-                            <code className="break-all">
-                                Get-FileHash -Algorithm SHA256 .\installer.exe
-                            </code>{' '}
-                            using the downloaded filename. If the hash differs
-                            from the matching entry, do not run the installer. A
-                            matching hash does not verify the publisher.
-                        </p>
-                    </>
-                )}
+            <OmniTour />
+            <div className="min-w-0">
+                <p className="text-xs font-bold tracking-[0.16em] text-[#ff6877] uppercase">
+                    Interactive tour
+                </p>
+                <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
+                    Inside a support session
+                </h2>
+                <p className="mt-4 max-w-lg leading-7 text-white/75">
+                    Select a feature to see how it would work. This preview
+                    shows planned workflows. It never connects to another PC.
+                </p>
                 <a
                     href={contact}
                     className="inline-flex min-h-12 items-center gap-2 font-bold text-white underline underline-offset-4"
                 >
                     Talk to sales <ArrowUpRight aria-hidden="true" size={16} />
                 </a>
-            </div>
-            <div className="rounded-3xl border border-white/10 p-6">
-                <h2 className="text-2xl font-bold">
-                    Compare remote support options
-                </h2>
-                <p className="mt-2 text-sm text-white/70">
-                    Windows workflows · 24 December 2026 · Availability varies
-                    by plan and setup. Product links open vendor documentation.
-                </p>
-                <div className="mt-4 overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead>
-                            <tr>
-                                {[
-                                    'Product',
-                                    'File transfer',
-                                    'Unattended access',
-                                ].map((t) => (
-                                    <th
-                                        scope="col"
-                                        key={t}
-                                        className="py-3 pr-2"
-                                    >
-                                        {t}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {[
-                                ['KMJ OmniDesk', '', 'Planned'],
-                                [
-                                    'AnyDesk',
-                                    'https://anydesk.com/en/solutions/it-support',
-                                    'Documented',
-                                ],
-                                [
-                                    'TeamViewer Remote',
-                                    'https://www.teamviewer.com/en/products/remote/features/',
-                                    'Documented',
-                                ],
-                            ].map(([name, url, status]) => (
-                                <tr
-                                    key={name}
-                                    className="border-t border-white/10"
-                                >
-                                    <th scope="row" className="py-3 pr-2">
-                                        {url ? (
-                                            <a
-                                                className="underline underline-offset-4"
-                                                href={url}
-                                            >
-                                                {name}
-                                            </a>
-                                        ) : (
-                                            name
-                                        )}
-                                    </th>
-                                    <td className="pr-2">{status}</td>
-                                    <td>{status}</td>
+                <div className="mt-4 rounded-3xl border border-white/10 p-6">
+                    <h2 className="text-2xl font-bold">
+                        Compare remote support options
+                    </h2>
+                    <p className="mt-2 text-sm text-white/70">
+                        Windows workflows · 24 December 2026 · Availability
+                        varies by plan and setup. Product links open vendor
+                        documentation.
+                    </p>
+                    <div className="mt-4 overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead>
+                                <tr>
+                                    {[
+                                        'Product',
+                                        'File transfer',
+                                        'Unattended access',
+                                    ].map((t) => (
+                                        <th
+                                            scope="col"
+                                            key={t}
+                                            className="py-3 pr-2"
+                                        >
+                                            {t}
+                                        </th>
+                                    ))}
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {[
+                                    ['KMJ OmniDesk', '', 'Planned'],
+                                    [
+                                        'AnyDesk',
+                                        'https://anydesk.com/en/solutions/it-support',
+                                        'Documented',
+                                    ],
+                                    [
+                                        'TeamViewer Remote',
+                                        'https://www.teamviewer.com/en/products/remote/features/',
+                                        'Documented',
+                                    ],
+                                ].map(([name, url, status]) => (
+                                    <tr
+                                        key={name}
+                                        className="border-t border-white/10"
+                                    >
+                                        <th scope="row" className="py-3 pr-2">
+                                            {url ? (
+                                                <a
+                                                    className="underline underline-offset-4"
+                                                    href={url}
+                                                >
+                                                    {name}
+                                                </a>
+                                            ) : (
+                                                name
+                                            )}
+                                        </th>
+                                        <td className="pr-2">{status}</td>
+                                        <td>{status}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </section>
