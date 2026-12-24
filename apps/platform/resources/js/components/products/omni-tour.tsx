@@ -170,9 +170,10 @@ export function OmniTour() {
 export function OmniAvailability({ contact }: { contact: string }) {
     // Set only after the free MSIX listing is published and tested.
     const id = import.meta.env.VITE_OMNIDESK_STORE_ID?.trim().toUpperCase();
-    const store = id && /^[A-Z0-9]{12}$/.test(id)
-        ? `https://apps.microsoft.com/detail/${id}`
-        : null;
+    const store =
+        id && /^[A-Z0-9]{12}$/.test(id)
+            ? `https://apps.microsoft.com/detail/${id}`
+            : null;
     return (
         <section
             aria-label="OmniDesk availability"
@@ -184,25 +185,28 @@ export function OmniAvailability({ contact }: { contact: string }) {
                 {store ? (
                     <>
                         <p className="my-4 text-sm leading-6 text-white/80">
-                            Install KMJ OmniDesk for Windows x64 from Microsoft Store.
-                            Microsoft Store manages app updates.
+                            Install KMJ OmniDesk for Windows x64 from Microsoft
+                            Store. Microsoft Store manages app updates.
                         </p>
                         <a
                             className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-5 font-bold text-white hover:bg-red-800"
                             href={store}
                         >
-                            Get it from Microsoft Store <ArrowUpRight aria-hidden="true" size={16} />
+                            Get it from Microsoft Store{' '}
+                            <ArrowUpRight aria-hidden="true" size={16} />
                         </a>
                         <p className="my-4 text-sm leading-6 text-white/80">
-                            Select Install on the Microsoft page. Only share access with someone you trust.
+                            Select Install on the Microsoft page. Only share
+                            access with someone you trust.
                         </p>
                     </>
                 ) : (
                     <>
                         <p className="my-4 text-sm leading-6 text-white/80">
-                            Get the latest Windows build on GitHub for evaluation.
-                            Publisher verification and multi-PC testing are pending.
-                            Keep Windows security checks enabled.
+                            Get the latest Windows build on GitHub for
+                            evaluation. Publisher verification and multi-PC
+                            testing are pending. Keep Windows security checks
+                            enabled.
                         </p>
                         <a
                             className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#c1121f] px-5 font-bold text-white hover:bg-red-800"
@@ -212,8 +216,9 @@ export function OmniAvailability({ contact }: { contact: string }) {
                             <ArrowUpRight aria-hidden="true" size={16} />
                         </a>
                         <p className="my-4 text-sm leading-6 text-white/80">
-                            Under Assets, choose the setup EXE and SHA256SUMS.txt. Ask
-                            us about pilot access for your team.
+                            Under Assets, choose the setup EXE and
+                            SHA256SUMS.txt. Ask us about pilot access for your
+                            team.
                         </p>
                     </>
                 )}
