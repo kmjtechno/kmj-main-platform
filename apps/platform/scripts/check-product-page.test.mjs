@@ -64,10 +64,19 @@ void test('OmniDesk uses one source for the tour, profiles and comparisons', () 
     assert.match(guide, /scope="col"/);
     assert.match(guide, /2026-12-24/);
     for (const domain of ['anydesk.com', 'teamviewer.com', 'rustdesk.com']) {
-        assert.ok(guide.includes(domain));
+        assert.ok(!guide.includes(domain), `Vendor URL leaked into public comparison: ${domain}`);
     }
     assert.match(css, /prefers-reduced-motion: no-preference/);
-    assert.match(guide, /priceLines\(plan\)/);
+    assert.match(guide, /rupees\(amount\)/);
+    assert.match(guide, /aria-pressed=\{annual\}/);
+    assert.match(guide, /Yearly price unpublished/);
+    assert.match(guide, /plan\.annual_minor \* count/);
+    assert.match(guide, /plan\.monthly_minor \* count/);
+    assert.match(guide, /Paid access is not available yet/);
+    assert.doesNotMatch(guide, /href=\{sources/);
+    assert.match(guide, /\{ref\[0\]\}/);
+    assert.match(css, /od-plan-featured/);
+    assert.match(css, /od-feature-grid/);
     assert.match(guide, /plan\.minimum_units/);
     assert.match(page, /pricing && !omniPreview/);
     assert.doesNotMatch(guide, /["']\/(purchase|checkout)|₹\d/);
