@@ -127,14 +127,14 @@ export function OmniTour() {
                 <p className="mb-3 text-xs text-white/70">
                     Choose a planned feature to explore
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
                     {tools.map(([Glyph, label], i) => (
                         <button
                             type="button"
                             key={label}
                             aria-pressed={index === i}
                             onClick={() => select(i)}
-                            className="rounded-xl border border-white/10 bg-white/5 px-1 py-3 text-xs font-semibold hover:border-rose-400 focus-visible:outline-2 aria-pressed:border-rose-400 aria-pressed:bg-rose-600 motion-safe:transition motion-safe:hover:-translate-y-0.5"
+                            className="rounded-xl border border-white/10 bg-white/5 px-1 [overflow-wrap:anywhere] py-3 text-xs font-semibold hover:border-rose-400 focus-visible:outline-2 aria-pressed:border-rose-400 aria-pressed:bg-rose-600 motion-safe:transition motion-safe:hover:-translate-y-0.5"
                         >
                             <Glyph
                                 aria-hidden="true"
@@ -177,7 +177,7 @@ export function OmniAvailability({ contact }: { contact: string }) {
     return (
         <section
             aria-label="OmniDesk availability"
-            className="mx-auto grid max-w-[1280px] gap-6 px-5 pb-14 sm:px-8 lg:grid-cols-[1fr_2fr]"
+            className="mx-auto grid max-w-[1280px] grid-cols-1 gap-6 px-5 pb-14 sm:px-8 lg:grid-cols-[1fr_2fr]"
         >
             <div className="rounded-3xl border border-white/15 bg-gradient-to-br from-rose-950/60 to-black p-6">
                 <Download aria-hidden="true" className="text-rose-400" />
@@ -219,7 +219,7 @@ export function OmniAvailability({ contact }: { contact: string }) {
                             Download the setup EXE and SHA256SUMS.txt from
                             the same release. In PowerShell, run{' '}
                             <code className="break-all">
-                                Get-FileHash -Algorithm SHA256 .\\installer.exe
+                                Get-FileHash -Algorithm SHA256 .\installer.exe
                             </code>{' '}
                             using the downloaded filename. If the hash differs
                             from the matching entry, do not run the installer.
