@@ -24,3 +24,19 @@ void test('questions shown on the page are the ones published to search', () => 
     );
     assert.match(read('resources/views/app.blade.php'), /<noscript>/);
 });
+
+void test('OmniDesk evaluation separates checksums from publisher trust', () => {
+    const tour = read('resources/js/components/products/omni-tour.tsx');
+    const text = tour.replace(/\s+/g, ' ');
+    assert.match(page, /<OmniAvailability\b/);
+    assert.ok(
+        tour.includes(
+            'https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest',
+        ),
+    );
+    assert.match(text, /SHA256SUMS\.txt/);
+    assert.match(text, /Get-FileHash -Algorithm SHA256 \.\\installer\.exe/);
+    assert.match(text, /do not run the installer/);
+    assert.match(text, /matching hash does not verify the publisher/i);
+    assert.doesNotMatch(tour, /INTERNAL-|\/releases\/download\/v[\d.]+/);
+});
