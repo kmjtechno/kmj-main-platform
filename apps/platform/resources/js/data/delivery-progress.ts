@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'omnidesk-windows-evaluation-tour-20261224',
+        title: 'OmniDesk Windows evaluation and feature comparison',
+        state: 'active',
+        detail: 'The Windows evaluation page links to GitHub Latest and separates nine planned workflows from documented competitor features. Publication and production checks are pending.',
+        evidence: 'PR #1726 and scripts/check-product-page.test.mjs',
+    },
+    {
         id: 'modelfabric-intelligence-wiring-20261223',
         title: 'ModelFabric live wiring of RetryHintTracker, DegradationTracker, ToolCallRescue, and scheduled CooldownProbeService',
         state: 'active',
