@@ -134,7 +134,7 @@ export function OmniTour() {
                             key={label}
                             aria-pressed={index === i}
                             onClick={() => select(i)}
-                            className="rounded-xl border border-white/10 bg-white/5 px-1 [overflow-wrap:anywhere] py-3 text-xs font-semibold hover:border-rose-400 focus-visible:outline-2 aria-pressed:border-rose-400 aria-pressed:bg-rose-600 motion-safe:transition motion-safe:hover:-translate-y-0.5"
+                            className="rounded-xl border border-white/10 bg-white/5 px-1 py-3 text-xs font-semibold [overflow-wrap:anywhere] hover:border-rose-400 focus-visible:outline-2 aria-pressed:border-rose-400 aria-pressed:bg-rose-600 motion-safe:transition motion-safe:hover:-translate-y-0.5"
                         >
                             <Glyph
                                 aria-hidden="true"
