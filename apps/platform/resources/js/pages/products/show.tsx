@@ -4,7 +4,11 @@ import CatalogMedia, {
     catalogImage,
     ConnectionExample,
 } from '@/components/products/catalog-media';
-import { OmniAvailability, OmniTour } from '@/components/products/omni-tour';
+import {
+    latest,
+    OmniAvailability,
+    OmniHero,
+} from '@/components/products/omni-tour';
 import PublicSeo from '@/components/public-seo';
 import ProductShare from '@/components/public/product-share';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
@@ -295,6 +299,14 @@ export default function ProductShow({
                         },
                         name: product.name,
                         description: product.summary,
+                        ...(omniPreview &&
+                        product.content?.offering_type !== 'service'
+                            ? {
+                                  operatingSystem: 'Windows x64',
+                                  applicationCategory: 'UtilitiesApplication',
+                                  downloadUrl: latest,
+                              }
+                            : {}),
                         ...(product.content?.offering_type === 'service'
                             ? {}
                             : {
@@ -342,7 +354,13 @@ export default function ProductShow({
                 <main id="main-content">
                     <section className="relative isolate">
                         <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_70%_60%_at_75%_20%,rgba(193,18,31,0.16),transparent_70%)]" />
-                        <div className={container + ' pt-8 pb-16 lg:pb-24'}>
+                        <div
+                            className={
+                                omniPreview
+                                    ? 'mx-auto max-w-[1280px] px-5 pt-6 pb-12 sm:px-8'
+                                    : container + ' pt-8 pb-16 lg:pb-24'
+                            }
+                        >
                             <nav aria-label="Breadcrumb">
                                 <ol className="flex flex-wrap items-center gap-2 text-xs font-bold text-white/65">
                                     <li>
@@ -358,129 +376,136 @@ export default function ProductShow({
                                 </ol>
                             </nav>
 
-                            <div className="mt-10 grid items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-16">
-                                <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-3">
-                                        <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-black tracking-[0.12em] text-white/80 uppercase">
-                                            <span
-                                                aria-hidden="true"
-                                                className={
-                                                    'h-1.5 w-1.5 rounded-full ' +
-                                                    (onSale
-                                                        ? 'bg-emerald-400'
-                                                        : 'bg-amber-300')
-                                                }
-                                            />
-                                            {product.lifecycle_label}
-                                        </span>
-                                        <span className={eyebrow}>
-                                            {product.eyebrow}
-                                        </span>
-                                    </div>
-
-                                    <h1 className="mt-6 font-black text-balance">
-                                        {product.name}
-                                    </h1>
-                                    <p className="mt-5 max-w-xl text-xl leading-8 font-bold text-balance text-white sm:text-2xl sm:leading-9">
-                                        {product.headline}
-                                    </p>
-                                    <p className="mt-4 max-w-xl text-base leading-7 text-white/70">
-                                        {product.summary}
-                                    </p>
-
-                                    {product.variants &&
-                                        product.variants.length > 0 && (
-                                            <ul
-                                                aria-label="Platform configurations"
-                                                className="mt-6 flex flex-wrap gap-2"
-                                            >
-                                                {product.variants.map(
-                                                    (variant) => (
-                                                        <li
-                                                            key={variant}
-                                                            className="rounded-full border border-[#ef3340]/30 bg-[#ef3340]/[0.08] px-3.5 py-1.5 text-xs font-black text-[#ff8087]"
-                                                        >
-                                                            {variant}
-                                                        </li>
-                                                    ),
-                                                )}
-                                            </ul>
-                                        )}
-
-                                    <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                                        <Link
-                                            href={primary.href}
-                                            className={primaryButton}
-                                        >
-                                            {primary.label}
-                                            <ArrowRight
-                                                aria-hidden="true"
-                                                className="h-4 w-4"
-                                            />
-                                        </Link>
-                                        {pricing ? (
-                                            <a
-                                                href="#pricing"
-                                                className={secondaryButton}
-                                            >
-                                                See pricing
-                                            </a>
-                                        ) : Demo ? (
-                                            <a
-                                                href="#demo"
-                                                className={secondaryButton}
-                                            >
-                                                Try the demo
-                                            </a>
-                                        ) : (
-                                            <Link
-                                                href="/products"
-                                                className={secondaryButton}
-                                            >
-                                                All products
-                                            </Link>
-                                        )}
-                                    </div>
-                                    <p className="mt-4 max-w-xl text-sm leading-6 text-white/65">
-                                        {reassurance}
-                                    </p>
-                                    <a
-                                        href={enquiryUrl}
-                                        className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-white underline underline-offset-4"
-                                    >
-                                        Discuss a project or demo
-                                    </a>
-                                    {access === 'request' && !pricing
-                                        ? accountNote
-                                        : null}
-                                </div>
-
-                                <div className="min-w-0">
-                                    {omniPreview ? (
-                                        <OmniTour />
-                                    ) : (
-                                        <ProductArtwork product={product} />
-                                    )}
-                                    {product.use_case && (
-                                        <aside className="mt-4 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.07] to-transparent p-5 sm:p-6">
-                                            <h2 className="flex items-center gap-3 text-sm font-bold text-white">
+                            {omniPreview ? (
+                                <OmniHero />
+                            ) : (
+                                <div className="mt-10 grid items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-16">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-3">
+                                            <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-black tracking-[0.12em] text-white/80 uppercase">
                                                 <span
                                                     aria-hidden="true"
-                                                    className="h-4 w-1 rounded-full bg-[#ff616c]"
+                                                    className={
+                                                        'h-1.5 w-1.5 rounded-full ' +
+                                                        (onSale
+                                                            ? 'bg-emerald-400'
+                                                            : 'bg-amber-300')
+                                                    }
                                                 />
-                                                For {product.use_case.audience}
-                                            </h2>
-                                            <p className="mt-2 pl-4 text-sm leading-6 text-white/80 sm:text-base">
-                                                {product.use_case.example}
-                                            </p>
-                                        </aside>
-                                    )}
+                                                {product.lifecycle_label}
+                                            </span>
+                                            <span className={eyebrow}>
+                                                {product.eyebrow}
+                                            </span>
+                                        </div>
+
+                                        <h1 className="mt-6 font-black text-balance">
+                                            {product.name}
+                                        </h1>
+                                        <p className="mt-5 max-w-xl text-xl leading-8 font-bold text-balance text-white sm:text-2xl sm:leading-9">
+                                            {product.headline}
+                                        </p>
+                                        <p className="mt-4 max-w-xl text-base leading-7 text-white/70">
+                                            {product.summary}
+                                        </p>
+
+                                        {product.variants &&
+                                            product.variants.length > 0 && (
+                                                <ul
+                                                    aria-label="Platform configurations"
+                                                    className="mt-6 flex flex-wrap gap-2"
+                                                >
+                                                    {product.variants.map(
+                                                        (variant) => (
+                                                            <li
+                                                                key={variant}
+                                                                className="rounded-full border border-[#ef3340]/30 bg-[#ef3340]/[0.08] px-3.5 py-1.5 text-xs font-black text-[#ff8087]"
+                                                            >
+                                                                {variant}
+                                                            </li>
+                                                        ),
+                                                    )}
+                                                </ul>
+                                            )}
+
+                                        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                                            <Link
+                                                href={primary.href}
+                                                className={primaryButton}
+                                            >
+                                                {primary.label}
+                                                <ArrowRight
+                                                    aria-hidden="true"
+                                                    className="h-4 w-4"
+                                                />
+                                            </Link>
+                                            {pricing ? (
+                                                <a
+                                                    href="#pricing"
+                                                    className={secondaryButton}
+                                                >
+                                                    See pricing
+                                                </a>
+                                            ) : Demo ? (
+                                                <a
+                                                    href="#demo"
+                                                    className={secondaryButton}
+                                                >
+                                                    Try the demo
+                                                </a>
+                                            ) : (
+                                                <Link
+                                                    href="/products"
+                                                    className={secondaryButton}
+                                                >
+                                                    All products
+                                                </Link>
+                                            )}
+                                        </div>
+                                        <p className="mt-4 max-w-xl text-sm leading-6 text-white/65">
+                                            {reassurance}
+                                        </p>
+                                        <a
+                                            href={enquiryUrl}
+                                            className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-white underline underline-offset-4"
+                                        >
+                                            Discuss a project or demo
+                                        </a>
+                                        {access === 'request' && !pricing
+                                            ? accountNote
+                                            : null}
+                                    </div>
+
+                                    <div className="min-w-0">
+                                        <ProductArtwork product={product} />
+
+                                        {product.use_case && (
+                                            <aside className="mt-4 rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.07] to-transparent p-5 sm:p-6">
+                                                <h2 className="flex items-center gap-3 text-sm font-bold text-white">
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="h-4 w-1 rounded-full bg-[#ff616c]"
+                                                    />
+                                                    For{' '}
+                                                    {product.use_case.audience}
+                                                </h2>
+                                                <p className="mt-2 pl-4 text-sm leading-6 text-white/80 sm:text-base">
+                                                    {product.use_case.example}
+                                                </p>
+                                            </aside>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
+                            )}
                         </div>
                     </section>
 
-                    {omniPreview && <OmniAvailability contact={enquiryUrl} />}
+                    {omniPreview && (
+                        <OmniAvailability
+                            pricing={pricing}
+                            contact={enquiryUrl}
+                        />
+                    )}
                     {guide && (
                         <section
                             aria-labelledby="guide-heading"
@@ -546,7 +571,7 @@ export default function ProductShow({
                         </section>
                     )}
 
-                    {pricing && (
+                    {pricing && !omniPreview && (
                         <section
                             id="pricing"
                             aria-labelledby="pricing-heading"
@@ -577,32 +602,34 @@ export default function ProductShow({
                         </section>
                     )}
 
-                    <section
-                        aria-labelledby="start-heading"
-                        className="border-t border-white/[0.07] bg-white/[0.015]"
-                    >
-                        <div className={container + ' py-16 lg:py-24'}>
-                            <p className={eyebrow}>Getting access</p>
-                            <h2 id="start-heading" className={heading}>
-                                Three clear steps
-                            </h2>
-                            <ol className="mt-10 grid gap-4 md:grid-cols-3">
-                                {steps.map(([title, detail], index) => (
-                                    <li key={title} className={card}>
-                                        <span className="grid h-10 w-10 place-items-center rounded-full bg-[#c1121f] text-sm font-black">
-                                            {index + 1}
-                                        </span>
-                                        <h3 className="mt-5 text-lg font-black">
-                                            {title}
-                                        </h3>
-                                        <p className="mt-2 text-sm leading-6 text-white/70">
-                                            {detail}
-                                        </p>
-                                    </li>
-                                ))}
-                            </ol>
-                        </div>
-                    </section>
+                    {!omniPreview && (
+                        <section
+                            aria-labelledby="start-heading"
+                            className="border-t border-white/[0.07] bg-white/[0.015]"
+                        >
+                            <div className={container + ' py-16 lg:py-24'}>
+                                <p className={eyebrow}>Getting access</p>
+                                <h2 id="start-heading" className={heading}>
+                                    Three clear steps
+                                </h2>
+                                <ol className="mt-10 grid gap-4 md:grid-cols-3">
+                                    {steps.map(([title, detail], index) => (
+                                        <li key={title} className={card}>
+                                            <span className="grid h-10 w-10 place-items-center rounded-full bg-[#c1121f] text-sm font-black">
+                                                {index + 1}
+                                            </span>
+                                            <h3 className="mt-5 text-lg font-black">
+                                                {title}
+                                            </h3>
+                                            <p className="mt-2 text-sm leading-6 text-white/70">
+                                                {detail}
+                                            </p>
+                                        </li>
+                                    ))}
+                                </ol>
+                            </div>
+                        </section>
+                    )}
 
                     {product.content?.description ||
                     product.content?.features?.length ||
@@ -684,7 +711,7 @@ export default function ProductShow({
                                 </div>
                             </div>
                         </section>
-                    ) : (
+                    ) : omniPreview ? null : (
                         <section className="border-t border-white/[0.07]">
                             <div className={container + ' py-16'}>
                                 <div className={card}>
@@ -697,7 +724,7 @@ export default function ProductShow({
                         </section>
                     )}
 
-                    {product.proof.length > 0 && (
+                    {!omniPreview && product.proof.length > 0 && (
                         <section
                             aria-labelledby="trust-heading"
                             className="border-t border-white/[0.07] bg-white/[0.015]"
@@ -784,16 +811,27 @@ export default function ProductShow({
                                             Get started with {product.name}
                                         </h2>
                                         <p className="mt-3 text-sm leading-6 text-white/75">
-                                            {reassurance}
+                                            {omniPreview
+                                                ? 'Windows x64 evaluation build · Publisher verification pending'
+                                                : reassurance}
                                         </p>
                                     </div>
                                     <div className="flex flex-col gap-3 sm:flex-row">
-                                        <Link
-                                            href={primary.href}
-                                            className={primaryButton}
-                                        >
-                                            {primary.label}
-                                        </Link>
+                                        {omniPreview ? (
+                                            <a
+                                                href="#windows"
+                                                className={primaryButton}
+                                            >
+                                                Windows download
+                                            </a>
+                                        ) : (
+                                            <Link
+                                                href={primary.href}
+                                                className={primaryButton}
+                                            >
+                                                {primary.label}
+                                            </Link>
+                                        )}
                                         <Link
                                             href="/products"
                                             className={secondaryButton}

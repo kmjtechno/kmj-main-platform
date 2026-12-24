@@ -46,6 +46,7 @@ final class ProductAnswers
 
         $onSale = ($product['purchase_enabled'] ?? false) === true;
         $status = $this->text($product['lifecycle_label'] ?? null);
+        $evaluation = ! $onSale && ($product['slug'] ?? null) === 'kmj-omnidesk';
         $answers = [];
 
         $summary = $this->text($product['summary'] ?? null);
@@ -57,7 +58,9 @@ final class ProductAnswers
             'question' => "Is {$name} available now?",
             'answer' => $onSale
                 ? "Yes. {$name} is listed as {$status} and you can request access today."
-                : "Not yet. {$name} is listed as {$status} and is not on sale. You can pre-register your interest.",
+                : ($evaluation
+                    ? 'The Windows evaluation build is available on GitHub. Paid access is not on sale.'
+                    : "Not yet. {$name} is listed as {$status} and is not on sale. You can pre-register your interest."),
         ];
 
         $plans = $this->planSentences($pricing);
@@ -71,12 +74,27 @@ final class ProductAnswers
 
         $answers[] = [
             'question' => "How do I get {$name}?",
-            'answer' => match ($this->access($product)) {
+            'answer' => $evaluation ? 'Choose Download for Windows and open Assets on GitHub. Download the setup EXE and SHA256SUMS.txt from the same release. Publisher verification is pending.' : match ($this->access($product)) {
                 self::ACCESS_TRIAL => 'Create a KMJ account and verify your email to start a 30-day free trial. A paid plan starts only after KMJ confirms your payment.',
                 self::ACCESS_REQUEST => 'Create a KMJ account and request access. Access is activated after KMJ confirms your payment.',
                 default => 'Create a KMJ account to pre-register. Pre-registration is free and does not give access until the product is released.',
             },
         ];
+
+        if ($evaluation) {
+            $answers[] = [
+                'question' => 'Is the OmniDesk Windows installer signed?',
+                'answer' => 'The Windows evaluation installer is unsigned. Test only with consent on controlled PCs without sensitive data. A matching SHA-256 checksum checks file integrity but does not verify the publisher.',
+            ];
+            $answers[] = [
+                'question' => 'Does downloading OmniDesk start a paid trial?',
+                'answer' => 'No. Downloading the Windows evaluation does not start billing or activate a paid license. Personal, Solo, Professional and Team are planned options. Business and Enterprise have no published prices.',
+            ];
+            $answers[] = [
+                'question' => 'Where do I find OmniDesk updates?',
+                'answer' => 'Use the update check in the Windows app or open GitHub Latest from Download for Windows. Use the installer and checksum from the same release.',
+            ];
+        }
 
         $audience = $this->text($product['use_case']['audience'] ?? null);
         $example = $this->text($product['use_case']['example'] ?? null);

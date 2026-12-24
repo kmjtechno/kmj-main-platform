@@ -19,6 +19,34 @@ final class PublicInitialMetadataTest extends TestCase
         config()->set('app.url', 'https://kmjtechno.example/');
     }
 
+    public function test_omnidesk_evaluation_keeps_all_visible_answers_in_initial_metadata(): void
+    {
+        $answers = [];
+        for ($i = 1; $i <= 17; $i++) {
+            $answers[] = ['question' => "Question {$i}?", 'answer' => "Answer {$i}"];
+        }
+        $metadata = app(PublicInitialMetadata::class)->forPage([
+            'component' => 'products/show',
+            'props' => [
+                'product' => [
+                    'slug' => 'kmj-omnidesk',
+                    'name' => 'KMJ OmniDesk',
+                    'summary' => 'Windows evaluation',
+                    'purchase_enabled' => false,
+                ],
+                'answers' => $answers,
+            ],
+        ], 'https://kmjtechno.example');
+
+        $this->assertIsArray($metadata);
+        $nodes = json_decode($metadata['json_ld'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('Windows x64', $nodes[0]['operatingSystem']);
+        $this->assertSame('https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest', $nodes[0]['downloadUrl']);
+        $this->assertArrayNotHasKey('offers', $nodes[0]);
+        $this->assertSame(array_column($answers, 'question'), array_column($nodes[1]['mainEntity'], 'name'));
+        $this->assertSame($answers, $metadata['fallback']['answers']);
+    }
+
     public function test_public_home_has_crawlable_initial_metadata_before_javascript(): void
     {
         config()->set('app.public_indexing', true);

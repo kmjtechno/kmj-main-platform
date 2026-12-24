@@ -471,8 +471,8 @@ final class PublicProductCatalog
             lifecycleLabel: 'Pre-alpha',
             eyebrow: 'Windows remote desktop support',
             headline: 'Help a colleague troubleshoot a Windows PC remotely.',
-            summary: 'KMJ OmniDesk is a remote desktop project for Windows support teams. Its design favours direct connections and uses a relay when needed.',
-            status: 'KMJ OmniDesk is under development. Download and paid access are off until security and release checks pass.',
+            summary: 'KMJ OmniDesk is a Windows remote desktop tool for support teams. The unsigned GitHub evaluation needs two-PC testing. Paid plans are unavailable.',
+            status: 'The Windows evaluation build is available on GitHub. Publisher verification and multi-PC testing are pending. Paid plans are unavailable.',
             proof: [
                 [
                     'title' => 'Direct connection first',

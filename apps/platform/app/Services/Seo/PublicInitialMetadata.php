@@ -122,6 +122,11 @@ final class PublicInitialMetadata
                     'value' => (string) ($product['lifecycle_label'] ?? ''),
                 ],
             ];
+            if ($slug === 'kmj-omnidesk' && $softwareType === 'SoftwareApplication' && $schema['@type'] === 'SoftwareApplication') {
+                $schema['operatingSystem'] = 'Windows x64';
+                $schema['applicationCategory'] = 'UtilitiesApplication';
+                $schema['downloadUrl'] = 'https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest';
+            }
         } else {
             $schema = [
                 '@context' => 'https://schema.org',
@@ -155,9 +160,12 @@ final class PublicInitialMetadata
             ];
             $questions = [];
             // The route's visible answers win; they already include owner FAQs.
-            $faqs = $page['props']['answers'] ?? $product['content']['faqs'] ?? [];
+            $answers = $page['props']['answers'] ?? null;
+            $faqs = $answers ?? $product['content']['faqs'] ?? [];
             if (is_array($faqs)) {
-                foreach (array_slice($faqs, 0, 13) as $faq) {
+                // ProductAnswers already bounds owner FAQs. Keep the raw fallback capped.
+                $visible = is_array($answers) ? $faqs : array_slice($faqs, 0, 13);
+                foreach ($visible as $faq) {
                     if (is_array($faq) && is_string($faq['question'] ?? null) && is_string($faq['answer'] ?? null)
                         && trim($faq['question']) !== '' && trim($faq['answer']) !== '') {
                         $questions[] = ['@type' => 'Question', 'name' => $faq['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq['answer']]];
