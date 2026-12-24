@@ -53,3 +53,43 @@ void test('OmniDesk puts the Windows download before the tour', () => {
         /KMJ OmniDesk is under development. Download and paid access are off/,
     );
 });
+
+void test('OmniDesk uses one source for the tour, profiles and comparisons', () => {
+    const guide = read('resources/js/components/products/omni-guide.tsx');
+    const css = read('resources/js/components/products/omni-guide.css');
+    assert.equal((guide.match(/    icon: \w+,/g) ?? []).length, 19);
+    assert.equal((guide.match(/topics\.map\(/g) ?? []).length, 3);
+    assert.match(guide, /aria-expanded=/);
+    assert.match(guide, /scope="row"/);
+    assert.match(guide, /scope="col"/);
+    assert.match(guide, /2026-12-24/);
+    for (const domain of ['anydesk.com', 'teamviewer.com', 'rustdesk.com']) {
+        assert.ok(guide.includes(domain));
+    }
+    assert.match(css, /prefers-reduced-motion: no-preference/);
+    assert.match(guide, /priceLines\(plan\)/);
+    assert.match(guide, /plan\.minimum_units/);
+    assert.match(page, /pricing && !omniPreview/);
+    assert.doesNotMatch(guide, /["']\/(purchase|checkout)|₹\d/);
+    const prices = JSON.parse(read('resources/pricing/published-prices.json'));
+    const team = prices.products['kmj-omnidesk'].find((p) => p.name === 'Team');
+    assert.equal(team.monthly_minor * team.minimum_units, 119700);
+    assert.equal(team.annual_minor * team.minimum_units, 1197000);
+});
+
+void test('OmniDesk evaluation metadata matches the Windows download', () => {
+    const initial = read('app/Services/Seo/PublicInitialMetadata.php');
+    for (const value of ['Windows x64', 'UtilitiesApplication']) {
+        assert.ok(page.includes(value) && initial.includes(value));
+    }
+    assert.match(page, /downloadUrl: latest/);
+    assert.ok(
+        initial.includes(
+            'https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest',
+        ),
+    );
+    assert.match(
+        read('app/Services/Seo/ProductAnswers.php'),
+        /installer is unsigned/,
+    );
+});

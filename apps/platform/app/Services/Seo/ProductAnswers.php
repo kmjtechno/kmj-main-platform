@@ -81,6 +81,21 @@ final class ProductAnswers
             },
         ];
 
+        if ($evaluation) {
+            $answers[] = [
+                'question' => 'Is the OmniDesk Windows installer signed?',
+                'answer' => 'The Windows evaluation installer is unsigned. Test only with consent on controlled PCs without sensitive data. A matching SHA-256 checksum checks file integrity but does not verify the publisher.',
+            ];
+            $answers[] = [
+                'question' => 'Does downloading OmniDesk start a paid trial?',
+                'answer' => 'No. Downloading the Windows evaluation does not start billing or activate a paid license. Personal, Solo, Professional and Team are planned options. Business and Enterprise have no published prices.',
+            ];
+            $answers[] = [
+                'question' => 'Where do I find OmniDesk updates?',
+                'answer' => 'Use the update check in the Windows app or open GitHub Latest from Download for Windows. Use the installer and checksum from the same release.',
+            ];
+        }
+
         $audience = $this->text($product['use_case']['audience'] ?? null);
         $example = $this->text($product['use_case']['example'] ?? null);
         if ($audience !== '' && $example !== '') {

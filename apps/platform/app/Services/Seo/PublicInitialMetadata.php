@@ -122,6 +122,11 @@ final class PublicInitialMetadata
                     'value' => (string) ($product['lifecycle_label'] ?? ''),
                 ],
             ];
+            if ($slug === 'kmj-omnidesk' && $softwareType === 'SoftwareApplication' && $schema['@type'] === 'SoftwareApplication') {
+                $schema['operatingSystem'] = 'Windows x64';
+                $schema['applicationCategory'] = 'UtilitiesApplication';
+                $schema['downloadUrl'] = 'https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest';
+            }
         } else {
             $schema = [
                 '@context' => 'https://schema.org',

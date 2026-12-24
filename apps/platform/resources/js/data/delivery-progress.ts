@@ -20,7 +20,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'omnidesk-windows-evaluation-tour-20261224',
         title: 'OmniDesk Windows evaluation and feature comparison',
         state: 'active',
-        detail: 'The Windows evaluation page links to GitHub Latest and separates nine planned workflows from documented competitor features. Publication and production checks are pending.',
+        detail: 'The Windows evaluation page links to GitHub Latest and covers 19 source-reviewed areas, planned prices, license defaults and three alternatives. Publication and production checks are pending.',
         evidence: 'PR #1726 and scripts/check-product-page.test.mjs',
     },
     {

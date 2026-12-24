@@ -4,7 +4,11 @@ import CatalogMedia, {
     catalogImage,
     ConnectionExample,
 } from '@/components/products/catalog-media';
-import { OmniAvailability, OmniHero } from '@/components/products/omni-tour';
+import {
+    latest,
+    OmniAvailability,
+    OmniHero,
+} from '@/components/products/omni-tour';
 import PublicSeo from '@/components/public-seo';
 import ProductShare from '@/components/public/product-share';
 import { priceLines, type ProductPrices } from '@/lib/price-labels';
@@ -295,6 +299,14 @@ export default function ProductShow({
                         },
                         name: product.name,
                         description: product.summary,
+                        ...(omniPreview &&
+                        product.content?.offering_type !== 'service'
+                            ? {
+                                  operatingSystem: 'Windows x64',
+                                  applicationCategory: 'UtilitiesApplication',
+                                  downloadUrl: latest,
+                              }
+                            : {}),
                         ...(product.content?.offering_type === 'service'
                             ? {}
                             : {
@@ -488,7 +500,12 @@ export default function ProductShow({
                         </div>
                     </section>
 
-                    {omniPreview && <OmniAvailability contact={enquiryUrl} />}
+                    {omniPreview && (
+                        <OmniAvailability
+                            pricing={pricing}
+                            contact={enquiryUrl}
+                        />
+                    )}
                     {guide && (
                         <section
                             aria-labelledby="guide-heading"
@@ -554,7 +571,7 @@ export default function ProductShow({
                         </section>
                     )}
 
-                    {pricing && (
+                    {pricing && !omniPreview && (
                         <section
                             id="pricing"
                             aria-labelledby="pricing-heading"
