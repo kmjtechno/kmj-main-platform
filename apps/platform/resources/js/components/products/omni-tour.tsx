@@ -216,14 +216,14 @@ export function OmniAvailability({ contact }: { contact: string }) {
                             <ArrowUpRight aria-hidden="true" size={16} />
                         </a>
                         <p className="my-4 text-sm leading-6 text-white/80">
-                            Download the setup EXE and SHA256SUMS.txt from
-                            the same release. In PowerShell, run{' '}
+                            Download the setup EXE and SHA256SUMS.txt from the
+                            same release. In PowerShell, run{' '}
                             <code className="break-all">
                                 Get-FileHash -Algorithm SHA256 .\installer.exe
                             </code>{' '}
                             using the downloaded filename. If the hash differs
-                            from the matching entry, do not run the installer.
-                            A matching hash does not verify the publisher.
+                            from the matching entry, do not run the installer. A
+                            matching hash does not verify the publisher.
                         </p>
                     </>
                 )}
