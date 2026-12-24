@@ -41,6 +41,26 @@ final class SalesEnquiryTest extends TestCase
         ];
     }
 
+    public function test_omnidesk_plan_links_prefill_only_allowlisted_enquiry_details(): void
+    {
+        foreach (['Solo', 'Professional', 'Team', 'Business', 'Enterprise'] as $plan) {
+            $this->get('/contact-sales?product=kmj-omnidesk&source=product&intent=quote&plan='.$plan)
+                ->assertOk()
+                ->assertViewHas('input', fn ($input) => $input['intent'] === 'quote'
+                    && str_contains($input['details'], $plan)
+                    && str_contains($input['details'], 'planned'));
+        }
+
+        $this->get('/contact-sales?product=kmj-omnidesk&source=product&plan=%3Cscript%3E')
+            ->assertOk()->assertViewHas('input', fn ($input) => ! isset($input['details']));
+        $this->get('/contact-sales?product=kmj-omnidesk&source=product&plan%5B%5D=Team')
+            ->assertOk()->assertViewHas('input', fn ($input) => ! isset($input['details']));
+        $this->get('/contact-sales?product=kmj-calibration-pro&source=product&plan=Team')
+            ->assertOk()->assertViewHas('input', fn ($input) => ! isset($input['details']));
+        $this->assertDatabaseCount('sales_enquiries', 0);
+        Mail::assertNothingSent();
+    }
+
     public function test_public_enquiry_is_private_idempotent_and_never_issues_an_order(): void
     {
         $brief = $this->brief();
