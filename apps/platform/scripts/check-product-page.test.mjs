@@ -40,3 +40,16 @@ void test('OmniDesk evaluation separates checksums from publisher trust', () => 
     assert.match(text, /matching hash does not verify the publisher/i);
     assert.doesNotMatch(tour, /INTERNAL-|\/releases\/download\/v[\d.]+/);
 });
+
+void test('OmniDesk puts the Windows download before the tour', () => {
+    const source = read('resources/js/components/products/omni-tour.tsx');
+    assert.match(page, /<OmniHero\b/);
+    assert.ok(page.indexOf('<OmniHero') < page.indexOf('<OmniAvailability'));
+    assert.match(source, /href=\{latest\}/);
+    assert.match(source, /Download for Windows/);
+    assert.match(source, /Design preview/);
+    assert.doesNotMatch(
+        read('app/Services/Commerce/PublicProductCatalog.php'),
+        /KMJ OmniDesk is under development. Download and paid access are off/,
+    );
+});
