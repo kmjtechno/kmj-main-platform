@@ -401,3 +401,234 @@
     margin: 0.6rem 0 0.2rem;
     color: white;
 }
+
+/* Premium, product-led cards within the locked OmniDesk theme. */
+.od-feature-grid,
+.od-advantages,
+.od-enterprise-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 28px;
+}
+.od-feature-card,
+.od-advantages article,
+.od-enterprise-grid article,
+.od-vendors article {
+    min-width: 0;
+    border: 1px solid #ffffff24;
+    border-radius: 16px;
+    background: linear-gradient(155deg, #1c171b, #101014 65%);
+    padding: clamp(18px, 2.5vw, 24px);
+}
+.od-feature-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.od-feature-icon {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 48px;
+    border: 1px solid #ef32495c;
+    border-radius: 13px;
+    color: #ffb5bd;
+    background: linear-gradient(140deg, #a9172c55, #2c0e16);
+}
+.od-feature-card h3,
+.od-advantages h3,
+.od-enterprise-grid h3 {
+    color: #fff;
+    font-size: 19px;
+    font-weight: 750;
+    letter-spacing: -0.025em;
+    line-height: 1.3;
+}
+.od-feature-card p,
+.od-advantages p,
+.od-enterprise-grid p,
+.od-vendors p {
+    color: #d0cdd0;
+    line-height: 1.65;
+    font-size: 15px;
+}
+.od-feature-card .od-feature-toggle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 44px;
+    gap: 8px;
+    color: #ffb0b7;
+    font-size: 13px;
+    font-weight: 650;
+    text-align: left;
+    margin-top: auto;
+    border-top: 1px solid #ffffff20;
+    cursor: pointer;
+}
+.od-feature-toggle[aria-expanded='true'] svg { transform: rotate(45deg); }
+.od-feature-check small { display: block; color: #ffadb5; font-size: 13px; margin-top: 8px; }
+.od-price-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+.od-billing-toggle {
+    display: inline-flex;
+    border: 1px solid #ffffff32;
+    background: #171319;
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+}
+.od-billing-toggle button {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 9px;
+    color: #dedce1;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+}
+.od-billing-toggle button[aria-pressed='true'] {
+    color: #fff;
+    background: #c91e35;
+    box-shadow: 0 4px 18px #ab182b55;
+}
+.od-cards {
+    gap: 18px;
+    align-items: stretch;
+}
+.od-cards article {
+    min-width: 0;
+    position: relative;
+    gap: 16px;
+    padding: clamp(18px, 2vw, 26px);
+    border: 1px solid #ffffff30;
+    background: linear-gradient(155deg, #20191e, #101014 60%);
+    box-shadow: 0 10px 28px #0004, inset 0 1px #ffffff0a;
+}
+.od-cards article.od-plan-featured {
+    border: 1px solid #f15c6c;
+    background: radial-gradient(ellipse at 50% 0%, #a41d3652, transparent 65%), #151016;
+    box-shadow: 0 10px 38px #a8182b35, inset 0 1px #ffffff18;
+}
+.od-plan-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+}
+.od-plan-top h3 {
+    font-size: clamp(20px, 2vw, 24px);
+}
+.od-plan-status {
+    color: #ffb7c1;
+    border: 1px solid #f35d7250;
+    background: #b6253b18;
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+.od-cards p.od-plan-audience { min-height: 2.75em; font-size: 14px; }
+.od-price-display {
+    display: flex;
+    flex-direction: column;
+    min-height: 124px;
+    gap: 6px;
+    align-items: flex-start;
+    padding: 16px 0 14px;
+    border-block: 1px solid #ffffff1c;
+}
+.od-price-display strong {
+    font-size: clamp(32px, 3.8vw, 48px);
+    letter-spacing: -0.06em;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+    color: white;
+    font-weight: 850;
+}
+.od-price-display span { color: #e0dce1; font-size: 13px; }
+.od-price-display .od-saving { color: #ffadb5; font-weight: 700; }
+.od-plan-features { padding: 0; margin: 0; list-style: none; display: grid; gap: 12px; }
+.od-plan-features li { display: flex; gap: 9px; align-items: flex-start; color: #f2ecf0; font-size: 14px; }
+.od-plan-features svg { flex: 0 0 17px; color: #ff909c; margin-top: 2px; }
+.od-cards .od-seats { margin-top: 0; }
+.od-plan-cta {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 10px 12px;
+    margin-top: auto;
+    border: 1px solid #ef425b90;
+    border-radius: 10px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 750;
+    text-align: center;
+    background: #68142355;
+}
+.od-plan-featured .od-plan-cta { background: #cd2038; border-color: #eb5666; }
+.od-plan-cta:hover { background: #a92338; color: white !important; }
+.od-enterprise-grid article {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+.od-enterprise-grid article > div:nth-child(2) { flex: 1 1 180px; }
+.od-enterprise-grid h3 { margin-bottom: 5px; }
+.od-enterprise-grid a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 8px;
+    color: #ffd5db;
+    font-size: 14px;
+    font-weight: 700;
+}
+.od-disclosure { margin-top: 24px; max-width: none; font-size: 14px; }
+.od-advantages article {
+    border-color: #ed364e55;
+    background: radial-gradient(ellipse at top left, #75102355, transparent 75%), #141116;
+}
+.od-advantages svg { color: #ff9da8; margin-bottom: 14px; width: 30px; height: 30px; }
+.od-advantages h3 { margin-bottom: 7px; }
+.od-vendors article { padding: 18px; box-shadow: none; background: #111115; }
+.od-vendors p { margin-top: 6px; }
+.od-scroll { max-height: none; }
+.od-scroll :is(.od-all, .od-pair) thead th:nth-child(2) {
+    background: #a91d34;
+    color: #fff;
+}
+.od-scroll :is(.od-all, .od-pair) tbody td:nth-child(2) {
+    background: #42131f;
+    color: #fff;
+    font-weight: 650;
+}
+@media (min-width: 640px) {
+    .od-feature-grid,
+    .od-enterprise-grid,
+    .od-advantages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1000px) {
+    .od-feature-grid,
+    .od-advantages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .od-feature-card,
+    .od-plan-cta,
+    .od-cards article,
+    .od-feature-toggle svg { transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease; }
+    .od-feature-card:hover,
+    .od-cards article:hover { transform: translateY(-3px); border-color: #f15c6c; }
+}
