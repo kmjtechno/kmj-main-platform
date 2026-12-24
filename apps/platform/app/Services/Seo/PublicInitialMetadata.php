@@ -160,9 +160,12 @@ final class PublicInitialMetadata
             ];
             $questions = [];
             // The route's visible answers win; they already include owner FAQs.
-            $faqs = $page['props']['answers'] ?? $product['content']['faqs'] ?? [];
+            $answers = $page['props']['answers'] ?? null;
+            $faqs = $answers ?? $product['content']['faqs'] ?? [];
             if (is_array($faqs)) {
-                foreach (array_slice($faqs, 0, 13) as $faq) {
+                // ProductAnswers already bounds owner FAQs. Keep the raw fallback capped.
+                $visible = is_array($answers) ? $faqs : array_slice($faqs, 0, 13);
+                foreach ($visible as $faq) {
                     if (is_array($faq) && is_string($faq['question'] ?? null) && is_string($faq['answer'] ?? null)
                         && trim($faq['question']) !== '' && trim($faq['answer']) !== '') {
                         $questions[] = ['@type' => 'Question', 'name' => $faq['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq['answer']]];
