@@ -46,6 +46,7 @@ final class ProductAnswers
 
         $onSale = ($product['purchase_enabled'] ?? false) === true;
         $status = $this->text($product['lifecycle_label'] ?? null);
+        $evaluation = ! $onSale && ($product['slug'] ?? null) === 'kmj-omnidesk';
         $answers = [];
 
         $summary = $this->text($product['summary'] ?? null);
@@ -57,7 +58,9 @@ final class ProductAnswers
             'question' => "Is {$name} available now?",
             'answer' => $onSale
                 ? "Yes. {$name} is listed as {$status} and you can request access today."
-                : "Not yet. {$name} is listed as {$status} and is not on sale. You can pre-register your interest.",
+                : ($evaluation
+                    ? 'The Windows evaluation build is available on GitHub. Paid access is not on sale.'
+                    : "Not yet. {$name} is listed as {$status} and is not on sale. You can pre-register your interest."),
         ];
 
         $plans = $this->planSentences($pricing);
@@ -71,7 +74,7 @@ final class ProductAnswers
 
         $answers[] = [
             'question' => "How do I get {$name}?",
-            'answer' => match ($this->access($product)) {
+            'answer' => $evaluation ? 'Choose Download for Windows and open Assets on GitHub. Download the setup EXE and SHA256SUMS.txt from the same release. Publisher verification is pending.' : match ($this->access($product)) {
                 self::ACCESS_TRIAL => 'Create a KMJ account and verify your email to start a 30-day free trial. A paid plan starts only after KMJ confirms your payment.',
                 self::ACCESS_REQUEST => 'Create a KMJ account and request access. Access is activated after KMJ confirms your payment.',
                 default => 'Create a KMJ account to pre-register. Pre-registration is free and does not give access until the product is released.',
