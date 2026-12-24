@@ -1,6 +1,8 @@
 name: Server Infrastructure CI
 
 on:
+  # Re-run the same read-only checks when a push did not schedule CI.
+  workflow_dispatch:
   # Runs on EVERY push: the one-click release gate (kmj-fast-release prepare/release)
   # requires this workflow on the exact main head, and a path-filtered push run is
   # ABSENT for any commit that does not touch infra/server. Pull requests stay
