@@ -204,7 +204,7 @@ export function OmniAvailability({ contact }: { contact: string }) {
                     Compare remote support options
                 </h2>
                 <p className="mt-2 text-sm text-white/70">
-                    Windows workflows · 23 December 2026 · Availability varies
+                    Windows workflows · 24 December 2026 · Availability varies
                     by plan and setup. Product links open vendor documentation.
                 </p>
                 <div className="mt-4 overflow-x-auto">
@@ -231,7 +231,7 @@ export function OmniAvailability({ contact }: { contact: string }) {
                                 ['KMJ OmniDesk', '', 'Planned'],
                                 [
                                     'AnyDesk',
-                                    'https://anydesk.com/en/solutions/remote-access',
+                                    'https://anydesk.com/en/solutions/it-support',
                                     'Documented',
                                 ],
                                 [
