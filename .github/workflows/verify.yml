@@ -1,6 +1,8 @@
 name: Verify Foundation
 
 on:
+  # Manual recovery runs the same checks against the selected commit.
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -140,7 +142,13 @@ jobs:
         env:
           KMJ_PROGRESS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           KMJ_PROGRESS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 scripts/verify_delivery_progress.py
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            KMJ_PROGRESS_BASE_SHA="$(git rev-parse --verify "$GITHUB_SHA^1")"
+            export KMJ_PROGRESS_BASE_SHA
+          fi
+          python3 scripts/verify_delivery_progress.py
       - name: Verify public surface inventory
         run: python3 scripts/verify_public_surface.py
       - name: Verify strict free-cloud router
