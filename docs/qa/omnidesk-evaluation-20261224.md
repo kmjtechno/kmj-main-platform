@@ -49,3 +49,41 @@ Review the per-cell links and date in omni-guide.tsx when changing a comparison.
 Run node --test scripts/check-product-page.test.mjs scripts/check-published-prices.test.mjs scripts/check-public-discovery.test.mjs from apps/platform. In a local Chromium fixture using the product page, catalog artwork and styles with sample Inertia props and header/footer placeholders, test 320, 390, 768 and 1440 px. Check for overflow, reduced motion, keyboard disclosure controls, three comparison filters, monthly and annual totals for three and four seats, no checkout, FAQ parity and JSON-LD. Also exercise missing pricing, an on-sale product and a separate product slug. Repeat against the integrated deployment.
 
 Before promotion verify owner review, exact commit checks, protected baseline, backup and rollback evidence and exact revision approval. After activation confirm the live revision, server HTML, download target, metadata and responsive layouts. Keep the previous release available for guarded rollback.
+
+
+## Premium customer-facing presentation follow-up
+
+Keep competitor references as internal editorial evidence only. The customer comparison uses plain text, without outbound vendor anchors, and prioritizes OmniDesk's source-reviewed capabilities. Do not convert missing evidence into a negative competitor claim or assert a fastest/best benchmark without test evidence. GitHub Latest remains the supported distribution link.
+
+The monthly/yearly selector is display-only and uses the approved minor-unit catalog. Unsupported yearly prices remain unpublished; disclose monthly fallback. Minimum Team seats and both calculated totals are shown; no checkout, no invented prices or entitlements, and no billing changes.
+
+Internal reference identifiers (original 24 December 2026 review):
+
+```ts
+const any = 'https://support.anydesk.com/docs/';
+const tv =
+    'https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/remote-control/';
+const rust = 'https://rustdesk.com/docs/en/';
+const sources = {
+    ad: 'https://anydesk.com/en/features',
+    settings: any + 'settings',
+    session: any + 'session-settings',
+    transfer: any + 'file-manager-and-file-transfer',
+    wake: any + 'wake-on-lan',
+    history: any + 'sessions',
+    desk: 'https://anydesk.com/en/pricing',
+    display: any + 'display',
+    host: 'https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/remote-control/provide-unattended-remote-support/',
+    terminal: tv + 'access-the-command-prompt-via-remote-terminal-connection/',
+    viewer: tv + 'remote-session-toolbar/',
+    lan: tv + 'use-teamviewer-remote-in-lan/',
+    wol: tv + 'wake-up-a-device-remotely/',
+    classic:
+        'https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-classic/licensing/purchase/licenses-overview/',
+    client: rust + 'client/',
+    options: rust + 'self-host/client-configuration/advanced-settings/',
+    roles: rust + 'self-host/rustdesk-server-pro/control-role/',
+    access: 'https://rustdesk.com/blog/rustdesk-unattended-access-setup/?lang=en',
+    self: 'https://rustdesk.com/pricing/',
+};
+```

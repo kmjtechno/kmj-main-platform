@@ -59,7 +59,15 @@ final class SalesEnquiryController
         $forms[$id] = time();
         $request->session()->put('sales_forms', array_slice($forms, -8, null, true));
 
-        return $this->form($catalog, $id, $request->only('product', 'intent', 'source'));
+        $input = $request->only('product', 'intent', 'source');
+        $plan = $request->query('plan');
+        if (($input['product'] ?? null) === 'kmj-omnidesk' && is_string($plan)
+            && in_array($plan, ['Solo', 'Professional', 'Team', 'Business', 'Enterprise'], true)) {
+            $input['intent'] = 'quote';
+            $input['details'] = "I am interested in the planned KMJ OmniDesk {$plan} option. Please contact me about availability and pricing.";
+        }
+
+        return $this->form($catalog, $id, $input);
     }
 
     /**

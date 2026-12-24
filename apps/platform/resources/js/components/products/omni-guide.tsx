@@ -7,7 +7,6 @@ import {
     Gauge,
     History,
     KeyRound,
-    Laptop,
     Link2,
     MessageSquare,
     Monitor,
@@ -21,40 +20,36 @@ import {
     Users,
     Video,
     Plus,
+    Check,
     type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import { priceLines, rupees, type ProductPrices } from '@/lib/price-labels';
+import { rupees, type ProductPrices } from '@/lib/price-labels';
 import './omni-guide.css';
 
-const any = 'https://support.anydesk.com/docs/';
-const tv =
-    'https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/remote-control/';
-const rust = 'https://rustdesk.com/docs/en/';
-const sources = {
-    ad: 'https://anydesk.com/en/features',
-    settings: any + 'settings',
-    session: any + 'session-settings',
-    transfer: any + 'file-manager-and-file-transfer',
-    wake: any + 'wake-on-lan',
-    history: any + 'sessions',
-    desk: 'https://anydesk.com/en/pricing',
-    display: any + 'display',
-    host: 'https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/remote-control/provide-unattended-remote-support/',
-    terminal: tv + 'access-the-command-prompt-via-remote-terminal-connection/',
-    viewer: tv + 'remote-session-toolbar/',
-    lan: tv + 'use-teamviewer-remote-in-lan/',
-    wol: tv + 'wake-up-a-device-remotely/',
-    classic:
-        'https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-classic/licensing/purchase/licenses-overview/',
-    client: rust + 'client/',
-    options: rust + 'self-host/client-configuration/advanced-settings/',
-    roles: rust + 'self-host/rustdesk-server-pro/control-role/',
-    access: 'https://rustdesk.com/blog/rustdesk-unattended-access-setup/?lang=en',
-    self: 'https://rustdesk.com/pricing/',
-};
-
-type Reference = [string, keyof typeof sources] | null;
+// Source identifiers refer to the dated internal comparison audit. No vendor
+// URLs are shipped to or rendered in the customer comparison.
+type Source =
+    | 'ad'
+    | 'settings'
+    | 'session'
+    | 'transfer'
+    | 'wake'
+    | 'history'
+    | 'desk'
+    | 'display'
+    | 'host'
+    | 'terminal'
+    | 'viewer'
+    | 'lan'
+    | 'wol'
+    | 'classic'
+    | 'client'
+    | 'options'
+    | 'roles'
+    | 'access'
+    | 'self';
+type Reference = [string, Source] | null;
 type Profile = 'Personal' | 'Professional' | 'Business' | 'Enterprise';
 type Topic = {
     icon: LucideIcon;
@@ -309,82 +304,56 @@ const topics: Topic[] = [
 ];
 
 function FeatureTour() {
-    const [active, setActive] = useState(0);
-    const item = topics[Math.max(active, 0)];
-    const Glyph = item.icon;
+    const [active, setActive] = useState(-1);
     return (
         <section id="tour" aria-labelledby="od-tour" className="od-section">
             <p className="od-kicker">Feature guide</p>
-            <h2 id="od-tour">Inside a support session</h2>
+            <h2 id="od-tour">Everything in your support workflow</h2>
             <p className="od-note">
-                Explore 19 areas in the Windows client source. The unsigned
-                1.0.1 evaluation still needs testing on two PCs. Controls may
-                depend on your license, hardware and permissions.
+                Explore 19 areas reviewed in the Windows client source. The
+                unsigned 1.0.1 evaluation still needs testing on two PCs.
+                Controls may depend on your license, hardware and permissions.
             </p>
-            <div className="od-explorer">
-                <div className="od-stage" aria-hidden="true">
-                    <div className="od-stage-head">
-                        <span>KMJ OmniDesk</span>
-                        <span>
-                            {String(Math.max(active, 0) + 1).padStart(2, '0')} /{' '}
-                            {topics.length}
-                        </span>
-                    </div>
-                    <div key={item.name} className="od-diagram">
-                        <Laptop />
-                        <span />
-                        <Glyph />
-                        <span />
-                        <Monitor />
-                    </div>
-                    <strong>{item.name}</strong>
-                    <p>{item.evidence}</p>
-                </div>
-                <div>
-                    {topics.map(
-                        (
-                            { icon: Icon, name, detail, check, profile },
-                            index,
-                        ) => (
-                            <div className="od-row" key={name}>
-                                <h3>
-                                    <button
-                                        type="button"
-                                        aria-expanded={active === index}
-                                        aria-controls={'od-detail-' + index}
-                                        onClick={() =>
-                                            setActive(
-                                                active === index ? -1 : index,
-                                            )
-                                        }
-                                    >
-                                        <Icon aria-hidden="true" size={20} />
-                                        {name}
-                                        <Plus aria-hidden="true" size={16} />
-                                    </button>
-                                </h3>
-                                <div
-                                    id={'od-detail-' + index}
-                                    hidden={active !== index}
-                                >
-                                    <p>{detail}</p>
-                                    <p>
-                                        <strong>What to test</strong> {check}
-                                    </p>
-                                    <small>
-                                        {profile
-                                            ? 'Default profile · ' +
-                                              profile +
-                                              (profile === 'Enterprise'
-                                                  ? ''
-                                                  : ' and above')
-                                            : 'Client control · Check local settings'}
-                                    </small>
-                                </div>
+            <div className="od-feature-grid">
+                {topics.map(
+                    ({ icon: Icon, name, detail, check, profile }, index) => (
+                        <article className="od-feature-card" key={name}>
+                            <div className="od-feature-icon">
+                                <Icon aria-hidden="true" size={26} />
                             </div>
-                        ),
-                    )}
-                </div>
+                            <h3>{name}</h3>
+                            <p>{detail}</p>
+                            <button
+                                className="od-feature-toggle"
+                                type="button"
+                                aria-expanded={active === index}
+                                aria-controls={'od-detail-' + index}
+                                onClick={() =>
+                                    setActive(active === index ? -1 : index)
+                                }
+                            >
+                                Evaluation guidance{' '}
+                                <Plus aria-hidden="true" size={16} />
+                            </button>
+                            <div
+                                className="od-feature-check"
+                                id={'od-detail-' + index}
+                                hidden={active !== index}
+                            >
+                                <p>{check}</p>
+                                <small>
+                                    {profile
+                                        ? 'Default profile · ' +
+                                          profile +
+                                          (profile === 'Enterprise'
+                                              ? ''
+                                              : ' and above')
+                                        : 'Client control · Check local settings'}
+                                </small>
+                            </div>
+                        </article>
+                    ),
+                )}
             </div>
         </section>
     );
@@ -397,53 +366,184 @@ const profiles: Profile[] = [
     'Enterprise',
 ];
 const audiences: Record<string, string> = {
-    Personal: 'For occasional help with your own devices.',
-    Solo: 'For one independent support technician.',
-    Professional:
-        'For individual specialists who need recording and multiple displays.',
-    Team: 'For support groups budgeting by seat.',
+    Personal: 'Occasional help on your own devices.',
+    Solo: 'Independent support technicians.',
+    Professional: 'Specialists handling advanced support workflows.',
+    Team: 'Support groups planning for multiple technicians.',
 };
 
-function Plans({ pricing }: { pricing: ProductPrices | null }) {
+const highlights: Record<string, string[]> = {
+    Personal: [
+        '2 devices',
+        '1 concurrent session',
+        '5 GB monthly relay traffic',
+        '30 fps profile ceiling',
+    ],
+    Solo: [
+        'Professional client profile',
+        'Multiple display controls',
+        'Local session recording',
+        'Opt-in unattended access',
+    ],
+    Professional: [
+        'Professional client profile',
+        'Remote computer audio',
+        'Multiple displays and recording',
+        'Opt-in unattended access',
+    ],
+    Team: [
+        'Business client profile',
+        'Minimum 3 seats',
+        'Session chat and trusted peers',
+        'Seat-based budget calculator',
+    ],
+};
+
+function enquiryForPlan(contact: string, plan: string): string {
+    return (
+        contact +
+        (contact.includes('?') ? '&' : '?') +
+        'intent=quote&plan=' +
+        encodeURIComponent(plan)
+    );
+}
+
+function Plans({
+    pricing,
+    contact,
+}: {
+    pricing: ProductPrices | null;
+    contact: string;
+}) {
     const [seats, setSeats] = useState(3);
+    const [annual, setAnnual] = useState(false);
     return (
         <section
             id="pricing"
             className="od-section"
             aria-labelledby="od-pricing"
         >
-            <p className="od-kicker">Plan guide · India</p>
-            <h2 id="od-pricing">Plan your support budget</h2>
-            <p className="od-note">
-                These are planned prices in INR. GST is extra on paid plans.
-                Checkout is closed. Downloading the evaluation starts no
-                subscription, trial countdown or automatic charge.
-            </p>
+            <div className="od-price-header">
+                <div>
+                    <p className="od-kicker">Plans & pricing · India</p>
+                    <h2 id="od-pricing">Choose a plan that fits your work</h2>
+                    <p className="od-note">
+                        Plan your budget with transparent INR pricing. Paid
+                        plans are planned, not on sale. GST is extra on paid
+                        amounts.
+                    </p>
+                </div>
+                <div
+                    className="od-billing-toggle"
+                    role="group"
+                    aria-label="Billing period"
+                >
+                    <button
+                        type="button"
+                        aria-pressed={!annual}
+                        onClick={() => setAnnual(false)}
+                    >
+                        Monthly
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={annual}
+                        onClick={() => setAnnual(true)}
+                    >
+                        Yearly
+                    </button>
+                </div>
+            </div>
             {pricing?.plans.length ? (
                 <div className="od-cards">
                     {pricing.plans.map((plan) => {
-                        const [monthly, ...rest] = priceLines(plan);
+                        const free = plan.monthly_minor === 0;
                         const min = plan.minimum_units ?? 1;
                         const count = Math.max(min, seats);
+                        const yearlyAvailable = plan.annual_minor !== undefined;
+                        const showYearly = annual && yearlyAvailable;
+                        const amount = showYearly
+                            ? plan.annual_minor
+                            : plan.monthly_minor;
+                        const period = showYearly ? 'year' : 'month';
+                        const saving =
+                            plan.monthly_minor &&
+                            plan.annual_minor !== undefined
+                                ? plan.monthly_minor * 12 - plan.annual_minor
+                                : 0;
                         return (
-                            <article key={plan.name}>
-                                <h3>{plan.name}</h3>
-                                <p>{audiences[plan.name]}</p>
-                                <strong>{monthly}</strong>
-                                {rest.map((line) => (
-                                    <span key={line}>{line}</span>
-                                ))}
-                                {plan.monthly_minor !== 0 &&
-                                    plan.annual_minor === undefined && (
-                                        <span>Annual price unpublished</span>
-                                    )}
-                                {plan.name === 'Personal' && (
-                                    <span>
-                                        Client defaults · 2 devices, 1
-                                        concurrent session, 5 GB of relay
-                                        traffic per month and a 30 fps ceiling.
+                            <article
+                                key={plan.name}
+                                className={
+                                    plan.name === 'Professional'
+                                        ? 'od-plan-featured'
+                                        : undefined
+                                }
+                            >
+                                <div className="od-plan-top">
+                                    <h3>{plan.name}</h3>
+                                    <span className="od-plan-status">
+                                        {free ? 'Free profile' : 'Planned'}
                                     </span>
-                                )}
+                                </div>
+                                <p className="od-plan-audience">
+                                    {audiences[plan.name]}
+                                </p>
+                                <div
+                                    className="od-price-display"
+                                    aria-live="polite"
+                                >
+                                    <strong>
+                                        {free
+                                            ? 'Free'
+                                            : amount === undefined
+                                              ? 'Unpublished'
+                                              : rupees(amount)}
+                                    </strong>
+                                    {!free && amount !== undefined && (
+                                        <span>
+                                            per {plan.unit} / {period} · + GST
+                                        </span>
+                                    )}
+                                    {!free && annual && !yearlyAvailable && (
+                                        <span>
+                                            Yearly price unpublished · monthly
+                                            shown
+                                        </span>
+                                    )}
+                                    {!free &&
+                                        !annual &&
+                                        plan.annual_minor !== undefined && (
+                                            <span>
+                                                or {rupees(plan.annual_minor)} /
+                                                year + GST
+                                            </span>
+                                        )}
+                                    {!free && showYearly && saving > 0 && (
+                                        <span className="od-saving">
+                                            Save {rupees(saving)} per{' '}
+                                            {plan.unit} vs 12 monthly payments
+                                        </span>
+                                    )}
+                                </div>
+                                <ul
+                                    className="od-plan-features"
+                                    aria-label={
+                                        plan.name + ' profile highlights'
+                                    }
+                                >
+                                    {(highlights[plan.name] ?? []).map(
+                                        (item) => (
+                                            <li key={item}>
+                                                <Check
+                                                    size={17}
+                                                    aria-hidden="true"
+                                                />
+                                                {item}
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
                                 {min > 1 && (
                                     <div className="od-seats">
                                         <label>
@@ -490,6 +590,22 @@ function Plans({ pricing }: { pricing: ProductPrices | null }) {
                                         </output>
                                     </div>
                                 )}
+                                <a
+                                    href={
+                                        free
+                                            ? '#windows'
+                                            : enquiryForPlan(contact, plan.name)
+                                    }
+                                    className="od-plan-cta"
+                                >
+                                    {free
+                                        ? 'Explore Windows evaluation'
+                                        : 'Request plan details'}
+                                    <ArrowUpRight
+                                        aria-hidden="true"
+                                        size={16}
+                                    />
+                                </a>
                             </article>
                         );
                     })}
@@ -499,34 +615,57 @@ function Plans({ pricing }: { pricing: ProductPrices | null }) {
                     Current price details are unavailable.
                 </p>
             )}
-            <div className="od-policy">
-                <div>
-                    <h3>How names match</h3>
-                    <p>
-                        Solo and Team are pricing labels. The app groups Solo
-                        with Professional and Team with Business. Separate Solo
-                        and Team benefits are unconfirmed. Business and
-                        Enterprise are license profiles without published
-                        prices.
-                    </p>
-                </div>
-                <div>
-                    <h3>Limits and support</h3>
-                    <p>
-                        Paid device, simultaneous session and relay limits
-                        depend on the issued license. A 60 fps profile ceiling
-                        is not a speed guarantee. Trial length, renewal,
-                        cancellation and support response times are unconfirmed.
-                    </p>
-                </div>
+            <div className="od-enterprise-grid">
+                <article>
+                    <div className="od-feature-icon">
+                        <Users aria-hidden="true" size={24} />
+                    </div>
+                    <div>
+                        <h3>Business</h3>
+                        <p>
+                            Business license profile · session chat and trusted
+                            peers. No published price.
+                        </p>
+                    </div>
+                    <a href={enquiryForPlan(contact, 'Business')}>
+                        Talk to sales{' '}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                    </a>
+                </article>
+                <article>
+                    <div className="od-feature-icon">
+                        <ShieldCheck aria-hidden="true" size={24} />
+                    </div>
+                    <div>
+                        <h3>Enterprise</h3>
+                        <p>
+                            Enterprise license profile · separately authorised
+                            remote commands. No published price.
+                        </p>
+                    </div>
+                    <a href={enquiryForPlan(contact, 'Enterprise')}>
+                        Talk to sales{' '}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                    </a>
+                </article>
             </div>
+            <p className="od-note od-disclosure">
+                Feature highlights describe client profile defaults, not
+                purchased entitlements. Solo and Professional use the
+                Professional profile label; Team uses the Business label.
+                Separate paid benefits are not yet confirmed. Paid access is not
+                available yet. Downloading the evaluation starts no
+                subscription, trial countdown or automatic charge.
+            </p>
             <details className="od-matrix">
-                <summary>Compare license profiles by feature</summary>
+                <summary>Compare license profiles and limits</summary>
                 <p>
-                    These defaults describe the app’s license rules. An issued
-                    license can change permissions. “Off” means off by default.
-                    General controls have no separate plan flag in this
-                    comparison.
+                    Actual signed licenses may change permissions and caps. Paid
+                    device, concurrent session and relay limits, trial length,
+                    renewal, cancellation and support response times are
+                    unconfirmed. Frame rate ceilings are not measured speed.
+                    “Off” means off by default. General controls have no
+                    separate plan flag.
                 </p>
                 <div
                     className="od-scroll"
@@ -573,21 +712,18 @@ function Plans({ pricing }: { pricing: ProductPrices | null }) {
     );
 }
 
-const vendors: [string, string, keyof typeof sources][] = [
+const vendors: [string, string][] = [
     [
         'AnyDesk',
         'Solo · 1 licensed user, 3 registered source devices and 100 managed devices.',
-        'desk',
     ],
     [
         'TeamViewer',
         'Classic Business · 1 user, 1 channel and 200 managed devices.',
-        'classic',
     ],
     [
         'RustDesk',
         'Individual self-hosted Pro · 1 login user and 20 managed devices. Server hosting is separate.',
-        'self',
     ],
 ];
 
@@ -600,24 +736,47 @@ function Comparison() {
             aria-labelledby="od-compare"
         >
             <p className="od-kicker">
-                Product comparison ·{' '}
+                Windows remote support ·{' '}
                 <time dateTime="2026-12-24">24 December 2026</time>
             </p>
-            <h2 id="od-compare">Compare remote support tools</h2>
+            <h2 id="od-compare">Why choose KMJ OmniDesk?</h2>
             <p className="od-note">
-                The examples below show plan limits. The table links to product
-                documentation across plans. Check the edition and operating
-                system before you choose. “Unverified” means we could not
-                confirm an equivalent in the sources reviewed.
+                Direct-first networking, practical support controls and a clear
+                planned budget. Compare the source-reviewed Windows workflows
+                side by side before choosing a tool.
             </p>
+            <div className="od-advantages">
+                <article>
+                    <Network aria-hidden="true" />
+                    <h3>Direct-first connectivity</h3>
+                    <p>
+                        LAN discovery with relay fallback when a direct route is
+                        unavailable.
+                    </p>
+                </article>
+                <article>
+                    <ShieldCheck aria-hidden="true" />
+                    <h3>Consent-led support</h3>
+                    <p>
+                        Host consent, separate command permission and access
+                        controls.
+                    </p>
+                </article>
+                <article>
+                    <RefreshCw aria-hidden="true" />
+                    <h3>Transparent updates</h3>
+                    <p>
+                        Public Windows evaluation releases with same-release
+                        checksum guidance.
+                    </p>
+                </article>
+            </div>
             <div className="od-vendors">
-                {vendors.map(([name, limit, source]) => (
-                    <a href={sources[source]} key={name}>
-                        <strong>
-                            {name} <ArrowUpRight aria-hidden="true" size={16} />
-                        </strong>
-                        {limit}
-                    </a>
+                {vendors.map(([name, limit]) => (
+                    <article key={name}>
+                        <strong>{name}</strong>
+                        <p>{limit}</p>
+                    </article>
                 ))}
             </div>
             <label className="od-filter">
@@ -642,7 +801,7 @@ function Comparison() {
             >
                 <table className={vendor === -1 ? 'od-all' : 'od-pair'}>
                     <caption>
-                        Windows features · OmniDesk source review and vendor
+                        Windows workflows · source review and vendor
                         documentation
                     </caption>
                     <thead>
@@ -669,13 +828,7 @@ function Comparison() {
                                         (vendor < 0 || vendor === i) && (
                                             <td key={vendors[i][0]}>
                                                 {ref ? (
-                                                    <a href={sources[ref[1]]}>
-                                                        {ref[0]}{' '}
-                                                        <ArrowUpRight
-                                                            aria-hidden="true"
-                                                            size={13}
-                                                        />
-                                                    </a>
+                                                    <span>{ref[0]}</span>
                                                 ) : (
                                                     'Unverified'
                                                 )}
@@ -687,6 +840,12 @@ function Comparison() {
                     </tbody>
                 </table>
             </div>
+            <p className="od-note od-disclosure">
+                OmniDesk entries are source-reviewed, not independently
+                benchmarked. Competitor capabilities vary by edition and
+                operating system. Unverified means an equivalent was not
+                confirmed, not that it is absent.
+            </p>
         </section>
     );
 }
@@ -709,7 +868,7 @@ export function OmniAvailability({
                 </a>
             </nav>
             <FeatureTour />
-            <Plans pricing={pricing} />
+            <Plans pricing={pricing} contact={contact} />
             <Comparison />
         </div>
     );

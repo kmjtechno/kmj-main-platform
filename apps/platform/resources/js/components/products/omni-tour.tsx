@@ -43,10 +43,10 @@ export function OmniHero() {
                         Download for Windows
                     </a>
                     <a
-                        href="#tour"
+                        href="#pricing"
                         className="inline-flex min-h-11 items-center gap-1 text-sm font-bold hover:underline"
                     >
-                        Explore features{' '}
+                        View plans & pricing{' '}
                         <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
                 </div>

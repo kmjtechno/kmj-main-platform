@@ -18,10 +18,11 @@ export type DeliveryMilestone = {
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
         id: 'omnidesk-windows-evaluation-tour-20261224',
-        title: 'OmniDesk Windows evaluation and feature comparison',
+        title: 'OmniDesk Windows evaluation, premium plans and enquiries',
         state: 'active',
-        detail: 'The Windows evaluation page links to GitHub Latest and covers 19 source-reviewed areas, planned prices, license defaults and three alternatives. Publication and production checks are pending.',
-        evidence: 'PR #1726 and scripts/check-product-page.test.mjs',
+        detail: 'PR #1726 published the Windows evaluation page and GitHub Latest download. PR #1727 adds premium plan cards, billing display, a Team budget calculator, 19 feature cards, text-only competitor comparisons and plan-specific sales enquiry context. Integrated CI, owner review and release checks are pending.',
+        evidence:
+            'PR #1726; PR #1727; scripts/check-product-page.test.mjs; SalesEnquiryTest',
     },
     {
         id: 'modelfabric-intelligence-wiring-20261223',
