@@ -1,0 +1,23 @@
+# KMJ TECHNO
+
+> Enterprise IT Software, Remote Support (KMJ OmniDesk), Autonomous AI Assistants (Kristi AI), and Cloud Business Platforms engineered in India.
+
+## Core Products & Platforms
+
+- [KMJ Main Platform](https://kmjtechno.com/): Unified software licensing, customer portal, partner billing, and enterprise operations suite.
+- [KMJ OmniDesk](https://kmjtechno.com/omnidesk): High-speed remote desktop, unattended access, and low-bandwidth file transfer built in Rust for Windows & cross-platform IT teams.
+- [Kristi AI](https://kristi.kmjtechno.com/): Private autonomous AI Chief of Staff with Tier A-D cryptographic HMAC governance, SEO/GEO growth automation, and zero-dependency SQLite FTS5 memory.
+- [KMJ CodeBridge](https://kmjtechno.com/): Multi-device AI engineering gateway with policy-gated execution, isolated worktree verification, and signed releases.
+- [KMJ Mail Engine](https://kmjtechno.com/): Self-hosted enterprise mail & attachment security pipeline.
+- [KMJ Calibration Studio & CineCore](https://kmjtechno.com/): Professional display calibration and media processing software suite.
+
+## Discovery & Machine-Readable Endpoints
+
+- Sitemap: https://kmjtechno.com/sitemap.xml
+- Robots Policy: https://kmjtechno.com/robots.txt
+- Kristi AI Agent Card (A2A v1.0): https://kristi.kmjtechno.com/.well-known/agent-card.json
+
+## Official Contact
+
+- Website: https://kmjtechno.com
+- AI Growth & Operations Desk: kristi@kmjtechno.com
