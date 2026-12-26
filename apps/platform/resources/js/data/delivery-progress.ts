@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'p0-tenant-pairing-and-products-route-20261226',
+        title: 'P0: tenant-scoped dashboard pending_pairings and unique operator/products POST route',
+        state: 'active',
+        detail: 'Scopes dashboard CodeBridge pending_pairings count to the active tenant approved pairings and removes the shadowed duplicate POST operator/products route from commerce-sales.php.',
+        evidence:
+            'apps/platform/routes/web.php and apps/platform/routes/commerce-sales.php verified via php -l and CI.',
+    },
+    {
         id: 'codebridge-p0-security-and-kslp-plan-fix-20261226',
         title: 'CodeBridge: tenant-scoped pairing count and KSLP change_plan route fix',
         state: 'active',
