@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-faster-cheaper-plans-sync-20261226',
+        title: 'CodeBridge: faster and cheaper hosted plan catalog sync (Solo Pro ₹149, HyperSpeed Team ₹399)',
+        state: 'active',
+        detail: 'Synchronizes HostedUsagePreview customer workspace plan comparison with the canonical kmj-codebridge manifest: Community Free (15K calls), Solo Pro (₹149/mo, 250K calls), HyperSpeed Team (₹399/user/mo, 1M calls), and Agency & Business.',
+        evidence:
+            'apps/platform/app/Services/CodeBridge/HostedUsagePreview.php aligned with kmj-codebridge PR #1751 (0afc777e).',
+    },
+    {
         id: 'codebridge-p0-security-and-kslp-plan-fix-20261226',
         title: 'CodeBridge: tenant-scoped pairing count and KSLP change_plan route fix',
         state: 'active',

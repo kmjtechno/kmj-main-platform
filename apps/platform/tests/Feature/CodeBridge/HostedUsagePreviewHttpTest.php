@@ -47,12 +47,12 @@ final class HostedUsagePreviewHttpTest extends TestCase
             ->where('codebridge_usage_preview.self_hosted_unmetered', true)
             ->where('codebridge_usage_preview.ai_provider_fees_included', false)
             ->has('codebridge_usage_preview.plans', 4)
-            ->where('codebridge_usage_preview.plans.0.monthly_calls', 10000)
+            ->where('codebridge_usage_preview.plans.0.monthly_calls', 15000)
             ->where('codebridge_usage_preview.plans.0.monthly_price_inr', 0)
-            ->where('codebridge_usage_preview.plans.1.monthly_calls', 100000)
-            ->where('codebridge_usage_preview.plans.1.monthly_price_inr', 299)
-            ->where('codebridge_usage_preview.plans.2.monthly_calls', 300000)
-            ->where('codebridge_usage_preview.plans.2.monthly_price_inr', 699)
+            ->where('codebridge_usage_preview.plans.1.monthly_calls', 250000)
+            ->where('codebridge_usage_preview.plans.1.monthly_price_inr', 149)
+            ->where('codebridge_usage_preview.plans.2.monthly_calls', 1000000)
+            ->where('codebridge_usage_preview.plans.2.monthly_price_inr', 399)
             ->where('codebridge_usage_preview.plans.2.per_user', true));
 
         $this->assertStringContainsString(
@@ -73,7 +73,7 @@ final class HostedUsagePreviewHttpTest extends TestCase
             'subject_key' => $foreignSubject,
             'period_start_utc' => '2026-11-01',
             'plan_code' => 'team',
-            'monthly_limit' => 300000,
+            'monthly_limit' => 1000000,
             'reserved_calls' => 7,
             'completed_calls' => 9876,
             'created_at' => now(),
