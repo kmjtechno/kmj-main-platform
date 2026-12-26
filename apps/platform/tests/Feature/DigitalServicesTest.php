@@ -60,6 +60,8 @@ final class DigitalServicesTest extends TestCase
             'support' => '/#contact',
         ] as $path => $target) {
             $this->get('/'.$path)->assertStatus(301)->assertRedirect($target);
+            $this->call('HEAD', '/'.$path)->assertStatus(301)->assertRedirect($target);
+            $this->post('/'.$path)->assertStatus(405);
         }
     }
 }

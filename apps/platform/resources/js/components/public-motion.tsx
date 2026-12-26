@@ -154,7 +154,10 @@ export default function PublicMotion() {
                     window.innerHeight * 0.94,
             )
             .forEach((element) => {
-                if (element.matches(REVEAL)) {
+                const keepContrast = element.matches(
+                    '.lock-heading, .lock-industries > a',
+                );
+                if (element.matches(REVEAL) && !keepContrast) {
                     element.setAttribute('data-reveal', '');
                 }
 

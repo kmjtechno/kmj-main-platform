@@ -273,9 +273,10 @@ Route::get('company', fn () => Inertia::render('company'))->name('company');
 Route::get('capabilities', fn () => Inertia::render('capabilities'))->name('capabilities');
 
 // Use literal fragments so requests arrive at the intended home section.
-Route::permanentRedirect('omnidesk', '/products/kmj-omnidesk');
-Route::permanentRedirect('resources', '/projects');
-Route::permanentRedirect('solutions', '/capabilities');
+// These legacy links accept only GET and HEAD. Never redirect writes.
+Route::get('omnidesk', fn () => redirect('/products/kmj-omnidesk', 301));
+Route::get('resources', fn () => redirect('/projects', 301));
+Route::get('solutions', fn () => redirect('/capabilities', 301));
 Route::get('industries', fn () => redirect('/#industries', 301));
 Route::get('support', fn () => redirect('/#contact', 301));
 

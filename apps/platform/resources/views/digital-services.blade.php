@@ -49,6 +49,15 @@
                 @endforeach
             </div>
         </section>
+        <section class="mb-10 rounded-xl border border-white/15 p-6">
+            <h2 class="text-2xl font-bold">What a finding looks like</h2>
+            <p class="mt-2 text-sm text-zinc-300">Illustrative audit excerpt using example.org</p>
+            <dl class="mt-5 grid gap-4 leading-7 md:grid-cols-3">
+                <div><dt class="font-bold text-[#ff8190]">Observation</dt><dd>The pricing page is missing from the supplied sitemap. The checker can reproduce this with the example below.</dd></div>
+                <div><dt class="font-bold text-[#ff8190]">Decision</dt><dd>Check that the page is public, returns HTTP 200, allows indexing and names itself as canonical. Keep private or duplicate pages out.</dd></div>
+                <div><dt class="font-bold text-[#ff8190]">Verification</dt><dd>For an eligible page, update the sitemap generator and add a relevant internal link. Check the published XML for one exact URL, then verify indexing separately.</dd></div>
+            </dl>
+        </section>
         <section id="checker" class="mb-12 rounded-2xl bg-zinc-100 p-5 text-zinc-950 md:p-9">
             <h2 class="text-3xl font-bold">Sitemap coverage checker</h2>
             <p class="mt-3 max-w-3xl">Paste public URLs only, one per line. Use a single XML URL set or a plain list. Your entries stay in this tab. The checker compares addresses without visiting them.</p>
