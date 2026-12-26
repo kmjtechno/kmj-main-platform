@@ -79,7 +79,7 @@ void test('deep links select a whitelisted section and never unknown state', () 
         codeBridgeSectionFromHash('#codebridge-device-control'),
         'devices',
     );
-    assert.equal(codeBridgeSectionFromHash('#codebridge-clients'), 'clients');
+    assert.equal(codeBridgeSectionFromHash('#codebridge-clients'), 'settings');
     assert.equal(codeBridgeSectionFromHash('#Billing'), 'billing');
     for (const section of CODEBRIDGE_SECTIONS) {
         assert.equal(codeBridgeSectionFromHash(`#${section}`), section);
