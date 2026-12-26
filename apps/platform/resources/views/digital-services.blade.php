@@ -3,6 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Search visibility and lead automation | KMJ TECHNO">
+    <meta property="og:description" content="Compare your sitemap free, then request a five-page review or a scoped implementation.">
+    <meta property="og:url" content="{{ rtrim(config('app.url'), '/') }}/digital-services">
+    <meta property="og:image" content="{{ rtrim(config('app.url'), '/') }}/assets/brand/kmj-logo-horizontal.webp">
     <title>Technical SEO, search visibility and lead automation | KMJ TECHNO</title>
     <meta name="description" content="Check your sitemap for free. Request a five-page search audit, technical SEO fixes or an enquiry workflow for your CRM. Delivered remotely by KMJ TECHNO.">
     <link rel="canonical" href="{{ rtrim(config('app.url'), '/') }}/digital-services">

@@ -41,7 +41,13 @@ const ENABLED = new Set(
 const on = (group) => ENABLED.has('all') || ENABLED.has(group);
 const INSPECT = ['layout', 'images', 'network', 'a11y'].some(on);
 
-const PUBLIC_PATHS = ['/', '/products', '/products/kmj-codebridge', '/login'];
+const PUBLIC_PATHS = [
+    '/',
+    '/products',
+    '/products/kmj-codebridge',
+    '/login',
+    '/digital-services',
+];
 
 const failures = [];
 const warnings = [];
@@ -291,6 +297,43 @@ async function keyboardReachable(page, path) {
     );
 }
 
+async function checkServiceRequest(page) {
+    const requests = [];
+    const record = (request) => requests.push(request.url());
+    page.on('request', record);
+    const home = 'https://example.org/';
+    const missing = home + 'plans';
+    await page.fill('#targets', home + '\n' + missing);
+    const entry = '<url><loc>' + home + '</loc></url>';
+    await page.fill('#sitemap', '<urlset>' + entry + entry + '</urlset>');
+    await page.click('#compare');
+    const summary = await page.textContent('#summary');
+    check(
+        summary.includes('1 of 2 listed') && summary.includes('1 duplicate'),
+        'Sitemap XML detects duplicates and coverage',
+    );
+    check(
+        (await page.textContent('#gaps')) === missing,
+        'Sitemap lists the exact missing URL',
+    );
+    await page.click('#clear-check');
+    check(
+        (await page.inputValue('#targets')) === '' &&
+            (await page.textContent('#gaps')) === '',
+        'Clear removes pasted URLs and results',
+    );
+    page.off('request', record);
+    check(requests.length === 0, 'Local comparison sends no requests');
+    await page.click('#checker a');
+    await page.waitForURL('**/contact-sales?*');
+    check(
+        (await page.inputValue('[name=intent]')) === 'search_review' &&
+            (await page.inputValue('[name=source]')) === 'checker' &&
+            !(await page.isChecked('#consent')),
+        'Enquiry preserves intent and source with consent unchecked',
+    );
+}
+
 async function runPublic(browser) {
     for (const viewport of VIEWPORTS) {
         const context = await browser.newContext({ viewport });
@@ -299,6 +342,7 @@ async function runPublic(browser) {
         if (INSPECT)
             for (const path of PUBLIC_PATHS)
                 await inspectPage(page, path, viewport);
+        if (INSPECT) await checkServiceRequest(page);
         await context.close();
     }
     if (on('keyboard')) {

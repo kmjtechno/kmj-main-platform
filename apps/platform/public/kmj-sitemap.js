@@ -26,15 +26,20 @@ function xmlList(value) {
         });
 }
 
+function plainList(value) {
+    return value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+}
+
 function parseList(value, allowXml) {
     if (value.length > 2000000) {
         throw new Error('Use at most two million characters per input.');
     }
 
-    const lines =
-        allowXml && value.trimStart().startsWith('<')
-            ? xmlList(value)
-            : value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const xml = allowXml && value.trimStart().startsWith('<');
+    const lines = xml ? xmlList(value) : plainList(value);
     if (!lines.length || lines.length > 2000) {
         throw new Error('Enter 1 to 2,000 URLs in each list.');
     }
@@ -92,7 +97,7 @@ function mount() {
             const result = coverage(targets.value, sitemap.value);
             const { total, missing, duplicates } = result;
             summary.textContent = [
-                (total - missing.length) + ' of ' + total + ' listed.',
+                `${total - missing.length} of ${total} listed.`,
                 duplicates + ' duplicate sitemap entries.',
                 missing.length ? 'Missing pages' : 'All priority pages listed.',
             ].join(' ');
