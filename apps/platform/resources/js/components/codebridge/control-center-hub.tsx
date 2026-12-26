@@ -10,20 +10,11 @@ import {
     CreditCard,
     KeyRound,
     MonitorSmartphone,
-    RefreshCw,
     Settings2,
     ShieldCheck,
-    Users,
 } from 'lucide-react';
 
-export type CodeBridgeSection =
-    | 'overview'
-    | 'devices'
-    | 'setup'
-    | 'usage'
-    | 'billing'
-    | 'clients'
-    | 'settings';
+export type CodeBridgeSection = 'overview' | 'devices' | 'billing' | 'settings';
 
 export type HostedUsagePreview = {
     status: 'proposal_only';
@@ -65,12 +56,9 @@ type Props = {
 
 const navigation = [
     { id: 'overview', label: 'Overview', icon: Activity },
-    { id: 'devices', label: 'Devices & projects', icon: MonitorSmartphone },
-    { id: 'setup', label: 'Setup & integrations', icon: Cable },
-    { id: 'usage', label: 'Usage & limits', icon: RefreshCw },
-    { id: 'billing', label: 'Plan & billing', icon: CreditCard },
-    { id: 'clients', label: 'Connected apps', icon: Users },
-    { id: 'settings', label: 'Security & settings', icon: Settings2 },
+    { id: 'devices', label: 'Devices & setup', icon: MonitorSmartphone },
+    { id: 'billing', label: 'Plan & usage', icon: CreditCard },
+    { id: 'settings', label: 'Security & apps', icon: Settings2 },
 ] as const;
 
 function validDate(value: string | null): string {
@@ -164,7 +152,7 @@ export default function CodeBridgeControlCenterHub({
                 </nav>
                 <button
                     type="button"
-                    onClick={() => onSectionChange('setup')}
+                    onClick={() => onSectionChange('devices')}
                     className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-3 text-xs font-black text-white hover:bg-red-500"
                 >
                     <MonitorSmartphone className="h-4 w-4" />
@@ -245,18 +233,18 @@ export default function CodeBridgeControlCenterHub({
                         {[
                             {
                                 id: 'devices' as const,
-                                label: 'Devices & projects',
+                                label: 'Devices & AI setup',
                                 icon: MonitorSmartphone,
                             },
                             {
-                                id: 'setup' as const,
-                                label: 'Connect AI or device',
-                                icon: Cable,
+                                id: 'billing' as const,
+                                label: 'Plan & usage limits',
+                                icon: CreditCard,
                             },
                             {
-                                id: 'usage' as const,
-                                label: 'Check plan limits',
-                                icon: Activity,
+                                id: 'settings' as const,
+                                label: 'Security & connected apps',
+                                icon: Settings2,
                             },
                         ].map(({ id, label, icon: Icon }) => (
                             <button
@@ -275,7 +263,7 @@ export default function CodeBridgeControlCenterHub({
 
                 <section
                     id="codebridge-usage"
-                    hidden={activeSection !== 'usage'}
+                    hidden={activeSection !== 'billing'}
                     aria-labelledby="codebridge-usage-heading"
                     className="bg-card scroll-mt-6 rounded-2xl border p-5 sm:p-6"
                 >
@@ -458,7 +446,7 @@ export default function CodeBridgeControlCenterHub({
                         </Link>
                         <button
                             type="button"
-                            onClick={() => onSectionChange('clients')}
+                            onClick={() => onSectionChange('settings')}
                             className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-xs font-bold"
                         >
                             <ShieldCheck className="h-4 w-4 text-red-500" />

@@ -56,8 +56,8 @@ Route::get('install', function () {
 #!/usr/bin/env bash
 set -euo pipefail
 
-CODEBRIDGE_RELEASE_REF='ff8a64273ce46e6ddcae1c62e054917be8572b4e'
-CODEBRIDGE_INSTALLER_URL='https://raw.githubusercontent.com/kmjtechno/kmj-codebridge/ff8a64273ce46e6ddcae1c62e054917be8572b4e/scripts/install-vps.sh'
+CODEBRIDGE_RELEASE_REF='0afc777ee28aaf5578da7c6db7c7c596ffc95d82'
+CODEBRIDGE_INSTALLER_URL='https://raw.githubusercontent.com/kmjtechno/kmj-codebridge/0afc777ee28aaf5578da7c6db7c7c596ffc95d82/scripts/install-vps.sh'
 
 tmp="$(mktemp)"
 cleanup() {
@@ -433,7 +433,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         $code = (string) $request->query('code', '');
         $pairing = $code !== '' ? $pairings->preview($code, $user->id, time()) : null;
 
-        return view('codebridge-pair', ['pairing' => $pairing, 'code' => $code]);
+        return Inertia::render('services/codebridge-pair', [
+            'pairing' => $pairing,
+            'code' => $code,
+            'status' => session('status'),
+            'pairingProblem' => session('codebridge_pairing_problem'),
+        ]);
     })->name('codebridge.pair');
 
     Route::post('codebridge/pair', function (Request $request, CodeBridgeDevicePairingService $pairings) {
