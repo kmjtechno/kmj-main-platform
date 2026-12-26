@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-p0-security-and-kslp-plan-fix-20261226',
+        title: 'CodeBridge: tenant-scoped pairing count and KSLP change_plan route fix',
+        state: 'active',
+        detail: 'Fixes unreachable KSLP admin change_plan match arm before default abort(422) and scopes CodeBridge entitlement pending_pairings count to the active tenant approved pairings.',
+        evidence:
+            'PR #1733: apps/platform/routes/kslp-admin.php and apps/platform/routes/web.php verified by Laravel feature tests and foundation checks.',
+    },
+    {
         id: 'global-digital-services-20261226',
         title: 'Remote digital services and public product discovery',
         state: 'active',
