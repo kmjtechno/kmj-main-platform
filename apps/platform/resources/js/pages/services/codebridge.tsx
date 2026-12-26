@@ -156,12 +156,25 @@ export default function CodeBridgeService({
             ? matchingClients
             : matchingClients.slice(0, 5);
 
+    const coreEndpoint = service.endpoint.includes('?')
+        ? `${service.endpoint}&profile=core`
+        : `${service.endpoint}?profile=core`;
+
     const copyEndpoint = async () => {
         try {
             await navigator.clipboard.writeText(service.endpoint);
             setCopyStatus('MCP endpoint copied.');
         } catch {
             setCopyStatus('Copy unavailable. Select the endpoint above.');
+        }
+    };
+
+    const copyCoreEndpoint = async () => {
+        try {
+            await navigator.clipboard.writeText(coreEndpoint);
+            setCopyStatus('Fast Core (?profile=core) MCP endpoint copied.');
+        } catch {
+            setCopyStatus('Copy unavailable. Select the ?profile=core endpoint above.');
         }
     };
 
@@ -317,6 +330,16 @@ export default function CodeBridgeService({
                                     />
                                     Set up ChatGPT Desktop
                                 </a>
+                                <a
+                                    href="/connect"
+                                    className="focus-visible:ring-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-500/10 focus-visible:ring-2 focus-visible:outline-none dark:text-red-400"
+                                >
+                                    <Link2
+                                        className="h-4 w-4 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    1-Click Connect Portal
+                                </a>
                                 <Link
                                     href="/codebridge/pair"
                                     className="focus-visible:ring-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:border-red-500/40 hover:text-red-500 focus-visible:ring-2 focus-visible:outline-none"
@@ -388,7 +411,7 @@ export default function CodeBridgeService({
                         </section>
                     )}
 
-                    {activeSection === 'setup' && (
+                    {activeSection === 'devices' && (
                         <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
                             <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-2xl border p-5 sm:p-6">
                                 <div className="flex items-center gap-2">
@@ -645,17 +668,17 @@ export default function CodeBridgeService({
                         />
                     )}
 
-                    {activeSection === 'setup' && (
+                    {activeSection === 'devices' && (
                         <section className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-2xl border p-5 sm:p-6">
                             <h2 className="font-black">
                                 Connect your AI workspace
                             </h2>
                             <p className="text-muted-foreground mt-1 text-xs leading-5">
                                 Connect the same authorized projects to ChatGPT,
-                                VS Code / GitHub Copilot, Claude, Cursor or
-                                another OAuth-capable MCP client. You do not
-                                need a GitHub account for CodeBridge
-                                authorization.
+                                Gemini, Claude, VS Code / GitHub Copilot, Cursor
+                                or another OAuth-capable MCP client. Use the
+                                Fast Core profile (?profile=core) for rapid tool
+                                discovery, or open /connect for 1-click setup.
                             </p>
                             <div className="mt-4 flex flex-wrap gap-3">
                                 <a
@@ -681,6 +704,21 @@ export default function CodeBridgeService({
                                 >
                                     Install ChatGPT Desktop
                                 </a>
+                                <a
+                                    href="/connect"
+                                    className="inline-flex h-10 items-center rounded-xl border border-red-500/40 px-4 text-xs font-bold text-red-600 hover:bg-red-500/5 dark:text-red-400"
+                                >
+                                    Open /connect Portal
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void copyCoreEndpoint();
+                                    }}
+                                    className="inline-flex h-10 items-center rounded-xl border px-4 text-xs font-bold"
+                                >
+                                    1-Click Copy (?profile=core)
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -700,6 +738,38 @@ export default function CodeBridgeService({
                                 </p>
                             )}
                             <div className="mt-5 grid gap-3 lg:grid-cols-2">
+                                <div className="rounded-xl border p-4">
+                                    <h3 className="text-xs font-black">
+                                        Gemini &amp; Fast Core Profile (?profile=core)
+                                    </h3>
+                                    <p className="text-muted-foreground mt-2 text-xs leading-5">
+                                        Add KMJ CodeBridge in Gemini, Gemini CLI,
+                                        ChatGPT or Cursor using the Fast Core
+                                        Streamable HTTP MCP URL for faster tool
+                                        loading, or open /connect for guided
+                                        1-click setup.
+                                    </p>
+                                    <code className="mt-3 block rounded-lg border px-3 py-2 text-xs break-all">
+                                        {coreEndpoint}
+                                    </code>
+                                    <div className="mt-3 flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                void copyCoreEndpoint();
+                                            }}
+                                            className="min-h-10 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white hover:bg-red-500"
+                                        >
+                                            Copy Gemini / Core URL
+                                        </button>
+                                        <a
+                                            href="/connect"
+                                            className="inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-xs font-bold"
+                                        >
+                                            Open /connect
+                                        </a>
+                                    </div>
+                                </div>
                                 <div className="rounded-xl border p-4">
                                     <h3 className="text-xs font-black">
                                         Claude Desktop / Claude web
@@ -766,7 +836,7 @@ export default function CodeBridgeService({
                         </section>
                     )}
 
-                    {activeSection === 'clients' && (
+                    {activeSection === 'settings' && (
                         <section
                             id="codebridge-clients"
                             className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-2xl border p-5 sm:p-6"

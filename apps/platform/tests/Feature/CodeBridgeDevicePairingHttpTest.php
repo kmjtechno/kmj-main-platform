@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 final class CodeBridgeDevicePairingHttpTest extends TestCase
@@ -69,8 +70,10 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         $this->actingAs($user)
             ->get('/codebridge/pair?code='.urlencode($created['user_code']))
             ->assertOk()
-            ->assertSee('VPS 1')
-            ->assertSee('project1');
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('services/codebridge-pair')
+                ->where('pairing.device_name', 'VPS 1')
+                ->where('pairing.project_id', 'project1'));
 
         $this->actingAs($user)
             ->post('/codebridge/pair', ['code' => $created['user_code'], 'tenant_id' => $tenant])
@@ -417,11 +420,10 @@ final class CodeBridgeDevicePairingHttpTest extends TestCase
         $this->actingAs($user)
             ->get($uri)
             ->assertOk()
-            ->assertSee('Existing VPS')
-            ->assertSee('This device is already registered.')
-            ->assertSee('CONNECT-ANY-DEVICE.cmd')
-            ->assertSee('/services/kmj-codebridge#codebridge-device-control', false)
-            ->assertDontSee('Approve CodeBridge device</button>', false);
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('services/codebridge-pair')
+                ->where('pairing.device_name', 'Existing VPS')
+                ->where('pairingProblem', 'CODEBRIDGE_DEVICE_ALREADY_ENROLLED'));
 
         // Repeated approval must never revoke, overwrite or replace the token hash.
         self::assertSame(1, DB::table('codebridge_device_credentials')->whereNull('revoked_at')->count());

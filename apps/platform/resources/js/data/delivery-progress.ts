@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-customer-dashboard-ux-20261226',
+        title: 'CodeBridge: 4-tab Customer Control Center, ?profile=core + /connect + Gemini 1-click Copy, Inertia device pairing',
+        state: 'active',
+        detail: 'Simplifies the customer CodeBridge Control Center from 7 to 4 tabs with legacy hash compatibility, adds ?profile=core fast-connect copy and /connect portal actions, updates /install to verified kmj-codebridge HEAD 0afc777e, and migrates /codebridge/pair from Blade to Inertia React.',
+        evidence:
+            'apps/platform/resources/js/components/codebridge/control-center-hub.tsx, pages/services/codebridge.tsx, pages/services/codebridge-pair.tsx, routes/web.php.',
+    },
+    {
         id: 'codebridge-faster-cheaper-plans-sync-20261226',
         title: 'CodeBridge: faster and cheaper hosted plan catalog sync (Solo Pro ₹149, HyperSpeed Team ₹399)',
         state: 'active',

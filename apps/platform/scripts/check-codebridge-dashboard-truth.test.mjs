@@ -183,10 +183,10 @@ void test('control center uses accessible section switching instead of one long 
     assert.match(hub, /\{children\}/);
     assert.match(ui, /activeSection=\{activeSection\}/);
     assert.match(ui, /onSectionChange=\{setActiveSection\}/);
-    for (const section of ['overview', 'devices', 'setup', 'clients']) {
+    for (const section of ['overview', 'devices', 'settings']) {
         assert.match(ui, new RegExp(`activeSection === '${section}'`));
     }
-    for (const section of ['overview', 'usage', 'billing', 'settings']) {
+    for (const section of ['overview', 'billing', 'settings']) {
         assert.match(
             hub,
             new RegExp(`hidden=\\{activeSection !== '${section}'\\}`),
