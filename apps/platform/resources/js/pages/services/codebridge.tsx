@@ -174,7 +174,9 @@ export default function CodeBridgeService({
             await navigator.clipboard.writeText(coreEndpoint);
             setCopyStatus('Fast Core (?profile=core) MCP endpoint copied.');
         } catch {
-            setCopyStatus('Copy unavailable. Select the ?profile=core endpoint above.');
+            setCopyStatus(
+                'Copy unavailable. Select the ?profile=core endpoint above.',
+            );
         }
     };
 
@@ -740,14 +742,15 @@ export default function CodeBridgeService({
                             <div className="mt-5 grid gap-3 lg:grid-cols-2">
                                 <div className="rounded-xl border p-4">
                                     <h3 className="text-xs font-black">
-                                        Gemini &amp; Fast Core Profile (?profile=core)
+                                        Gemini &amp; Fast Core Profile
+                                        (?profile=core)
                                     </h3>
                                     <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                        Add KMJ CodeBridge in Gemini, Gemini CLI,
-                                        ChatGPT or Cursor using the Fast Core
-                                        Streamable HTTP MCP URL for faster tool
-                                        loading, or open /connect for guided
-                                        1-click setup.
+                                        Add KMJ CodeBridge in Gemini, Gemini
+                                        CLI, ChatGPT or Cursor using the Fast
+                                        Core Streamable HTTP MCP URL for faster
+                                        tool loading, or open /connect for
+                                        guided 1-click setup.
                                     </p>
                                     <code className="mt-3 block rounded-lg border px-3 py-2 text-xs break-all">
                                         {coreEndpoint}

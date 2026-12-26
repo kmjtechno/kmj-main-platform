@@ -105,7 +105,8 @@ export default function CodeBridgePair({
                         </div>
                     )}
 
-                    {pairingProblem === 'CODEBRIDGE_DEVICE_ALREADY_ENROLLED' && (
+                    {pairingProblem ===
+                        'CODEBRIDGE_DEVICE_ALREADY_ENROLLED' && (
                         <div
                             role="status"
                             aria-label="Existing device recovery"
@@ -141,7 +142,10 @@ export default function CodeBridgePair({
                     )}
 
                     {!pairing ? (
-                        <form onSubmit={handleLookup} className="mt-6 space-y-4">
+                        <form
+                            onSubmit={handleLookup}
+                            className="mt-6 space-y-4"
+                        >
                             <div>
                                 <label
                                     htmlFor="code"

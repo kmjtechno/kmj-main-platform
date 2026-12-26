@@ -26,7 +26,8 @@ export function codeBridgeSectionFromHash(hash) {
     if (typeof hash !== 'string') return 'overview';
     const name = hash.replace(/^#/, '').trim().toLowerCase();
     if (Object.hasOwn(ANCHOR_SECTION, name)) return ANCHOR_SECTION[name];
-    if (Object.hasOwn(LEGACY_SECTION_ALIAS, name)) return LEGACY_SECTION_ALIAS[name];
+    if (Object.hasOwn(LEGACY_SECTION_ALIAS, name))
+        return LEGACY_SECTION_ALIAS[name];
     return CODEBRIDGE_SECTIONS.includes(name) ? name : 'overview';
 }
 

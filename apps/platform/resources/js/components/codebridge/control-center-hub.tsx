@@ -14,11 +14,7 @@ import {
     ShieldCheck,
 } from 'lucide-react';
 
-export type CodeBridgeSection =
-    | 'overview'
-    | 'devices'
-    | 'billing'
-    | 'settings';
+export type CodeBridgeSection = 'overview' | 'devices' | 'billing' | 'settings';
 
 export type HostedUsagePreview = {
     status: 'proposal_only';
