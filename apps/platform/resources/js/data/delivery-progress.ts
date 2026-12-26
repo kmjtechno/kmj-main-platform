@@ -33,6 +33,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR #1733: apps/platform/routes/kslp-admin.php and apps/platform/routes/web.php verified by Laravel feature tests and foundation checks.',
     },
     {
+        id: 'p0-tenant-pairing-and-products-route-20261226',
+        title: 'P0: tenant-scoped dashboard pending_pairings and unique operator/products POST route',
+        state: 'active',
+        detail: 'Scopes dashboard CodeBridge pending_pairings count to the active tenant approved pairings and removes the shadowed duplicate POST operator/products route from commerce-sales.php.',
+        evidence:
+            'apps/platform/routes/web.php and apps/platform/routes/commerce-sales.php verified via php -l and CI.',
+    },
+    {
         id: 'global-digital-services-20261226',
         title: 'Remote digital services and public product discovery',
         state: 'active',

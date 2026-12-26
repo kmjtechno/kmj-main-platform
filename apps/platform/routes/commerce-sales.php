@@ -3,7 +3,6 @@
 use App\Models\User;
 use App\Services\Commerce\CloudOSPaidOrderEvidence;
 use App\Services\Commerce\CommercialFulfillmentPolicy;
-use App\Services\Commerce\CommercialProductPublisher;
 use App\Services\Commerce\PublishedPlanSelection;
 use App\Services\Commerce\PublishedPriceList;
 use App\Services\PlatformOwnerAccess;
@@ -233,27 +232,6 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
     ->prefix('operator')
     ->name('operator.')
     ->group(function (): void {
-        Route::post('products', function (
-            Request $request,
-            PlatformOwnerAccess $access,
-            CommercialProductPublisher $products,
-        ) {
-            $user = $request->user();
-            abort_unless($user instanceof User, 401);
-            $access->require($user);
-
-            $validated = $request->validate([
-                'slug' => ['required', 'string', 'max:96', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
-                'name' => ['required', 'string', 'min:2', 'max:160'],
-            ]);
-
-            $products->publish($validated['slug'], $validated['name']);
-
-            return redirect()
-                ->route('operator.index')
-                ->with('success', 'Product and entitlement policy saved. New purchases still require the product purchase control and eligibility.');
-        })->name('products.store');
-
         Route::get('orders/{order}/quote', function (
             Request $request,
             string $order,

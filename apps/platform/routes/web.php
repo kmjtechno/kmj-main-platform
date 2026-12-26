@@ -542,7 +542,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                             ->where('expires_at_epoch', '>', time())
                             ->count(),
                         'pending_pairings' => DB::table('codebridge_device_pairings')
-                            ->where('status', 'pending')
+                            ->where('tenant_id', $organization['id'])
+                            ->where('status', 'approved')
                             ->where('expires_at', '>', now())
                             ->count(),
                         'endpoint' => (string) config('codebridge_oauth.resource'),
