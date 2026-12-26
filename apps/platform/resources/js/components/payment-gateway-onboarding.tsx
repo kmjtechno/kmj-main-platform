@@ -72,8 +72,13 @@ export default function PaymentGatewayOnboarding({
     provider: Provider;
     onProviderChange: (provider: Provider) => void;
 }) {
-    const probe = useForm<{ test_phone: string; sandbox_probe?: string }>({
+    const probe = useForm<{
+        test_phone: string;
+        currency: 'INR' | 'USD';
+        sandbox_probe?: string;
+    }>({
         test_phone: '',
+        currency: 'INR',
     });
     const testConnection = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -247,12 +252,30 @@ export default function PaymentGatewayOnboarding({
                     Test stored sandbox credentials
                 </p>
                 <p className="mt-2 max-w-3xl text-xs leading-6 text-slate-300">
-                    After saving test keys, this action creates a ₹1 TEST order
-                    on the provider sandbox only. It does not charge a card,
-                    capture money, confirm a subscription or grant a license. An
-                    accepted test order does not mean checkout and webhooks are
-                    production-ready.
+                    After saving test keys, create a one-unit order in the
+                    provider sandbox. This checks whether the provider accepts
+                    the test order. Checkout and webhook delivery need separate
+                    tests.
                 </p>
+                {provider === 'razorpay' && (
+                    <label className="mt-4 block max-w-sm space-y-2 text-xs font-semibold text-slate-200">
+                        <span>Test order currency</span>
+                        <select
+                            value={probe.data.currency}
+                            onChange={(event) => {
+                                const currency = event.target.value;
+                                probe.setData(
+                                    'currency',
+                                    currency === 'USD' ? 'USD' : 'INR',
+                                );
+                            }}
+                            className="w-full rounded-xl border border-white/20 bg-[#171c24] px-4 py-3 text-sm text-white"
+                        >
+                            <option value="INR">INR 1</option>
+                            <option value="USD">USD 1</option>
+                        </select>
+                    </label>
+                )}
                 {provider === 'cashfree' && (
                     <label className="mt-4 block max-w-sm space-y-2 text-xs font-semibold text-slate-200">
                         <span>Your authorized Cashfree sandbox test phone</span>

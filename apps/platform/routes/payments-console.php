@@ -97,14 +97,14 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             abort_unless(Schema::hasTable('payment_gateway_settings'), 503, 'Gateway settings storage is not ready.');
 
             $input = $request->validate([
+                'currency' => ['sometimes', 'string', $provider === 'razorpay' ? 'in:INR,USD' : 'in:INR'],
                 'test_phone' => $provider === 'cashfree'
                     ? ['required', 'regex:/^[6-9][0-9]{9}$/']
                     : ['nullable', 'regex:/^[6-9][0-9]{9}$/'],
             ]);
 
             try {
-                // This is a provider SANDBOX INR 1 order, with NO payment or license.
-                $probe->run($user, $provider, $input['test_phone'] ?? null);
+                $probe->run($user, $provider, $input['test_phone'] ?? null, $input['currency'] ?? 'INR');
             } catch (DomainException|InvalidArgumentException) {
                 return back()->withErrors([
                     'sandbox_probe' => 'Sandbox connection could not be verified. Check test keys and provider access.',
@@ -129,10 +129,12 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 'order_id' => ['required', 'string', 'max:106', 'regex:/^[A-Za-z0-9_-]+$/D'],
                 'payment_id' => ['required', 'string', 'max:104', 'regex:/^[A-Za-z0-9_-]+$/D'],
                 'amount_minor' => ['required', 'integer', 'min:100', 'max:100000000'],
+                'currency' => ['sometimes', 'string', $provider === 'razorpay' ? 'in:INR,USD' : 'in:INR'],
             ]);
 
+            $currency = $input['currency'] ?? 'INR';
             try {
-                $proof->verify($user, $provider, $input['order_id'], $input['payment_id'], (int) $input['amount_minor']);
+                $proof->verify($user, $provider, $input['order_id'], $input['payment_id'], (int) $input['amount_minor'], $currency);
             } catch (DomainException) {
                 return response()->json(['verified' => false, 'status' => 'sandbox_capture_unverified'], 422)
                     ->header('Cache-Control', 'no-store, private');
@@ -141,6 +143,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             return response()->json([
                 'verified' => true,
                 'status' => 'sandbox_capture_verified_read_only',
+                'currency' => $currency,
                 'settlement_verified' => false,
                 'commercial_order_confirmed' => false,
                 'live_charging_enabled' => false,

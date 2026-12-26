@@ -25,7 +25,8 @@ final class SandboxPaymentCaptureReader
         string $clientId,
         string $clientSecret,
     ): array {
-        if ($currency !== 'INR' || $amountMinor < 100 || $amountMinor > 100000000
+        if (($currency !== 'INR' && ($provider !== 'razorpay' || $currency !== 'USD'))
+            || $amountMinor < 100 || $amountMinor > 100000000
             || $clientId === '' || strlen($clientId) > 255
             || $clientSecret === '' || strlen($clientSecret) > 1024
             || preg_match('/[\x00-\x1F\x7F]/', $clientId.$clientSecret)) {

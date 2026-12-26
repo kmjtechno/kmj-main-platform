@@ -67,7 +67,7 @@ final class RazorpaySandboxOrderClientTest extends TestCase
         foreach ([
             ['kmj_receipt_001', 199900, 'INR', 'rzp_live_ABC123', 'test-secret-123'],
             ['kmj_receipt_001', 0, 'INR', 'rzp_test_ABC123', 'test-secret-123'],
-            ['kmj_receipt_001', 199900, 'USD', 'rzp_test_ABC123', 'test-secret-123'],
+            ['kmj_receipt_001', 199900, 'EUR', 'rzp_test_ABC123', 'test-secret-123'],
             ['../../wrong', 199900, 'INR', 'rzp_test_ABC123', 'test-secret-123'],
             ['kmj_receipt_001', 199900, 'INR', 'rzp_test_ABC123', ''],
             ['kmj_receipt_001', 199900, 'INR', 'rzp_test_ABC123', "secret\r\nInjected"],

@@ -64,7 +64,7 @@ final class PaymentGatewayReadiness
                 'webhook_events_received' => $eventsReceived,
                 'webhook_conflicts_recorded' => $inbox === null ? 0 : (clone $inbox)->where('processing_status', 'conflict')->count(),
                 'webhook_last_received_at' => $this->iso($lastReceived),
-                // Last time the owner-only INR 1 sandbox order was accepted by the provider. This proves
+                // Last time the owner-only sandbox test order was accepted by the provider. This proves
                 // the test keys work; it is not a payment, a webhook match or a license.
                 'sandbox_order_probe_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings) : null,
                 'sandbox_capture_proof_at' => $keysPresent ? $this->lastSandboxProbe($provider, $gatewaySettings, 'payment_gateway.sandbox_capture_proof', 'capture_verified_read_only') : null,

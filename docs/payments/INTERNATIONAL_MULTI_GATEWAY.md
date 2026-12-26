@@ -31,6 +31,12 @@ Razorpay and Cashfree should be available as **independent, explicitly approved 
 
 API reference: https://razorpay.com/docs/server-integration/python/test-app/ and https://razorpay.com/docs/api/orders/fetch-with-id/
 
+## Razorpay USD sandbox verification
+
+In the owner Payments console select Razorpay and USD 1 for Test Connection. The request uses the stored Razorpay test keys and checks the returned order ID, currency, amount and unpaid state. Use a Razorpay Test Mode checkout for the capture and refund exercise. Submit the test order and payment IDs, expected minor-unit amount and `currency: USD` to the owner-only `verify-capture` action before refunding. Verify the processed test refund against the same payment and minor-unit amount in Razorpay Test Mode. Keep evidence private and record the order, capture and refund as distinct results.
+
+The existing INR test-order and capture paths also accept requests that omit currency. A USD test order or read-only capture receipt does not certify a refund, bank settlement or live checkout.
+
 ## Required before launch
 
 - Complete Cashfree and Razorpay **sandbox** create-order/checkout, client return, raw-body signed webhook, server-side GET payment verification, capture/reconciliation and duplicate/retry tests with actual merchant test keys.

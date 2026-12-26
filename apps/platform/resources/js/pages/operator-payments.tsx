@@ -461,8 +461,8 @@ export default function OperatorPayments({
                         signed and auditable owner action.
                     </p>
                     <p className="text-muted-foreground mt-3 text-sm">
-                        Only owner-initiated sandbox INR 1 order probes are
-                        available. No customer money is captured, API secrets
+                        Owner-initiated test orders use INR 1, or USD 1 with
+                        Razorpay. No customer money is captured, API secrets
                         stay hidden, and unverified webhooks cannot activate
                         licenses.
                     </p>
