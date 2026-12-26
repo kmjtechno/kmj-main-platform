@@ -60,10 +60,10 @@ void test('payment security state and live charging guard stay real', () => {
     assert.match(page, /sandbox_credentials_present/);
 });
 
-void test('sandbox probe and credential lifecycle files remain pinned (onboarding hash re-pinned only to link the webhook secret generator; settings hash only for the browser-autofill guard)', () => {
+void test('sandbox probe and credential lifecycle files remain pinned after the Razorpay USD selector', () => {
     assert.equal(
         gitBlobHash(onboarding),
-        'd1eeb6c944b244377eedaba12e7fe43c5f16e812',
+        '3835c99271717da2190877b44d0672a87e4f4b0e',
     );
     assert.equal(
         gitBlobHash(settings),
