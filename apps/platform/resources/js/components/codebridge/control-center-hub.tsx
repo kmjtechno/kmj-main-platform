@@ -446,7 +446,7 @@ export default function CodeBridgeControlCenterHub({
                         </Link>
                         <button
                             type="button"
-                            onClick={() => onSectionChange('clients')}
+                            onClick={() => onSectionChange('settings')}
                             className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-xs font-bold"
                         >
                             <ShieldCheck className="h-4 w-4 text-red-500" />
