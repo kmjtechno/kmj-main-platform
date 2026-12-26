@@ -23,7 +23,7 @@ final class PaymentGatewaySandboxCaptureProof
         private readonly PlatformOwnerAccess $access,
     ) {}
 
-    public function verify(User $actor, string $provider, string $orderId, string $paymentId, int $amountMinor): void
+    public function verify(User $actor, string $provider, string $orderId, string $paymentId, int $amountMinor, string $currency = 'INR'): void
     {
         if (! $this->access->allows($actor)) {
             throw new DomainException('SANDBOX_CAPTURE_NOT_AUTHORIZED');
@@ -31,13 +31,13 @@ final class PaymentGatewaySandboxCaptureProof
 
         try {
             $credentials = $this->settings->sandboxCredentialSnapshot($provider);
-            $this->reader->verify($provider, $orderId, $paymentId, $amountMinor, 'INR', $credentials['client_id'], $credentials['client_secret']);
+            $this->reader->verify($provider, $orderId, $paymentId, $amountMinor, $currency, $credentials['client_id'], $credentials['client_secret']);
         } catch (Throwable) {
             // Do not propagate provider exceptions containing request headers.
             throw new DomainException('SANDBOX_CAPTURE_NOT_VERIFIED');
         }
 
-        DB::transaction(function () use ($actor, $provider, $orderId, $paymentId, $amountMinor, $credentials): void {
+        DB::transaction(function () use ($actor, $provider, $orderId, $paymentId, $amountMinor, $currency, $credentials): void {
             DB::table('payment_gateway_settings')->where('provider', $provider)->lockForUpdate()->first();
             try {
                 $revision = $this->settings->sandboxCredentialSnapshot($provider)['revision'];
@@ -57,7 +57,7 @@ final class PaymentGatewaySandboxCaptureProof
                     'credential_revision' => $revision,
                     'order_sha256' => hash('sha256', $provider.'|'.$orderId),
                     'payment_sha256' => hash('sha256', $provider.'|'.$paymentId),
-                    'currency' => 'INR',
+                    'currency' => $currency,
                     'amount_minor' => $amountMinor,
                     'settlement_verified' => false,
                     'commercial_order_confirmed' => false,

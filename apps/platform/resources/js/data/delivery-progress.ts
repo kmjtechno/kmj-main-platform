@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'global-digital-services-20261226',
+        title: 'Remote digital services and public product discovery',
+        state: 'active',
+        detail: 'PR #1731 connects four digital services and a private sitemap comparison to the sales desk. It also updates discovery routes and product metadata. Review, recovery verification and rollout remain open.',
+        evidence:
+            'DigitalServicesTest, SalesEnquiryTest and check-public-discovery.test.mjs',
+    },
+    {
         id: 'omnidesk-windows-evaluation-tour-20261224',
         title: 'OmniDesk Windows evaluation, premium plans and enquiries',
         state: 'active',

@@ -27,7 +27,7 @@ final class RazorpaySandboxOrderClient
     ): array {
         if (! preg_match('/\A[A-Za-z0-9_-]{1,40}\z/D', $serverReceipt)
             || $amountMinor < 100 || $amountMinor > 100000000
-            || $currency !== 'INR'
+            || ! in_array($currency, ['INR', 'USD'], true)
             || ! preg_match('/\Arzp_test_[A-Za-z0-9]+\z/D', $testKeyId)
             || strlen($testKeySecret) < 8 || strlen($testKeySecret) > 256
             || str_contains($testKeySecret, "\r") || str_contains($testKeySecret, "\n")) {
@@ -38,6 +38,7 @@ final class RazorpaySandboxOrderClient
             ->acceptJson()
             ->timeout(10)
             ->connectTimeout(5)
+            ->withoutRedirecting()
             ->post(self::ENDPOINT, [
                 'amount' => $amountMinor,
                 'currency' => $currency,

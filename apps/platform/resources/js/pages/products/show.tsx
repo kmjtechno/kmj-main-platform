@@ -188,9 +188,6 @@ export default function ProductShow({
               : null;
     const onSale = product.purchase_enabled;
     const omniPreview = product.slug === 'kmj-omnidesk' && !onSale;
-    const softwareType = onSale
-        ? ['SoftwareApplication', 'Product']
-        : 'SoftwareApplication';
     const origin = usePage().props.publicSite.base_url.replace(/\/$/, '');
     const enquiryUrl =
         '/contact-sales?source=product&product=' +
@@ -289,7 +286,7 @@ export default function ProductShow({
                         '@type':
                             product.content?.offering_type === 'service'
                                 ? 'Service'
-                                : softwareType,
+                                : 'SoftwareApplication',
                         '@id': offeringUrl + '#offering',
                         provider: {
                             '@type': 'Organization',

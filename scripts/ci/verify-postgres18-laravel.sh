@@ -75,9 +75,12 @@ docker run -d --name "$container_name" --network none \
   "$image" -c listen_addresses='' -c unix_socket_directories=/var/run/postgresql \
   -c unix_socket_permissions=0777 >/dev/null
 
+# The image exposes its temporary initialization socket before it replaces PID 1
+# with the final PostgreSQL server. Wait for that final server before probing.
 ready=0
 for _ in $(seq 1 90); do
   if [[ -S "$socket/.s.PGSQL.5432" ]] &&
+    docker exec -u postgres "$container_name" grep -qx postgres /proc/1/comm &&
     docker exec -u postgres "$container_name" psql -h /var/run/postgresql -X -qAt \
       -v ON_ERROR_STOP=1 -U kmj_qa -d kmj_release_qa -c 'SELECT 1' \
       >/dev/null 2>&1; then

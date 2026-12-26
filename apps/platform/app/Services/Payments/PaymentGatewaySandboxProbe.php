@@ -22,14 +22,18 @@ final class PaymentGatewaySandboxProbe
         private readonly CashfreeSandboxOrderClient $cashfree,
     ) {}
 
-    public function run(User $actor, string $provider, ?string $testPhone = null): void
+    public function run(User $actor, string $provider, ?string $testPhone = null, string $currency = 'INR'): void
     {
         if (! in_array($provider, ['razorpay', 'cashfree'], true)) {
             throw new DomainException('SANDBOX_PROBE_UNSUPPORTED_PROVIDER');
         }
 
+        if ($provider === 'cashfree' && $currency !== 'INR') {
+            throw new DomainException('SANDBOX_PROBE_UNSUPPORTED_CURRENCY');
+        }
+
         // Credential decryption is performed only after route owner/passkey checks.
-        // These requests create ONLY a sandbox provider order for INR 1.
+        // These requests create only a sandbox provider order for INR 1 or USD 1.
         // No payment session is returned to the browser and no customer is charged.
         try {
             $credentials = $this->settings->sandboxCredentialSnapshot($provider);
@@ -38,7 +42,7 @@ final class PaymentGatewaySandboxProbe
                 $this->razorpay->create(
                     $id,
                     100,
-                    'INR',
+                    $currency,
                     $credentials['client_id'],
                     $credentials['client_secret'],
                 );
@@ -68,6 +72,7 @@ final class PaymentGatewaySandboxProbe
             'outcome' => 'sandbox_order_created_only',
             'metadata' => [
                 'provider' => $provider,
+                'currency' => $currency,
                 'credential_revision' => $credentials['revision'],
                 'charged' => false,
                 'entitlement_issued' => false,

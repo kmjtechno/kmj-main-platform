@@ -17,11 +17,20 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class OwnerPaymentGatewaySettingsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public static function sandboxCurrencies(): array
+    {
+        return [
+            'legacy INR default' => [[], 'INR'],
+            'explicit USD' => [['currency' => 'USD'], 'USD'],
+        ];
+    }
 
     protected function setUp(): void
     {
@@ -102,11 +111,12 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         self::assertStringNotContainsString($secret, json_encode($audit->metadata, JSON_THROW_ON_ERROR));
     }
 
-    public function test_capture_receipt_is_owner_only_current_vault_bound_and_never_settles(): void
+    #[DataProvider('sandboxCurrencies')]
+    public function test_capture_receipt_is_owner_only_current_vault_bound_and_never_settles(array $currencyInput, string $currency): void
     {
         $owner = $this->owner();
         $url = '/operator/payments/gateways/razorpay/verify-capture';
-        $input = ['order_id' => 'order_TEST1', 'payment_id' => 'pay_TEST1', 'amount_minor' => 11800];
+        $input = ['order_id' => 'order_TEST1', 'payment_id' => 'pay_TEST1', 'amount_minor' => 11800, ...$currencyInput];
         Http::preventStrayRequests();
         Http::fake([
             'https://api.razorpay.com/v1/payments/pay_TEST1' => Http::response([
@@ -115,7 +125,7 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
                 'order_id' => 'order_TEST1',
                 'status' => 'captured',
                 'captured' => true,
-                'currency' => 'INR',
+                'currency' => $currency,
                 'amount' => 11800,
                 'amount_refunded' => 0,
             ]),
@@ -136,11 +146,13 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         $this->assertDatabaseMissing('operator_action_audits', ['action' => 'payment_gateway.sandbox_capture_proof']);
         $this->postJson($url, $input)->assertOk()
             ->assertJsonPath('verified', true)
+            ->assertJsonPath('currency', $currency)
             ->assertJsonPath('settlement_verified', false)
             ->assertJsonPath('commercial_order_confirmed', false)
             ->assertJsonPath('live_charging_enabled', false);
         $audit = OperatorActionAudit::query()->where('action', 'payment_gateway.sandbox_capture_proof')->firstOrFail();
         self::assertSame(hash('sha256', 'razorpay|pay_TEST1'), $audit->metadata['payment_sha256']);
+        self::assertSame($currency, $audit->metadata['currency']);
         self::assertFalse($audit->metadata['settlement_verified']);
         self::assertStringNotContainsString('test-capture-secret', json_encode($audit->metadata, JSON_THROW_ON_ERROR));
         $readiness = app(PaymentGatewayReadiness::class)->snapshot()['providers'][0];
@@ -641,7 +653,8 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_owner_razorpay_test_connection_creates_only_a_nonpayable_sandbox_probe(): void
+    #[DataProvider('sandboxCurrencies')]
+    public function test_owner_razorpay_test_connection_creates_only_a_nonpayable_sandbox_probe(array $currencyInput, string $currency): void
     {
         $owner = $this->owner();
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
@@ -652,11 +665,11 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
             ])->assertRedirect('/operator/payments');
 
         Http::preventStrayRequests();
-        Http::fake(['api.razorpay.com/v1/orders' => function (ProviderRequest $request) {
+        Http::fake(['api.razorpay.com/v1/orders' => function (ProviderRequest $request) use ($currency) {
             return Http::response([
                 'id' => 'order_TEST123',
                 'receipt' => $request['receipt'],
-                'currency' => 'INR',
+                'currency' => $currency,
                 'amount' => 100,
                 'status' => 'created',
                 'amount_paid' => 0,
@@ -665,18 +678,18 @@ final class OwnerPaymentGatewaySettingsTest extends TestCase
         }]);
 
         $this->actingAs($owner)->withSession(['auth.password_confirmed_at' => time()])
-            ->post('/operator/payments/gateways/razorpay/test-connection')
+            ->post('/operator/payments/gateways/razorpay/test-connection', $currencyInput)
             ->assertRedirect('/operator/payments');
 
         Http::assertSent(fn (ProviderRequest $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://api.razorpay.com/v1/orders'
             && $request['amount'] === 100
-            && $request['currency'] === 'INR'
+            && $request['currency'] === $currency
             && $request['partial_payment'] === false
             && str_starts_with((string) $request['receipt'], 'kmjcb_probe_'));
-        self::assertSame('sandbox_order_created_only', OperatorActionAudit::query()
-            ->where('action', 'payment_gateway.sandbox_order_probe')
-            ->firstOrFail()->outcome);
+        $audit = OperatorActionAudit::query()->where('action', 'payment_gateway.sandbox_order_probe')->firstOrFail();
+        self::assertSame('sandbox_order_created_only', $audit->outcome);
+        self::assertSame($currency, $audit->metadata['currency']);
         self::assertFalse((bool) app(PaymentGatewayReadiness::class)->snapshot()['live_charging_enabled']);
         $providers = collect(app(PaymentGatewayReadiness::class)->snapshot()['providers'])->keyBy('id');
         self::assertNotNull($providers['razorpay']['sandbox_order_probe_at']);

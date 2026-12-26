@@ -107,6 +107,7 @@ final class PublicSitemapTest extends TestCase
             $xml,
         );
         $this->assertStringContainsString('<loc>https://kmjtechno.example/projects</loc>', $xml);
-        $this->assertSame(30, substr_count($xml, '<url>'));
+        $this->assertStringContainsString('<loc>https://kmjtechno.example/digital-services</loc>', $xml);
+        $this->assertSame(31, substr_count($xml, '<url>'));
     }
 }

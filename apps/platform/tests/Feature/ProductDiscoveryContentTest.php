@@ -126,7 +126,8 @@ final class ProductDiscoveryContentTest extends TestCase
     public function test_discovery_schema_follows_the_catalog_without_promising_a_sale(): void
     {
         $this->get('/products/kmj-cloudos')->assertOk()
-            ->assertSee('"@type":["SoftwareApplication","Product"]', false)
+            ->assertSee('"@type":"SoftwareApplication"', false)
+            ->assertDontSee('"@type":["SoftwareApplication","Product"]', false)
             ->assertSee('"@id":"https://kmjtechno.example/#organization"', false)
             ->assertDontSee('"@type":"Offer"', false);
 

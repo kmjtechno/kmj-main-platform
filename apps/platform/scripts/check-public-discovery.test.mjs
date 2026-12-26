@@ -3,7 +3,7 @@
 // It is NOT a substitute for production Search Console or a live crawler.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 function source(relative) {
     return readFileSync(new URL('../' + relative, import.meta.url), 'utf8');
@@ -78,4 +78,53 @@ void test('AI discovery retains truthful lifecycle information', () => {
     assert.match(llms, /\$products->all\(\)/);
     assert.match(llms, /prefer the canonical product page and lifecycle label/);
     assert.doesNotMatch(llms, /#1 globally|guaranteed AI ranking/i);
+});
+
+void test('public files cannot shadow catalog discovery routes', () => {
+    for (const path of ['llms.txt', 'sitemap.xml']) {
+        assert.equal(
+            existsSync(new URL('../public/' + path, import.meta.url)),
+            false,
+            path + ' must reach the application',
+        );
+    }
+});
+
+void test('sitemap comparison is local, bounded and exact', async () => {
+    const { coverage } = await import('../public/kmj-sitemap.js');
+    const url = 'https://example.org/plan';
+    const next = url + '/';
+    assert.deepEqual(coverage([url, next, url].join('\n'), url + '\n' + url), {
+        total: 2,
+        missing: [next],
+        duplicates: 1,
+    });
+    assert.deepEqual(coverage(url + '#details', url).missing, []);
+    assert.deepEqual(coverage(url, url + '?page=2').missing, [url]);
+    assert.throws(() => coverage('', url));
+    assert.throws(() => coverage('https://user:pass@example.org/', url));
+    assert.throws(() => coverage('javascript:alert(1)', url));
+    assert.throws(() => coverage(url, '<!DOCTYPE bad>'));
+    assert.throws(() => coverage(url, Array(2001).fill(url).join('\n')));
+    assert.doesNotMatch(
+        source('public/kmj-sitemap.js'),
+        /fetch\(|XMLHttpRequest|innerHTML|sendBeacon|localStorage/,
+    );
+});
+
+void test('sitemap comparison works without URL.canParse', ({ mock }) => {
+    if (typeof URL.canParse === 'function') {
+        mock.method(URL, 'canParse', () => {
+            throw new Error('URL.canParse is unavailable');
+        });
+    }
+
+    const url = 'https://example.org/pricing';
+    return import('../public/kmj-sitemap.js').then(({ coverage }) => {
+        assert.deepEqual(coverage(url, url).missing, []);
+        assert.throws(
+            () => coverage('https://[invalid]/', url),
+            /Use a full HTTP or HTTPS URL/,
+        );
+    });
 });

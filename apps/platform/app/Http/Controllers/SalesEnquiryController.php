@@ -28,6 +28,29 @@ final class SalesEnquiryController
         'support' => 'Installation or support planning',
     ];
 
+    private const SERVICES = [
+        'search_review' => [
+            'label' => 'Search visibility audit',
+            'scope' => 'Review five agreed public pages for discovery, canonical URLs, structured data and links. Receive reproducible checks and a prioritized fix list.',
+            'reply' => 'Which five public pages should customers find, and which search questions matter to you? Please send public URLs only.',
+        ],
+        'search_fixes' => [
+            'label' => 'Technical SEO implementation',
+            'scope' => 'Resolve up to three agreed issues on one site. Review the changes, before and after checks and rollback instructions.',
+            'reply' => 'Which findings should we address, what framework runs your site and who approves changes? Please leave out credentials.',
+        ],
+        'lead_workflow' => [
+            'label' => 'Lead automation',
+            'scope' => 'Connect one enquiry form to one CRM. Test duplicate handling, routing, a draft response and failure recovery with sample records.',
+            'reply' => 'Which form and CRM do you use, who reviews each lead and what should happen on a duplicate? Use synthetic examples only.',
+        ],
+        'search_monitor' => [
+            'label' => 'Monthly monitoring',
+            'scope' => 'Track five public pages and review changes in a monthly report. Agree on the review period and renewal terms in advance.',
+            'reply' => 'Which five public pages and changes matter most? Please confirm your preferred review cadence and reporting contact.',
+        ],
+    ];
+
     private const TIMELINES = [
         'month' => 'Within 30 days',
         'quarter' => 'Within 90 days',
@@ -36,6 +59,8 @@ final class SalesEnquiryController
 
     private const SOURCES = [
         'direct' => 'Direct or other',
+        'services' => 'Digital services page',
+        'checker' => 'Sitemap checker',
         'products' => 'Products page',
         'product' => 'Product details',
         'referral' => 'Partner referral',
@@ -51,6 +76,22 @@ final class SalesEnquiryController
         'proposal' => 'Proposal prepared',
         'closed' => 'Closed',
     ];
+
+    /** @return array<string, string> */
+    private static function intents(): array
+    {
+        return self::INTENTS + array_map(fn (array $service): string => $service['label'], self::SERVICES);
+    }
+
+    public function services(Request $request): Response
+    {
+        $channel = $request->query('source');
+
+        return response()->view('digital-services', [
+            'services' => self::SERVICES,
+            'source' => is_string($channel) && isset(self::SOURCES[$channel]) ? $channel : 'services',
+        ])->header('Cache-Control', 'private, no-store');
+    }
 
     public function create(Request $request, PublicProductCatalog $catalog): Response
     {
@@ -79,7 +120,7 @@ final class SalesEnquiryController
         return response()->view('sales-enquiry', [
             'id' => $id,
             'products' => $catalog->all(),
-            'intents' => self::INTENTS,
+            'intents' => self::intents(),
             'timelines' => self::TIMELINES,
             'sources' => self::SOURCES,
             'input' => array_filter($input, 'is_string'),
@@ -96,7 +137,7 @@ final class SalesEnquiryController
         $input = $request->only('product', 'intent', 'source', 'timeline', 'name', 'email', 'country', 'details', 'consent', 'fax');
         $validator = Validator::make($input, [
             'product' => ['required', 'string', 'max:128', Rule::in(['general', ...array_column($catalog->all(), 'slug')])],
-            'intent' => ['required', 'string', Rule::in(array_keys(self::INTENTS))],
+            'intent' => ['required', 'string', Rule::in(array_keys(self::intents()))],
             'source' => ['required', 'string', Rule::in(array_keys(self::SOURCES))],
             'timeline' => ['required', 'string', Rule::in(array_keys(self::TIMELINES))],
             'name' => ['required', 'string', 'max:100'],
@@ -151,7 +192,7 @@ final class SalesEnquiryController
         $owner->require($request->user());
         $filters = $request->validate([
             'stage' => ['nullable', Rule::in(array_keys(self::STAGES))],
-            'intent' => ['nullable', Rule::in(array_keys(self::INTENTS))],
+            'intent' => ['nullable', Rule::in(array_keys(self::intents()))],
             'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ]);
         $today = now('Asia/Kolkata')->toDateString();
@@ -172,7 +213,10 @@ final class SalesEnquiryController
             $brief = self::open($row->brief);
             $draft = $row->draft ? self::open($row->draft) : [];
 
+            $service = self::SERVICES[$row->intent] ?? null;
             $visibleRows[] = [
+                'suggestion' => $service && $row->stage !== 'closed' ? $service['reply'] : null,
+                'currency' => $draft['currency'] ?? 'INR',
                 'id' => $row->id,
                 'revision' => (int) $row->revision,
                 'received' => Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->format('d M Y, H:i').' IST',
@@ -206,7 +250,7 @@ final class SalesEnquiryController
             'saved' => $request->session()->get('sales_saved'),
             'filters' => $filters,
             'stages' => self::STAGES,
-            'intents' => self::INTENTS,
+            'intents' => self::intents(),
             'timelines' => self::TIMELINES,
             'sources' => self::SOURCES,
             'counts' => DB::table('sales_enquiries')->selectRaw('stage, COUNT(*) AS total')->groupBy('stage')->pluck('total', 'stage'),
@@ -226,12 +270,14 @@ final class SalesEnquiryController
             'stage' => ['required', Rule::in(array_keys(self::STAGES))],
             'follow_up' => ['nullable', 'date_format:Y-m-d'],
             'scope' => ['nullable', 'required_if:stage,proposal', 'string', 'max:1500'],
+            'currency' => ['sometimes', Rule::in(['INR', 'USD']), 'string'],
             'estimate' => ['nullable', 'required_if:stage,proposal', 'integer', 'min:1', 'max:999999999'],
         ]);
         $saved = DB::table('sales_enquiries')->where('id', $id)->where('revision', $data['revision'])->update([
             'stage' => $data['stage'],
             'follow_up' => $data['stage'] === 'closed' ? null : ($data['follow_up'] ?? null),
             'draft' => Crypt::encryptString(json_encode([
+                'currency' => $data['currency'] ?? 'INR',
                 'scope' => $data['scope'] ?? null,
                 'estimate' => $data['estimate'] ?? null,
             ], JSON_THROW_ON_ERROR)),

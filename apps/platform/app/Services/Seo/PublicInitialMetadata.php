@@ -105,13 +105,11 @@ final class PublicInitialMetadata
                 ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'KMJ TECHNO', 'url' => $canonical],
             ];
         } elseif ($component === 'products/show') {
-            $softwareType = ($product['purchase_enabled'] ?? false) === true
-                ? ['SoftwareApplication', 'Product']
-                : 'SoftwareApplication';
+            // Access eligibility alone cannot substantiate a Product offer.
             $schema = [
                 '@context' => 'https://schema.org',
                 '@id' => $canonical.'#offering',
-                '@type' => ($product['content']['offering_type'] ?? 'product') === 'service' ? 'Service' : $softwareType,
+                '@type' => ($product['content']['offering_type'] ?? 'product') === 'service' ? 'Service' : 'SoftwareApplication',
                 'name' => $name,
                 'description' => $description,
                 'url' => $canonical,
@@ -122,7 +120,7 @@ final class PublicInitialMetadata
                     'value' => (string) ($product['lifecycle_label'] ?? ''),
                 ],
             ];
-            if ($slug === 'kmj-omnidesk' && $softwareType === 'SoftwareApplication' && $schema['@type'] === 'SoftwareApplication') {
+            if ($slug === 'kmj-omnidesk' && ! ($product['purchase_enabled'] ?? false) && $schema['@type'] === 'SoftwareApplication') {
                 $schema['operatingSystem'] = 'Windows x64';
                 $schema['applicationCategory'] = 'UtilitiesApplication';
                 $schema['downloadUrl'] = 'https://github.com/kmjtechno/kmj-omnidesk-releases/releases/latest';

@@ -272,6 +272,14 @@ Route::get('company', fn () => Inertia::render('company'))->name('company');
 
 Route::get('capabilities', fn () => Inertia::render('capabilities'))->name('capabilities');
 
+// Use literal fragments so requests arrive at the intended home section.
+// These legacy links accept only GET and HEAD. Never redirect writes.
+Route::get('omnidesk', fn () => redirect('/products/kmj-omnidesk', 301));
+Route::get('resources', fn () => redirect('/projects', 301));
+Route::get('solutions', fn () => redirect('/capabilities', 301));
+Route::get('industries', fn () => redirect('/#industries', 301));
+Route::get('support', fn () => redirect('/#contact', 301));
+
 Route::get('llms.txt', function (PublicProductCatalog $products, PublishedPriceList $prices, ProductAnswers $answers) {
     $items = collect($products->all())
         ->map(function (array $product) use ($prices, $answers): string {
@@ -332,6 +340,7 @@ Route::get('llms.txt', function (PublicProductCatalog $products, PublishedPriceL
         '- https://kmjtechno.com/company',
         '- https://kmjtechno.com/capabilities',
         '- https://kmjtechno.com/projects',
+        '- https://kmjtechno.com/digital-services | Remote search reviews, implementation, lead workflows and monitoring. Request a scope before purchase.',
         '- https://kmjtechno.com/trust',
         '- https://kmjtechno.com/legal',
         '- https://kmjtechno.com/products/kmj-codebridge/terms',
@@ -355,6 +364,7 @@ Route::get('sitemap.xml', function (PublicProductCatalog $products) {
         '/company',
         '/capabilities',
         '/projects',
+        '/digital-services',
         ...(app(WebsiteSettings::class)->shared()['team_published'] ? ['/team'] : []),
         '/products',
         '/trust',

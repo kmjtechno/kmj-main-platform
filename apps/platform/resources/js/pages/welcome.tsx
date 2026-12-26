@@ -420,6 +420,12 @@ export default function Welcome({
                                     Explore Our Products{' '}
                                     <ArrowRight size={16} />
                                 </Link>
+                                <a
+                                    href="/digital-services"
+                                    className="lock-outline"
+                                >
+                                    Digital services
+                                </a>
                                 <DialogPrimitive.Root
                                     open={tour}
                                     onOpenChange={setTour}

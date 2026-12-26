@@ -17,6 +17,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
         Route::post('team/photo', [OwnerWebsiteController::class, 'uploadPhoto'])->middleware('throttle:20,1')->name('photo');
     });
 
+Route::get('digital-services', [SalesEnquiryController::class, 'services'])->name('digital.services');
 Route::get('contact-sales', [SalesEnquiryController::class, 'create'])->name('sales.create');
 Route::post('contact-sales', [SalesEnquiryController::class, 'store'])
     ->middleware('throttle:6,10,sales-intake')->name('sales.store');

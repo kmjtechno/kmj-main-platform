@@ -126,8 +126,9 @@ void test('server-only sandbox errors are safely narrowed without modifying test
     assert.match(wizard, /typeof probe\.errors\.sandbox_probe === 'string'/);
     assert.match(wizard, /sandboxProbeError/);
     assert.doesNotMatch(wizard, /\{probe\.errors\.sandbox_probe\}/);
-    assert.match(wizard, /useForm<\{ test_phone: string;/);
-    assert.match(wizard, /sandbox_probe\?: string \}>/);
+    assert.match(wizard, /useForm<\{\s+test_phone: string;/);
+    assert.match(wizard, /currency: 'INR' \| 'USD';/);
+    assert.match(wizard, /sandbox_probe\?: string;\s+\}>/);
     assert.match(wizard, /test_phone: ''/);
 });
 
