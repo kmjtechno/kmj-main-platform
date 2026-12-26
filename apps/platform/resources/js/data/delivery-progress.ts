@@ -17,20 +17,20 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
-        id: 'p0-tenant-pairing-and-products-route-20261226',
-        title: 'P0: tenant-scoped dashboard pending_pairings and unique operator/products POST route',
-        state: 'active',
-        detail: 'Scopes dashboard CodeBridge pending_pairings count to the active tenant approved pairings and removes the shadowed duplicate POST operator/products route from commerce-sales.php.',
-        evidence:
-            'apps/platform/routes/web.php and apps/platform/routes/commerce-sales.php verified via php -l and CI.',
-    },
-    {
         id: 'codebridge-p0-security-and-kslp-plan-fix-20261226',
         title: 'CodeBridge: tenant-scoped pairing count and KSLP change_plan route fix',
         state: 'active',
         detail: 'Fixes unreachable KSLP admin change_plan match arm before default abort(422) and scopes CodeBridge entitlement pending_pairings count to the active tenant approved pairings.',
         evidence:
             'PR #1733: apps/platform/routes/kslp-admin.php and apps/platform/routes/web.php verified by Laravel feature tests and foundation checks.',
+    },
+    {
+        id: 'p0-tenant-pairing-and-products-route-20261226',
+        title: 'P0: tenant-scoped dashboard pending_pairings and unique operator/products POST route',
+        state: 'active',
+        detail: 'Scopes dashboard CodeBridge pending_pairings count to the active tenant approved pairings and removes the shadowed duplicate POST operator/products route from commerce-sales.php.',
+        evidence:
+            'apps/platform/routes/web.php and apps/platform/routes/commerce-sales.php verified via php -l and CI.',
     },
     {
         id: 'global-digital-services-20261226',
