@@ -1,10 +1,7 @@
 export type CodeBridgeSectionName =
     | 'overview'
     | 'devices'
-    | 'setup'
-    | 'usage'
     | 'billing'
-    | 'clients'
     | 'settings';
 export declare const CODEBRIDGE_SECTIONS: readonly CodeBridgeSectionName[];
 export declare function codeBridgeSectionFromHash(
