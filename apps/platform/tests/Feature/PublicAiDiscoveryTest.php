@@ -42,6 +42,7 @@ final class PublicAiDiscoveryTest extends TestCase
         self::assertStringContainsString('https://kmjtechno.com/products/kmj-codebridge/privacy', $body);
         self::assertStringContainsString('https://kmjtechno.com/products/kmj-codebridge/support', $body);
         self::assertStringContainsString('How do I give an AI assistant access to only one project?', $body);
+        self::assertStringContainsString('https://kmjtechno.com/digital-services', $body);
         self::assertSame(18, substr_count($body, 'https://kmjtechno.com/products/'));
     }
 }

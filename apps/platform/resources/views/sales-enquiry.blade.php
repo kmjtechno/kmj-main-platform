@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Discuss a project, demo or partnership | KMJ TECHNO</title>
-    <meta name="description" content="Plan a projection installation, cinema integration or software rollout with KMJ TECHNO. Request a project review, demo or reseller discussion.">
+    <meta name="description" content="Request a remote website audit, workflow integration or software rollout with KMJ TECHNO. Request a project review, demo or reseller discussion.">
     <meta name="robots" content="noindex,follow">
     <link rel="canonical" href="{{ route('sales.create') }}">
     @vite('resources/css/app.css')
@@ -26,10 +26,10 @@
         <nav class="hidden items-center gap-6 text-[13px] font-semibold text-[#e2e8f0] md:flex">
             <a href="/" class="hover:text-white">Home</a>
             <a href="/products" class="hover:text-white">Products</a>
-            <a href="/solutions" class="hover:text-white">Solutions</a>
-            <a href="/industries" class="hover:text-white">Industries</a>
-            <a href="/resources" class="hover:text-white">Resources</a>
-            <a href="/support" class="hover:text-white">Support</a>
+            <a href="/capabilities" class="hover:text-white">Solutions</a>
+            <a href="/#industries" class="hover:text-white">Industries</a>
+            <a href="/projects" class="hover:text-white">Resources</a>
+            <a href="/#contact" class="hover:text-white">Support</a>
             <a href="/contact-sales" class="border-b-2 border-[#ff1230] pb-1 text-white">Contact Us</a>
         </nav>
         <div class="flex items-center gap-3">
@@ -44,6 +44,7 @@
         <p class="mt-5 leading-7 text-[#b9c4d1]">Tell us the outcome you need. We’ll use your brief to assess fit, availability and the next step.</p>
         <div class="mt-8 divide-y divide-[#343b45] border-y border-[#343b45]">
             @foreach ([
+                ['Digital services', 'For a search review, share public pages and a goal. For lead automation, name the form, CRM and handoff you want to improve.'],
                 ['Projection & cinema', 'Include the venue size, projector count, screen shape and existing playback or motion equipment.'],
                 ['Cloud & software', 'Describe the workflow, operating system and number of people or devices.'],
                 ['Integrator partnerships', 'Share your region, installation experience and the type of customer you support.'],
@@ -54,6 +55,7 @@
                 </details>
             @endforeach
         </div>
+        <a class="mt-5 inline-block font-bold text-[#ff6a72] underline" href="/digital-services">Compare remote services and check your sitemap</a>
         <p class="mt-6 text-sm leading-6 text-[#8c98a8]">No account or payment required. Preview, research and planned products are for discussion only. A request does not reserve equipment, confirm a demo or grant access.</p>
     </section>
     <section class="min-w-0 rounded-2xl border border-[#343b45] bg-[#05090d] p-5 shadow-2xl sm:p-8 lg:col-span-3" aria-labelledby="brief-title">

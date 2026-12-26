@@ -125,6 +125,29 @@ final class SalesEnquiryTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_service_review_is_private_and_keeps_currency_out_of_live_billing(): void
+    {
+        $brief = ['product' => 'general', 'intent' => 'search_review', 'source' => 'checker'] + $this->brief();
+        $this->post('/contact-sales', $brief)->assertRedirect();
+        $this->post('/contact-sales', $brief)->assertRedirect();
+        $this->assertDatabaseCount('sales_enquiries', 1);
+        $this->post('/contact-sales', ['intent' => 'lead_workflow'] + $brief)->assertStatus(409);
+        $this->owning()->get('/operator/sales?intent=search_review')
+            ->assertInertia(fn ($page) => $page
+                ->where('rows.0.currency', 'INR')
+                ->where('rows.0.source', 'checker')
+                ->where('rows.0.suggestion', fn ($text) => str_contains($text, 'public pages')));
+        $url = '/operator/sales/'.$brief['reference'];
+        $draft = ['revision' => 1, 'stage' => 'proposal', 'estimate' => 99, 'scope' => 'Review five public URLs'];
+        $this->put($url, ['currency' => 'XYZ'] + $draft)->assertSessionHasErrors('currency');
+        $this->put($url, ['currency' => 'USD'] + $draft)->assertRedirect('/operator/sales');
+        $this->get('/operator/sales')->assertInertia(fn ($page) => $page
+            ->where('rows.0.currency', 'USD')
+            ->where('rows.0.estimate', 99));
+        $this->get('/digital-services')->assertDontSee($brief['email'])->assertDontSee($draft['scope']);
+        Mail::assertNothingSent();
+    }
+
     private function owning(): self
     {
         $user = User::factory()->create([

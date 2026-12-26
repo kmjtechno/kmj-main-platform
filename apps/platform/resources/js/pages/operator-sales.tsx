@@ -48,6 +48,8 @@ type Enquiry = {
     due: string | null;
     scope: string | null;
     estimate: string | number | null;
+    currency: string;
+    suggestion: string | null;
 };
 
 const root = '/operator/sales';
@@ -74,6 +76,7 @@ function FollowUp({ row, stages }: { row: Enquiry; stages: Labels }) {
         follow_up: row.follow_up ?? '',
         scope: row.scope ?? '',
         estimate: String(row.estimate ?? ''),
+        currency: row.currency,
     });
     const proposal = form.data.stage === 'proposal';
     return (
@@ -119,8 +122,25 @@ function FollowUp({ row, stages }: { row: Enquiry; stages: Labels }) {
                     onChange={(e) => form.setData('scope', e.target.value)}
                 />
             </label>
-            <label className="sm:col-span-2">
-                Draft estimate · INR before tax
+            <label>
+                Draft currency
+                <select
+                    className={input}
+                    value={form.data.currency}
+                    onChange={(event) => {
+                        form.setData({
+                            ...form.data,
+                            currency: event.target.value,
+                            estimate: '',
+                        });
+                    }}
+                >
+                    <option value="INR">INR</option>
+                    <option value="USD">USD</option>
+                </select>
+            </label>
+            <label>
+                Draft estimate · {form.data.currency} before tax
                 <input
                     className={input}
                     type="number"
@@ -362,6 +382,12 @@ export default function OperatorSales({
                             <p className="leading-6 whitespace-pre-wrap">
                                 {row.details}
                             </p>
+                            {row.suggestion && (
+                                <div className="rounded-lg border p-4">
+                                    <strong>Suggested reply · unsent</strong>
+                                    <p>{row.suggestion}</p>
+                                </div>
+                            )}
                             <p className="text-muted-foreground text-xs leading-5">
                                 Received {row.received}
                                 <br />

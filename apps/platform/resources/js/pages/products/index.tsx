@@ -333,6 +333,12 @@ export default function ProductsIndex({
                                 Explore project guides
                                 <ArrowRight aria-hidden="true" size={16} />
                             </Link>
+                            <a
+                                className="mt-4 inline-block px-3 py-3 font-bold text-white underline"
+                                href="/digital-services"
+                            >
+                                Digital services and free sitemap check
+                            </a>
                             <nav
                                 aria-label="Featured product shortcuts"
                                 className="mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-2 text-left lg:flex"
