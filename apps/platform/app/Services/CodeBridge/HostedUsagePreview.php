@@ -31,10 +31,10 @@ final class HostedUsagePreview
             'self_hosted_unmetered' => true,
             'ai_provider_fees_included' => false,
             'plans' => [
-                ['id' => 'community', 'label' => 'Community', 'monthly_calls' => 10000, 'monthly_price_inr' => 0, 'per_user' => false],
-                ['id' => 'pro', 'label' => 'Pro', 'monthly_calls' => 100000, 'monthly_price_inr' => 299, 'per_user' => false],
-                ['id' => 'team', 'label' => 'Team', 'monthly_calls' => 300000, 'monthly_price_inr' => 699, 'per_user' => true],
-                ['id' => 'business', 'label' => 'Business', 'monthly_calls' => null, 'monthly_price_inr' => null, 'per_user' => false],
+                ['id' => 'community', 'label' => 'Community', 'monthly_calls' => 15000, 'monthly_price_inr' => 0, 'per_user' => false],
+                ['id' => 'pro', 'label' => 'Solo Pro', 'monthly_calls' => 250000, 'monthly_price_inr' => 149, 'per_user' => false],
+                ['id' => 'team', 'label' => 'HyperSpeed Team', 'monthly_calls' => 1000000, 'monthly_price_inr' => 399, 'per_user' => true],
+                ['id' => 'business', 'label' => 'Agency & Business', 'monthly_calls' => null, 'monthly_price_inr' => null, 'per_user' => false],
             ],
         ];
     }
