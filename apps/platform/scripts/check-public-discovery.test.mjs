@@ -111,3 +111,20 @@ void test('sitemap comparison is local, bounded and exact', async () => {
         /fetch\(|XMLHttpRequest|innerHTML|sendBeacon|localStorage/,
     );
 });
+
+void test('sitemap comparison works without URL.canParse', ({ mock }) => {
+    if (typeof URL.canParse === 'function') {
+        mock.method(URL, 'canParse', () => {
+            throw new Error('URL.canParse is unavailable');
+        });
+    }
+
+    const url = 'https://example.org/pricing';
+    return import('../public/kmj-sitemap.js').then(({ coverage }) => {
+        assert.deepEqual(coverage(url, url).missing, []);
+        assert.throws(
+            () => coverage('https://[invalid]/', url),
+            /Use a full HTTP or HTTPS URL/,
+        );
+    });
+});
