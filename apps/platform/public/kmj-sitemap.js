@@ -45,10 +45,7 @@ function parseList(value, allowXml) {
     }
 
     return lines.map((line) => {
-        if (
-            !/^https?:\/\/[^/\s]/i.test(line) ||
-            /[\s\\]/.test(line)
-        ) {
+        if (!/^https?:\/\/[^/\s]/i.test(line) || /[\s\\]/.test(line)) {
             throw new Error('Use a full HTTP or HTTPS URL on each line.');
         }
 
