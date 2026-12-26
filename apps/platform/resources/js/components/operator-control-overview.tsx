@@ -399,6 +399,51 @@ export default function OperatorControlOverview({
                     />
                 </div>
             </section>
+
+            <section
+                className="bg-card rounded-2xl border p-5 sm:p-6"
+                aria-labelledby="owner-codebridge-v5-heading"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2
+                            id="owner-codebridge-v5-heading"
+                            className="text-lg font-bold"
+                        >
+                            KMJ CodeBridge v5 Operations
+                        </h2>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            Quick links to the live 1-click connect portal,
+                            gateway status probe, and customer workspace
+                            (Community Free · Solo Pro ₹149/mo · HyperSpeed Team
+                            ₹399/user/mo).
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <a
+                            href="/connect"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold hover:border-red-500/40"
+                        >
+                            1-Click Connect (/connect)
+                            <ArrowRight className="size-4" aria-hidden="true" />
+                        </a>
+                        <a
+                            href="/api/v5/connect-status"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold hover:border-red-500/40"
+                        >
+                            Live Gateway Status
+                        </a>
+                        <Link
+                            href="/services/kmj-codebridge"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-semibold hover:border-red-500/40"
+                        >
+                            Customer Workspace
+                        </Link>
+                    </div>
+                </div>
+            </section>
         </div>
     );
 }
