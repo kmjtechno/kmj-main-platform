@@ -47,13 +47,17 @@ function parseList(value, allowXml) {
     return lines.map((line) => {
         if (
             !/^https?:\/\/[^/\s]/i.test(line) ||
-            /[\s\\]/.test(line) ||
-            !URL.canParse(line)
+            /[\s\\]/.test(line)
         ) {
             throw new Error('Use a full HTTP or HTTPS URL on each line.');
         }
 
-        const url = new URL(line);
+        let url;
+        try {
+            url = new URL(line);
+        } catch {
+            throw new Error('Use a full HTTP or HTTPS URL on each line.');
+        }
         if (url.username || url.password) {
             throw new Error('Remove credentials before comparing URLs.');
         }
@@ -122,8 +126,8 @@ function mount() {
         targets.focus();
     });
     get('example').addEventListener('click', () => {
-        targets.value = 'https://example.com/\nhttps://example.com/pricing';
-        sitemap.value = 'https://example.com/';
+        targets.value = 'https://example.org/\nhttps://example.org/pricing';
+        sitemap.value = 'https://example.org/';
         compare();
     });
     print.addEventListener('click', () => window.print());
