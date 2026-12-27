@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-codebridge-fleet-health-20261227',
+        title: 'Super Admin: CodeBridge global fleet view, live gateway health probe, and KSLP row controls',
+        state: 'active',
+        detail: 'Wires OwnerSystemHealthSnapshot CodeBridge row to bounded fail-closed /api/v5/connect-status probe, adds owner-gated /operator/codebridge/fleet cross-organization fleet view, and hardens KSLP per-row plan controls.',
+        evidence:
+            'OwnerSystemHealthSnapshot, routes/codebridge-admin.php, operator-codebridge-fleet.tsx, operator-codebridge-owner.tsx, operator-kslp.tsx, OwnerSystemHealthSnapshotTest, and CodeBridgeAdminHttpTest.',
+    },
+    {
         id: 'codebridge-revenue-plans-kslp-mapping-20261227',
         title: 'CodeBridge: canonical INR/USD revenue plans, KSLP tier mapping, and Control Center Billing comparison',
         state: 'active',
