@@ -164,7 +164,6 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             return $response;
         })->name('fleet');
 
-
         Route::post('licenses/owner-tier', function (Request $request, PlatformOwnerAccess $access, OrganizationDirectory $organizations, CodeBridgeOwnerTierService $service) {
             $user = $request->user();
             abort_unless($user instanceof User, 401);
