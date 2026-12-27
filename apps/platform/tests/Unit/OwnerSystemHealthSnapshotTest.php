@@ -133,4 +133,33 @@ final class OwnerSystemHealthSnapshotTest extends TestCase
             rmdir($dir);
         }
     }
+
+    public function test_codebridge_live_probe_reports_healthy_degraded_and_fail_closed_unverified(): void
+    {
+        $now = CarbonImmutable::parse('2026-12-27T05:30:00Z');
+
+        $healthy = OwnerSystemHealthSnapshot::summarize([], [], null, null, 'production', $now, [], false, [
+            'status' => 'healthy',
+            'version' => '0.3.2',
+            'oauth_configured' => true,
+            'observed_at' => $now->toIso8601String(),
+        ]);
+        $this->assertSame('healthy', $healthy['rows']['codebridge']['status']);
+        $this->assertSame('Gateway reachable', $healthy['rows']['codebridge']['label']);
+        $this->assertStringContainsString('v0.3.2', $healthy['rows']['codebridge']['detail']);
+        $this->assertStringContainsString('OAuth ready', $healthy['rows']['codebridge']['detail']);
+
+        $degraded = OwnerSystemHealthSnapshot::summarize([], [], null, null, 'production', $now, [], false, [
+            'status' => 'degraded',
+            'http_status' => 503,
+            'observed_at' => $now->toIso8601String(),
+        ]);
+        $this->assertSame('degraded', $degraded['rows']['codebridge']['status']);
+        $this->assertSame('Gateway unreachable', $degraded['rows']['codebridge']['label']);
+        $this->assertStringContainsString('HTTP 503', $degraded['rows']['codebridge']['detail']);
+
+        $unconfigured = OwnerSystemHealthSnapshot::summarize([], [], null, null, 'production', $now, [], false, null);
+        $this->assertSame('unverified', $unconfigured['rows']['codebridge']['status']);
+        $this->assertSame('Gateway unverified', $unconfigured['rows']['codebridge']['label']);
+    }
 }
