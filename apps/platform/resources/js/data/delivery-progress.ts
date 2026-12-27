@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-v5-installers-pin-20261227',
+        title: 'CodeBridge: pin Linux /install and Windows 1-click bootstrap installers to verified v5.0.0 HEAD (5eae941e)',
+        state: 'active',
+        detail: 'Updates /install (routes/web.php) and /install-codebridge-windows.ps1 (resources/codebridge/install-windows-device.ps1) to pin kmj-codebridge v5.0.0 main SHA 5eae941e9371ed04ad61cc5cdf5c576c432efd9a while keeping credential-free bootstrap and dynamic SHA-256 launcher verification intact.',
+        evidence:
+            'apps/platform/routes/web.php, apps/platform/resources/codebridge/install-windows-device.ps1, apps/platform/tests/Feature/CodeBridgeInstallerBootstrapTest.php.',
+    },
+    {
         id: 'codebridge-v5-public-product-page-20261227',
         title: 'CodeBridge: align /products/kmj-codebridge public catalog copy and SEO answers with v5.0.0 developer preview',
         state: 'active',
