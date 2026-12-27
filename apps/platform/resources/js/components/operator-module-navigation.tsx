@@ -10,6 +10,7 @@ import {
     Search,
     ShieldCheck,
     ShoppingCart,
+    Sparkles,
     Users,
     Globe,
     Monitor,
@@ -79,6 +80,13 @@ const modules = [
         href: '/services/kmj-codebridge#codebridge-device-control',
         icon: Boxes,
         help: 'One device dashboard; owner licensing linked inside',
+    },
+    {
+        key: 'kristi',
+        label: 'Kristi AI',
+        href: '/operator/kristi',
+        icon: Sparkles,
+        help: 'Kristi control center, risk gates and 7-tier free LLM pool',
     },
     {
         key: 'omnidesk',
