@@ -109,6 +109,11 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Boxes,
             },
             {
+                label: 'Kristi AI Control',
+                href: '/operator/kristi',
+                icon: Sparkles,
+            },
+            {
                 label: 'ModelFabric & AI',
                 href: '/operator/modelfabric',
                 icon: Gauge,
@@ -596,15 +601,16 @@ export default function OwnerModuleShell({
                     </OwnerGroup>
                 ))}
                 <Link
-                    href="/super-admin#owner-kristi"
+                    href="/operator/kristi"
                     className="owner-sidebar-kristi"
+                    aria-current={url === '/operator/kristi' ? 'page' : undefined}
                     onClick={() => setNavOpen(false)}
                 >
                     <img src="/assets/locked/kristi-owner.webp" alt="" />
                     <div>
                         <strong>Kristi AI Assistant</strong>
-                        <small>Open guided assistant</small>
-                        <em>Guided mode</em>
+                        <small>Open control center</small>
+                        <em>7-tier free pool</em>
                     </div>
                 </Link>
             </aside>
