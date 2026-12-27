@@ -115,19 +115,25 @@ export default function CodeBridgeControlCenterHub({
     return (
         <section
             aria-label="CodeBridge workspace management"
-            className="grid min-w-0 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]"
+            className="flex min-w-0 flex-col gap-5"
         >
-            <aside className="bg-card h-fit rounded-2xl border p-4 lg:sticky lg:top-4">
-                <div className="flex items-center gap-2">
-                    <Cable className="h-4 w-4 text-red-500" />
-                    <h2 className="text-sm font-black">Control Center</h2>
+            <div className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-500/10 text-red-500">
+                        <Cable className="h-4 w-4" />
+                    </span>
+                    <div>
+                        <h2 className="text-sm leading-tight font-black">
+                            Control Center
+                        </h2>
+                        <p className="text-muted-foreground text-xs">
+                            Manage your authorized CodeBridge workspace
+                        </p>
+                    </div>
                 </div>
-                <p className="text-muted-foreground mt-2 text-xs leading-5">
-                    Manage your authorized CodeBridge workspace.
-                </p>
                 <nav
                     aria-label="CodeBridge sections"
-                    className="mt-4 grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1"
+                    className="flex flex-wrap items-center gap-1.5"
                 >
                     {navigation.map(({ id, label, icon: Icon }) => (
                         <button
@@ -136,29 +142,21 @@ export default function CodeBridgeControlCenterHub({
                             aria-pressed={activeSection === id}
                             onClick={() => onSectionChange(id)}
                             className={[
-                                'focus-visible:ring-ring flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold transition focus-visible:ring-2 focus-visible:outline-none',
+                                'focus-visible:ring-ring inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition focus-visible:ring-2 focus-visible:outline-none',
                                 activeSection === id
-                                    ? 'bg-red-500/10 text-foreground'
-                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                    ? 'border border-red-500/35 bg-red-500/15 text-foreground shadow-sm'
+                                    : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground border border-transparent',
                             ].join(' ')}
                         >
                             <Icon
                                 aria-hidden="true"
-                                className="h-4 w-4 shrink-0 text-red-500"
+                                className="h-3.5 w-3.5 shrink-0 text-red-500"
                             />
                             {label}
                         </button>
                     ))}
                 </nav>
-                <button
-                    type="button"
-                    onClick={() => onSectionChange('devices')}
-                    className="mt-4 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-3 text-xs font-black text-white hover:bg-red-500"
-                >
-                    <MonitorSmartphone className="h-4 w-4" />
-                    Connect Windows device
-                </button>
-            </aside>
+            </div>
 
             <div className="min-w-0 space-y-5">
                 <section
