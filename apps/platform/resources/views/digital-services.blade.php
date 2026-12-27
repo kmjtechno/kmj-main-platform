@@ -1,3 +1,74 @@
+@php
+    $origin = rtrim((string) config('app.url'), '/');
+    $canonical = $origin.'/digital-services';
+    $socialImage = $origin.'/assets/brand/kmj-logo-horizontal.webp';
+    $organization = [
+        '@type' => 'Organization',
+        '@id' => $origin.'/#organization',
+        'name' => 'KMJ TECHNO',
+        'url' => $origin.'/',
+    ];
+    $serviceItems = [];
+    $position = 1;
+    foreach ($services as $service) {
+        $serviceItems[] = [
+            '@type' => 'ListItem',
+            'position' => $position++,
+            'item' => [
+                '@type' => 'Service',
+                'name' => $service['label'],
+                'serviceType' => $service['label'],
+                'description' => $service['scope'],
+                'url' => $canonical.'#services',
+                'provider' => $organization,
+            ],
+        ];
+    }
+    $jsonLd = json_encode(
+        [
+            [
+                '@context' => 'https://schema.org',
+                '@type' => 'WebPage',
+                '@id' => $canonical.'#webpage',
+                'name' => 'Technical SEO, search visibility and lead automation | KMJ TECHNO',
+                'description' => 'Check your sitemap for free. Request a five-page search audit, technical SEO fixes or an enquiry workflow for your CRM. Delivered remotely by KMJ TECHNO.',
+                'url' => $canonical,
+                'isPartOf' => [
+                    '@type' => 'WebSite',
+                    'name' => 'KMJ TECHNO',
+                    'url' => $origin.'/',
+                ],
+                'publisher' => $organization,
+            ],
+            [
+                '@context' => 'https://schema.org',
+                '@type' => 'ItemList',
+                'name' => 'KMJ TECHNO remote digital services',
+                'itemListElement' => $serviceItems,
+            ],
+            [
+                '@context' => 'https://schema.org',
+                '@type' => 'BreadcrumbList',
+                'itemListElement' => [
+                    [
+                        '@type' => 'ListItem',
+                        'position' => 1,
+                        'name' => 'Home',
+                        'item' => $origin.'/',
+                    ],
+                    [
+                        '@type' => 'ListItem',
+                        'position' => 2,
+                        'name' => 'Digital services',
+                        'item' => $canonical,
+                    ],
+                ],
+            ],
+        ],
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+            | JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES,
+    );
+@endphp
 <!doctype html>
 <html lang="en">
 <head>
@@ -8,14 +79,21 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="Search visibility and lead automation | KMJ TECHNO">
     <meta property="og:description" content="Compare your sitemap free, then request a five-page review or a scoped implementation.">
-    <meta property="og:url" content="{{ rtrim(config('app.url'), '/') }}/digital-services">
-    <meta property="og:image" content="{{ rtrim(config('app.url'), '/') }}/assets/brand/kmj-logo-horizontal.webp">
+    <meta property="og:url" content="{{ $canonical }}">
+    <meta property="og:image" content="{{ $socialImage }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Search visibility and lead automation | KMJ TECHNO">
+    <meta name="twitter:description" content="Compare your sitemap free, then request a five-page review or a scoped implementation.">
+    <meta name="twitter:image" content="{{ $socialImage }}">
     <title>Technical SEO, search visibility and lead automation | KMJ TECHNO</title>
     <meta name="description" content="Check your sitemap for free. Request a five-page search audit, technical SEO fixes or an enquiry workflow for your CRM. Delivered remotely by KMJ TECHNO.">
-    <link rel="canonical" href="{{ rtrim(config('app.url'), '/') }}/digital-services">
+    <link rel="canonical" href="{{ $canonical }}">
     @unless (config('app.public_indexing', false))
         <meta name="robots" content="noindex,nofollow">
     @endunless
+    @if (is_string($jsonLd))
+        <script type="application/ld+json">{!! $jsonLd !!}</script>
+    @endif
     @vite('resources/css/app.css')
     <script type="module" src="/kmj-sitemap.js"></script>
 </head>
