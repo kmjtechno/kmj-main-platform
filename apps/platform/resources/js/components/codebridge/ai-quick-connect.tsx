@@ -159,10 +159,7 @@ export default function AiQuickConnect({
                             <button
                                 type="button"
                                 onClick={() => {
-                                    void copyValue(
-                                        endpoint,
-                                        'MCP URL copied.',
-                                    );
+                                    void copyValue(endpoint, 'MCP URL copied.');
                                 }}
                                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-4 text-xs font-bold"
                             >
