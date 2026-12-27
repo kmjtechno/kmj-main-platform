@@ -17,11 +17,11 @@ final class CodeBridgeInstallerBootstrapTest extends TestCase
         self::assertIsString($script);
         self::assertStringStartsWith("#!/usr/bin/env bash\n", $script);
         self::assertStringContainsString(
-            "CODEBRIDGE_RELEASE_REF='0afc777ee28aaf5578da7c6db7c7c596ffc95d82'",
+            "CODEBRIDGE_RELEASE_REF='5eae941e9371ed04ad61cc5cdf5c576c432efd9a'",
             $script,
         );
         self::assertStringContainsString(
-            'https://raw.githubusercontent.com/kmjtechno/kmj-codebridge/0afc777ee28aaf5578da7c6db7c7c596ffc95d82/scripts/install-vps.sh',
+            'https://raw.githubusercontent.com/kmjtechno/kmj-codebridge/5eae941e9371ed04ad61cc5cdf5c576c432efd9a/scripts/install-vps.sh',
             $script,
         );
         self::assertStringContainsString("curl -fsSL --proto '=https' --tlsv1.2", $script);
@@ -39,7 +39,7 @@ final class CodeBridgeInstallerBootstrapTest extends TestCase
         $script = $scriptResponse->getContent();
         self::assertIsString($script);
         self::assertStringContainsString(
-            '$pin = \'a06670195a086959523b74b80955198c07d3b9ea\'',
+            '$pin = \'5eae941e9371ed04ad61cc5cdf5c576c432efd9a\'',
             $script,
         );
         self::assertStringContainsString('git clone', $script);
