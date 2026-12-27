@@ -1,5 +1,6 @@
 import { formatIstDate } from '@/lib/format-ist-date-time';
 import { Link } from '@inertiajs/react';
+import AiQuickConnect from './ai-quick-connect';
 import type { PresenceSnapshot } from './device-control-center';
 import { codeBridgeDeviceQuotaDisplay } from './device-policy-display';
 import type { ReactNode } from 'react';
@@ -258,6 +259,8 @@ export default function CodeBridgeControlCenterHub({
                         ))}
                     </div>
                 </section>
+
+                {activeSection === 'overview' && <AiQuickConnect />}
 
                 <section
                     id="codebridge-usage"
