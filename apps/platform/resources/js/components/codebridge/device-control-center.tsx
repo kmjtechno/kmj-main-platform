@@ -36,7 +36,10 @@ export type CodeBridgeDevice = {
     }>;
     registration: 'registered';
     pairing_state?:
-        'approved_unredeemed' | 'approval_expired' | 'redeemed' | 'unknown';
+        | 'approved_unredeemed'
+        | 'approval_expired'
+        | 'redeemed'
+        | 'unknown';
     connection_status: 'not_verified';
     registered_at?: string | null;
 };
