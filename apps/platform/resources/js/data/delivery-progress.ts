@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-revenue-plans-kslp-mapping-20261227',
+        title: 'CodeBridge: canonical INR/USD revenue plans, KSLP tier mapping, and Control Center Billing comparison',
+        state: 'active',
+        detail: 'Adds CodeBridgePlanCatalog as the single source of truth for Community Free (₹0/$0), Solo Pro (₹149/$3.99), HyperSpeed Team (₹399/$6.99), and Agency & Business plans with bidirectional KSLP plan mapping, fail-closed UPI/card checkout rail metadata, HostedUsagePreview wiring, and Billing tab plan comparison.',
+        evidence:
+            'apps/platform/app/Services/Licensing/CodeBridge/CodeBridgePlanCatalog.php, HostedUsagePreview.php, control-center-hub.tsx, CodeBridgePlanCatalogTest.php.',
+    },
+    {
         id: 'codebridge-customer-dashboard-ux-20261226',
         title: 'CodeBridge: 4-tab Customer Control Center, ?profile=core + /connect + Gemini 1-click Copy, Inertia device pairing',
         state: 'active',
