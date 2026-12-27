@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CodeBridgeUniversalSetupController;
 use Illuminate\Support\Facades\Route;
 
 // Public downloads contain NO account credentials or device-specific grants.
@@ -63,3 +64,8 @@ Route::get('install-codebridge-windows.cmd', fn () => $windowsLauncher('Calibrat
     ->name('codebridge.windows.installer');
 Route::get('install-codebridge-windows-generic.cmd', fn () => $windowsLauncher('Generic', 'KMJ-CodeBridge-Connect-Any-Windows.cmd'))
     ->name('codebridge.windows.installer.generic');
+
+Route::get('install-ai-universal.ps1', [CodeBridgeUniversalSetupController::class, 'windows'])
+    ->name('codebridge.ai.universal.windows');
+Route::get('install-ai-universal.sh', [CodeBridgeUniversalSetupController::class, 'unix'])
+    ->name('codebridge.ai.universal.unix');
