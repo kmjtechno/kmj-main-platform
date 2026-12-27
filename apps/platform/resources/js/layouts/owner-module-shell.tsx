@@ -109,6 +109,11 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Boxes,
             },
             {
+                label: 'Kristi AI Control',
+                href: '/operator/kristi',
+                icon: Sparkles,
+            },
+            {
                 label: 'ModelFabric & AI',
                 href: '/operator/modelfabric',
                 icon: Gauge,

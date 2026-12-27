@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Services\Kristi\KristiCapabilityRegistry;
+use App\Services\Operations\OwnerSystemHealthSnapshot;
+use App\Services\PlatformOwnerAccess;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+Route::middleware(['auth', 'verified', 'password.confirm'])
+    ->prefix('operator/kristi')
+    ->name('operator.kristi.')
+    ->group(function (): void {
+        Route::get('/', function (
+            Request $request,
+            PlatformOwnerAccess $access,
+            KristiCapabilityRegistry $registry,
+            OwnerSystemHealthSnapshot $healthSnapshot,
+        ) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $capabilities = $registry->mobileCatalog();
+
+            $freeLlmPool = [
+                [
+                    'priority' => 1,
+                    'id' => 'modelfabric',
+                    'name' => 'ModelFabric Gateway',
+                    'tier' => 'Tier 1',
+                    'quota' => 'Pooled zero-cost routing',
+                    'privacy' => 'No training',
+                    'sensitiveAllowed' => true,
+                    'configured' => is_string(config('services.modelfabric.url')) && config('services.modelfabric.url') !== '',
+                    'notes' => 'Primary internal router before external free tiers.',
+                ],
+                [
+                    'priority' => 2,
+                    'id' => 'groq',
+                    'name' => 'Groq Cloud Free',
+                    'tier' => 'Tier 2',
+                    'quota' => '~200K tok/day · 10-30 RPM',
+                    'privacy' => 'No training',
+                    'sensitiveAllowed' => true,
+                    'configured' => false,
+                    'notes' => 'Ultra-fast inference; keys stay local on KMJ-elite.',
+                ],
+                [
+                    'priority' => 3,
+                    'id' => 'cloudflare',
+                    'name' => 'Cloudflare Workers AI',
+                    'tier' => 'Tier 2',
+                    'quota' => '10,000 Neurons/day',
+                    'privacy' => 'No training',
+                    'sensitiveAllowed' => true,
+                    'configured' => false,
+                    'notes' => 'Zero-card free tier with auto-cooldown on 429.',
+                ],
+                [
+                    'priority' => 4,
+                    'id' => 'openrouter',
+                    'name' => 'OpenRouter (:free)',
+                    'tier' => 'Tier 2',
+                    'quota' => '20 RPM · 50 req/day',
+                    'privacy' => 'Skips sensitive',
+                    'sensitiveAllowed' => false,
+                    'configured' => false,
+                    'notes' => 'Auto-skipped when request is marked sensitive.',
+                ],
+                [
+                    'priority' => 5,
+                    'id' => 'gemini',
+                    'name' => 'Google AI Studio (Gemini Flash)',
+                    'tier' => 'Tier 2',
+                    'quota' => 'Free Flash / Flash-Lite / Gemma',
+                    'privacy' => 'Skips sensitive',
+                    'sensitiveAllowed' => false,
+                    'configured' => false,
+                    'notes' => 'Auto-skipped when request is marked sensitive.',
+                ],
+                [
+                    'priority' => 6,
+                    'id' => 'nvidia',
+                    'name' => 'NVIDIA NIM Free',
+                    'tier' => 'Tier 2',
+                    'quota' => '~40 RPM dev/prototyping',
+                    'privacy' => 'Skips sensitive',
+                    'sensitiveAllowed' => false,
+                    'configured' => false,
+                    'notes' => 'Auto-skipped when request is marked sensitive.',
+                ],
+                [
+                    'priority' => 7,
+                    'id' => 'ollama',
+                    'name' => 'Ollama Local Fallback',
+                    'tier' => 'Tier 3',
+                    'quota' => 'Unlimited local compute',
+                    'privacy' => 'Local private',
+                    'sensitiveAllowed' => true,
+                    'configured' => true,
+                    'notes' => 'Final private fallback when cloud tiers hit 429.',
+                ],
+            ];
+
+            $response = Inertia::render('operator-kristi', [
+                'owner' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'passkeyEnrolled' => $user->passkeys()->exists(),
+                ],
+                'policy' => [
+                    'adr' => 'ADR-005 / ADR-009',
+                    'paidFallback' => false,
+                    'noFreeRouteStatus' => 'NO_FREE_ROUTE_AVAILABLE',
+                ],
+                'capabilities' => $capabilities,
+                'freeLlmPool' => $freeLlmPool,
+                'systemHealth' => $healthSnapshot->capture(),
+            ])->toResponse($request);
+            $response->headers->set('Cache-Control', 'no-store, private');
+
+            return $response;
+        })->name('index');
+    });

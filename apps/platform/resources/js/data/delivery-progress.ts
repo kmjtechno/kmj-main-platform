@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-kristi-control-center-20261227',
+        title: 'Super Admin: Kristi AI Control Center (/operator/kristi) with 7-tier Free Cloud LLM pool and live policy evaluator',
+        state: 'active',
+        detail: 'Adds owner-gated /operator/kristi inside Super Admin (routes/kristi-admin.php registered in bootstrap/app.php) with governed capability matrix, ADR-005/ADR-009 live policy gate evaluator calling /api/v1/owner/kristi/evaluate, zero-card 7-tier Free Cloud LLM rotation pool table (no secrets exposed), and nav links in OperatorModuleNavigation, OwnerModuleShell, and OperatorWorkspaceMap.',
+        evidence:
+            'apps/platform/routes/kristi-admin.php, apps/platform/bootstrap/app.php, apps/platform/resources/js/pages/operator-kristi.tsx, apps/platform/resources/js/components/operator-module-navigation.tsx, apps/platform/resources/js/layouts/owner-module-shell.tsx, apps/platform/resources/js/components/operator-workspace-map.tsx.',
+    },
+    {
         id: 'digital-services-seo-jsonld-20261227',
         title: 'Digital Services: truthful schema.org JSON-LD (WebPage, Service ItemList, BreadcrumbList) and Twitter Card metadata',
         state: 'active',
