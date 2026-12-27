@@ -97,6 +97,12 @@ export default function OperatorCodeBridgeOwner({
                         >
                             Open CodeBridge setup &amp; pairing
                         </Link>
+                        <Link
+                            href="/operator/codebridge/fleet"
+                            className="rounded-lg border px-4 py-2 text-sm font-medium"
+                        >
+                            Global Fleet View
+                        </Link>
                         <button
                             type="button"
                             onClick={() =>
