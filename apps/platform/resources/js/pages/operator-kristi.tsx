@@ -179,7 +179,9 @@ export default function OperatorKristi({
             if (data.decision) {
                 setDecision(data.decision);
             } else {
-                setEvalError('Policy gate response did not include a decision.');
+                setEvalError(
+                    'Policy gate response did not include a decision.',
+                );
             }
         } catch {
             setEvalError('Unable to reach /api/v1/owner/kristi/evaluate.');
