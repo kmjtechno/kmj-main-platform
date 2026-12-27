@@ -603,7 +603,9 @@ export default function OwnerModuleShell({
                 <Link
                     href="/operator/kristi"
                     className="owner-sidebar-kristi"
-                    aria-current={url === '/operator/kristi' ? 'page' : undefined}
+                    aria-current={
+                        url === '/operator/kristi' ? 'page' : undefined
+                    }
                     onClick={() => setNavOpen(false)}
                 >
                     <img src="/assets/locked/kristi-owner.webp" alt="" />
