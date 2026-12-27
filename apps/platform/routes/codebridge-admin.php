@@ -37,7 +37,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     $join->on('p.activation_id', '=', 'c.activation_id')
                         ->on('p.tenant_id', '=', 'c.tenant_id');
                 })
-                ->orderByDesc('c.created_at')
+                ->orderByDesc('c.expires_at_epoch')
                 ->limit(250)
                 ->get([
                     'c.device_id',
@@ -45,7 +45,6 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'c.license_id',
                     'c.revoked_at',
                     'c.expires_at_epoch',
-                    'c.created_at',
                     'l.plan as license_plan',
                     'l.status as license_status',
                     'p.device_name',
