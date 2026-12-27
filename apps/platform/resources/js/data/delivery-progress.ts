@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-universal-ai-setup-20261227',
+        title: 'CodeBridge: Universal 1-Command AI Auto-Setup for Windows, macOS, Linux, and Web AI clients',
+        state: 'active',
+        detail: 'Adds /install-ai-universal.ps1 and /install-ai-universal.sh endpoints that safely merge https://kmjtechno.com/mcp into all detected AI apps (OpenAI Codex, Antigravity, Gemini CLI, Claude Code, Cursor, VS Code, Windsurf) without touching API keys, plus a Universal Setup hero card on /services/kmj-codebridge.',
+        evidence:
+            'apps/platform/app/Http/Controllers/CodeBridgeUniversalSetupController.php, routes/codebridge-windows-installer.php, components/codebridge/ai-quick-connect.tsx, tests/Feature/CodeBridgeUniversalSetupTest.php.',
+    },
+    {
         id: 'codebridge-control-center-ux-overhaul-20261227',
         title: 'CodeBridge: Control Center UX/UI overhaul — horizontal top tabs, balanced setup grid, 5-col KPI strip',
         state: 'active',
