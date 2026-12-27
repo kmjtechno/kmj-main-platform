@@ -13,6 +13,7 @@ import {
     Search,
     ShieldCheck,
     ShoppingCart,
+    Sparkles,
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -110,6 +111,13 @@ const workspaceGroups = [
                 description: 'Health, backups, jobs and audit',
                 href: '/operator/ops',
                 icon: Activity,
+            },
+            {
+                label: 'Kristi AI Control Center',
+                description:
+                    'Capabilities, Passkey risk gates and 7-tier free LLM pool',
+                href: '/operator/kristi',
+                icon: Sparkles,
             },
             {
                 label: 'CodeBridge Owner License Settings',
