@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-control-center-ux-overhaul-20261227',
+        title: 'CodeBridge: streamlined Control Center UX (horizontal tab bar, balanced setup grid, 5-column KPI row)',
+        state: 'active',
+        detail: 'Replaces the duplicate vertical Control Center rail with a sleek horizontal top tab bar, collapses secondary P520/ChatGPT installers to remove dead vertical void, fixes the 4+1 orphan KPI grid in Device Control Center, consolidates status banners, and reduces competing primary red buttons.',
+        evidence:
+            'apps/platform/resources/js/components/codebridge/control-center-hub.tsx, pages/services/codebridge.tsx, components/codebridge/device-control-center.tsx.',
+    },
+    {
         id: 'super-admin-codebridge-fleet-health-20261227',
         title: 'Super Admin: CodeBridge global fleet view, live gateway health probe, and KSLP row controls',
         state: 'active',
