@@ -601,18 +601,15 @@ export default function OwnerModuleShell({
                     </OwnerGroup>
                 ))}
                 <Link
-                    href="/operator/kristi"
+                    href="/super-admin#owner-kristi"
                     className="owner-sidebar-kristi"
-                    aria-current={
-                        url === '/operator/kristi' ? 'page' : undefined
-                    }
                     onClick={() => setNavOpen(false)}
                 >
                     <img src="/assets/locked/kristi-owner.webp" alt="" />
                     <div>
                         <strong>Kristi AI Assistant</strong>
-                        <small>Open control center</small>
-                        <em>7-tier free pool</em>
+                        <small>Open guided assistant</small>
+                        <em>Guided mode</em>
                     </div>
                 </Link>
             </aside>
