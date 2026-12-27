@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-v5-public-product-page-20261227',
+        title: 'CodeBridge: align /products/kmj-codebridge public catalog copy and SEO answers with v5.0.0 developer preview',
+        state: 'active',
+        detail: 'Updates PublicProductCatalog and ProductAnswers for kmj-codebridge to surface the live v5.0.0 developer preview on GitHub and 1-command /connect AI client setup while preserving fail-closed preregister access and not-on-sale billing invariants.',
+        evidence:
+            'apps/platform/app/Services/Commerce/PublicProductCatalog.php, apps/platform/app/Services/Seo/ProductAnswers.php, apps/platform/tests/Feature/ProductDiscoveryContentTest.php.',
+    },
+    {
         id: 'codebridge-universal-ai-setup-20261227',
         title: 'CodeBridge: Universal 1-Command AI Auto-Setup for Windows, macOS, Linux, and Web AI clients',
         state: 'active',

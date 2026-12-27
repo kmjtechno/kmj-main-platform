@@ -80,6 +80,7 @@ final class ProductDiscoveryContentTest extends TestCase
         $this->get('/products/kmj-codebridge')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('access', 'preregister'))
+            ->assertSee('KMJ CodeBridge v5.0.0 developer preview is available on GitHub and at /connect. Paid access is not on sale.')
             ->assertSee('Planned prices, not on sale yet')
             ->assertSee('is not on sale');
 
