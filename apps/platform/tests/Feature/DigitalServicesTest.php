@@ -36,6 +36,32 @@ final class DigitalServicesTest extends TestCase
             ->assertSee('source=checker');
     }
 
+    public function test_digital_services_publishes_truthful_json_ld_and_social_metadata(): void
+    {
+        config()->set('app.public_indexing', true);
+        $html = $this->get('/digital-services')->assertOk()->getContent();
+        self::assertIsString($html);
+        self::assertStringContainsString('<meta name="twitter:card" content="summary_large_image">', $html);
+        self::assertStringContainsString('<meta name="twitter:title" content="Search visibility and lead automation | KMJ TECHNO">', $html);
+
+        $matched = preg_match('#<script type="application/ld\+json">(.*?)</script>#s', $html, $captures);
+        self::assertSame(1, $matched);
+
+        $nodes = json_decode($captures[1], true, 16, JSON_THROW_ON_ERROR);
+        self::assertIsArray($nodes);
+        self::assertCount(3, $nodes);
+        self::assertSame('WebPage', $nodes[0]['@type']);
+        self::assertSame('ItemList', $nodes[1]['@type']);
+        self::assertCount(4, $nodes[1]['itemListElement']);
+        self::assertSame('Service', $nodes[1]['itemListElement'][0]['item']['@type']);
+        self::assertSame('Search visibility audit', $nodes[1]['itemListElement'][0]['item']['name']);
+        self::assertSame('KMJ TECHNO', $nodes[1]['itemListElement'][0]['item']['provider']['name']);
+        self::assertArrayNotHasKey('offers', $nodes[1]['itemListElement'][0]['item']);
+        self::assertArrayNotHasKey('aggregateRating', $nodes[1]['itemListElement'][0]['item']);
+        self::assertSame('BreadcrumbList', $nodes[2]['@type']);
+        self::assertSame('Digital services', $nodes[2]['itemListElement'][1]['name']);
+    }
+
     public function test_discovery_covers_the_current_catalog_and_omits_old_shortcut(): void
     {
         config()->set('app.public_indexing', true);
