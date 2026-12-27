@@ -684,4 +684,36 @@ final class CodeBridgeAdminHttpTest extends TestCase
 
         self::assertSame(0, DB::table('kslp_licenses')->count());
     }
+
+    public function test_global_codebridge_fleet_is_owner_gated_and_returns_cross_tenant_summary(): void
+    {
+        $this->withoutVite();
+        $this->get('/operator/codebridge/fleet')->assertRedirect('/login');
+
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/codebridge/fleet')
+            ->assertForbidden();
+
+        $owner = $this->platformOwner();
+        $response = $this->actingAs($owner)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/codebridge/fleet');
+
+        $response->assertOk();
+        $response->assertHeader('Cache-Control', 'no-store, private');
+        $response->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('operator-codebridge-fleet')
+            ->has('summary', fn (AssertableInertia $summary) => $summary
+                ->where('totalDevices', 0)
+                ->where('activeDevices', 0)
+                ->where('revokedDevices', 0)
+                ->where('expiredDevices', 0)
+                ->etc())
+            ->has('gatewayHealth', fn (AssertableInertia $gw) => $gw
+                ->where('status', 'unverified')
+                ->etc())
+            ->where('devices', []));
+    }
 }
