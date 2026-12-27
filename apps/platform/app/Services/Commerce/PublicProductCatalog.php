@@ -501,12 +501,12 @@ final class PublicProductCatalog
         return $this->developmentProduct(
             slug: KmjProductCatalog::CODEBRIDGE_SLUG,
             name: KmjProductCatalog::CODEBRIDGE_NAME,
-            lifecycle: 'research',
-            lifecycleLabel: 'Research',
-            eyebrow: 'AI coding tools for repositories',
-            headline: 'Choose which projects an AI coding tool can reach.',
-            summary: 'KMJ CodeBridge connects ChatGPT and other MCP clients to authorised projects. Explore scoped access to code, tests and task results.',
-            status: 'A developer preview exists. Paid access and public download are off until the remaining security checks pass.',
+            lifecycle: 'preview',
+            lifecycleLabel: 'Preview',
+            eyebrow: 'AI coding bridge for repositories (v5.0.0)',
+            headline: 'Connect ChatGPT, Claude, Gemini, Cursor and VS Code to authorised projects.',
+            summary: 'KMJ CodeBridge v5.0.0 connects ChatGPT, Claude, Gemini, Cursor and VS Code to authorised projects with scoped code, test and task tools.',
+            status: 'KMJ CodeBridge v5.0.0 developer preview is live on GitHub and at /connect. Paid access is not on sale yet.',
             proof: [
                 [
                     'title' => 'Separate from our website',
@@ -514,13 +514,13 @@ final class PublicProductCatalog
                     'state' => 'repository-verified',
                 ],
                 [
-                    'title' => 'Licensed devices',
-                    'detail' => 'Device sign-up, credentials and renewable licences are handled by the KMJ platform.',
+                    'title' => 'Universal 1-command connect',
+                    'detail' => 'Sign in at /connect for 1-command MCP setup across ChatGPT, Claude, Gemini, Cursor, Windsurf and VS Code.',
                     'state' => 'platform-verified',
                 ],
                 [
-                    'title' => 'Not on sale',
-                    'detail' => 'Purchase and download stay off until sign-in, packaging and security checks are complete.',
+                    'title' => 'Paid plans not on sale',
+                    'detail' => 'The open-source v5.0.0 developer preview is available on GitHub; paid plans stay off until billing checks are complete.',
                     'state' => 'fail-closed',
                 ],
             ],
