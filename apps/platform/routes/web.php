@@ -56,8 +56,8 @@ Route::get('install', function () {
 #!/usr/bin/env bash
 set -euo pipefail
 
-CODEBRIDGE_RELEASE_REF='0afc777ee28aaf5578da7c6db7c7c596ffc95d82'
-CODEBRIDGE_INSTALLER_URL='https://raw.githubusercontent.com/kmjtechno/kmj-codebridge/0afc777ee28aaf5578da7c6db7c7c596ffc95d82/scripts/install-vps.sh'
+CODEBRIDGE_RELEASE_REF='5eae941e9371ed04ad61cc5cdf5c576c432efd9a'
+CODEBRIDGE_INSTALLER_URL='https://raw.githubusercontent.com/kmjtechno/kmj-codebridge/5eae941e9371ed04ad61cc5cdf5c576c432efd9a/scripts/install-vps.sh'
 
 tmp="$(mktemp)"
 cleanup() {
