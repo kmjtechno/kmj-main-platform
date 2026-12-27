@@ -1,4 +1,3 @@
-import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import KslpSigningKeysPanel, {
     type ManagedSigningKey,
 } from '@/components/kslp-signing-keys-panel';
@@ -226,6 +225,10 @@ export default function OperatorKslp({
         return () => window.removeEventListener('hashchange', syncWorkspace);
     }, []);
     const [actionReason, setActionReason] = useState('');
+    const [rowReasons, setRowReasons] = useState<Record<string, string>>({});
+    const [busyLicenseId, setBusyLicenseId] = useState<string | null>(null);
+    const effectiveReason = (id: string) =>
+        (rowReasons[id] ?? '').trim() || actionReason.trim();
     const [purgingUnverified, setPurgingUnverified] = useState(false);
     const [customerQuery, setCustomerQuery] = useState(filters.customer_q);
     const [planQuery, setPlanQuery] = useState(filters.plan);
@@ -307,8 +310,8 @@ export default function OperatorKslp({
         a: string,
         extra: Record<string, unknown> = {},
     ) => {
-        const reason = actionReason.trim();
-        if (reason.length < 3) return;
+        const reason = effectiveReason(id);
+        if (reason.length < 3 || busyLicenseId !== null) return;
         if (
             !window.confirm(
                 `Confirm ${a.replace('_', ' ')} for license ${id}? This action is audited.`,
@@ -316,12 +319,17 @@ export default function OperatorKslp({
         )
             return;
 
+        setBusyLicenseId(id);
         router.post(
             `/operator/kslp/licenses/${id}/action`,
             { action: a, reason, ...extra },
             {
                 preserveScroll: true,
-                onSuccess: () => setActionReason(''),
+                onFinish: () => setBusyLicenseId(null),
+                onSuccess: () => {
+                    setRowReasons((current) => ({ ...current, [id]: '' }));
+                    setActionReason('');
+                },
             },
         );
     };
@@ -329,7 +337,6 @@ export default function OperatorKslp({
         <>
             <Head title="KMJ Licensing Hub · Super Admin" />
             <div className="owner-admin-page kmj-admin-shell flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-4 sm:p-6 lg:p-8">
-                <OperatorModuleNavigation active="licensing" />
                 <nav
                     aria-label="KMJ Licensing Hub workspaces"
                     className="bg-card flex flex-wrap items-center gap-2 rounded-xl border p-3 text-xs font-semibold"
@@ -1170,6 +1177,22 @@ export default function OperatorKslp({
                                             {l.active_activations}
                                         </td>
                                         <td className="p-3">
+                                            <input
+                                                type="text"
+                                                aria-label={`Audit reason for ${l.id}`}
+                                                value={rowReasons[l.id] ?? ''}
+                                                onChange={(e) =>
+                                                    setRowReasons(
+                                                        (current) => ({
+                                                            ...current,
+                                                            [l.id]: e.target
+                                                                .value,
+                                                        }),
+                                                    )
+                                                }
+                                                placeholder="Row reason (or use top reason)"
+                                                className="bg-background mb-2 h-8 w-full min-w-[200px] rounded border px-2 text-xs"
+                                            />
                                             <div className="flex flex-wrap gap-2">
                                                 {l.state === 'REVOKED' ? (
                                                     <button
@@ -1180,8 +1203,11 @@ export default function OperatorKslp({
                                                             )
                                                         }
                                                         disabled={
-                                                            actionReason.trim()
-                                                                .length < 3
+                                                            effectiveReason(
+                                                                l.id,
+                                                            ).length < 3 ||
+                                                            busyLicenseId ===
+                                                                l.id
                                                         }
                                                         className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"
                                                     >
@@ -1197,8 +1223,11 @@ export default function OperatorKslp({
                                                             )
                                                         }
                                                         disabled={
-                                                            actionReason.trim()
-                                                                .length < 3
+                                                            effectiveReason(
+                                                                l.id,
+                                                            ).length < 3 ||
+                                                            busyLicenseId ===
+                                                                l.id
                                                         }
                                                         className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"
                                                     >
@@ -1208,8 +1237,9 @@ export default function OperatorKslp({
                                                 )}
                                                 <button
                                                     disabled={
-                                                        actionReason.trim()
-                                                            .length < 3
+                                                        effectiveReason(l.id)
+                                                            .length < 3 ||
+                                                        busyLicenseId === l.id
                                                     }
                                                     onClick={() =>
                                                         action(l.id, 'renew', {
@@ -1255,8 +1285,9 @@ export default function OperatorKslp({
                                                 </select>
                                                 <button
                                                     disabled={
-                                                        actionReason.trim()
-                                                            .length < 3
+                                                        effectiveReason(l.id)
+                                                            .length < 3 ||
+                                                        busyLicenseId === l.id
                                                     }
                                                     onClick={() =>
                                                         action(

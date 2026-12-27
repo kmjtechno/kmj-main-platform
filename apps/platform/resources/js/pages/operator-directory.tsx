@@ -2,7 +2,6 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Building2, Search, ShieldCheck, Users } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import OwnerDirectoryUserActions from '@/components/owner-directory-user-actions';
-import OperatorModuleNavigation from '@/components/operator-module-navigation';
 
 type PageLink = { url: string | null; label: string; active: boolean };
 type Paginated<T> = {
@@ -191,9 +190,7 @@ function DirectoryResults({ users, organizations, filters }: Props) {
         <>
             <Head title="KMJ TECHNO — Customer Accounts & Organizations" />
             <div className="owner-admin-page kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
-                <div className="w-full">
-                    <OperatorModuleNavigation active="customers" />
-                </div>
+                <div className="w-full"></div>
                 <header className="owner-admin-hero kmj-admin-hero w-full rounded-[1.65rem] p-6 sm:p-8">
                     <div className="flex flex-wrap items-center gap-3">
                         <Users

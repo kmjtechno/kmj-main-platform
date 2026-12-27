@@ -7,6 +7,7 @@ use App\Services\Licensing\CodeBridge\CodeBridgeDeviceCredentialService;
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceEnrollmentService;
 use App\Services\Licensing\CodeBridge\CodeBridgeOwnerCapabilityCatalog;
 use App\Services\Licensing\CodeBridge\CodeBridgeOwnerTierService;
+use App\Services\Operations\OwnerSystemHealthSnapshot;
 use App\Services\PlatformOwnerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +81,89 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
 
             return $response;
         })->name('owner-plan');
+
+        Route::get('fleet', function (Request $request, PlatformOwnerAccess $access, CodeBridgeCustomerDeviceDirectory $deviceDirectory, OAuthServer $oauth) {
+            $user = $request->user();
+            abort_unless($user instanceof User, 401);
+            $access->require($user);
+
+            $search = trim((string) $request->query('q', ''));
+            $orgsQuery = DB::table('organizations')
+                ->orderByDesc('created_at')
+                ->limit(100);
+            if ($search !== '') {
+                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
+                $orgsQuery->where(function ($q) use ($like): void {
+                    $q->where('name', 'like', $like)->orWhere('id', 'like', $like);
+                });
+            }
+
+            $nowEpoch = time();
+            $orgs = $orgsQuery->get(['id', 'name', 'created_at'])->map(function (object $org) use ($deviceDirectory, $nowEpoch): array {
+                $tenant = (string) $org->id;
+                $license = DB::table('kslp_licenses')
+                    ->where('customer_id', $tenant)
+                    ->where('product', 'KMJ_CODEBRIDGE')
+                    ->where('status', 'active')
+                    ->whereNull('revoked_at')
+                    ->where('starts_at', '<=', now())
+                    ->where('expires_at', '>', now())
+                    ->oldest('created_at')
+                    ->first(['plan', 'expires_at']);
+                $activeDevices = DB::table('codebridge_device_credentials')
+                    ->where('tenant_id', $tenant)
+                    ->whereNull('revoked_at')
+                    ->where('expires_at_epoch', '>', $nowEpoch)
+                    ->count();
+                $pendingPairings = DB::table('codebridge_device_pairings')
+                    ->where('tenant_id', $tenant)
+                    ->where('status', 'approved')
+                    ->where('expires_at', '>', now())
+                    ->count();
+
+                return [
+                    'id' => $tenant,
+                    'name' => (string) $org->name,
+                    'plan' => $license?->plan,
+                    'license_expires_at' => $license?->expires_at ? (string) $license->expires_at : null,
+                    'active_devices' => $activeDevices,
+                    'pending_pairings' => $pendingPairings,
+                    'devices' => $deviceDirectory->forTenant($tenant, $nowEpoch),
+                ];
+            })->values()->all();
+
+            $summary = [
+                'total_organizations' => DB::table('organizations')->count(),
+                'active_devices' => DB::table('codebridge_device_credentials')
+                    ->whereNull('revoked_at')
+                    ->where('expires_at_epoch', '>', $nowEpoch)
+                    ->count(),
+                'pending_pairings' => DB::table('codebridge_device_pairings')
+                    ->where('status', 'approved')
+                    ->where('expires_at', '>', now())
+                    ->count(),
+                'active_licenses' => DB::table('kslp_licenses')
+                    ->where('product', 'KMJ_CODEBRIDGE')
+                    ->where('status', 'active')
+                    ->whereNull('revoked_at')
+                    ->where('expires_at', '>', now())
+                    ->count(),
+            ];
+
+            $health = app(OwnerSystemHealthSnapshot::class)->capture();
+
+            $response = Inertia::render('operator-codebridge-fleet', [
+                'summary' => $summary,
+                'organizations' => $orgs,
+                'filters' => ['q' => $search],
+                'endpoint' => $oauth->resource(),
+                'gatewayHealth' => $health['rows']['codebridge'] ?? null,
+            ])->toResponse($request);
+            $response->headers->set('Cache-Control', 'no-store, private');
+
+            return $response;
+        })->name('fleet');
+
 
         Route::post('licenses/owner-tier', function (Request $request, PlatformOwnerAccess $access, OrganizationDirectory $organizations, CodeBridgeOwnerTierService $service) {
             $user = $request->user();

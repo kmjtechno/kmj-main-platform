@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-command-center-upgrade-20261227',
+        title: 'Super Admin: remove triple nav, live health + /api/v5/connect-status probe, global /operator/codebridge/fleet, per-row KSLP controls, collapsed Kristi drawer',
+        state: 'active',
+        detail: 'Removes duplicate OperatorModuleNavigation bars from OwnerModuleShell subpages, wires 7-row systemHealth on both /operator and /super-admin with a bounded live /api/v5/connect-status probe, adds owner-only /operator/codebridge/fleet global directory, upgrades KSLP per-row reason controls, and defaults KristiOwnerAssistant to a collapsed drawer.',
+        evidence:
+            'apps/platform/routes/web.php, routes/codebridge-admin.php, app/Services/Operations/OwnerSystemHealthSnapshot.php, pages/operator-codebridge-fleet.tsx, pages/operator-kslp.tsx, components/kristi-owner-assistant.tsx, tests/Feature/OwnerSuperAdminUpgradeTest.php.',
+    },
+    {
         id: 'codebridge-revenue-plans-kslp-mapping-20261227',
         title: 'CodeBridge: canonical INR/USD revenue plans, KSLP tier mapping, and Control Center Billing comparison',
         state: 'active',

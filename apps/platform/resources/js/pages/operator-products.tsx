@@ -11,7 +11,6 @@ import {
     Plus,
     ListFilter,
 } from 'lucide-react';
-import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import {
     CommercialProductForm,
     ProductManager,
@@ -86,7 +85,6 @@ export default function OperatorProducts({
         <>
             <Head title="Product Management · Super Admin" />
             <div className="owner-product-workspace owner-admin-page kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
-                <OperatorModuleNavigation active="products" />
                 <header className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8">
                     <Link
                         href="/operator"

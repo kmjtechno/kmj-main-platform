@@ -6,6 +6,8 @@ use App\Services\Mail\PrivateMailHealthReceipt;
 use App\Services\Mail\RegistrationMailReadiness;
 use App\Services\Payments\PaymentGatewayReadiness;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 final class OwnerSystemHealthSnapshot
@@ -47,7 +49,9 @@ final class OwnerSystemHealthSnapshot
         $stageLogOnly = app()->environment('staging')
             && in_array(config('mail.default'), ['log', 'array'], true);
 
-        return self::summarize($server, $readiness, $mail, $payments, app()->environment(), CarbonImmutable::now(), $privateMail, $stageLogOnly);
+        $codebridgeProbe = self::probeCodeBridgeGateway();
+
+        return self::summarize($server, $readiness, $mail, $payments, app()->environment(), CarbonImmutable::now(), $privateMail, $stageLogOnly, $codebridgeProbe);
     }
 
     /**
@@ -59,7 +63,7 @@ final class OwnerSystemHealthSnapshot
      * @param  array<string, mixed>  $privateMail
      * @return array<string, mixed>
      */
-    public static function summarize(array $server, array $readiness, ?bool $mail, ?array $payments, string $environment, CarbonImmutable $now, array $privateMail = [], bool $stageLogOnly = false): array
+    public static function summarize(array $server, array $readiness, ?bool $mail, ?array $payments, string $environment, CarbonImmutable $now, array $privateMail = [], bool $stageLogOnly = false, ?array $codebridgeProbe = null): array
     {
         $rows = [];
         $add = function (string $id, string $status, string $label, string $detail, ?string $at = null) use (&$rows): void {
@@ -95,7 +99,24 @@ final class OwnerSystemHealthSnapshot
         } else {
             $add('queue', 'unverified', 'Heartbeat unverified', 'Zero or missing failed-job counts do not prove worker execution.');
         }
-        $add('codebridge', 'unverified', 'Gateway unverified', 'No trusted live gateway and agent observation is available to this dashboard.');
+        $cbStatus = is_array($codebridgeProbe) ? ($codebridgeProbe['status'] ?? 'unverified') : 'unverified';
+        match ($cbStatus) {
+            'healthy' => $add(
+                'codebridge',
+                'healthy',
+                (string) ($codebridgeProbe['label'] ?? 'Gateway live'),
+                (string) ($codebridgeProbe['detail'] ?? 'Live /api/v5/connect-status probe returned HTTP 200.'),
+                is_string($codebridgeProbe['observed_at'] ?? null) ? $codebridgeProbe['observed_at'] : $captured,
+            ),
+            'degraded' => $add(
+                'codebridge',
+                'degraded',
+                (string) ($codebridgeProbe['label'] ?? 'Gateway unreachable'),
+                (string) ($codebridgeProbe['detail'] ?? 'Live /api/v5/connect-status probe failed.'),
+                is_string($codebridgeProbe['observed_at'] ?? null) ? $codebridgeProbe['observed_at'] : $captured,
+            ),
+            default => $add('codebridge', 'unverified', 'Gateway unverified', 'No trusted live gateway and agent observation is available to this dashboard.'),
+        };
 
         // Root receipt proves private native process/listener health only.
         // It never proves a public cutover or successful email delivery.
@@ -154,5 +175,49 @@ final class OwnerSystemHealthSnapshot
         }
 
         return ['environment' => $environment, 'captured_at' => $captured, 'rows' => $rows];
+    }
+
+    /** @return array<string, string>|null */
+    private static function probeCodeBridgeGateway(): ?array
+    {
+        if (app()->runningUnitTests()) {
+            return null;
+        }
+
+        $baseUrl = trim((string) config('services.codebridge.gateway_url', ''));
+        if ($baseUrl === '' || ! str_starts_with($baseUrl, 'https://')) {
+            return null;
+        }
+
+        $endpoint = rtrim($baseUrl, '/').'/api/v5/connect-status';
+
+        return Cache::remember('owner_health:codebridge_connect_status', 30, static function () use ($endpoint): array {
+            $now = CarbonImmutable::now()->toIso8601String();
+            try {
+                $response = Http::timeout(2)->acceptJson()->get($endpoint);
+                if ($response->successful() && is_array($response->json())) {
+                    return [
+                        'status' => 'healthy',
+                        'label' => 'Gateway live',
+                        'detail' => 'Live /api/v5/connect-status probe succeeded (HTTP '.$response->status().').',
+                        'observed_at' => $now,
+                    ];
+                }
+
+                return [
+                    'status' => 'degraded',
+                    'label' => 'Gateway HTTP '.$response->status(),
+                    'detail' => 'Live /api/v5/connect-status returned HTTP '.$response->status().'.',
+                    'observed_at' => $now,
+                ];
+            } catch (Throwable) {
+                return [
+                    'status' => 'degraded',
+                    'label' => 'Gateway unreachable',
+                    'detail' => 'Live /api/v5/connect-status probe timed out or failed.',
+                    'observed_at' => $now,
+                ];
+            }
+        });
     }
 }

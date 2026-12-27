@@ -5,7 +5,6 @@ import {
 } from '@/components/owner-sections';
 import { formatIstStamp } from '@/lib/format-ist-date-time';
 import { Head, router } from '@inertiajs/react';
-import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import CodeBridgeStageControl from '@/components/codebridge/codebridge-stage-control';
 import {
     Activity,
@@ -557,7 +556,6 @@ export default function OperatorOps({
         <>
             <Head title="Ops Command Center" />
             <div className="owner-admin-page kmj-admin-shell flex h-full min-w-0 flex-1 flex-col gap-6 overflow-x-auto p-4 sm:p-6 lg:p-8">
-                <OperatorModuleNavigation active="operations" />
                 <section className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8 lg:p-10">
                     <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
                         <div className="max-w-3xl">

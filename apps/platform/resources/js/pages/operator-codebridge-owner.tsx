@@ -1,5 +1,4 @@
 import { type CodeBridgeDevice } from '@/components/codebridge/device-control-center';
-import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { ShieldCheck, Server, LockKeyhole } from 'lucide-react';
@@ -78,7 +77,6 @@ export default function OperatorCodeBridgeOwner({
         <>
             <Head title="KMJ CodeBridge Control Center" />
             <div className="owner-admin-page kmj-admin-shell flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
-                <OperatorModuleNavigation active="codebridge" />
                 <section className="owner-admin-hero kmj-admin-hero rounded-[1.65rem] p-6 sm:p-8">
                     <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
                         CodeBridge Control Center
@@ -96,6 +94,12 @@ export default function OperatorCodeBridgeOwner({
                             className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white"
                         >
                             Open CodeBridge setup &amp; pairing
+                        </Link>
+                        <Link
+                            href="/operator/codebridge/fleet"
+                            className="rounded-lg border px-4 py-2 text-sm font-semibold hover:border-red-500/40"
+                        >
+                            Global Fleet View
                         </Link>
                         <button
                             type="button"

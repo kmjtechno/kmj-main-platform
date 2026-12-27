@@ -2,7 +2,6 @@ import { OwnerSections, useOwnerSection } from '@/components/owner-sections';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import '../../css/owner-payments-premium.css';
-import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import OwnerProductRevenueReadiness, {
     type ProductRevenueSnapshot,
 } from '@/components/owner-product-revenue-readiness';
@@ -97,9 +96,7 @@ export default function OperatorPayments({
         <>
             <Head title="KMJ TECHNO — Payment Gateway Control" />
             <div className="owner-admin-page kmj-admin-shell kmj-owner-payments flex min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
-                <div className="w-full">
-                    <OperatorModuleNavigation active="payments" />
-                </div>
+                <div className="w-full"></div>
                 <header className="flex w-full flex-col gap-4">
                     <Link
                         href="/operator"
