@@ -414,7 +414,7 @@ export default function CodeBridgeService({
                     )}
 
                     {activeSection === 'devices' && (
-                        <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+                        <section className="grid items-start gap-6 xl:grid-cols-[1.2fr_0.8fr]">
                             <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-2xl border p-5 sm:p-6">
                                 <div className="flex items-center gap-2">
                                     <Server className="h-5 w-5 text-red-500" />
@@ -465,109 +465,135 @@ export default function CodeBridgeService({
                                     </div>
                                 </div>
 
-                                <div className="mt-5 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-4">
+                                <div className="mt-4 rounded-xl border p-4">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
-                                        <div>
+                                        <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-2 text-xs font-black">
-                                                <Laptop2 className="h-3.5 w-3.5 text-red-500" />
-                                                P520 Calibration Pro workstation
+                                                <TerminalSquare className="h-3.5 w-3.5 text-red-500" />
+                                                Install on Linux / VPS
                                             </div>
-                                            <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                                This connector is only for the
-                                                approved P520 Calibration Pro
-                                                enrollment, not other projects.
-                                                Download and run it on that PC.
-                                                Already enrolled? Choose YES to
-                                                reuse its private config. First
-                                                connection? Choose NO and
-                                                approve in your KMJ account. Git
-                                                and Node.js 24 are required;
-                                                missing prerequisites are
-                                                reported safely, never installed
-                                                without your approval.
+                                            <p className="text-muted-foreground mt-1.5 text-xs leading-5">
+                                                Download and inspect the pinned
+                                                bootstrap first, then run the
+                                                saved script in its folder.
+                                                Pairing still requires browser
+                                                approval; no agent token is
+                                                entered manually.
                                             </p>
                                         </div>
                                         <a
-                                            href="/install-codebridge-windows.cmd"
-                                            download="KMJ-CodeBridge-Connect-Windows.cmd"
-                                            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-black text-white hover:bg-red-500"
+                                            href="/install"
+                                            download="KMJ-CodeBridge-VPS.sh"
+                                            className="inline-flex h-9 shrink-0 items-center rounded-xl border border-red-500/30 px-3 text-xs font-bold text-red-500 hover:bg-red-500/10"
                                         >
-                                            <Laptop2 className="h-3.5 w-3.5" />
-                                            Download Calibration Pro connector
+                                            Download Linux / VPS bootstrap
                                         </a>
                                     </div>
-                                </div>
-
-                                <div className="mt-5 rounded-xl border border-red-500/20 bg-red-500/[0.03] p-4">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                            <div className="flex items-center gap-2 text-xs font-black">
-                                                <Laptop2 className="h-3.5 w-3.5 text-red-500" />
-                                                ChatGPT Desktop
-                                            </div>
-                                            <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                                {DESKTOP_INSTALL_DESCRIPTION}
-                                            </p>
-                                        </div>
-                                        <a
-                                            href={CHATGPT_DESKTOP_SETUP_URL}
-                                            download
-                                            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-black text-white transition hover:bg-red-500"
-                                        >
-                                            <Link2 className="h-3.5 w-3.5" />
-                                            Download setup
-                                        </a>
-                                    </div>
-                                </div>
-
-                                <div className="mt-5 rounded-xl border p-4">
-                                    <div className="flex items-center gap-2 text-xs font-black">
-                                        <TerminalSquare className="h-3.5 w-3.5 text-red-500" />
-                                        Install on Linux / VPS
-                                    </div>
-                                    <p className="text-muted-foreground mt-2 text-xs leading-5">
-                                        Download and inspect the pinned
-                                        bootstrap first, then run the saved
-                                        script in its folder. Pairing still
-                                        requires browser approval; no agent
-                                        token is entered manually.
-                                    </p>
-                                    <a
-                                        href="/install"
-                                        download="KMJ-CodeBridge-VPS.sh"
-                                        className="mt-4 inline-flex h-9 items-center rounded-xl border border-red-500/30 px-3 text-xs font-bold text-red-500"
-                                    >
-                                        Download Linux / VPS bootstrap
-                                    </a>
                                     <code className="mt-3 block overflow-x-auto rounded-lg bg-black/5 px-3 py-2 text-xs dark:bg-white/[0.03]">
                                         sudo bash KMJ-CodeBridge-VPS.sh
                                     </code>
                                 </div>
 
-                                <div className="mt-5">
-                                    <div className="text-xs font-black">
-                                        Connect from ChatGPT Desktop
+                                <details className="mt-4 rounded-xl border p-4">
+                                    <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-black">
+                                        <span className="inline-flex items-center gap-2">
+                                            <Laptop2 className="h-3.5 w-3.5 text-red-500" />
+                                            More connectors: ChatGPT Desktop
+                                            &amp; P520 Calibration Pro
+                                        </span>
+                                        <span className="text-muted-foreground text-xs font-medium">
+                                            Expand
+                                        </span>
+                                    </summary>
+                                    <div className="mt-4 space-y-4">
+                                        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 text-xs font-black">
+                                                        <Laptop2 className="h-3.5 w-3.5 text-red-500" />
+                                                        ChatGPT Desktop
+                                                    </div>
+                                                    <p className="text-muted-foreground mt-1.5 text-xs leading-5">
+                                                        {
+                                                            DESKTOP_INSTALL_DESCRIPTION
+                                                        }
+                                                    </p>
+                                                </div>
+                                                <a
+                                                    href={
+                                                        CHATGPT_DESKTOP_SETUP_URL
+                                                    }
+                                                    download
+                                                    className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 text-xs font-bold text-red-400 transition hover:bg-red-500/20"
+                                                >
+                                                    <Link2 className="h-3.5 w-3.5" />
+                                                    Download setup
+                                                </a>
+                                            </div>
+                                            <ol className="text-muted-foreground mt-3 space-y-2 text-xs leading-5">
+                                                <li className="flex gap-2.5">
+                                                    <StepNumber value="1" />
+                                                    Download and run the KMJ
+                                                    ChatGPT Desktop setup once.
+                                                </li>
+                                                <li className="flex gap-2.5">
+                                                    <StepNumber value="2" />
+                                                    Fully quit and reopen
+                                                    ChatGPT Desktop. KMJ
+                                                    CodeBridge is installed by
+                                                    default.
+                                                </li>
+                                                <li className="flex gap-2.5">
+                                                    <StepNumber value="3" />
+                                                    Use CodeBridge. Its local
+                                                    bridge opens KMJ browser
+                                                    OAuth automatically on first
+                                                    use.
+                                                </li>
+                                            </ol>
+                                        </div>
+
+                                        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 text-xs font-black">
+                                                        <Laptop2 className="h-3.5 w-3.5 text-red-500" />
+                                                        P520 Calibration Pro
+                                                        workstation
+                                                    </div>
+                                                    <p className="text-muted-foreground mt-1.5 text-xs leading-5">
+                                                        This connector is only
+                                                        for the approved P520
+                                                        Calibration Pro
+                                                        enrollment, not other
+                                                        projects. Download and
+                                                        run it on that PC.
+                                                        Already enrolled? Choose
+                                                        YES to reuse its private
+                                                        config. First
+                                                        connection? Choose NO
+                                                        and approve in your KMJ
+                                                        account. Git and Node.js
+                                                        24 are required; missing
+                                                        prerequisites are
+                                                        reported safely, never
+                                                        installed without your
+                                                        approval.
+                                                    </p>
+                                                </div>
+                                                <a
+                                                    href="/install-codebridge-windows.cmd"
+                                                    download="KMJ-CodeBridge-Connect-Windows.cmd"
+                                                    className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 text-xs font-bold text-red-400 transition hover:bg-red-500/20"
+                                                >
+                                                    <Laptop2 className="h-3.5 w-3.5" />
+                                                    Download Calibration Pro
+                                                    connector
+                                                </a>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <ol className="text-muted-foreground mt-3 space-y-3 text-xs leading-5">
-                                        <li className="flex gap-3">
-                                            <StepNumber value="1" />
-                                            Download and run the KMJ ChatGPT
-                                            Desktop setup once.
-                                        </li>
-                                        <li className="flex gap-3">
-                                            <StepNumber value="2" />
-                                            Fully quit and reopen ChatGPT
-                                            Desktop. KMJ CodeBridge is installed
-                                            by default.
-                                        </li>
-                                        <li className="flex gap-3">
-                                            <StepNumber value="3" />
-                                            Use CodeBridge. Its local bridge
-                                            opens KMJ browser OAuth
-                                            automatically on first use.
-                                        </li>
-                                    </ol>
-                                </div>
+                                </details>
                             </div>
 
                             <div className="border-sidebar-border/70 bg-card dark:border-sidebar-border rounded-2xl border p-5 sm:p-6">
@@ -643,13 +669,24 @@ export default function CodeBridgeService({
                                         </Link>
                                     )}
 
-                                <Link
-                                    href="/settings/security"
-                                    className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border px-4 text-xs font-bold transition hover:border-red-500/40 hover:text-red-500"
-                                >
-                                    <KeyRound className="h-3.5 w-3.5" />
-                                    Account security
-                                </Link>
+                                <div className="mt-5 flex flex-col gap-2.5">
+                                    {canManageOwnerPlan && (
+                                        <Link
+                                            href="/operator/codebridge/fleet"
+                                            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border px-4 text-xs font-bold transition hover:border-red-500/40 hover:text-red-500"
+                                        >
+                                            <Server className="h-3.5 w-3.5" />
+                                            Global Fleet View
+                                        </Link>
+                                    )}
+                                    <Link
+                                        href="/settings/security"
+                                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border px-4 text-xs font-bold transition hover:border-red-500/40 hover:text-red-500"
+                                    >
+                                        <KeyRound className="h-3.5 w-3.5" />
+                                        Account security
+                                    </Link>
+                                </div>
                             </div>
                         </section>
                     )}
