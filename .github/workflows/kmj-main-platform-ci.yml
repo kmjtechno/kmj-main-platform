@@ -17,7 +17,7 @@ permissions:
 jobs:
   platform:
     name: Laravel + TypeScript
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -160,7 +160,7 @@ jobs:
 
   license-core:
     name: Native Rust license verifier
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - name: Checkout code
