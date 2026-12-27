@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-ux-polish-kristi-health-20261227',
+        title: 'Super Admin: default collapsed Kristi drawer and live systemHealth on /operator',
+        state: 'active',
+        detail: 'Defaults KristiOwnerAssistant conversation drawer to collapsed on initial load and passes the live 7-row OwnerSystemHealthSnapshot to /operator as well as /super-admin.',
+        evidence:
+            'PR #1741: apps/platform/resources/js/components/kristi-owner-assistant.tsx and apps/platform/routes/web.php.',
+    },
+    {
         id: 'super-admin-codebridge-fleet-health-20261227',
         title: 'Super Admin: CodeBridge global fleet view, live gateway health probe, and KSLP row controls',
         state: 'active',
