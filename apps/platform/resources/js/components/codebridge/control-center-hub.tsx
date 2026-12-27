@@ -383,10 +383,53 @@ export default function CodeBridgeControlCenterHub({
                             detail="From the KMJ licensing authority"
                         />
                     </div>
+                    <div
+                        aria-label="CodeBridge faster and cheaper plans"
+                        className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+                    >
+                        <div className="bg-background rounded-xl border p-3.5">
+                            <p className="text-xs font-black">Community</p>
+                            <p className="mt-1 text-base font-black">₹0 / $0</p>
+                            <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                15K calls/mo · 2 devices · KSLP trial
+                            </p>
+                        </div>
+                        <div className="bg-background rounded-xl border border-red-500/35 p-3.5">
+                            <p className="text-xs font-black">Solo Pro</p>
+                            <p className="mt-1 text-base font-black">
+                                ₹149/mo · $3.99/mo
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                250K calls/mo · 5 devices · KSLP professional
+                            </p>
+                        </div>
+                        <div className="bg-background rounded-xl border p-3.5">
+                            <p className="text-xs font-black">
+                                HyperSpeed Team
+                            </p>
+                            <p className="mt-1 text-base font-black">
+                                ₹399/user · $6.99/user
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                1M calls/mo · 15 devices/user · KSLP business
+                            </p>
+                        </div>
+                        <div className="bg-background rounded-xl border p-3.5">
+                            <p className="text-xs font-black">
+                                Agency & Business
+                            </p>
+                            <p className="mt-1 text-base font-black">Custom</p>
+                            <p className="text-muted-foreground mt-1 text-xs leading-5">
+                                Custom call volume · Dedicated SLA · KSLP
+                                enterprise
+                            </p>
+                        </div>
+                    </div>
                     <p className="text-muted-foreground mt-3 text-xs leading-5">
                         This view shows entitlements, not a payment transaction
                         history. Invoices and paid consumption must be obtained
-                        from verified billing records.
+                        from verified billing records. Request UPI or card
+                        activation in the Purchase Center.
                     </p>
                     <div className="mt-4 flex flex-wrap gap-2">
                         <Link

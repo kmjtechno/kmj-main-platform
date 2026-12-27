@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\CodeBridge;
 
+use App\Services\Licensing\CodeBridge\CodeBridgePlanCatalog;
+
 /**
  * Public-facing, source-only plan comparison.
  *
@@ -30,12 +32,8 @@ final class HostedUsagePreview
             'period' => 'calendar_month_utc',
             'self_hosted_unmetered' => true,
             'ai_provider_fees_included' => false,
-            'plans' => [
-                ['id' => 'community', 'label' => 'Community', 'monthly_calls' => 15000, 'monthly_price_inr' => 0, 'per_user' => false],
-                ['id' => 'pro', 'label' => 'Solo Pro', 'monthly_calls' => 250000, 'monthly_price_inr' => 149, 'per_user' => false],
-                ['id' => 'team', 'label' => 'HyperSpeed Team', 'monthly_calls' => 1000000, 'monthly_price_inr' => 399, 'per_user' => true],
-                ['id' => 'business', 'label' => 'Agency & Business', 'monthly_calls' => null, 'monthly_price_inr' => null, 'per_user' => false],
-            ],
+            'checkout_rails' => CodeBridgePlanCatalog::checkoutRails(),
+            'plans' => CodeBridgePlanCatalog::all(),
         ];
     }
 }
