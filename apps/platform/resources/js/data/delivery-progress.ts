@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'digital-services-seo-jsonld-20261227',
+        title: 'Digital Services: truthful schema.org JSON-LD (WebPage, Service ItemList, BreadcrumbList) and Twitter Card metadata',
+        state: 'active',
+        detail: 'Adds schema.org WebPage, 4-service ItemList, and BreadcrumbList JSON-LD plus Twitter Card tags to /digital-services (digital-services.blade.php) describing only the four visible remote services without fake offers or ratings.',
+        evidence:
+            'apps/platform/resources/views/digital-services.blade.php, apps/platform/tests/Feature/DigitalServicesTest.php.',
+    },
+    {
         id: 'codebridge-v5-installers-pin-20261227',
         title: 'CodeBridge: pin Linux /install and Windows 1-click bootstrap installers to verified v5.0.0 HEAD (5eae941e)',
         state: 'active',
