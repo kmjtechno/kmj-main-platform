@@ -275,9 +275,10 @@ export default function DeviceControlCenter({
                 <div className="flex flex-wrap gap-2">
                     <a
                         href="/codebridge-connect.html"
-                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-black text-white hover:bg-red-500"
+                        className="inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold hover:border-red-500/40"
                     >
-                        <Laptop2 className="h-4 w-4" /> P520 Calibration setup
+                        <Laptop2 className="h-4 w-4 text-red-500" /> P520
+                        Calibration setup
                     </a>
                     <button
                         type="button"
@@ -398,7 +399,7 @@ export default function DeviceControlCenter({
                 )}
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Stat
                     label="Current plan"
                     value={plan ?? 'Not reported'}
@@ -439,31 +440,34 @@ export default function DeviceControlCenter({
                 />
             </div>
 
-            <div className="mt-3 rounded-xl border p-3">
-                <p className="text-xs font-black">Account permissions</p>
-                <p className="text-muted-foreground mt-1 text-xs">
-                    {permissions.length
-                        ? permissions.join(' · ')
-                        : 'No permissions reported'}
-                    {' · '}Project-specific grants still apply.
-                </p>
-                <p className="text-muted-foreground mt-1 text-xs">
-                    Monthly usage: Not reported · Live runtime, Supervisor and
-                    agent version: not verified
-                </p>
-            </div>
+            <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                <div className="rounded-xl border p-3.5">
+                    <p className="text-xs font-black">Account permissions</p>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        {permissions.length
+                            ? permissions.join(' · ')
+                            : 'No permissions reported'}
+                        {' · '}Project-specific grants still apply.
+                    </p>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        Monthly usage: Not reported · Live runtime, Supervisor
+                        and agent version: not verified
+                    </p>
+                </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-black/[0.02] px-4 py-3 dark:bg-white/[0.02]">
-                <p className="text-muted-foreground text-xs leading-5">
-                    Registration is verified by Main Platform. Live connectivity
-                    requires an authenticated gateway heartbeat. The snapshot
-                    below is separate from registration.
-                </p>
-                <span className="inline-flex w-fit rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                    {presenceSnapshot
-                        ? 'Timestamped evidence below'
-                        : 'Online status: Not verified'}
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-black/[0.02] px-4 py-3.5 dark:bg-white/[0.02]">
+                    <p className="text-muted-foreground text-xs leading-5">
+                        Registration is verified by Main Platform. Live
+                        connectivity requires an authenticated gateway
+                        heartbeat. The snapshot below is separate from
+                        registration.
+                    </p>
+                    <span className="inline-flex w-fit shrink-0 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                        {presenceSnapshot
+                            ? 'Timestamped evidence below'
+                            : 'Online status: Not verified'}
+                    </span>
+                </div>
             </div>
 
             {presenceSnapshot && (
@@ -603,7 +607,7 @@ export default function DeviceControlCenter({
                             return (
                                 <article
                                     key={device.id}
-                                    className="min-w-0 rounded-xl border p-4"
+                                    className="bg-background/60 min-w-0 rounded-xl border p-4 transition hover:border-red-500/30"
                                 >
                                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                         <div className="flex min-w-0 items-start gap-3">

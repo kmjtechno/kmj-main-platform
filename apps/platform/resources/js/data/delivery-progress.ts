@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-control-center-ux-overhaul-20261227',
+        title: 'CodeBridge: Control Center UX/UI overhaul — horizontal top tabs, balanced setup grid, 5-col KPI strip',
+        state: 'active',
+        detail: 'Replaces the duplicate 220px left sidebar rail with a horizontal top tab bar, collapses specialized ChatGPT Desktop and P520 Calibration Pro connectors into a details accordion to eliminate ~700px of empty vertical void, fixes the 4+1 orphan KPI row to a 5-column strip, tones down competing red CTAs, merges stacked disclaimer banners, and adds a direct Global Fleet View link for owners.',
+        evidence:
+            'apps/platform/resources/js/components/codebridge/control-center-hub.tsx, pages/services/codebridge.tsx, components/codebridge/device-control-center.tsx.',
+    },
+    {
         id: 'super-admin-ux-polish-kristi-health-20261227',
         title: 'Super Admin: default collapsed Kristi drawer and live systemHealth on /operator',
         state: 'active',
