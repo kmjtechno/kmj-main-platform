@@ -936,9 +936,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return Inertia::render('operator', [
             'ownerView' => $request->routeIs('super-admin.index') ? 'dashboard' : 'command-center',
-            'systemHealth' => $request->routeIs('super-admin.index')
-                ? app(OwnerSystemHealthSnapshot::class)->capture()
-                : null,
+            'systemHealth' => app(OwnerSystemHealthSnapshot::class)->capture(),
             'missingCanonicalSlugs' => $missingCanonicalSlugs,
             'canonicalProductCount' => count($publicProducts->slugs()),
             'metrics' => [

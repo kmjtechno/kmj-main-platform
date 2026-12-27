@@ -91,7 +91,7 @@ export default function KristiOwnerAssistant({
     const [voiceAvailable, setVoiceAvailable] = useState(false);
     const [speechConsent, setSpeechConsent] = useState(false);
     const [voiceNotice, setVoiceNotice] = useState('');
-    const [expanded, setExpanded] = useState(true);
+    const [expanded, setExpanded] = useState(false);
     const recognition = useRef<BrowserRecognition | null>(null);
     const chatHistory = useRef<HTMLDivElement | null>(null);
 
