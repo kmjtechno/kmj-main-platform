@@ -48,6 +48,30 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
         return $owner;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function fakeSession(): array
+    {
+        return [
+            'username' => 'owner@kmjtechno.com',
+            'apiUrl' => 'https://mail.kmjtechno.com/jmap/',
+            'capabilities' => [
+                'urn:ietf:params:jmap:core' => new \stdClass,
+                'urn:ietf:params:jmap:mail' => new \stdClass,
+            ],
+            'primaryAccounts' => ['urn:ietf:params:jmap:mail' => 'acc1'],
+            'accounts' => [
+                'acc1' => [
+                    'name' => 'owner@kmjtechno.com',
+                    'isPersonal' => true,
+                    'isReadOnly' => false,
+                    'accountCapabilities' => ['urn:ietf:params:jmap:mail' => new \stdClass],
+                ],
+            ],
+        ];
+    }
+
     public function test_unauthenticated_and_non_owner_are_denied(): void
     {
         $this->postJson(route('kmj-mail.jmap-action'), [
@@ -91,12 +115,7 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
 
         $history = [];
         $mock = new MockHandler([
-            new Response(200, ['Content-Type' => 'application/json'], json_encode([
-                'username' => 'owner@kmjtechno.com',
-                'apiUrl' => 'https://mail.kmjtechno.com/jmap/',
-                'primaryAccounts' => ['urn:ietf:params:jmap:mail' => 'acc1'],
-                'accounts' => ['acc1' => ['name' => 'owner@kmjtechno.com', 'isPersonal' => true, 'isReadOnly' => false, 'accountCapabilities' => ['urn:ietf:params:jmap:mail' => new \stdClass]]],
-            ], JSON_THROW_ON_ERROR)),
+            new Response(200, ['Content-Type' => 'application/json'], json_encode($this->fakeSession(), JSON_THROW_ON_ERROR)),
             new Response(200, ['Content-Type' => 'application/json'], json_encode([
                 'methodResponses' => [
                     ['Email/set', [
@@ -139,12 +158,7 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
 
         $history = [];
         $mock = new MockHandler([
-            new Response(200, ['Content-Type' => 'application/json'], json_encode([
-                'username' => 'owner@kmjtechno.com',
-                'apiUrl' => 'https://mail.kmjtechno.com/jmap/',
-                'primaryAccounts' => ['urn:ietf:params:jmap:mail' => 'acc1'],
-                'accounts' => ['acc1' => ['name' => 'owner@kmjtechno.com', 'isPersonal' => true, 'isReadOnly' => false, 'accountCapabilities' => ['urn:ietf:params:jmap:mail' => new \stdClass]]],
-            ], JSON_THROW_ON_ERROR)),
+            new Response(200, ['Content-Type' => 'application/json'], json_encode($this->fakeSession(), JSON_THROW_ON_ERROR)),
             new Response(200, ['Content-Type' => 'application/json'], json_encode([
                 'methodResponses' => [
                     ['Mailbox/get', [
@@ -155,7 +169,7 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
                             ['id' => 'mb-trash', 'name' => 'Trash', 'parentId' => null, 'role' => 'trash', 'sortOrder' => 2, 'totalEmails' => 0, 'unreadEmails' => 0],
                         ],
                         'notFound' => [],
-                    ], 'm1'],
+                    ], 'mailboxes'],
                 ],
             ], JSON_THROW_ON_ERROR)),
             new Response(200, ['Content-Type' => 'application/json'], json_encode([
