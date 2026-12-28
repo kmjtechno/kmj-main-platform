@@ -266,12 +266,13 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {ownerJmapPilotConfigured
-                                    ? 'Read-only pilot configured'
+                                    ? 'Native JMAP connected (read/write)'
                                     : 'Not configured'}
                             </strong>
                             <p className="text-muted-foreground mt-2 text-xs">
-                                Configuration is not proof of live mail
-                                delivery.
+                                {ownerJmapPilotConfigured
+                                    ? 'Owner mailbox sync, actions, Sent copy, and Trash controls are active.'
+                                    : 'Configuration is not proof of live mail delivery.'}
                             </p>
                             <button
                                 type="button"

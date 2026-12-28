@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kmj-mailbox-sent-sync-composer-20261228',
+        title: 'KMJ Mail: sync SMTP-accepted outbound mail to JMAP Sent mailbox and polish composer UX',
+        state: 'active',
+        detail: 'Adds JmapOwnerSentAppender wired into SubmitNativeExternalMail so SMTP-accepted external mail is appended into the owner JMAP Sent folder, fixes Cc/Bcc label Tailwind formatting and typo copy in mail-center.tsx, and updates stale admin status copy in operator-mail-engine.tsx.',
+        evidence:
+            'PR #1766: apps/platform/app/Services/Mail/JmapOwnerSentAppender.php, apps/platform/app/Jobs/SubmitNativeExternalMail.php, apps/platform/resources/js/pages/mail-center.tsx, apps/platform/resources/js/pages/operator-mail-engine.tsx.',
+    },
+    {
         id: 'kmj-mailbox-worldclass-ux-20261228',
         title: 'KMJ Mail: owner JMAP Email/set actions (auto mark-read, trash, archive, spam, star, restore, delete forever) and UX/UI overhaul',
         state: 'active',
