@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-kristi-supreme-orchestrator-20261228',
+        title: 'Super Admin: Kristi v4.5 Supreme Ecosystem Orchestrator policy matrix and 8-product fleet panel on /operator/kristi',
+        state: 'active',
+        detail: 'Extends /operator/kristi (routes/kristi-admin.php and operator-kristi.tsx) with the Kristi v4.5 Human-on-the-Loop L3/L4 Supreme Ecosystem Orchestrator policy matrix (5m cycle, 3/hr auto-retry circuit breaker, 30m escalation cooldown, Tier A-D boundaries), 8-product KMJ Ecosystem fleet grid, and matching Feature test assertions in KristiAdminControlCenterTest.',
+        evidence:
+            'apps/platform/routes/kristi-admin.php, apps/platform/resources/js/pages/operator-kristi.tsx, apps/platform/tests/Feature/KristiAdminControlCenterTest.php.',
+    },
+    {
         id: 'super-admin-kristi-control-center-20261227',
         title: 'Super Admin: Kristi AI Control Center (/operator/kristi) with 7-tier Free Cloud LLM pool and live policy evaluator',
         state: 'active',
