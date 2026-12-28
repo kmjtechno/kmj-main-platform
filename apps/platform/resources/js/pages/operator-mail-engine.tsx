@@ -34,7 +34,9 @@ function formatObservationAge(seconds: number): string {
     const minutes = Math.floor(seconds / 60);
     const remSeconds = seconds % 60;
     if (minutes < 60) {
-        return remSeconds > 0 ? `${minutes}m ${remSeconds}s ago` : `${minutes}m ago`;
+        return remSeconds > 0
+            ? `${minutes}m ${remSeconds}s ago`
+            : `${minutes}m ago`;
     }
     const hours = Math.floor(minutes / 60);
     const remMinutes = minutes % 60;
@@ -183,7 +185,10 @@ export default function OperatorMailEngine({
                             <p className="text-muted-foreground mt-2 text-xs">
                                 Observation age at page load:{' '}
                                 {formatObservationAge(nativeHealth.age_seconds)}{' '}
-                                ({nativeHealth.age_seconds.toLocaleString(INDIA_DISPLAY_LOCALE)}{' '}
+                                (
+                                {nativeHealth.age_seconds.toLocaleString(
+                                    INDIA_DISPLAY_LOCALE,
+                                )}{' '}
                                 s)
                             </p>
                         )}
