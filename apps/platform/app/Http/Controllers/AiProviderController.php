@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\AiProvider;
 use App\Models\User;
 use App\Services\AiProviders\ModelFabricAutoSelector;
+use App\Services\AiProviders\ModelFabricPresetRules;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\OpenRouterConnect;
 use App\Services\AiProviders\ProviderManager;
@@ -28,6 +29,8 @@ final class AiProviderController extends Controller
         private readonly ProviderManager $manager,
         private readonly OpenRouterConnect $openRouter,
         private readonly ModelFabricAutoSelector $selector,
+        private readonly ModelFabricPresetRules $presetRules,
+        private readonly ModelFabricRuleApplier $rules,
         private readonly PlatformOwnerAccess $access,
     ) {}
 
@@ -96,6 +99,8 @@ final class AiProviderController extends Controller
             return back()->with('status', 'Provider saved, but connection not verified: '.$tested->health.'. No inference enabled.');
         }
 
+        $this->presetRules->ensureForProvider($tested, (int) $this->user($request)->id);
+        $this->rules->apply($tested);
         $this->selector->reconcile($tested);
         $free = $this->manager->admittedFreeModels($tested);
 
@@ -186,7 +191,12 @@ final class AiProviderController extends Controller
                 return back()->with('status', 'Key replaced; connection not verified: '.$tested->health.'. No inference enabled.');
             }
 
-            return back()->with('status', 'Key replaced and connection verified; '.count($tested->models_cache ?? []).' models discovered. Account-specific approvals require fresh evidence.');
+            $this->presetRules->ensureForProvider($tested, (int) $this->user($request)->id);
+            $applied = $this->rules->apply($tested);
+            $this->selector->reconcile($tested);
+            $admitted = $this->manager->admittedFreeModels($tested);
+
+            return back()->with('status', 'Key replaced and connection verified; '.count($tested->models_cache ?? []).' models discovered; '.count($admitted).' free models admitted; '.$applied['approved'].' newly approved.');
         }
 
         return back()->with('status', 'Provider updated.');
@@ -292,12 +302,14 @@ final class AiProviderController extends Controller
             return back()->with('status', 'Connection check finished: '.$tested->health.'.');
         }
 
+        $seeded = $this->presetRules->ensureForProvider($tested, (int) $this->user($request)->id);
         $applied = $rules->apply($tested);
         $this->selector->reconcile($tested);
         $admitted = $this->manager->admittedFreeModels($tested);
 
         return back()->with('status', 'Connection verified; '.count($tested->models_cache ?? []).' models discovered; '
-            .count($admitted).' free models admitted; '.$applied['approved'].' newly approved by current owner rules.');
+            .count($admitted).' free models admitted; '.$applied['approved'].' newly approved'
+            .($seeded['created'] > 0 ? ' ('.$seeded['created'].' auto-rules created).' : '.'));
     }
 
     public function destroy(Request $request, string $provider): RedirectResponse
