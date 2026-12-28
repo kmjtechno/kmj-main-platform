@@ -122,6 +122,19 @@ function ProviderCard({
         patch({ fallback_models: next });
     };
 
+    const statusLabel =
+        provider.error_code === 'provider_retired'
+            ? 'Retired'
+            : provider.health === 'ok'
+              ? provider.models.length > 0
+                  ? 'Eligible'
+                  : provider.free_tier === 'none'
+                    ? 'Discovery only'
+                    : 'Needs free-model evidence'
+              : provider.health === 'auth_failed'
+                ? 'Reconnect required'
+                : `Health: ${provider.health}`;
+
     return (
         <article
             className="kmj-ai-managed-provider border-sidebar-border/70 dark:border-sidebar-border flex flex-col gap-3 rounded-2xl border p-5"
@@ -137,17 +150,7 @@ function ProviderCard({
                 </div>
                 <div className="flex gap-2 text-xs font-bold">
                     <span className="rounded-full border px-3 py-1">
-                        {provider.error_code === 'provider_retired'
-                            ? 'Retired'
-                            : provider.health === 'ok'
-                              ? provider.models.length > 0
-                                  ? 'Eligible'
-                                  : provider.free_tier === 'none'
-                                    ? 'Discovery only'
-                                    : 'Needs free-model evidence'
-                              : provider.health === 'auth_failed'
-                                ? 'Reconnect required'
-                                : `Health: ${provider.health}`}
+                        {statusLabel}
                     </span>
                     <span className="rounded-full border px-3 py-1">
                         {provider.error_code === 'provider_retired'
@@ -173,99 +176,12 @@ function ProviderCard({
 
             <p className="text-muted-foreground text-xs">
                 {quotaText(provider)}
-            </p>
-            {(provider.quota_observations ?? []).length > 0 && (
-                <details className="rounded-lg border p-2 text-xs">
-                    <summary className="cursor-pointer font-semibold">
-                        Quota Radar · live headers and cooldowns
-                    </summary>
-                    <div className="mt-2 space-y-2">
-                        {provider.quota_observations?.map((observation) => (
-                            <p
-                                key={observation.model}
-                                className="text-muted-foreground"
-                            >
-                                {observation.scope === 'model'
-                                    ? observation.model
-                                    : 'Shared connection'}
-                                {' · '}
-                                {observation.requests_remaining ??
-                                    'Unknown'}{' '}
-                                requests left
-                                {' · '}
-                                {observation.tokens_remaining ?? 'Unknown'}{' '}
-                                tokens left
-                                {observation.daily_limit != null &&
-                                    observation.daily_remaining != null &&
-                                    ` · daily ${observation.daily_remaining}/${observation.daily_limit}`}
-                                {observation.daily_reset_at &&
-                                    ` · daily reset ${formatIstStamp(observation.daily_reset_at)}`}
-                                {observation.cooling_until &&
-                                    ` · ${observation.cooldown_scope === 'model' ? 'model' : 'provider'} retry after ${formatIstStamp(observation.cooling_until)}`}
-                                {observation.observed_at
-                                    ? ' · provider headers, not billing credits'
-                                    : ' · local cooldown only; quota unknown'}
-                                {observation.pressure_status === 'near_limit' &&
-                                    ' · Near quota: switching to eligible route'}
-                                {observation.pressure_status === 'exhausted' &&
-                                    ' · Quota exhausted: retry blocked'}
-                                {observation.pressure_status === 'unknown' &&
-                                    ' · Headroom unknown'}
-                                {observation.request_headroom != null &&
-                                    ` · ${observation.request_headroom} known requests left`}
-                            </p>
-                        ))}
-                    </div>
-                </details>
-            )}
-            <p className="text-muted-foreground text-xs">
+                {' · '}
                 {provider.last_successful_inference_at
-                    ? `Last successful inference: ${formatIstStamp(provider.last_successful_inference_at)}`
-                    : 'No successful inference recorded'}
+                    ? `Last OK: ${formatIstStamp(provider.last_successful_inference_at)}`
+                    : 'No inference yet'}
             </p>
-            {canManage &&
-                provider.enabled &&
-                provider.models.length > 0 &&
-                provider.error_code !== 'provider_retired' && (
-                    <details className="rounded-lg border px-3 py-2 text-xs">
-                        <summary className="cursor-pointer font-semibold">
-                            Verify real free inference
-                        </summary>
-                        <label className="mt-2 flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                checked={probeConsent}
-                                onChange={(event) =>
-                                    setProbeConsent(event.target.checked)
-                                }
-                            />
-                            Send one fixed public synthetic prompt. No private
-                            data.
-                        </label>
-                        <button
-                            type="button"
-                            disabled={busy || !probeConsent}
-                            onClick={() =>
-                                act(() =>
-                                    router.post(
-                                        `/operator/modelfabric/providers/${provider.id}/inference-check`,
-                                        { public_prompts_confirmed: true },
-                                        {
-                                            ...options,
-                                            onFinish: () => {
-                                                setBusy(false);
-                                                setProbeConsent(false);
-                                            },
-                                        },
-                                    ),
-                                )
-                            }
-                            className="mt-2 min-h-10 rounded-xl border px-3 font-semibold disabled:opacity-50"
-                        >
-                            Run one bounded synthetic inference
-                        </button>
-                    </details>
-                )}
+
             <div className="flex flex-wrap items-center gap-2">
                 {canManage && provider.error_code !== 'provider_retired' && (
                     <button
@@ -280,10 +196,13 @@ function ProviderCard({
                                 ),
                             )
                         }
-                        className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold"
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition hover:bg-white/10 disabled:cursor-wait disabled:opacity-60"
                     >
-                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                        Recheck models
+                        <RefreshCw
+                            className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`}
+                            aria-hidden="true"
+                        />
+                        {busy ? 'Checking…' : 'Recheck models'}
                     </button>
                 )}
                 <button
@@ -295,7 +214,7 @@ function ProviderCard({
                         setReplaceVisible(false);
                         setNewKey('');
                     }}
-                    className="inline-flex min-h-10 items-center rounded-xl border px-4 text-sm font-semibold"
+                    className="inline-flex min-h-10 cursor-pointer items-center rounded-xl border px-4 text-sm font-semibold transition hover:bg-white/10"
                 >
                     {expanded
                         ? 'Hide settings'
@@ -334,6 +253,108 @@ function ProviderCard({
                             ? ` · last error: ${provider.error_code}`
                             : ''}
                     </p>
+
+                    {(provider.quota_observations ?? []).length > 0 && (
+                        <details className="rounded-lg border p-2 text-xs">
+                            <summary className="cursor-pointer font-semibold">
+                                Quota Radar · live headers and cooldowns
+                            </summary>
+                            <div className="mt-2 space-y-2">
+                                {provider.quota_observations?.map(
+                                    (observation) => (
+                                        <p
+                                            key={observation.model}
+                                            className="text-muted-foreground"
+                                        >
+                                            {observation.scope === 'model'
+                                                ? observation.model
+                                                : 'Shared connection'}
+                                            {' · '}
+                                            {observation.requests_remaining ??
+                                                'Unknown'}{' '}
+                                            requests left
+                                            {' · '}
+                                            {observation.tokens_remaining ??
+                                                'Unknown'}{' '}
+                                            tokens left
+                                            {observation.daily_limit != null &&
+                                                observation.daily_remaining !=
+                                                    null &&
+                                                ` · daily ${observation.daily_remaining}/${observation.daily_limit}`}
+                                            {observation.daily_reset_at &&
+                                                ` · daily reset ${formatIstStamp(observation.daily_reset_at)}`}
+                                            {observation.cooling_until &&
+                                                ` · ${observation.cooldown_scope === 'model' ? 'model' : 'provider'} retry after ${formatIstStamp(observation.cooling_until)}`}
+                                            {observation.observed_at
+                                                ? ' · provider headers, not billing credits'
+                                                : ' · local cooldown only; quota unknown'}
+                                            {observation.pressure_status ===
+                                                'near_limit' &&
+                                                ' · Near quota: switching to eligible route'}
+                                            {observation.pressure_status ===
+                                                'exhausted' &&
+                                                ' · Quota exhausted: retry blocked'}
+                                            {observation.pressure_status ===
+                                                'unknown' &&
+                                                ' · Headroom unknown'}
+                                            {observation.request_headroom !=
+                                                null &&
+                                                ` · ${observation.request_headroom} known requests left`}
+                                        </p>
+                                    ),
+                                )}
+                            </div>
+                        </details>
+                    )}
+
+                    {canManage &&
+                        provider.enabled &&
+                        provider.models.length > 0 &&
+                        provider.error_code !== 'provider_retired' && (
+                            <details className="rounded-lg border px-3 py-2 text-xs">
+                                <summary className="cursor-pointer font-semibold">
+                                    Verify real free inference
+                                </summary>
+                                <label className="mt-2 flex items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={probeConsent}
+                                        onChange={(event) =>
+                                            setProbeConsent(
+                                                event.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Send one fixed public synthetic prompt. No
+                                    private data.
+                                </label>
+                                <button
+                                    type="button"
+                                    disabled={busy || !probeConsent}
+                                    onClick={() =>
+                                        act(() =>
+                                            router.post(
+                                                `/operator/modelfabric/providers/${provider.id}/inference-check`,
+                                                {
+                                                    public_prompts_confirmed: true,
+                                                },
+                                                {
+                                                    ...options,
+                                                    onFinish: () => {
+                                                        setBusy(false);
+                                                        setProbeConsent(false);
+                                                    },
+                                                },
+                                            ),
+                                        )
+                                    }
+                                    className="mt-2 min-h-10 cursor-pointer rounded-xl border px-3 font-semibold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    Run one bounded synthetic inference
+                                </button>
+                            </details>
+                        )}
+
                     {canManage && (
                         <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -342,7 +363,7 @@ function ProviderCard({
                                 onClick={() =>
                                     patch({ enabled: !provider.enabled })
                                 }
-                                className="min-h-10 rounded-xl border px-3 text-sm font-semibold"
+                                className="min-h-10 cursor-pointer rounded-xl border px-3 text-sm font-semibold transition hover:bg-white/10 disabled:opacity-50"
                             >
                                 {provider.enabled
                                     ? 'Disable provider'
@@ -371,7 +392,7 @@ function ProviderCard({
                                         );
                                     }
                                 }}
-                                className="inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold text-red-400"
+                                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
                             >
                                 <Trash2
                                     className="h-4 w-4"
@@ -466,7 +487,7 @@ function ProviderCard({
                             }}
                             aria-expanded={replaceVisible}
                             aria-controls={`ai-provider-replace-key-${provider.id}`}
-                            className="min-h-10 rounded-xl border px-3 text-sm font-semibold"
+                            className="min-h-10 cursor-pointer rounded-xl border px-3 text-sm font-semibold transition hover:bg-white/10"
                         >
                             {replaceVisible
                                 ? 'Cancel key replacement'
@@ -516,7 +537,7 @@ function ProviderCard({
                                 <button
                                     type="submit"
                                     disabled={busy || newKey.length < 8}
-                                    className="inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold"
+                                    className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-bold transition hover:bg-white/10 disabled:opacity-50"
                                 >
                                     <KeyRound className="h-3.5 w-3.5" />
                                     Replace key &amp; verify
@@ -691,7 +712,7 @@ function AddProvider({
             <button
                 type="submit"
                 disabled={busy}
-                className="h-10 rounded-xl border border-red-500/40 px-4 text-xs font-bold text-red-500 md:col-span-2"
+                className="h-10 cursor-pointer rounded-xl border border-red-500/40 px-4 text-xs font-bold text-red-500 transition hover:bg-red-500/10 disabled:opacity-50 md:col-span-2"
             >
                 {busy
                     ? 'Verifying securely…'
@@ -709,14 +730,17 @@ export default function AiProviders({
     presets,
     providers,
 }: Props) {
-    const errors = usePage().props.errors as Record<string, string>;
+    const errors = (usePage().props.errors ?? {}) as Record<string, string>;
+    const errorMessages = Array.from(
+        new Set(Object.values(errors).filter(Boolean)),
+    );
     const [preferredPreset, setPreferredPreset] = useState<{
         key: string;
         token: number;
     } | null>(null);
     const [oauthBusy, setOauthBusy] = useState(false);
     const [showKeyForm, setShowKeyForm] = useState(false);
-    const [showConnect, setShowConnect] = useState(true);
+    const [showConnect, setShowConnect] = useState(providers.length === 0);
     const [connectionFilter, setConnectionFilter] = useState<
         'all' | 'ready' | 'attention' | 'inactive'
     >('all');
@@ -812,19 +836,36 @@ export default function AiProviders({
                         Back to CodeBridge
                     </Link>
                 )}
-                <div>
-                    {embedded ? (
-                        <h2 className="text-2xl font-black">
-                            Connect and manage AI
-                        </h2>
-                    ) : (
-                        <h1 className="text-2xl font-black">AI Providers</h1>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        {embedded ? (
+                            <h2 className="text-2xl font-black">
+                                Connect and manage AI
+                            </h2>
+                        ) : (
+                            <h1 className="text-2xl font-black">
+                                AI Providers
+                            </h1>
+                        )}
+                        <p className="text-muted-foreground text-sm">
+                            Clean view: connected providers and essentials only.
+                        </p>
+                    </div>
+                    {canManage && embedded && providers.length > 0 && (
+                        <button
+                            type="button"
+                            aria-expanded={showConnect}
+                            aria-controls="modelfabric-connect-setup"
+                            onClick={() =>
+                                setShowConnect((current) => !current)
+                            }
+                            className="min-h-11 cursor-pointer self-start rounded-xl border px-4 text-sm font-semibold transition hover:bg-white/10"
+                        >
+                            {showConnect
+                                ? 'Hide provider setup'
+                                : 'Connect or reconnect a provider'}
+                        </button>
                     )}
-                    <p className="text-muted-foreground text-sm">
-                        Connect an account, discover models and manage
-                        verified-free routes in one place. Connection checks
-                        never send a prompt.
-                    </p>
                 </div>
                 {status && (
                     <p
@@ -834,31 +875,18 @@ export default function AiProviders({
                         {status}
                     </p>
                 )}
-                {errors.provider && (
-                    <p
+                {errorMessages.length > 0 && (
+                    <div
                         role="alert"
-                        className="rounded-xl border border-red-500/40 p-3 text-sm"
+                        className="space-y-1 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
                     >
-                        {errors.provider}
-                    </p>
+                        {errorMessages.map((msg) => (
+                            <p key={msg}>{msg}</p>
+                        ))}
+                    </div>
                 )}
                 {canManage ? (
                     <>
-                        {embedded && providers.length > 0 && (
-                            <button
-                                type="button"
-                                aria-expanded={showConnect}
-                                aria-controls="modelfabric-connect-setup"
-                                onClick={() =>
-                                    setShowConnect((current) => !current)
-                                }
-                                className="min-h-11 self-start rounded-xl border px-4 text-sm font-semibold"
-                            >
-                                {showConnect
-                                    ? 'Hide provider setup'
-                                    : 'Connect or reconnect a provider'}
-                            </button>
-                        )}
                         {(!embedded ||
                             providers.length === 0 ||
                             showConnect) && (
@@ -902,7 +930,7 @@ export default function AiProviders({
                                                 setShowKeyForm(false);
                                                 setPreferredPreset(null);
                                             }}
-                                            className="min-h-10 rounded-xl border px-3 text-sm font-semibold"
+                                            className="min-h-10 cursor-pointer rounded-xl border px-3 text-sm font-semibold transition hover:bg-white/10"
                                         >
                                             Close key setup
                                         </button>
@@ -924,7 +952,7 @@ export default function AiProviders({
                                     <button
                                         type="button"
                                         onClick={() => setShowKeyForm(true)}
-                                        className="kmj-ai-manual-launcher min-h-11 self-start rounded-xl border px-4 text-sm font-semibold"
+                                        className="kmj-ai-manual-launcher min-h-11 cursor-pointer self-start rounded-xl border px-4 text-sm font-semibold transition hover:bg-white/10"
                                     >
                                         Connect another provider using an API
                                         key
@@ -994,7 +1022,7 @@ export default function AiProviders({
                                         onClick={() =>
                                             setConnectionFilter(value)
                                         }
-                                        className="kmj-ai-filter rounded-lg border px-3 text-sm font-semibold"
+                                        className="kmj-ai-filter cursor-pointer rounded-lg border px-3 text-sm font-semibold"
                                     >
                                         {label}
                                     </button>
