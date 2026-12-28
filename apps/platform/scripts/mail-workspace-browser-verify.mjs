@@ -171,6 +171,24 @@ try {
                     },
                 });
             });
+            await page.route(
+                '**/operator/mail/jmap/messages/action',
+                async (route) => {
+                    const input = route.request().postDataJSON();
+                    assert.equal(input.action, 'mark_read');
+                    assert.deepEqual(input.ids, ['native-e1']);
+                    await route.fulfill({
+                        json: {
+                            status: 'ok',
+                            result: {
+                                updated: input.ids,
+                                destroyed: [],
+                                failed: [],
+                            },
+                        },
+                    });
+                },
+            );
             for (const folder of ['inbox', 'sent', 'starred']) {
                 await page.goto(
                     new URL(

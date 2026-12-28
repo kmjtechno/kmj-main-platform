@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kmj-mailbox-worldclass-ux-20261228',
+        title: 'KMJ Mail: owner JMAP Email/set actions (auto mark-read, trash, archive, spam, star, restore, delete forever) and UX/UI overhaul',
+        state: 'active',
+        detail: 'Adds owner-only POST operator/mail/jmap/messages/action backed by JmapOwnerActionTransport (server-resolved mailbox roles, trash-only permanent delete guard), optimistic auto mark-as-read on open with rollback, bulk select bar, hover quick actions, undo toast, keyboard shortcuts (J/K/S/U/E/#/Del/Esc), and NativeMailPreviewToolbar with bounce diagnostics.',
+        evidence:
+            'PR #1764: apps/platform/app/Services/Mail/JmapOwnerActionTransport.php, apps/platform/app/Http/Controllers/JmapOwnerMessageActionController.php, apps/platform/routes/workforce-mail.php, apps/platform/resources/js/components/jmap-owner-inbox.tsx, apps/platform/resources/js/components/native-mail-preview-toolbar.tsx, apps/platform/tests/Feature/Mail/JmapOwnerMessageActionEndpointTest.php.',
+    },
+    {
         id: 'modelfabric-full-autopilot-live-catalog-20261228',
         title: 'ModelFabric: live catalog patterns for NVIDIA NIM, Hugging Face, and Gemini 3 Flash with instant auto-admit on recheck',
         state: 'active',
