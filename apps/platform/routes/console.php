@@ -124,7 +124,7 @@ Artisan::command('codebridge:agent-origin-doctor', function () {
     // Home Office agent is currently pinned to the public KMJ origin.
     // A private loopback or unrelated HTTPS server must never be issued to it.
     $publicReady = $publicOrigin === 'https://kmjtechno.com';
-    $upstreamReady = preg_match('/\\A(?:https:\\/\\/[^\\/?#]+|http:\\/\\/127[.]0[.]0[.]1:[1-9][0-9]{1,4})\\z/D', $privateUpstream) === 1;
+    $upstreamReady = preg_match('/\A(?:https:\/\/[^\/?#]+|http:\/\/127[.]0[.]0[.]1:[1-9][0-9]{1,4})\z/D', $privateUpstream) === 1;
 
     $this->line('CODEBRIDGE_PUBLIC_AGENT_ORIGIN='.($publicReady ? 'PASS' : 'FAIL'));
     $this->line('CODEBRIDGE_PRIVATE_MCP_UPSTREAM='.($upstreamReady ? 'CONFIGURED' : 'INVALID'));
@@ -195,5 +195,5 @@ Artisan::command('modelfabric:probe-cooldowns {--max=5}', function () {
     return Command::SUCCESS;
 })->purpose('Probe heuristically cooled ModelFabric providers for early recovery and refresh degradation state');
 
-Schedule::command('modelfabric:refresh --auto-admit')->everySixHours()->withoutOverlapping();
+Schedule::command('modelfabric:refresh')->everySixHours()->withoutOverlapping();
 Schedule::command('modelfabric:probe-cooldowns')->everyTwoMinutes()->withoutOverlapping(2);
