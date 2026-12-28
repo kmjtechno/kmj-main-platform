@@ -1,5 +1,4 @@
-const IST_OFFSET_MS = 330 * 60 * 1000;
-const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+import { formatIstStamp } from './format-ist-date-time';
 
 export type KristiAuditDecision = 'allow' | 'require_approval' | 'deny';
 
@@ -14,19 +13,7 @@ export interface KristiAuditEntry {
 }
 
 export function formatIstTimestamp(iso: string): string {
-    const parsed = Date.parse(iso);
-    if (Number.isNaN(parsed)) {
-        return iso;
-    }
-
-    const ist = new Date(parsed + IST_OFFSET_MS);
-    const day = String(ist.getUTCDate()).padStart(2, '0');
-    const month = MONTHS[ist.getUTCMonth()];
-    const hours24 = ist.getUTCHours();
-    const hour = String(hours24 % 12 || 12).padStart(2, '0');
-    const minutes = String(ist.getUTCMinutes()).padStart(2, '0');
-    const period = hours24 >= 12 ? 'pm' : 'am';
-    return `${day} ${month}, ${hour}:${minutes} ${period} IST`;
+    return formatIstStamp(iso, iso);
 }
 
 export function filterKristiAuditEntries(
