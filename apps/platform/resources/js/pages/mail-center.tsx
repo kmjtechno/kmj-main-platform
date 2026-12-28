@@ -3068,27 +3068,33 @@ export default function MailCenter({
                                                     Clear search
                                                 </button>
                                             )}
-                                            {visibleItems.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        navigate(
-                                                            folder,
-                                                            visibleItems[0].id,
-                                                            q,
-                                                            mailbox.page,
-                                                        )
-                                                    }
-                                                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#e62446] to-[#b40c32] px-4 text-sm font-bold text-white transition hover:brightness-110"
-                                                >
-                                                    <MailOpen className="size-4" />
-                                                    Open latest message
-                                                </button>
-                                            )}
+                                            {!jmapOwnerInboxEnabled &&
+                                                visibleItems.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            navigate(
+                                                                folder,
+                                                                visibleItems[0]
+                                                                    .id,
+                                                                q,
+                                                                mailbox.page,
+                                                            )
+                                                        }
+                                                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#e62446] to-[#b40c32] px-4 text-sm font-bold text-white transition hover:brightness-110"
+                                                    >
+                                                        <MailOpen className="size-4" />
+                                                        Open latest message
+                                                    </button>
+                                                )}
                                             <button
                                                 type="button"
                                                 onClick={startCompose}
-                                                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold hover:bg-white/[0.08]"
+                                                className={
+                                                    jmapOwnerInboxEnabled
+                                                        ? 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-[#e62446] to-[#b40c32] px-4 text-sm font-bold text-white transition hover:brightness-110'
+                                                        : 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold hover:bg-white/[0.08]'
+                                                }
                                             >
                                                 <Pencil className="size-4" />
                                                 Compose message
