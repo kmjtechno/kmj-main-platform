@@ -16,13 +16,13 @@ use Illuminate\Contracts\Encryption\DecryptException;
 /**
  * Keeps model discovery fresh so routes do not silently go stale after 24 hours. It only calls the
  * read-only catalog endpoint (GET /models): no prompt is sent and nothing can be billed.
- * With --auto-admit, it also seeds and renews official zero-spend preset chat rules.
+ * Auto-seeds and renews official zero-spend preset chat rules by default (use --no-auto-admit to skip).
  */
 final class ModelFabricRefreshCommand extends Command
 {
-    protected $signature = 'modelfabric:refresh {--auto-admit : Auto-seed and renew official zero-spend preset chat rules}';
+    protected $signature = 'modelfabric:refresh {--auto-admit : Auto-seed and renew official zero-spend preset chat rules (default on)} {--no-auto-admit : Skip auto-seeding and renewing official zero-spend preset chat rules}';
 
-    protected $description = 'Refresh provider model discovery (read-only), optionally auto-admit free chat presets, and prune old request metadata';
+    protected $description = 'Refresh provider model discovery (read-only), auto-admit free chat presets, and prune old request metadata';
 
     public function handle(
         ProviderManager $manager,
@@ -30,7 +30,7 @@ final class ModelFabricRefreshCommand extends Command
         ModelFabricAutoSelector $selector,
         ModelFabricPresetRules $presetRules,
     ): int {
-        $autoAdmit = (bool) $this->option('auto-admit');
+        $autoAdmit = ! (bool) $this->option('no-auto-admit');
         $checked = 0;
         $credentialFailures = 0;
         $applied = ['rules' => 0, 'approved' => 0];
