@@ -124,7 +124,7 @@ Artisan::command('codebridge:agent-origin-doctor', function () {
     // Home Office agent is currently pinned to the public KMJ origin.
     // A private loopback or unrelated HTTPS server must never be issued to it.
     $publicReady = $publicOrigin === 'https://kmjtechno.com';
-    $upstreamReady = preg_match('/\\A(?:https:\\/\\/[^\\/?#]+|http:\\/\\/127[.]0[.]0[.]1:[1-9][0-9]{1,4})\\z/D', $privateUpstream) === 1;
+    $upstreamReady = preg_match('/\A(?:https:\/\/[^\/?#]+|http:\/\/127[.]0[.]0[.]1:[1-9][0-9]{1,4})\z/D', $privateUpstream) === 1;
 
     $this->line('CODEBRIDGE_PUBLIC_AGENT_ORIGIN='.($publicReady ? 'PASS' : 'FAIL'));
     $this->line('CODEBRIDGE_PRIVATE_MCP_UPSTREAM='.($upstreamReady ? 'CONFIGURED' : 'INVALID'));

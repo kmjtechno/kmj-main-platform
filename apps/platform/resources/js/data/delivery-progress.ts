@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-autopilot-preset-rules-20261228',
+        title: 'ModelFabric: autonomous zero-spend preset free-model admission, auto-renewal, and auth alerts',
+        state: 'active',
+        detail: 'Adds ModelFabricPresetRules service for zero-spend owner preset rules (Gemini, NVIDIA NIM, Cohere, Groq, Cerebras, Mistral) respecting revoked rules and NON_CHAT exclusions, wires --auto-admit into modelfabric:refresh on a 6-hour schedule with 7-day expiry auto-renewal and secret-free auth_failed alerts, and verifies behavior in ModelFabricAutopilotTest.',
+        evidence:
+            'apps/platform/app/Services/AiProviders/ModelFabricPresetRules.php, apps/platform/app/Console/Commands/ModelFabricRefreshCommand.php, apps/platform/routes/console.php, apps/platform/tests/Feature/ModelFabricAutopilotTest.php.',
+    },
+    {
         id: 'super-admin-kristi-live-modelfabric-pool-20261228',
         title: 'Super Admin: sync /operator/kristi 7-tier Free LLM Pool live with connected ModelFabric providers',
         state: 'active',
