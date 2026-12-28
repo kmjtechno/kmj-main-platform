@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-full-autopilot-live-catalog-20261228',
+        title: 'ModelFabric: live catalog patterns for NVIDIA NIM, Hugging Face, and Gemini 3 Flash with instant auto-admit on recheck',
+        state: 'active',
+        detail: 'Expands ModelFabricPresetRules with live-verified zero-spend chat patterns for NVIDIA NIM (google/gemma-3-*, nvidia/nemotron-3*, nvidia/cosmos-reason*, bigcode/starcoder2-*), Hugging Face router (Qwen/Qwen2.5-72B-*, Qwen/Qwen2.5-Coder-*, Qwen/Qwen3-14B*, Qwen/Qwen3-235B-*, CohereLabs/c4ai-command-*, LiquidAI/LFM*), and Gemini 3 Flash (models/gemini-3-flash*), and triggers ensureForProvider() + apply() immediately on store(), key replace update(), and test() Recheck models.',
+        evidence:
+            'apps/platform/app/Services/AiProviders/ModelFabricPresetRules.php, apps/platform/app/Http/Controllers/AiProviderController.php.',
+    },
+    {
         id: 'modelfabric-autopilot-preset-rules-20261228',
         title: 'ModelFabric: autonomous zero-spend preset free-model admission, auto-renewal, and auth alerts',
         state: 'active',
