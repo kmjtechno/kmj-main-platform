@@ -13,11 +13,40 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class JmapOwnerMessageActionEndpointTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function makeVerifiedOwner(): User
+    {
+        $owner = User::factory()->create([
+            'email' => 'owner@kmjtechno.com',
+            'email_verified_at' => Date::now(),
+            'is_platform_owner' => true,
+        ]);
+
+        DB::table('passkeys')->insert([
+            'user_id' => $owner->getKey(),
+            'name' => 'Test owner passkey',
+            'credential_id' => 'cred-owner-'.$owner->getKey(),
+            'credential' => json_encode(['publicKey' => 'test'], JSON_THROW_ON_ERROR),
+            'created_at' => Date::now(),
+            'updated_at' => Date::now(),
+        ]);
+
+        config([
+            'kmj-super-admin.owner_email' => 'owner@kmjtechno.com',
+            'kmj-mail-engine.pilot_enabled' => true,
+            'kmj-mail-engine.pilot_owner_id' => $owner->getKey(),
+            'kmj-mail-engine.pilot_username' => 'owner@kmjtechno.com',
+            'kmj-mail-engine.pilot_access_token' => 'test-token-value',
+        ]);
+
+        return $owner;
+    }
 
     public function test_unauthenticated_and_non_owner_are_denied(): void
     {
@@ -27,13 +56,10 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
             'ids' => ['m1'],
         ])->assertStatus(401);
 
-        $owner = User::factory()->create(['is_platform_owner' => true]);
-        $other = User::factory()->create(['is_platform_owner' => false]);
-        config([
-            'kmj-mail-engine.pilot_enabled' => true,
-            'kmj-mail-engine.pilot_owner_id' => $owner->getKey(),
-            'kmj-mail-engine.pilot_username' => 'owner@kmjtechno.com',
-            'kmj-mail-engine.pilot_access_token' => 'test-token-value',
+        $this->makeVerifiedOwner();
+        $other = User::factory()->create([
+            'email_verified_at' => Date::now(),
+            'is_platform_owner' => false,
         ]);
 
         $this->actingAs($other)
@@ -47,13 +73,7 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
 
     public function test_delete_forever_is_rejected_outside_trash(): void
     {
-        $owner = User::factory()->create(['is_platform_owner' => true]);
-        config([
-            'kmj-mail-engine.pilot_enabled' => true,
-            'kmj-mail-engine.pilot_owner_id' => $owner->getKey(),
-            'kmj-mail-engine.pilot_username' => 'owner@kmjtechno.com',
-            'kmj-mail-engine.pilot_access_token' => 'test-token-value',
-        ]);
+        $owner = $this->makeVerifiedOwner();
 
         $this->actingAs($owner)
             ->withSession(['auth.password_confirmed_at' => Date::now()->getTimestamp()])
@@ -67,13 +87,7 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
 
     public function test_mark_read_updates_seen_keyword_via_jmap_email_set(): void
     {
-        $owner = User::factory()->create(['is_platform_owner' => true]);
-        config([
-            'kmj-mail-engine.pilot_enabled' => true,
-            'kmj-mail-engine.pilot_owner_id' => $owner->getKey(),
-            'kmj-mail-engine.pilot_username' => 'owner@kmjtechno.com',
-            'kmj-mail-engine.pilot_access_token' => 'test-token-value',
-        ]);
+        $owner = $this->makeVerifiedOwner();
 
         $history = [];
         $mock = new MockHandler([
@@ -121,13 +135,7 @@ final class JmapOwnerMessageActionEndpointTest extends TestCase
 
     public function test_trash_moves_message_to_server_resolved_trash_mailbox(): void
     {
-        $owner = User::factory()->create(['is_platform_owner' => true]);
-        config([
-            'kmj-mail-engine.pilot_enabled' => true,
-            'kmj-mail-engine.pilot_owner_id' => $owner->getKey(),
-            'kmj-mail-engine.pilot_username' => 'owner@kmjtechno.com',
-            'kmj-mail-engine.pilot_access_token' => 'test-token-value',
-        ]);
+        $owner = $this->makeVerifiedOwner();
 
         $history = [];
         $mock = new MockHandler([
