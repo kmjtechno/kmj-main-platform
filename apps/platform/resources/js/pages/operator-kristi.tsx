@@ -34,6 +34,30 @@ type FreeLlmProvider = {
     notes: string;
 };
 
+type SupremeTier = {
+    id: string;
+    label: string;
+    ownerAction: string;
+    summary: string;
+};
+
+type EcosystemProduct = {
+    id: string;
+    name: string;
+    host: string;
+    role: string;
+};
+
+type SupremeOrchestratorConfig = {
+    version: string;
+    mode: string;
+    cycleIntervalMinutes: number;
+    hourlyAutoRetryCap: number;
+    escalationCooldownMinutes: number;
+    tiers: SupremeTier[];
+    ecosystemProducts: EcosystemProduct[];
+};
+
 type PolicyDecision = {
     allowed: boolean;
     action: string;
@@ -56,6 +80,7 @@ type Props = {
     };
     capabilities: KristiCapabilityItem[];
     freeLlmPool: FreeLlmProvider[];
+    supremeOrchestrator: SupremeOrchestratorConfig;
 };
 
 const tierMeta: Record<
@@ -89,6 +114,7 @@ export default function OperatorKristi({
     policy,
     capabilities,
     freeLlmPool,
+    supremeOrchestrator,
 }: Props) {
     const [tierFilter, setTierFilter] = useState<
         'all' | KristiCapabilityItem['tier']
@@ -201,17 +227,19 @@ export default function OperatorKristi({
                         <div className="max-w-3xl">
                             <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-red-400 uppercase">
                                 <Sparkles className="h-3.5 w-3.5" />
-                                Owner AI Control Plane · {policy.adr}
+                                Owner AI Control Plane · {policy.adr} ·{' '}
+                                {supremeOrchestrator.version}
                             </p>
                             <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">
                                 Kristi AI Control Center
                             </h1>
                             <p className="text-muted-foreground mt-2 text-sm">
                                 Central Super Admin governance for Kristi
-                                capabilities, Passkey risk gates, and the
-                                zero-card 7-tier Free Cloud LLM rotation pool.
-                                API keys remain local on KMJ-elite and are never
-                                displayed or transmitted here.
+                                Supreme Ecosystem Orchestrator, Passkey risk
+                                gates, and the zero-card 7-tier Free Cloud LLM
+                                rotation pool. API keys remain local on
+                                KMJ-elite and are never displayed or transmitted
+                                here.
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -294,6 +322,81 @@ export default function OperatorKristi({
                     </div>
                 </section>
 
+                <section
+                    aria-label="Supreme Ecosystem Orchestrator"
+                    className="bg-card min-w-0 space-y-5 rounded-2xl border p-5 sm:p-6"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                            <Sparkles className="h-5 w-5 text-red-400" />
+                            <h2 className="text-lg font-bold">
+                                Supreme Ecosystem Orchestrator (
+                                {supremeOrchestrator.version})
+                            </h2>
+                        </div>
+                        <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1 font-mono text-xs font-semibold text-sky-300">
+                            {supremeOrchestrator.mode} ·{' '}
+                            {supremeOrchestrator.cycleIntervalMinutes}m cycle
+                        </span>
+                    </div>
+                    <p className="text-muted-foreground text-xs leading-relaxed">
+                        Kristi runs a bounded Tier-A/B observation and
+                        self-healing loop every{' '}
+                        {supremeOrchestrator.cycleIntervalMinutes} minutes (max{' '}
+                        {supremeOrchestrator.hourlyAutoRetryCap}{' '}
+                        auto-retries/hr,{' '}
+                        {supremeOrchestrator.escalationCooldownMinutes}m alert
+                        cooldown), escalating only exception-level Tier-C
+                        decisions to the owner.
+                    </p>
+                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                        {supremeOrchestrator.tiers.map((tier) => (
+                            <div
+                                key={tier.id}
+                                className="bg-background/60 rounded-xl border p-4"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold">
+                                        {tier.label}
+                                    </span>
+                                    <span className="text-muted-foreground font-mono text-[11px]">
+                                        {tier.ownerAction}
+                                    </span>
+                                </div>
+                                <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+                                    {tier.summary}
+                                </p>
+                            </div>
+                        ))}
+                    </div>
+                    <div>
+                        <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase">
+                            Managed KMJ Ecosystem Products (
+                            {supremeOrchestrator.ecosystemProducts.length})
+                        </h3>
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {supremeOrchestrator.ecosystemProducts.map(
+                                (prod) => (
+                                    <div
+                                        key={prod.id}
+                                        className="bg-background/60 rounded-xl border p-3.5"
+                                    >
+                                        <div className="text-sm font-semibold">
+                                            {prod.name}
+                                        </div>
+                                        <div className="text-muted-foreground mt-0.5 font-mono text-[11px]">
+                                            {prod.host}
+                                        </div>
+                                        <p className="text-muted-foreground mt-1.5 text-xs">
+                                            {prod.role}
+                                        </p>
+                                    </div>
+                                ),
+                            )}
+                        </div>
+                    </div>
+                </section>
+
                 <section className="bg-card min-w-0 space-y-4 rounded-2xl border p-5 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
@@ -307,7 +410,7 @@ export default function OperatorKristi({
                         </span>
                     </div>
                     <p className="text-muted-foreground text-xs leading-relaxed">
-                        Priority rotation order used by Kristi v4.4 planner on
+                        Priority rotation order used by Kristi v4.4+ planner on
                         KMJ-elite. Requests hitting HTTP 429 automatically cool
                         down and fail over to the next tier. Requests marked
                         sensitive automatically skip training-enabled free APIs
