@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Mail;
 
+use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use RuntimeException;
 use Throwable;
@@ -33,7 +34,7 @@ final class JmapOwnerActionTransport
 
     private const MAX_BATCH = 40;
 
-    public function __construct(private readonly ClientInterface $http) {}
+    public function __construct(private readonly ?ClientInterface $http = null) {}
 
     /**
      * @param  list<string>  $ids
@@ -58,7 +59,7 @@ final class JmapOwnerActionTransport
 
         $validatedIds = [];
         foreach ($ids as $id) {
-            if (! is_string($id) || preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id) !== 1
+            if (preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id) !== 1
                 || in_array($id, $validatedIds, true)) {
                 throw new UnexpectedValueException('Invalid KMJ message identifier.');
             }
@@ -243,7 +244,7 @@ final class JmapOwnerActionTransport
                 $options['json'] = $payload;
             }
 
-            $response = $this->http->request($method, $url, $options);
+            $response = ($this->http ?? new Client)->request($method, $url, $options);
             $body = $response->getBody();
 
             try {
