@@ -1108,6 +1108,8 @@ export default function JmapOwnerInbox({
                                             {primary && (
                                                 <button
                                                     type="button"
+                                                    role="checkbox"
+                                                    aria-checked={isChecked}
                                                     onClick={() =>
                                                         toggleChecked(
                                                             message.id,
