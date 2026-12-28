@@ -67,7 +67,13 @@ final class KristiAdminControlCenterTest extends TestCase
                 ->where('freeLlmPool.6.id', 'ollama')
                 ->where('freeLlmPool.3.sensitiveAllowed', false)
                 ->where('freeLlmPool.4.sensitiveAllowed', false)
-                ->where('freeLlmPool.5.sensitiveAllowed', false),
+                ->where('freeLlmPool.5.sensitiveAllowed', false)
+                ->where('supremeOrchestrator.version', 'v4.5')
+                ->where('supremeOrchestrator.mode', 'HUMAN_ON_THE_LOOP_L3_L4')
+                ->where('supremeOrchestrator.cycleIntervalMinutes', 5)
+                ->where('supremeOrchestrator.hourlyAutoRetryCap', 3)
+                ->has('supremeOrchestrator.tiers', 4)
+                ->has('supremeOrchestrator.ecosystemProducts', 8),
             );
     }
 
