@@ -53,11 +53,13 @@ export default function SandboxSettlementEvidence({
     const [orderId, setOrderId] = useState('');
     const [paymentId, setPaymentId] = useState('');
     const [amount, setAmount] = useState('');
+    const [currency, setCurrency] = useState<'INR' | 'USD'>('INR');
     const [date, setDate] = useState('');
     const [busyAction, setBusyAction] = useState<'capture' | 'report' | null>(
         null,
     );
     const [message, setMessage] = useState('');
+    const activeCurrency = provider === 'razorpay' ? currency : 'INR';
     const busy = busyAction !== null;
     const trimmedOrderId = orderId.trim();
     const trimmedPaymentId = paymentId.trim();
@@ -72,7 +74,10 @@ export default function SandboxSettlementEvidence({
         trimmedPaymentId !== '' &&
         amountMinor >= 100 &&
         amountMinor <= 100000000;
-    const canVerifyReport = canVerifyCapture && isoSettlementDate !== null;
+    const canVerifyReport =
+        canVerifyCapture &&
+        activeCurrency === 'INR' &&
+        isoSettlementDate !== null;
 
     async function verifyCapture() {
         if (!canVerifyCapture) return;
@@ -89,6 +94,7 @@ export default function SandboxSettlementEvidence({
                         order_id: trimmedOrderId,
                         payment_id: trimmedPaymentId,
                         amount_minor: amountMinor,
+                        currency: activeCurrency,
                     }),
                 },
             );
@@ -101,12 +107,12 @@ export default function SandboxSettlementEvidence({
             if (result.verified !== true)
                 throw new Error('Capture not verified');
             setMessage(
-                'Sandbox capture verified (read-only). Settlement report is still checked separately; live charging remains locked.',
+                `Sandbox capture verified (${activeCurrency}, read-only). Settlement report is still checked separately; live charging remains locked.`,
             );
             router.reload({ only: ['paymentReadiness'] });
         } catch {
             setMessage(
-                'Capture not verified. Check the full test order ID, payment ID and amount, or review provider availability.',
+                'Capture not verified. Check the full test order ID, payment ID, currency and amount, or review provider availability.',
             );
         } finally {
             setBusyAction(null);
@@ -220,8 +226,29 @@ export default function SandboxSettlementEvidence({
                             autoComplete="off"
                         />
                     </label>
+                    {provider === 'razorpay' ? (
+                        <label className="grid gap-2 text-sm">
+                            Capture currency
+                            <select
+                                className={inputClass}
+                                value={currency}
+                                onChange={(event) =>
+                                    setCurrency(
+                                        event.target.value === 'USD'
+                                            ? 'USD'
+                                            : 'INR',
+                                    )
+                                }
+                            >
+                                <option value="INR">INR (Indian Rupee)</option>
+                                <option value="USD">
+                                    USD (International test capture)
+                                </option>
+                            </select>
+                        </label>
+                    ) : null}
                     <label className="grid gap-2 text-sm">
-                        Gross amount (INR)
+                        Gross amount ({activeCurrency})
                         <input
                             className={inputClass}
                             value={amount}
@@ -272,9 +299,10 @@ export default function SandboxSettlementEvidence({
                     </button>
                 </div>
                 <p className="text-muted-foreground text-xs">
-                    Use Verify capture proof immediately after a test payment.
-                    Verify sandbox report additionally requires a processed
-                    settlement batch and UTR on the settlement date (DDMMYYYY).
+                    Use Verify capture proof immediately after a test payment
+                    (supports INR and USD for Razorpay). Verify sandbox report
+                    additionally requires a processed INR settlement batch and
+                    UTR on the settlement date (DDMMYYYY).
                 </p>
                 {!credentialsReady ? (
                     <p className="text-muted-foreground text-xs">
