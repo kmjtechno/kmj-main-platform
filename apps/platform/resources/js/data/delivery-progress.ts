@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kristi-ist-ddmmyyyy-unify-20261228',
+        title: 'Kristi UI: unify audit timeline and connectivity sync labels to canonical IST DDMMYYYY HH:mm:ss',
+        state: 'active',
+        detail: 'Replaces hand-rolled 12-hour/month-name IST formatters in kristi-audit-timeline.ts and kristi-connectivity.ts with the shared formatIstStamp helper (Asia/Kolkata, DDMMYYYY HH:mm:ss IST).',
+        evidence:
+            'apps/platform/resources/js/lib/kristi-audit-timeline.ts, apps/platform/resources/js/lib/kristi-connectivity.ts.',
+    },
+    {
         id: 'super-admin-kristi-ui-polish-20261228',
         title: 'Super Admin: /operator/kristi UI/UX polish (hero button contrast, dark switch toggle, Exact SHA pills, idle gate preview)',
         state: 'active',
@@ -549,7 +557,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'KslpDeveloperWorkspaceQuery, KslpResellerReviewGrantAuthority, existing developer-apps UI and HTTP regressions for issuer counts, corrupted foreign scope, ungranted member denial, exact delegated product and revoked grant. No new route or mutation authority. Full exact-head CI, independent owner review and protected release gates still required.',
     },
     {
-        id: 'kslp-owner-reseller-review-management-20261124',
+        id: 'kslp-owner-reseller-review-management-20261224',
         title: 'ONE Licensing Hub: protected owner reseller review permission management',
         state: 'active',
         detail: 'SOURCE ONLY: existing owner hub adds bounded eligible verified member/product selection, recorded review-grant directory, reason-bound grant and revoke actions using the single KSLP authority. Owner identity, passkey and password confirmation remain mandatory. Creation is default-disabled by a separate rollout gate; authorized emergency revocation remains available. No wallet, credits, checkout, paid licenses, role expansion or customer-key access.',
