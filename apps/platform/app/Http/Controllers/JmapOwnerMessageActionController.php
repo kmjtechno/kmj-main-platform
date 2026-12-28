@@ -73,7 +73,7 @@ final class JmapOwnerMessageActionController
         }
 
         $username = config('kmj-mail-engine.pilot_username');
-        $token = config('kmj-mail-engine.pilot_token');
+        $token = config('kmj-mail-engine.pilot_access_token');
         if (! is_string($username) || strlen($username) > 254
             || preg_match('/\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}@kmjtechno\.com\z/D', $username) !== 1
             || ! is_string($token) || $token === '') {
