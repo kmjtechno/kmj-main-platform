@@ -31,6 +31,8 @@ type FreeLlmProvider = {
     privacy: string;
     sensitiveAllowed: boolean;
     configured: boolean;
+    admittedModels?: number;
+    statusLabel?: string;
     notes: string;
 };
 
@@ -142,6 +144,10 @@ export default function OperatorKristi({
     const blockedCount = useMemo(
         () => capabilities.filter((item) => item.tier === 'tier_d').length,
         [capabilities],
+    );
+    const connectedPoolCount = useMemo(
+        () => freeLlmPool.filter((item) => item.configured).length,
+        [freeLlmPool],
     );
     const filteredCapabilities = useMemo(
         () =>
@@ -314,10 +320,10 @@ export default function OperatorKristi({
                             Free LLM Pool
                         </div>
                         <div className="mt-2 text-2xl font-black">
-                            {freeLlmPool.length} Tiers
+                            {connectedPoolCount}/{freeLlmPool.length} Ready
                         </div>
                         <p className="text-muted-foreground mt-1 text-xs">
-                            429 cooldown + sensitive-prompt guard
+                            Synced with ModelFabric + local fallback
                         </p>
                     </div>
                 </section>
@@ -411,7 +417,8 @@ export default function OperatorKristi({
                     </div>
                     <p className="text-muted-foreground text-xs leading-relaxed">
                         Priority rotation order used by Kristi v4.4+ planner on
-                        KMJ-elite. Requests hitting HTTP 429 automatically cool
+                        KMJ-elite, synced live with connected ModelFabric
+                        providers. Requests hitting HTTP 429 automatically cool
                         down and fail over to the next tier. Requests marked
                         sensitive automatically skip training-enabled free APIs
                         (OpenRouter, Gemini AI Studio, NVIDIA NIM).
@@ -423,50 +430,72 @@ export default function OperatorKristi({
                                     <th className="p-3">#</th>
                                     <th className="p-3">Provider</th>
                                     <th className="p-3">Tier</th>
+                                    <th className="p-3">Status</th>
                                     <th className="p-3">Free Quota</th>
                                     <th className="p-3">Privacy</th>
                                     <th className="p-3">Notes</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {freeLlmPool.map((provider) => (
-                                    <tr
-                                        key={provider.id}
-                                        className="border-b last:border-0"
-                                    >
-                                        <td className="p-3 font-mono text-xs">
-                                            {provider.priority}
-                                        </td>
-                                        <td className="p-3">
-                                            <div className="font-semibold">
-                                                {provider.name}
-                                            </div>
-                                            <div className="text-muted-foreground font-mono text-xs">
-                                                {provider.id}
-                                            </div>
-                                        </td>
-                                        <td className="p-3 text-xs">
-                                            {provider.tier}
-                                        </td>
-                                        <td className="p-3 text-xs">
-                                            {provider.quota}
-                                        </td>
-                                        <td className="p-3">
-                                            <span
-                                                className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                                                    provider.sensitiveAllowed
-                                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                                        : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                                                }`}
-                                            >
-                                                {provider.privacy}
-                                            </span>
-                                        </td>
-                                        <td className="text-muted-foreground p-3 text-xs">
-                                            {provider.notes}
-                                        </td>
-                                    </tr>
-                                ))}
+                                {freeLlmPool.map((provider) => {
+                                    const admitted =
+                                        provider.admittedModels ?? 0;
+                                    const statusTone =
+                                        admitted > 0
+                                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                            : provider.configured
+                                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                              : 'border-white/15 bg-white/5 text-muted-foreground';
+
+                                    return (
+                                        <tr
+                                            key={provider.id}
+                                            className="border-b last:border-0"
+                                        >
+                                            <td className="p-3 font-mono text-xs">
+                                                {provider.priority}
+                                            </td>
+                                            <td className="p-3">
+                                                <div className="font-semibold">
+                                                    {provider.name}
+                                                </div>
+                                                <div className="text-muted-foreground font-mono text-xs">
+                                                    {provider.id}
+                                                </div>
+                                            </td>
+                                            <td className="p-3 text-xs">
+                                                {provider.tier}
+                                            </td>
+                                            <td className="p-3">
+                                                <span
+                                                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusTone}`}
+                                                >
+                                                    {provider.statusLabel ??
+                                                        (provider.configured
+                                                            ? 'Connected'
+                                                            : 'Not connected')}
+                                                </span>
+                                            </td>
+                                            <td className="p-3 text-xs">
+                                                {provider.quota}
+                                            </td>
+                                            <td className="p-3">
+                                                <span
+                                                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                                        provider.sensitiveAllowed
+                                                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                                            : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                                    }`}
+                                                >
+                                                    {provider.privacy}
+                                                </span>
+                                            </td>
+                                            <td className="text-muted-foreground p-3 text-xs">
+                                                {provider.notes}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>

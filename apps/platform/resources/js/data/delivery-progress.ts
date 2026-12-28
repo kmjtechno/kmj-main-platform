@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-kristi-live-modelfabric-pool-20261228',
+        title: 'Super Admin: sync /operator/kristi 7-tier Free LLM Pool live with connected ModelFabric providers',
+        state: 'active',
+        detail: 'Replaces static configured flags in routes/kristi-admin.php with live AiProvider and ProviderManager::admittedFreeModels() status for Groq, OpenRouter, Gemini, NVIDIA NIM, and ModelFabric Gateway, adds a live Status badge column and connected-tier KPI to operator-kristi.tsx, and verifies connected vs. evidence-pending provider reporting in KristiAdminControlCenterTest.',
+        evidence:
+            'apps/platform/routes/kristi-admin.php, apps/platform/resources/js/pages/operator-kristi.tsx, apps/platform/tests/Feature/KristiAdminControlCenterTest.php.',
+    },
+    {
         id: 'super-admin-kristi-ui-polish-20261228',
         title: 'Super Admin: /operator/kristi UI/UX polish (hero button contrast, dark switch toggle, Exact SHA pills, idle gate preview)',
         state: 'active',

@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Models\AiProvider;
 use App\Models\User;
+use App\Services\AiProviders\ProviderManager;
 use App\Services\Kristi\KristiCapabilityRegistry;
 use App\Services\Operations\OwnerSystemHealthSnapshot;
 use App\Services\PlatformOwnerAccess;
@@ -19,12 +21,70 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             PlatformOwnerAccess $access,
             KristiCapabilityRegistry $registry,
             OwnerSystemHealthSnapshot $healthSnapshot,
+            ProviderManager $providerManager,
         ) {
             $user = $request->user();
             abort_unless($user instanceof User, 401);
             $access->require($user);
 
             $capabilities = $registry->mobileCatalog();
+
+            $connectedProviders = AiProvider::query()
+                ->where('enabled', true)
+                ->get();
+            /** @var array<string, array{connected: bool, admitted: int, discovered: int}> $providerStats */
+            $providerStats = [];
+            $totalAdmittedModels = 0;
+            $totalConnectedProviders = $connectedProviders->count();
+            foreach ($connectedProviders as $provider) {
+                $admittedCount = count($providerManager->admittedFreeModels($provider));
+                $discoveredCount = is_array($provider->models_cache) ? count($provider->models_cache) : 0;
+                $totalAdmittedModels += $admittedCount;
+                $preset = (string) $provider->preset;
+                if (! isset($providerStats[$preset])) {
+                    $providerStats[$preset] = [
+                        'connected' => true,
+                        'admitted' => 0,
+                        'discovered' => 0,
+                    ];
+                }
+                $providerStats[$preset]['admitted'] += $admittedCount;
+                $providerStats[$preset]['discovered'] += $discoveredCount;
+            }
+
+            $poolStatus = static function (string $preset) use ($providerStats): array {
+                $stat = $providerStats[$preset] ?? null;
+                if ($stat === null) {
+                    return [
+                        'configured' => false,
+                        'admittedModels' => 0,
+                        'statusLabel' => 'Not connected',
+                    ];
+                }
+                if ($stat['admitted'] > 0) {
+                    return [
+                        'configured' => true,
+                        'admittedModels' => $stat['admitted'],
+                        'statusLabel' => sprintf('Connected · %d free admitted', $stat['admitted']),
+                    ];
+                }
+
+                return [
+                    'configured' => true,
+                    'admittedModels' => 0,
+                    'statusLabel' => $stat['discovered'] > 0
+                        ? sprintf('Connected · %d discovered (needs evidence)', $stat['discovered'])
+                        : 'Connected · Needs free-model evidence',
+                ];
+            };
+
+            $modelfabricUrlConfigured = is_string(config('services.modelfabric.url')) && config('services.modelfabric.url') !== '';
+            $modelfabricConfigured = $modelfabricUrlConfigured || $totalConnectedProviders > 0;
+            $modelfabricStatusLabel = $totalAdmittedModels > 0
+                ? sprintf('Active · %d free models (%d providers)', $totalAdmittedModels, $totalConnectedProviders)
+                : ($totalConnectedProviders > 0
+                    ? sprintf('Connected · %d providers (needs evidence)', $totalConnectedProviders)
+                    : ($modelfabricUrlConfigured ? 'Gateway configured' : 'Not configured'));
 
             $freeLlmPool = [
                 [
@@ -35,7 +95,9 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'quota' => 'Pooled zero-cost routing',
                     'privacy' => 'No training',
                     'sensitiveAllowed' => true,
-                    'configured' => is_string(config('services.modelfabric.url')) && config('services.modelfabric.url') !== '',
+                    'configured' => $modelfabricConfigured,
+                    'admittedModels' => $totalAdmittedModels,
+                    'statusLabel' => $modelfabricStatusLabel,
                     'notes' => 'Primary internal router before external free tiers.',
                 ],
                 [
@@ -46,8 +108,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'quota' => '~200K tok/day · 10-30 RPM',
                     'privacy' => 'No training',
                     'sensitiveAllowed' => true,
-                    'configured' => false,
-                    'notes' => 'Ultra-fast inference; keys stay local on KMJ-elite.',
+                    ...$poolStatus('groq'),
+                    'notes' => 'Ultra-fast inference; routed via ModelFabric or local KMJ-elite key.',
                 ],
                 [
                     'priority' => 3,
@@ -58,6 +120,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'privacy' => 'No training',
                     'sensitiveAllowed' => true,
                     'configured' => false,
+                    'admittedModels' => 0,
+                    'statusLabel' => 'Optional direct tier',
                     'notes' => 'Zero-card free tier with auto-cooldown on 429.',
                 ],
                 [
@@ -68,7 +132,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'quota' => '20 RPM · 50 req/day',
                     'privacy' => 'Skips sensitive',
                     'sensitiveAllowed' => false,
-                    'configured' => false,
+                    ...$poolStatus('openrouter'),
                     'notes' => 'Auto-skipped when request is marked sensitive.',
                 ],
                 [
@@ -79,7 +143,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'quota' => 'Free Flash / Flash-Lite / Gemma',
                     'privacy' => 'Skips sensitive',
                     'sensitiveAllowed' => false,
-                    'configured' => false,
+                    ...$poolStatus('gemini'),
                     'notes' => 'Auto-skipped when request is marked sensitive.',
                 ],
                 [
@@ -90,7 +154,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'quota' => '~40 RPM dev/prototyping',
                     'privacy' => 'Skips sensitive',
                     'sensitiveAllowed' => false,
-                    'configured' => false,
+                    ...$poolStatus('nvidia'),
                     'notes' => 'Auto-skipped when request is marked sensitive.',
                 ],
                 [
@@ -102,6 +166,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                     'privacy' => 'Local private',
                     'sensitiveAllowed' => true,
                     'configured' => true,
+                    'admittedModels' => 1,
+                    'statusLabel' => 'Local fallback ready',
                     'notes' => 'Final private fallback when cloud tiers hit 429.',
                 ],
             ];
