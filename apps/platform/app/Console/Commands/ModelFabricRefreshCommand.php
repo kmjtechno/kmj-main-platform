@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\AiModelRequest;
 use App\Models\AiProvider;
 use App\Services\AiProviders\ModelFabricAutoSelector;
+use App\Services\AiProviders\ModelFabricPresetRules;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\ProviderManager;
 use Illuminate\Console\Command;
@@ -15,20 +16,28 @@ use Illuminate\Contracts\Encryption\DecryptException;
 /**
  * Keeps model discovery fresh so routes do not silently go stale after 24 hours. It only calls the
  * read-only catalog endpoint (GET /models): no prompt is sent and nothing can be billed.
+ * With --auto-admit, it also seeds and renews official zero-spend preset chat rules.
  */
 final class ModelFabricRefreshCommand extends Command
 {
-    protected $signature = 'modelfabric:refresh';
+    protected $signature = 'modelfabric:refresh {--auto-admit : Auto-seed and renew official zero-spend preset chat rules}';
 
-    protected $description = 'Refresh provider model discovery (read-only) and prune old request metadata';
+    protected $description = 'Refresh provider model discovery (read-only), optionally auto-admit free chat presets, and prune old request metadata';
 
-    public function handle(ProviderManager $manager, ModelFabricRuleApplier $rules, ModelFabricAutoSelector $selector): int
-    {
+    public function handle(
+        ProviderManager $manager,
+        ModelFabricRuleApplier $rules,
+        ModelFabricAutoSelector $selector,
+        ModelFabricPresetRules $presetRules,
+    ): int {
+        $autoAdmit = (bool) $this->option('auto-admit');
         $checked = 0;
         $credentialFailures = 0;
         $applied = ['rules' => 0, 'approved' => 0];
+        $presetStats = ['created' => 0, 'renewed' => 0];
         $autoReady = 0;
         $autoSelected = 0;
+
         foreach (AiProvider::query()->where('enabled', true)->lazyById(100) as $provider) {
             try {
                 $manager->test($provider);
@@ -48,6 +57,11 @@ final class ModelFabricRefreshCommand extends Command
             }
             $checked++;
             if ($provider->health === 'ok') {
+                if ($autoAdmit) {
+                    $seeded = $presetRules->ensureForProvider($provider);
+                    $presetStats['created'] += $seeded['created'];
+                    $presetStats['renewed'] += $seeded['renewed'];
+                }
                 $summary = $rules->apply($provider);
                 $applied['rules'] += $summary['rules'];
                 $applied['approved'] += $summary['approved'];
@@ -57,10 +71,11 @@ final class ModelFabricRefreshCommand extends Command
             }
         }
         $pruned = AiModelRequest::query()->where('created_at', '<', now()->subDays(90))->delete();
+        $authAlerts = count($presetRules->healthAlerts());
 
-        // auto_approved counts ONLY evidence rows from current explicit owner rules;
+        // auto_approved counts ONLY evidence rows from current explicit owner/preset rules;
         // auto_ready includes provider-native verified-free suffix/catalog routes.
-        $this->info("MODELFABRIC_REFRESH providers={$checked} rules={$applied['rules']} auto_approved={$applied['approved']} auto_ready={$autoReady} auto_selected={$autoSelected} credential_failures={$credentialFailures} pruned={$pruned}");
+        $this->info("MODELFABRIC_REFRESH providers={$checked} rules={$applied['rules']} auto_rules_created={$presetStats['created']} auto_rules_renewed={$presetStats['renewed']} auto_approved={$applied['approved']} auto_ready={$autoReady} auto_selected={$autoSelected} credential_failures={$credentialFailures} auth_alerts={$authAlerts} pruned={$pruned}");
 
         return self::SUCCESS;
     }
