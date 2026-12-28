@@ -245,13 +245,13 @@ export default function OperatorKristi({
                         <div className="flex flex-wrap gap-2">
                             <Link
                                 href="/operator/modelfabric"
-                                className="rounded-lg border px-4 py-2 text-sm font-medium"
+                                className="rounded-lg border border-white/20 bg-black/60 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-black/75"
                             >
                                 ModelFabric
                             </Link>
                             <Link
                                 href="/operator/ops"
-                                className="rounded-lg border px-4 py-2 text-sm font-medium"
+                                className="rounded-lg border border-white/20 bg-black/60 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-black/75"
                             >
                                 Operations
                             </Link>
@@ -538,10 +538,16 @@ export default function OperatorKristi({
                                                     {tierMeta[cap.tier].label}
                                                 </span>
                                             </td>
-                                            <td className="text-muted-foreground p-3 text-xs">
-                                                {cap.requires_exact_sha
-                                                    ? 'Required'
-                                                    : 'Optional'}
+                                            <td className="p-3 text-xs">
+                                                {cap.requires_exact_sha ? (
+                                                    <span className="inline-flex rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300">
+                                                        Required
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-muted-foreground">
+                                                        Optional
+                                                    </span>
+                                                )}
                                             </td>
                                         </tr>
                                     ))}
@@ -585,16 +591,37 @@ export default function OperatorKristi({
                                 </select>
                             </label>
 
-                            <label className="flex items-center gap-2 text-xs">
-                                <input
-                                    type="checkbox"
-                                    checked={freeAiRouteVerified}
-                                    onChange={(e) =>
-                                        setFreeAiRouteVerified(e.target.checked)
+                            <div className="bg-background/60 flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5">
+                                <span
+                                    id="kristi-free-route-label"
+                                    className="text-xs font-medium"
+                                >
+                                    Free AI route verified (zero-cost tier
+                                    active)
+                                </span>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={freeAiRouteVerified}
+                                    aria-labelledby="kristi-free-route-label"
+                                    onClick={() =>
+                                        setFreeAiRouteVerified((prev) => !prev)
                                     }
-                                />
-                                Free AI route verified (zero-cost tier active)
-                            </label>
+                                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                                        freeAiRouteVerified
+                                            ? 'border-emerald-500/60 bg-emerald-500/30'
+                                            : 'border-white/15 bg-white/10'
+                                    }`}
+                                >
+                                    <span
+                                        className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                            freeAiRouteVerified
+                                                ? 'translate-x-5'
+                                                : 'translate-x-1'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
 
                             <label className="block space-y-1">
                                 <span className="text-xs font-semibold">
@@ -667,6 +694,48 @@ export default function OperatorKristi({
                                         {decision.requires_passkey_approval
                                             ? 'required'
                                             : 'no'}
+                                    </dd>
+                                </dl>
+                            </div>
+                        )}
+
+                        {!decision && !evalError && selectedItem && (
+                            <div className="bg-background/60 space-y-2 rounded-xl border p-4 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-muted-foreground font-semibold tracking-wider uppercase">
+                                        Selected Gate Preview
+                                    </span>
+                                    <span
+                                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tierMeta[selectedItem.tier].tone}`}
+                                    >
+                                        {tierMeta[selectedItem.tier].mode}
+                                    </span>
+                                </div>
+                                <p className="text-muted-foreground leading-relaxed">
+                                    {selectedItem.label}
+                                </p>
+                                <dl className="grid grid-cols-2 gap-1.5 border-t pt-2 font-mono text-[11px]">
+                                    <dt className="text-muted-foreground">
+                                        domain
+                                    </dt>
+                                    <dd className="capitalize">
+                                        {selectedItem.domain}
+                                    </dd>
+                                    <dt className="text-muted-foreground">
+                                        exact_sha
+                                    </dt>
+                                    <dd>
+                                        {selectedItem.requires_exact_sha
+                                            ? 'required (40-hex)'
+                                            : 'optional'}
+                                    </dd>
+                                    <dt className="text-muted-foreground">
+                                        free_route
+                                    </dt>
+                                    <dd>
+                                        {freeAiRouteVerified
+                                            ? 'verified'
+                                            : 'unverified (fail-closed)'}
                                     </dd>
                                 </dl>
                             </div>
