@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\AiProvider;
-use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -83,15 +83,18 @@ final class KristiAdminControlCenterTest extends TestCase
     public function test_kristi_control_center_reflects_connected_modelfabric_providers(): void
     {
         $owner = $this->platformOwner();
-        $org = Organization::query()->create([
+        $orgId = (string) Str::uuid();
+        DB::table('organizations')->insert([
+            'id' => $orgId,
             'name' => 'KMJ Owner Org',
-            'slug' => 'kmj-owner-org',
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         Config::set('ai_providers.free_models.groq', ['llama-3.3-70b-versatile']);
 
         AiProvider::query()->create([
-            'organization_id' => $org->id,
+            'organization_id' => $orgId,
             'name' => 'Groq',
             'preset' => 'groq',
             'kind' => 'openai-compatible',
@@ -107,7 +110,7 @@ final class KristiAdminControlCenterTest extends TestCase
         ]);
 
         AiProvider::query()->create([
-            'organization_id' => $org->id,
+            'organization_id' => $orgId,
             'name' => 'gemini',
             'preset' => 'gemini',
             'kind' => 'openai-compatible',
