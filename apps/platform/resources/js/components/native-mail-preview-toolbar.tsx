@@ -1,4 +1,8 @@
-import { type NativeAction, type NativeFolder, type NativePreview } from '@/components/jmap-owner-inbox';
+import {
+    type NativeAction,
+    type NativeFolder,
+    type NativePreview,
+} from '@/components/jmap-owner-inbox';
 import { Link } from '@inertiajs/react';
 import {
     AlertTriangle,

@@ -305,7 +305,8 @@ export default function JmapOwnerInbox({
                               return { ...m, isFlagged: false };
                           return m;
                       });
-                const removedCount = prevPage.messages.length - nextMessages.length;
+                const removedCount =
+                    prevPage.messages.length - nextMessages.length;
                 const nextPage: InboxPage = {
                     ...prevPage,
                     messages: nextMessages,
@@ -314,7 +315,10 @@ export default function JmapOwnerInbox({
                 setPage(nextPage);
                 emitStats(nextPage);
 
-                if (currentPreviewRef.current && idSet.has(currentPreviewRef.current.id)) {
+                if (
+                    currentPreviewRef.current &&
+                    idSet.has(currentPreviewRef.current.id)
+                ) {
                     if (isMove) {
                         currentPreviewRef.current = null;
                         setSelectedId(null);
@@ -698,10 +702,9 @@ export default function JmapOwnerInbox({
 
             if (event.key === 's') {
                 event.preventDefault();
-                void performAction(
-                    currentMsg.isFlagged ? 'unstar' : 'star',
-                    [selectedId],
-                );
+                void performAction(currentMsg.isFlagged ? 'unstar' : 'star', [
+                    selectedId,
+                ]);
             } else if (event.key === 'u') {
                 event.preventDefault();
                 void performAction('mark_unread', [selectedId]);
@@ -718,7 +721,14 @@ export default function JmapOwnerInbox({
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [activePage, folder, performAction, primary, selectedId, visibleMessages]);
+    }, [
+        activePage,
+        folder,
+        performAction,
+        primary,
+        selectedId,
+        visibleMessages,
+    ]);
 
     const allVisibleChecked =
         visibleMessages.length > 0 &&
@@ -734,7 +744,9 @@ export default function JmapOwnerInbox({
 
     const toggleChecked = (id: string) => {
         setCheckedIds((prev) =>
-            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+            prev.includes(id)
+                ? prev.filter((item) => item !== id)
+                : [...prev, id],
         );
     };
 
@@ -956,6 +968,7 @@ export default function JmapOwnerInbox({
                         <span
                             role="status"
                             aria-live="polite"
+                            title="Shortcuts: J/K · S · U · E · Del"
                             className="text-muted-foreground text-[11px]"
                         >
                             {activeError ||
@@ -964,7 +977,9 @@ export default function JmapOwnerInbox({
                                     : activePage
                                       ? normalizedQuery
                                           ? `${visibleMessages.length} matching of ${activePage.total} in ${label}`
-                                          : 'Shortcuts: J/K · S · U · E · Del'
+                                          : activePage.total +
+                                            ' messages in ' +
+                                            label
                                       : 'Not loaded.')}
                         </span>
                     </div>
