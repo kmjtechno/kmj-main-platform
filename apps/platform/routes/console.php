@@ -34,7 +34,7 @@ Artisan::command('staging:bootstrap-admin {email} {--name=KMJ Staging Admin}', f
 
     $email = $emailArgument;
     $name = $nameOption;
-    $password = env('KMJ_STAGING_ADMIN_PASSWORD', '');
+    $password = config('kmj.staging_admin_password', '');
 
     if (! is_string($password)) {
         $this->error('KMJ_STAGING_ADMIN_PASSWORD must be configured as a string.');
