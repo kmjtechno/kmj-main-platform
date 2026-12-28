@@ -34,7 +34,7 @@ Artisan::command('staging:bootstrap-admin {email} {--name=KMJ Staging Admin}', f
 
     $email = $emailArgument;
     $name = $nameOption;
-    $password = config('kmj.staging_admin_password', '');
+    $password = env('KMJ_STAGING_ADMIN_PASSWORD', '');
 
     if (! is_string($password)) {
         $this->error('KMJ_STAGING_ADMIN_PASSWORD must be configured as a string.');
@@ -195,5 +195,5 @@ Artisan::command('modelfabric:probe-cooldowns {--max=5}', function () {
     return Command::SUCCESS;
 })->purpose('Probe heuristically cooled ModelFabric providers for early recovery and refresh degradation state');
 
-Schedule::command('modelfabric:refresh')->everySixHours()->withoutOverlapping();
+Schedule::command('modelfabric:refresh --auto-admit')->everySixHours()->withoutOverlapping();
 Schedule::command('modelfabric:probe-cooldowns')->everyTwoMinutes()->withoutOverlapping(2);
