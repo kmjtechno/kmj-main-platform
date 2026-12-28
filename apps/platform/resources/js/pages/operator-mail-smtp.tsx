@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Mail, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
+import { formatIstStamp } from '../lib/format-ist-date-time';
 
 type Profile = 'loopback' | 'brevo' | 'native';
 
@@ -167,7 +168,14 @@ export default function OperatorMailSmtp({
                     </p>
                 </header>
                 {(status || error) && (
-                    <p role="status" className="rounded-xl border p-4 text-sm">
+                    <p
+                        role={error ? 'alert' : 'status'}
+                        className={
+                            error
+                                ? 'rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300'
+                                : 'rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-300'
+                        }
+                    >
                         {error ?? status}
                     </p>
                 )}
@@ -256,8 +264,8 @@ export default function OperatorMailSmtp({
                             </h2>
                             <p className="text-muted-foreground text-xs">
                                 {smtp.brevo_server_approved
-                                    ? 'Server provider approval is present.'
-                                    : 'Server provider approval is still required.'}
+                                    ? 'Server provider approval is present. '
+                                    : 'Server provider approval is still required. '}
                                 Pause or select local SMTP before rotation.
                             </p>
                             <label className="block text-xs">
@@ -309,11 +317,21 @@ export default function OperatorMailSmtp({
                     {smtp.tested_profile && (
                         <p className="rounded-xl border p-3 text-sm">
                             Last accepted test: {smtp.tested_profile} ·{' '}
-                            {smtp.tested_at}. Check the real inbox separately.
-                            Activation requires a fresh test on the same
-                            profile.
+                            {smtp.tested_at
+                                ? formatIstStamp(smtp.tested_at, smtp.tested_at)
+                                : 'Time unavailable'}
+                            . Check the real inbox separately. Activation
+                            requires a fresh test on the same profile.
                         </p>
                     )}
+                    {smtp.installed &&
+                        ready &&
+                        smtp.tested_profile !== profile && (
+                            <p className="text-xs text-amber-400">
+                                Run &ldquo;Send test email&rdquo; on this
+                                profile before activating.
+                            </p>
+                        )}
                     <div className="flex flex-wrap gap-3">
                         <button
                             type="button"
