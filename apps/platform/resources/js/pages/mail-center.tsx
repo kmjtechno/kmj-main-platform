@@ -1833,7 +1833,7 @@ export default function MailCenter({
                                                     </label>
                                                     {replyId === null && (
                                                         <div className="grid gap-2.5 sm:grid-cols-2">
-                                                            <label className="block text-xs font-medium text-muted-foreground">
+                                                            <label className="text-muted-foreground block text-xs font-medium">
                                                                 Cc
                                                                 <input
                                                                     aria-label="Cc addresses"
@@ -1856,7 +1856,7 @@ export default function MailCenter({
                                                                     className="bg-background text-foreground mt-1 min-h-10 w-full rounded-xl border border-white/15 px-3 text-sm focus:border-red-500/60 focus:outline-none"
                                                                 />
                                                             </label>
-                                                            <label className="block text-xs font-medium text-muted-foreground">
+                                                            <label className="text-muted-foreground block text-xs font-medium">
                                                                 Bcc
                                                                 <input
                                                                     aria-label="Bcc addresses"
