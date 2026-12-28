@@ -1806,10 +1806,9 @@ export default function MailCenter({
                                                 </div>
                                             </div>
                                             {recipientType === 'external' ? (
-                                                <div className="space-y-2">
+                                                <div className="space-y-2.5">
                                                     <label className="block text-xs font-semibold">
-                                                        To · external email
-                                                        address
+                                                        To
                                                         <input
                                                             type="email"
                                                             aria-label="External recipient email address"
@@ -1829,14 +1828,13 @@ export default function MailCenter({
                                                                         .value,
                                                                 )
                                                             }
-                                                            className="bg-background mt-2 min-h-12 w-full rounded-xl border px-3 text-sm"
+                                                            className="bg-background mt-1.5 min-h-11 w-full rounded-xl border border-white/15 px-3 text-sm focus:border-red-500/60 focus:outline-none"
                                                         />
                                                     </label>
                                                     {replyId === null && (
-                                                        <div className="grid gap-2 sm:grid-cols-2">
-                                                            <label className="block text-xs font-semibold">
-                                                                Cc · visible
-                                                                copies
+                                                        <div className="grid gap-2.5 sm:grid-cols-2">
+                                                            <label className="block text-xs font-medium text-muted-foreground">
+                                                                Cc
                                                                 <input
                                                                     aria-label="Cc addresses"
                                                                     value={
@@ -1855,12 +1853,11 @@ export default function MailCenter({
                                                                         1024
                                                                     }
                                                                     placeholder="copy@example.com"
-                                                                    className="bg-background mt-2 min-h-10 w-full rounded-xl border px-3 text-sm"
+                                                                    className="bg-background text-foreground mt-1 min-h-10 w-full rounded-xl border border-white/15 px-3 text-sm focus:border-red-500/60 focus:outline-none"
                                                                 />
                                                             </label>
-                                                            <label className="block text-xs font-semibold">
-                                                                Bcc · blind
-                                                                copies
+                                                            <label className="block text-xs font-medium text-muted-foreground">
+                                                                Bcc
                                                                 <input
                                                                     aria-label="Bcc addresses"
                                                                     value={
@@ -1879,29 +1876,25 @@ export default function MailCenter({
                                                                         1024
                                                                     }
                                                                     placeholder="private@example.com"
-                                                                    className="bg-background mt-2 min-h-10 w-full rounded-xl border px-3 text-sm"
+                                                                    className="bg-background text-foreground mt-1 min-h-10 w-full rounded-xl border border-white/15 px-3 text-sm focus:border-red-500/60 focus:outline-none"
                                                                 />
                                                             </label>
-                                                            <p className="text-muted-foreground text-xs sm:col-span-2">
-                                                                Comma-separated
-                                                                addresses. Five
-                                                                total
-                                                                recipients. Bcc
-                                                                is private to
-                                                                the sender.
-                                                            </p>
                                                         </div>
                                                     )}
-                                                    <div className="text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-xs leading-5">
-                                                        <strong className="text-foreground block">
+                                                    <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-2 text-xs">
+                                                        <span>
                                                             From:{' '}
-                                                            {externalOutbound.from ??
-                                                                'KMJ domain sender (not activated)'}
-                                                        </strong>
-                                                        {externalOutbound.state ===
-                                                        'ready_to_queue'
-                                                            ? 'Ready to queue · server acceptance is not inbox delivery.'
-                                                            : 'Sending not activated · drafts are available.'}
+                                                            <strong className="text-foreground font-semibold">
+                                                                {externalOutbound.from ??
+                                                                    'KMJ domain sender (not activated)'}
+                                                            </strong>
+                                                        </span>
+                                                        <span>
+                                                            {externalOutbound.state ===
+                                                            'ready_to_queue'
+                                                                ? 'Up to 5 recipients · Bcc stays private'
+                                                                : 'Sending not activated · drafts are available.'}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -2014,10 +2007,10 @@ export default function MailCenter({
                                                     <p className="text-muted-foreground mt-1 text-xs">
                                                         Files are scanned and
                                                         encrypted in your
-                                                        private draft.
+                                                        private draft.{' '}
                                                         {attachmentCanSend
                                                             ? 'Verified files are rescanned before native mail submission.'
-                                                            : 'Attachment delivery is not enabled for this draft.'}
+                                                            : 'Save a draft to store files privately.'}
                                                     </p>
                                                     {!draftId ? (
                                                         <p className="mt-2 text-xs">
@@ -2281,13 +2274,6 @@ export default function MailCenter({
                                                     />
                                                 </>
                                             )}
-                                            <p className="text-muted-foreground text-xs leading-5">
-                                                Up to five external recipients
-                                                including Cc and Bcc. Reply-all
-                                                is not supported yet. Attachment
-                                                delivery depends on the
-                                                qualified native transport.
-                                            </p>
                                             <p
                                                 role="status"
                                                 aria-live="polite"

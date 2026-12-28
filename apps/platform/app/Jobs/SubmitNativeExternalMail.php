@@ -8,6 +8,7 @@ use App\Mail\NativeExternalMailMessage;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
 use App\Services\Mail\ExternalRecipientSet;
+use App\Services\Mail\JmapOwnerSentAppender;
 use App\Services\Mail\NativeExternalMailService;
 use App\Services\Mail\OwnerNativeSmtpSettings;
 use App\Services\Mail\PrivateDraftAttachmentStore;
@@ -159,6 +160,44 @@ final class SubmitNativeExternalMail implements ShouldQueue
             return;
         }
         $this->audit((int) $message->sender_user_id, 'kmj_mail_mta_accepted', 'accepted');
+        $this->appendSentCopy(
+            (string) $message->sender_email,
+            $recipients,
+            (string) $message->subject,
+            (string) $message->body,
+        );
+    }
+
+    private function appendSentCopy(
+        string $senderEmail,
+        ExternalRecipientSet $recipients,
+        string $subject,
+        string $body,
+    ): void {
+        if (config('kmj-mail-engine.pilot_enabled') !== true) {
+            return;
+        }
+        $username = config('kmj-mail-engine.pilot_username');
+        $token = config('kmj-mail-engine.pilot_token');
+        if (! is_string($username) || ! is_string($token) || $token === ''
+            || strtolower($username) !== strtolower($senderEmail)) {
+            return;
+        }
+        try {
+            app(JmapOwnerSentAppender::class)->append(
+                $username,
+                $token,
+                $senderEmail,
+                $recipients->to,
+                $recipients->cc,
+                $recipients->bcc,
+                $subject,
+                $body,
+                gmdate('Y-m-d\TH:i:s\Z'),
+            );
+        } catch (Throwable) {
+            // Best-effort JMAP Sent sync must never alter confirmed SMTP acceptance.
+        }
     }
 
     private function transition(string $from, string $to, string $reason): void
