@@ -908,17 +908,42 @@ export default function JmapOwnerInbox({
                             </button>
                         )}
                         {folder === 'trash' ? (
-                            <button
-                                type="button"
-                                disabled={actionBusy}
-                                onClick={() =>
-                                    void performAction('restore', checkedIds)
-                                }
-                                title="Restore selected to Inbox"
-                                className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
-                            >
-                                <RotateCcw className="size-3" /> Restore
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() =>
+                                        void performAction(
+                                            'restore',
+                                            checkedIds,
+                                        )
+                                    }
+                                    title="Restore selected to Inbox"
+                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                                >
+                                    <RotateCcw className="size-3" /> Restore
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    onClick={() => {
+                                        if (
+                                            window.confirm(
+                                                `Permanently delete ${checkedIds.length} selected ${checkedIds.length === 1 ? 'message' : 'messages'}? This cannot be undone.`,
+                                            )
+                                        ) {
+                                            void performAction(
+                                                'delete_forever',
+                                                checkedIds,
+                                            );
+                                        }
+                                    }}
+                                    title="Permanently delete selected messages"
+                                    className="inline-flex items-center gap-1 rounded-md border border-red-500/45 bg-red-500/20 px-2 py-1 text-red-100 hover:bg-red-500/30 disabled:opacity-50"
+                                >
+                                    <Trash2 className="size-3" /> Delete forever
+                                </button>
+                            </>
                         ) : (
                             <>
                                 {folder !== 'junk' && (
@@ -1021,6 +1046,47 @@ export default function JmapOwnerInbox({
                               : 'Not loaded.')}
                 </div>
             )}
+
+            {folder === 'trash' &&
+                activePage &&
+                activePage.messages.length > 0 && (
+                    <div
+                        role="region"
+                        aria-label="Trash actions"
+                        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-100"
+                    >
+                        <span>
+                            Trash holds {activePage.total}{' '}
+                            {activePage.total === 1 ? 'message' : 'messages'}.
+                            Restore to Inbox or permanently empty this page.
+                        </span>
+                        <button
+                            type="button"
+                            disabled={actionBusy || activeBusy}
+                            onClick={() => {
+                                const ids = activePage.messages.map(
+                                    (m) => m.id,
+                                );
+                                if (ids.length === 0) return;
+                                if (
+                                    !window.confirm(
+                                        `Permanently delete ${ids.length} ${ids.length === 1 ? 'message' : 'messages'} from Trash? This cannot be undone.`,
+                                    )
+                                ) {
+                                    return;
+                                }
+                                void performAction('delete_forever', ids, {
+                                    silent: true,
+                                }).then((ok) => {
+                                    if (ok) void load(0);
+                                });
+                            }}
+                            className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-red-400/50 bg-red-500/25 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-red-500/40 disabled:opacity-50"
+                        >
+                            <Trash2 className="size-3" /> Empty Trash
+                        </button>
+                    </div>
+                )}
 
             {undoToast && (
                 <div
