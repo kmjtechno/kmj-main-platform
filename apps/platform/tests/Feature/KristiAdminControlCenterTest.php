@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AiProvider;
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -74,6 +77,62 @@ final class KristiAdminControlCenterTest extends TestCase
                 ->where('supremeOrchestrator.hourlyAutoRetryCap', 3)
                 ->has('supremeOrchestrator.tiers', 4)
                 ->has('supremeOrchestrator.ecosystemProducts', 8),
+            );
+    }
+
+    public function test_kristi_control_center_reflects_connected_modelfabric_providers(): void
+    {
+        $owner = $this->platformOwner();
+        $org = Organization::query()->create([
+            'name' => 'KMJ Owner Org',
+            'slug' => 'kmj-owner-org',
+        ]);
+
+        Config::set('ai_providers.free_models.groq', ['llama-3.3-70b-versatile']);
+
+        AiProvider::query()->create([
+            'organization_id' => $org->id,
+            'name' => 'Groq',
+            'preset' => 'groq',
+            'kind' => 'openai-compatible',
+            'base_url' => 'https://api.groq.com/openai/v1',
+            'api_key' => 'gsk-test-token-1234',
+            'key_last4' => '1234',
+            'free_only' => true,
+            'enabled' => true,
+            'health' => 'ok',
+            'models_cache' => ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+            'models_checked_at' => now(),
+            'created_by' => $owner->id,
+        ]);
+
+        AiProvider::query()->create([
+            'organization_id' => $org->id,
+            'name' => 'gemini',
+            'preset' => 'gemini',
+            'kind' => 'openai-compatible',
+            'base_url' => 'https://generativelanguage.googleapis.com/v1beta/openai',
+            'api_key' => 'gemini-test-token-5678',
+            'key_last4' => '5678',
+            'free_only' => true,
+            'enabled' => true,
+            'health' => 'ok',
+            'models_cache' => ['models/gemini-2.5-flash'],
+            'models_checked_at' => now(),
+            'created_by' => $owner->id,
+        ]);
+
+        $this->actingAs($owner)
+            ->withSession(['auth.password_confirmed_at' => time()])
+            ->get('/operator/kristi')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('freeLlmPool.0.configured', true)
+                ->where('freeLlmPool.0.admittedModels', 1)
+                ->where('freeLlmPool.1.configured', true)
+                ->where('freeLlmPool.1.admittedModels', 1)
+                ->where('freeLlmPool.4.configured', true)
+                ->where('freeLlmPool.4.admittedModels', 0),
             );
     }
 
