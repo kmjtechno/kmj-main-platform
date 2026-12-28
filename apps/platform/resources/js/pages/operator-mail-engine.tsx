@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Mail, Settings, ShieldCheck, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import { INDIA_DISPLAY_LOCALE } from '../lib/india-region.mjs';
 
 type StaffMember = {
     user_id: number;
@@ -26,6 +27,20 @@ type Props = {
     };
 };
 
+function formatObservationAge(seconds: number): string {
+    if (seconds < 60) {
+        return `${seconds}s ago`;
+    }
+    const minutes = Math.floor(seconds / 60);
+    const remSeconds = seconds % 60;
+    if (minutes < 60) {
+        return remSeconds > 0 ? `${minutes}m ${remSeconds}s ago` : `${minutes}m ago`;
+    }
+    const hours = Math.floor(minutes / 60);
+    const remMinutes = minutes % 60;
+    return remMinutes > 0 ? `${hours}h ${remMinutes}m ago` : `${hours}h ago`;
+}
+
 export default function OperatorMailEngine({
     staff,
     legacyTransport,
@@ -34,7 +49,8 @@ export default function OperatorMailEngine({
     nativeHealth,
 }: Props) {
     const page = usePage();
-    const [busy, setBusy] = useState(false);
+    const [busyAction, setBusyAction] = useState<string | null>(null);
+    const busy = busyAction !== null;
     const [staffId, setStaffId] = useState('');
     const [aliasDrafts, setAliasDrafts] = useState<Record<number, string>>({});
     const flash = page.props.flash;
@@ -53,41 +69,61 @@ export default function OperatorMailEngine({
 
     const checkConnection = () => {
         if (busy || !ownerJmapPilotConfigured) return;
-        setBusy(true);
+        setBusyAction('jmap-check');
         router.post(
             '/operator/mail-engine/connection/check',
             {},
-            { preserveScroll: true, onFinish: () => setBusy(false) },
+            { preserveScroll: true, onFinish: () => setBusyAction(null) },
         );
     };
 
     const changeStaff = (action: 'grant' | 'revoke', id: number) => {
         if (busy) return;
-        setBusy(true);
+        setBusyAction(`${action}-${id}`);
         router.post(
             action === 'grant'
                 ? '/operator/mail-engine/staff'
                 : '/operator/mail-engine/staff/' + id + '/revoke',
             action === 'grant' ? { target_user_id: id } : {},
-            { onFinish: () => setBusy(false), preserveScroll: true },
+            { onFinish: () => setBusyAction(null), preserveScroll: true },
         );
     };
 
     const updateStaffSenderAlias = (
-        staffId: number,
+        targetStaffId: number,
         currentAlias: string | null,
     ) => {
         if (busy) return;
-        setBusy(true);
+        setBusyAction(`alias-${targetStaffId}`);
         router.post(
-            '/operator/mail-engine/staff/' + staffId + '/sender-alias',
+            '/operator/mail-engine/staff/' + targetStaffId + '/sender-alias',
             {
                 sender_alias:
-                    (aliasDrafts[staffId] ?? currentAlias ?? '').trim() || null,
+                    (aliasDrafts[targetStaffId] ?? currentAlias ?? '').trim() ||
+                    null,
             },
-            { preserveScroll: true, onFinish: () => setBusy(false) },
+            { preserveScroll: true, onFinish: () => setBusyAction(null) },
         );
     };
+
+    const healthCardClass =
+        nativeHealth.status === 'verified'
+            ? 'rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-4'
+            : nativeHealth.status === 'blocked'
+              ? 'rounded-xl border border-red-500/40 bg-red-500/5 p-4'
+              : 'rounded-xl border border-amber-500/40 bg-amber-500/5 p-4';
+
+    const healthDotClass =
+        nativeHealth.status === 'verified'
+            ? 'size-2.5 shrink-0 rounded-full bg-emerald-400'
+            : nativeHealth.status === 'blocked'
+              ? 'size-2.5 shrink-0 rounded-full bg-red-400'
+              : 'size-2.5 shrink-0 rounded-full bg-amber-400';
+
+    const transportKnown =
+        legacyTransport.active === 'loopback' ||
+        legacyTransport.active === 'brevo' ||
+        legacyTransport.active === 'native';
 
     return (
         <>
@@ -114,7 +150,14 @@ export default function OperatorMailEngine({
                     </div>
                 </header>
                 {(status || error) && (
-                    <p role="status" className="rounded-xl border p-4 text-sm">
+                    <p
+                        role={error ? 'alert' : 'status'}
+                        className={
+                            error
+                                ? 'rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300'
+                                : 'rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-300'
+                        }
+                    >
                         {error ?? status}
                     </p>
                 )}
@@ -124,8 +167,12 @@ export default function OperatorMailEngine({
                         Private process and listener evidence at page load. This
                         is not public mail or restart qualification.
                     </p>
-                    <div className="rounded-xl border p-4" role="status">
-                        <strong className="block text-sm">
+                    <div className={healthCardClass} role="status">
+                        <strong className="flex items-center gap-2 text-sm">
+                            <span
+                                aria-hidden="true"
+                                className={healthDotClass}
+                            />
                             {nativeHealth.status === 'verified'
                                 ? 'Private process and listeners verified'
                                 : nativeHealth.status === 'blocked'
@@ -135,7 +182,9 @@ export default function OperatorMailEngine({
                         {nativeHealth.age_seconds !== null && (
                             <p className="text-muted-foreground mt-2 text-xs">
                                 Observation age at page load:{' '}
-                                {nativeHealth.age_seconds} seconds
+                                {formatObservationAge(nativeHealth.age_seconds)}{' '}
+                                ({nativeHealth.age_seconds.toLocaleString(INDIA_DISPLAY_LOCALE)}{' '}
+                                s)
                             </p>
                         )}
                         {nativeHealth.status === 'verified' && (
@@ -148,15 +197,17 @@ export default function OperatorMailEngine({
                             type="button"
                             disabled={busy}
                             onClick={() => {
-                                setBusy(true);
+                                setBusyAction('health-refresh');
                                 router.reload({
                                     only: ['nativeHealth'],
-                                    onFinish: () => setBusy(false),
+                                    onFinish: () => setBusyAction(null),
                                 });
                             }}
                             className="mt-3 min-h-10 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40"
                         >
-                            Refresh runtime evidence
+                            {busyAction === 'health-refresh'
+                                ? 'Refreshing...'
+                                : 'Refresh runtime evidence'}
                         </button>
                     </div>
                 </section>
@@ -174,7 +225,15 @@ export default function OperatorMailEngine({
                             <p className="text-muted-foreground text-xs">
                                 Current Platform outbound profile
                             </p>
-                            <strong className="mt-2 block">
+                            <strong className="mt-2 flex items-center gap-2">
+                                <span
+                                    aria-hidden="true"
+                                    className={
+                                        transportKnown
+                                            ? 'size-2 shrink-0 rounded-full bg-emerald-400'
+                                            : 'size-2 shrink-0 rounded-full bg-amber-400'
+                                    }
+                                />
                                 {legacyTransport.active === 'loopback'
                                     ? 'Elite Postfix'
                                     : legacyTransport.active === 'brevo'
@@ -192,7 +251,15 @@ export default function OperatorMailEngine({
                             <p className="text-muted-foreground text-xs">
                                 Native JMAP connection
                             </p>
-                            <strong className="mt-2 block">
+                            <strong className="mt-2 flex items-center gap-2">
+                                <span
+                                    aria-hidden="true"
+                                    className={
+                                        ownerJmapPilotConfigured
+                                            ? 'size-2 shrink-0 rounded-full bg-emerald-400'
+                                            : 'size-2 shrink-0 rounded-full bg-amber-400'
+                                    }
+                                />
                                 {ownerJmapPilotConfigured
                                     ? 'Read-only pilot configured'
                                     : 'Not configured'}
@@ -207,7 +274,9 @@ export default function OperatorMailEngine({
                                 onClick={checkConnection}
                                 className="mt-3 min-h-10 rounded-lg border px-3 text-xs font-semibold disabled:opacity-40"
                             >
-                                Test owner JMAP connection
+                                {busyAction === 'jmap-check'
+                                    ? 'Testing...'
+                                    : 'Test owner JMAP connection'}
                             </button>
                         </div>
                     </div>
@@ -241,19 +310,38 @@ export default function OperatorMailEngine({
                                 ['mta_accepted', 'Server accepted'],
                                 ['failed', 'Failed'],
                                 ['blocked', 'Blocked'],
-                            ].map(([key, label]) => (
-                                <div
-                                    key={key}
-                                    className="rounded-xl border p-3"
-                                >
-                                    <p className="text-muted-foreground text-xs">
-                                        {label}
-                                    </p>
-                                    <strong className="mt-2 block text-xl tabular-nums">
-                                        {platformSubmissionCounts[key]}
-                                    </strong>
-                                </div>
-                            ))}
+                            ].map(([key, label]) => {
+                                const count =
+                                    platformSubmissionCounts[key] ?? 0;
+                                const hasIssue =
+                                    (key === 'failed' || key === 'blocked') &&
+                                    count > 0;
+                                return (
+                                    <div
+                                        key={key}
+                                        className={
+                                            hasIssue
+                                                ? 'rounded-xl border border-red-500/40 bg-red-500/5 p-3'
+                                                : 'rounded-xl border p-3'
+                                        }
+                                    >
+                                        <p className="text-muted-foreground text-xs">
+                                            {label}
+                                        </p>
+                                        <strong
+                                            className={
+                                                hasIssue
+                                                    ? 'mt-2 block text-xl text-red-400 tabular-nums'
+                                                    : 'mt-2 block text-xl tabular-nums'
+                                            }
+                                        >
+                                            {count.toLocaleString(
+                                                INDIA_DISPLAY_LOCALE,
+                                            )}
+                                        </strong>
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
                     <p className="text-muted-foreground text-xs">
@@ -307,7 +395,10 @@ export default function OperatorMailEngine({
                                 disabled={busy || !/^[1-9]\d*$/.test(staffId)}
                                 className="min-h-11 rounded-xl bg-red-600 px-3 text-xs font-bold text-white disabled:opacity-40"
                             >
-                                <UserPlus className="inline size-4" /> Grant
+                                <UserPlus className="inline size-4" />{' '}
+                                {busyAction?.startsWith('grant-')
+                                    ? 'Granting...'
+                                    : 'Grant'}
                             </button>
                         </form>
                         {staff.map((person) => (
@@ -359,9 +450,12 @@ export default function OperatorMailEngine({
                                                     person.sender_alias,
                                                 )
                                             }
-                                            className="min-h-11 self-end rounded-xl border px-3 text-xs font-semibold"
+                                            className="min-h-11 self-end rounded-xl border px-3 text-xs font-semibold disabled:opacity-40"
                                         >
-                                            Save alias
+                                            {busyAction ===
+                                            `alias-${person.user_id}`
+                                                ? 'Saving...'
+                                                : 'Save alias'}
                                         </button>
                                     </div>
                                 </div>
@@ -379,9 +473,11 @@ export default function OperatorMailEngine({
                                                 person.user_id,
                                             );
                                     }}
-                                    className="min-h-10 rounded-xl border px-3 text-xs font-semibold text-red-500"
+                                    className="min-h-10 rounded-xl border px-3 text-xs font-semibold text-red-500 disabled:opacity-40"
                                 >
-                                    Revoke
+                                    {busyAction === `revoke-${person.user_id}`
+                                        ? 'Revoking...'
+                                        : 'Revoke'}
                                 </button>
                             </div>
                         ))}
