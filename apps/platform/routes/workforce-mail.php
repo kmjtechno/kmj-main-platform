@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\JmapOwnerInboxController;
+use App\Http\Controllers\JmapOwnerMessageActionController;
 use App\Http\Controllers\NativeMailAiController;
 use App\Http\Controllers\NativeMailAttachmentController;
 use App\Http\Controllers\NativeMailController;
@@ -106,6 +107,11 @@ Route::middleware(['auth', 'verified', 'password.confirm'])->group(function (): 
     Route::post('operator/mail/jmap/inbox', JmapOwnerInboxController::class)
         ->middleware('throttle:30,1,kmj-jmap-owner-inbox')
         ->name('kmj-mail.jmap-inbox');
+
+    // Owner-only JMAP actions (read/unread, star, archive, trash, spam, restore, delete in Trash).
+    Route::post('operator/mail/jmap/messages/action', JmapOwnerMessageActionController::class)
+        ->middleware('throttle:30,1,kmj-jmap-owner-action')
+        ->name('kmj-mail.jmap-action');
 
     // Owner-only administrative module. The existing mailbox and legacy
     // settings URLs remain compatible; no engine registry/routing mutation
