@@ -214,7 +214,7 @@ void test('empty provider view remains cloud-only with strict zero-spend policy'
 void test('embedded ModelFabric exposes a searchable discover-first directory and filtered connection list', () => {
     assert.match(
         page,
-        /const \[showConnect, setShowConnect\] = useState\(true\)/,
+        /const \[showConnect, setShowConnect\] = useState\(providers\.length === 0\)/,
     );
     assert.match(page, /compact=\{embedded\}/);
     assert.match(hub, /Search provider directory/);
@@ -253,8 +253,8 @@ void test('anonymous provider setup requires explicit consent and no pasted key'
 
 void test('connection method filters and inference receipts distinguish eligibility from usage', () => {
     assert.match(hub, /Connection methods/);
-    assert.match(hub, /methodOf\(preset.key\) === method/);
-    assert.match(page, /No successful inference recorded/);
+    assert.match(hub, /methodOf\(preset\.key\) === method/);
+    assert.match(page, /No inference yet/);
     assert.match(page, /last_successful_inference_at/);
     assert.match(manager, /where\('outcome', 'ok'\)/);
     assert.match(css, /grid-template-columns: repeat\(auto-fit/);
