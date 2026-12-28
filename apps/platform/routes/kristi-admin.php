@@ -106,6 +106,50 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ],
             ];
 
+            $supremeOrchestrator = [
+                'version' => 'v4.5',
+                'mode' => 'HUMAN_ON_THE_LOOP_L3_L4',
+                'cycleIntervalMinutes' => 5,
+                'hourlyAutoRetryCap' => 3,
+                'escalationCooldownMinutes' => 30,
+                'tiers' => [
+                    [
+                        'id' => 'A',
+                        'label' => 'Tier A · Auto-Observe',
+                        'ownerAction' => 'Zero effort',
+                        'summary' => '24x7 HTTPS probes, host CPU/RAM/disk, SSL expiry, CI watch, and 10-project fleet health.',
+                    ],
+                    [
+                        'id' => 'B',
+                        'label' => 'Tier B · Bounded Auto-Heal',
+                        'ownerAction' => 'Audit trail only',
+                        'summary' => 'Auto-prunes expired approvals, auto-retries blocked missions (max 3/hr circuit-breaker), daily SEO/GEO audit, and 6h Dream consolidation.',
+                    ],
+                    [
+                        'id' => 'C',
+                        'label' => 'Tier C · 1-Tap Owner Decision',
+                        'ownerAction' => '1-tap HMAC / Passkey',
+                        'summary' => 'PR merges, service restarts, production activations, outbound mail, and cooldown-deduplicated critical alerts.',
+                    ],
+                    [
+                        'id' => 'D',
+                        'label' => 'Tier D · Hard-Locked',
+                        'ownerAction' => 'Explicit owner CLI',
+                        'summary' => 'Billing mutations, secret rotation, destructive deletes, and root shell remain permanently locked.',
+                    ],
+                ],
+                'ecosystemProducts' => [
+                    ['id' => 'kmj-main-platform', 'name' => 'KMJ Main Platform', 'host' => 'KMJ-elite', 'role' => 'Portal, Licensing & Super Admin'],
+                    ['id' => 'kmj-kristi', 'name' => 'Kristi AI v4.5', 'host' => 'KMJ-elite', 'role' => 'Supreme Ecosystem Orchestrator & PWA'],
+                    ['id' => 'kmj-codebridge', 'name' => 'KMJ CodeBridge', 'host' => 'KMJ-elite + P520', 'role' => 'Multi-Device AI Engineering Gateway'],
+                    ['id' => 'kmj-omnidesk', 'name' => 'KMJ OmniDesk', 'host' => 'P520 / Prod', 'role' => 'Rust Remote Desktop & File Transfer'],
+                    ['id' => 'kmj-mail-engine', 'name' => 'KMJ Mail Engine', 'host' => 'KMJ-elite', 'role' => 'Enterprise Mail & Attachment Security'],
+                    ['id' => 'kmj-cloudos', 'name' => 'KMJ CloudOS', 'host' => 'KMJ-elite', 'role' => 'Cloud Infrastructure Control Plane'],
+                    ['id' => 'kmj-calibration-studio', 'name' => 'KMJ Calibration Studio', 'host' => 'P520 Workstation', 'role' => 'Display Calibration Suite'],
+                    ['id' => 'kmj-cinecore', 'name' => 'KMJ CineCore', 'host' => 'P520 Workstation', 'role' => 'Media & Cinema Processing Engine'],
+                ],
+            ];
+
             $response = Inertia::render('operator-kristi', [
                 'owner' => [
                     'id' => $user->id,
@@ -119,6 +163,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ],
                 'capabilities' => $capabilities,
                 'freeLlmPool' => $freeLlmPool,
+                'supremeOrchestrator' => $supremeOrchestrator,
                 'systemHealth' => $healthSnapshot->capture(),
             ])->toResponse($request);
             $response->headers->set('Cache-Control', 'no-store, private');
