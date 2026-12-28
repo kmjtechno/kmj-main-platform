@@ -21,8 +21,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         title: 'Super Admin: /operator/kristi UI/UX polish (hero button contrast, dark switch toggle, Exact SHA pills, idle gate preview)',
         state: 'active',
         detail: 'Polishes operator-kristi.tsx with dark translucent contrast scrims on hero ModelFabric/Operations buttons, an accessible dark role="switch" toggle replacing the raw browser checkbox, amber Required pills in the Exact SHA column, and an idle-state Selected Gate Preview card in Live Policy Gate Evaluator.',
-        evidence:
-            'apps/platform/resources/js/pages/operator-kristi.tsx.',
+        evidence: 'apps/platform/resources/js/pages/operator-kristi.tsx.',
     },
     {
         id: 'super-admin-kristi-supreme-orchestrator-20261228',
