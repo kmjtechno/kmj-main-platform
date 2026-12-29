@@ -12,7 +12,9 @@ use App\Services\CodeBridge\DashboardPresence;
 use App\Services\CodeBridge\HostedPilotUsageSnapshot;
 use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
+use App\Services\Commerce\BuyerInvoiceLedger;
 use App\Services\Commerce\CommercialFulfillmentPolicy;
+use App\Services\Commerce\InvoicePreviewPdf;
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\OrderRefundLedger;
 use App\Services\Commerce\ProductionOrderEvidence;
@@ -774,6 +776,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 : 'No active CodeBridge client access was found.',
         );
     })->name('services.codebridge.oauth.revoke');
+
+    Route::get('customer/orders/{order}/invoice-preview.pdf', function (
+        Request $request,
+        string $order,
+        BuyerInvoiceLedger $ledger,
+        InvoicePreviewPdf $pdf,
+    ) {
+        $buyer = $request->user();
+        abort_unless($buyer instanceof User && $buyer->hasVerifiedEmail(), 403);
+        $statement = $ledger->forBuyer($buyer, $order);
+        abort_if($statement === null, 404);
+
+        return response($pdf->render($statement), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="invoice-preview.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    })->whereUuid('order')->middleware('throttle:30,1')->name('customer.invoice.preview');
 
     Route::get('customer/releases/{release}/download', function (
         Request $request,
