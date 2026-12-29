@@ -318,25 +318,14 @@ export default function OperatorMailEngine({
                             </h2>
                             <p className="text-muted-foreground text-sm">
                                 Storage configuration and ClamAV socket presence.
-                                Scanner health and encryption are not verified here.
+                                Scanner health and encryption are not verified
+                                here.
                             </p>
                         </div>
-                        <span
-                            className={
-                                attachmentSecurity.intakeEnabled &&
-                                attachmentSecurity.clamdSocketReady
-                                    ? 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300'
-                                    : 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300'
-                            }
-                        >
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
                             <span
                                 aria-hidden="true"
-                                className={
-                                    attachmentSecurity.intakeEnabled &&
-                                    attachmentSecurity.clamdSocketReady
-                                        ? 'size-2 rounded-full bg-amber-400'
-                                        : 'size-2 rounded-full bg-amber-400'
-                                }
+                                className="size-2 rounded-full bg-amber-400"
                             />
                             {attachmentSecurity.intakeEnabled &&
                             attachmentSecurity.clamdSocketReady
