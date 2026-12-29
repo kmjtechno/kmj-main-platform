@@ -337,13 +337,12 @@ export default function MailModernComposer({
                             {!composerMinimized && (
                                 <div
                                     className="kmj-mail-composer-tabs"
-                                    role="tablist"
+                                    role="group"
                                     aria-label="Composer mode"
                                 >
                                     <button
                                         type="button"
-                                        role="tab"
-                                        aria-selected={activeTab === 'write'}
+                                        aria-pressed={activeTab === 'write'}
                                         onClick={() => setComposePreview(null)}
                                         className={
                                             activeTab === 'write'
@@ -355,8 +354,8 @@ export default function MailModernComposer({
                                     </button>
                                     <button
                                         type="button"
-                                        role="tab"
-                                        aria-selected={activeTab === 'preview'}
+                                        aria-pressed={activeTab === 'preview'}
+                                        aria-label="Preview HTML"
                                         disabled={busy}
                                         onClick={openPreviewTab}
                                         className={
@@ -381,7 +380,7 @@ export default function MailModernComposer({
                                 >
                                     {composerFocused
                                         ? 'Show message list'
-                                        : 'Focus'}
+                                        : 'Focus composer'}
                                 </button>
                             )}
                             <button
@@ -910,7 +909,7 @@ export default function MailModernComposer({
                                             }
                                             className="rounded-lg border border-white/15 px-2.5 py-1 text-xs"
                                         >
-                                            Back to editor
+                                            Close preview
                                         </button>
                                     </div>
                                 </div>
@@ -949,7 +948,7 @@ export default function MailModernComposer({
                                         event.target.value = '';
                                         handleAttachFile(file);
                                     }}
-                                    className="hidden"
+                                    className="sr-only"
                                 />
 
                                 {(attachments.items.length > 0 ||
@@ -1020,7 +1019,8 @@ export default function MailModernComposer({
                                                                         item.id,
                                                                     )
                                                                 }
-                                                                aria-label={`Remove ${item.name}`}
+                                                                aria-label="Remove"
+                                                                title={`Remove ${item.name}`}
                                                                 className="text-muted-foreground hover:text-red-400 disabled:opacity-40"
                                                             >
                                                                 <X className="size-3.5" />
