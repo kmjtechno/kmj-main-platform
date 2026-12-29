@@ -20,9 +20,33 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         id: 'kmj-mailbox-enterprise-v3-20261229',
         title: 'KMJ Mail: Enterprise v3 safe HTML formatter, always-visible attach UX, and Mail Engine ClamAV security card',
         state: 'active',
-        detail: 'Adds zero-XSS MailBodyFormatter::toSafeHtml() wired into emails/kmj-native-outgoing.blade.php, keeps the Attach button always visible with disabled tooltips, adds file-type/size hint, forgotten-attachment smart guard, Ctrl/Cmd+B/I/K shortcuts, autofill/focus polish, and adds the live Attachments & ClamAV security card to operator-mail-engine.tsx.',
+        detail: 'Adds HTML-escaped MailBodyFormatter::toSafeHtml() (adversarial QA required) wired into emails/kmj-native-outgoing.blade.php, keeps the Attach button always visible with disabled tooltips, adds file-type/size hint, forgotten-attachment smart guard, Ctrl/Cmd+B/I/K shortcuts, autofill/focus polish, and adds the Attachments & ClamAV socket-status card (scanner health not attested) to operator-mail-engine.tsx.',
         evidence:
             'PR #1775: apps/platform/app/Services/Mail/MailBodyFormatter.php, apps/platform/resources/views/emails/kmj-native-outgoing.blade.php, apps/platform/resources/js/components/mail-modern-composer.tsx, apps/platform/resources/css/kmj-mail-approved.css, apps/platform/app/Http/Controllers/NativeMailController.php, apps/platform/resources/js/pages/operator-mail-engine.tsx.',
+    },
+    {
+        id: 'buyer-invoice-preview-20261229',
+        title: 'Buyer invoice preview',
+        state: 'active',
+        detail: 'Verified buyers can preview a confirmed manual order and its recorded credits. The preview does not issue a tax invoice.',
+        evidence:
+            'BuyerInvoiceLedger.php, InvoicePreviewPdf.php and BuyerInvoiceTest.php. Deployment pending.',
+    },
+    {
+        id: 'internal-staff-directory-20261229',
+        title: 'Internal staff directory',
+        state: 'active',
+        detail: 'Owner-managed invitations, passkey-based acceptance, expiry, suspension and revocation. Membership does not grant mailbox or billing access.',
+        evidence:
+            'StaffDirectory.php, StaffDirectoryController.php and StaffDirectoryTest.php. Deployment pending.',
+    },
+    {
+        id: 'staff-refund-boundaries-20261229',
+        title: 'Staff permissions and refund ledger checks',
+        state: 'active',
+        detail: 'Blank order, organization and currency values now require review before a refund total can be used. Tests cover customer ownership, passkey removal and ledger mismatches.',
+        evidence:
+            'PR #1773: OrderRefundLedger.php and StaffBillingBoundaryTest.php. Deployment remains pending.',
     },
     {
         id: 'kmj-mailbox-sent-sync-composer-20261228',
