@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'internal-staff-directory-20261229',
+        title: 'Internal staff directory',
+        state: 'active',
+        detail: 'Owner-managed invitations, passkey-based acceptance, expiry, suspension and revocation. Membership does not grant mailbox or billing access.',
+        evidence:
+            'StaffDirectory.php, StaffDirectoryController.php and StaffDirectoryTest.php. Deployment pending.',
+    },
+    {
         id: 'staff-refund-boundaries-20261229',
         title: 'Staff permissions and refund ledger checks',
         state: 'active',
