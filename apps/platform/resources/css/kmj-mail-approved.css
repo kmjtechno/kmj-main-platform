@@ -1764,3 +1764,121 @@
         justify-content: flex-start;
     }
 }
+
+/* KMJ Mail Modern Composer v2 */
+.kmj-mail-approved-shell:has(.kmj-mail-modern-composer)
+    > .kmj-mail-hero
+    .kmj-mail-feature-strip {
+    display: none;
+}
+.kmj-mail-approved-shell:has(.kmj-mail-modern-composer) > .kmj-mail-hero {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+.kmj-mail-modern-composer {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(160deg, #0f1524 0%, #090d17 100%);
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+.kmj-mail-modern-composer.is-dragging {
+    border-color: rgba(239, 68, 68, 0.8);
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
+}
+.kmj-mail-composer-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+}
+.kmj-mail-composer-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px !important;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #94a3b8;
+    border: none;
+    background: transparent;
+}
+.kmj-mail-composer-tabs button.is-active {
+    background: rgba(220, 38, 38, 0.85);
+    color: #fff;
+}
+.kmj-mail-composer-row {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-bottom: 6px;
+}
+.kmj-mail-composer-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+}
+.kmj-mail-composer-chip.is-valid {
+    border-color: rgba(16, 185, 129, 0.35);
+    background: rgba(16, 185, 129, 0.1);
+}
+.kmj-mail-composer-chip.is-invalid {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.12);
+    color: #fde68a;
+}
+.kmj-mail-composer-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.03);
+}
+.kmj-mail-composer-toolbar button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    min-width: 28px;
+    border-radius: 6px;
+    color: #cbd5e1;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+.kmj-mail-composer-toolbar button:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+.kmj-mail-composer-canvas {
+    min-height: 220px !important;
+}
+.kmj-mail-undo-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    background: linear-gradient(
+        90deg,
+        rgba(127, 29, 29, 0.65),
+        rgba(30, 27, 75, 0.65)
+    );
+}

@@ -515,8 +515,14 @@ try {
                 })
                 .fill('qa@example.invalid');
             await composer
+                .getByRole('button', { name: 'Cc', exact: true })
+                .click();
+            await composer
                 .getByRole('textbox', { name: 'Cc addresses', exact: true })
                 .fill('copy@example.invalid');
+            await composer
+                .getByRole('button', { name: 'Bcc', exact: true })
+                .click();
             await composer
                 .getByRole('textbox', { name: 'Bcc addresses', exact: true })
                 .fill('blind@example.invalid');
