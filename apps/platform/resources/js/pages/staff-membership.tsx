@@ -7,7 +7,12 @@ type Props = {
     passkey: boolean;
 };
 
-export default function Membership({ department, revision, status, passkey }: Props) {
+export default function Membership({
+    department,
+    revision,
+    status,
+    passkey,
+}: Props) {
     const form = useForm({ revision });
 
     return (
@@ -19,7 +24,10 @@ export default function Membership({ department, revision, status, passkey }: Pr
                     <p>Your staff membership is active.</p>
                 ) : passkey ? (
                     <>
-                        <p>You have an internal staff invitation. Mailbox access and billing permissions are separate.</p>
+                        <p>
+                            You have an internal staff invitation. Mailbox
+                            access and billing permissions are separate.
+                        </p>
                         <button
                             className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-50"
                             disabled={form.processing}
@@ -29,7 +37,10 @@ export default function Membership({ department, revision, status, passkey }: Pr
                         </button>
                     </>
                 ) : (
-                    <p>Register a passkey in security settings to accept this invitation.</p>
+                    <p>
+                        Register a passkey in security settings to accept this
+                        invitation.
+                    </p>
                 )}
             </main>
         </>

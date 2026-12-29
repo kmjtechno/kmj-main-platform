@@ -33,7 +33,8 @@ type Props = {
 };
 
 const field = 'rounded-lg border border-white/20 bg-black/20 px-3 py-2 text-sm';
-const button = 'rounded-lg border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10 disabled:opacity-50';
+const button =
+    'rounded-lg border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10 disabled:opacity-50';
 
 function Invitation({ member }: { member?: Member }) {
     const form = useForm({
@@ -101,45 +102,72 @@ function Invitation({ member }: { member?: Member }) {
 
 function StaffRow({ member }: { member: Member }) {
     const [confirming, setConfirming] = useState('');
-    const form = useForm({ user_id: member.user_id, revision: member.revision });
+    const form = useForm({
+        user_id: member.user_id,
+        revision: member.revision,
+    });
     const status = member.status;
-    const actions = status === 'active'
-        ? ['suspend', 'revoke']
-        : status === 'suspended'
-          ? ['resume', 'revoke']
-          : status === 'invited' ? ['revoke'] : [];
+    const actions =
+        status === 'active'
+            ? ['suspend', 'revoke']
+            : status === 'suspended'
+              ? ['resume', 'revoke']
+              : status === 'invited'
+                ? ['revoke']
+                : [];
     return (
         <li className="flex flex-wrap items-center gap-4 border-t border-white/10 py-4">
             <div className="min-w-0 grow wrap-anywhere">
                 <strong>{member.name}</strong>
                 <p className="text-sm text-slate-400">{member.email}</p>
             </div>
-            <div className="min-w-0 grow wrap-anywhere text-sm">
-                <p>{member.department} · <strong className="capitalize">{status}</strong></p>
+            <div className="min-w-0 grow text-sm wrap-anywhere">
+                <p>
+                    {member.department} ·{' '}
+                    <strong className="capitalize">{status}</strong>
+                </p>
                 <p className="text-slate-400">Expires {member.expiry} IST</p>
             </div>
             {actions.length === 0 ? (
                 <details className="w-full">
-                    <summary className="cursor-pointer text-sm">New invitation</summary>
+                    <summary className="cursor-pointer text-sm">
+                        New invitation
+                    </summary>
                     <Invitation member={member} />
                 </details>
             ) : confirming ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <button className={button} disabled={form.processing} onClick={() => {
-                        form.transform((data) => ({ ...data, action: confirming }));
-                        form.post('/operator/staff', {
-                            preserveScroll: true,
-                            onFinish: () => setConfirming(''),
-                        });
-                    }}>
+                    <button
+                        className={button}
+                        disabled={form.processing}
+                        onClick={() => {
+                            form.transform((data) => ({
+                                ...data,
+                                action: confirming,
+                            }));
+                            form.post('/operator/staff', {
+                                preserveScroll: true,
+                                onFinish: () => setConfirming(''),
+                            });
+                        }}
+                    >
                         Confirm {confirming} · {member.name}
                     </button>
-                    <button className={button} onClick={() => setConfirming('')}>Cancel</button>
+                    <button
+                        className={button}
+                        onClick={() => setConfirming('')}
+                    >
+                        Cancel
+                    </button>
                 </div>
             ) : (
                 <div className="flex gap-2">
                     {actions.map((action) => (
-                        <button key={action} className={button + ' capitalize'} onClick={() => setConfirming(action)}>
+                        <button
+                            key={action}
+                            className={button + ' capitalize'}
+                            onClick={() => setConfirming(action)}
+                        >
                             {action}
                         </button>
                     ))}
@@ -157,37 +185,92 @@ export default function Staff({ members, events, query }: Props) {
                 <OperatorModuleNavigation active="staff" />
                 <header className="owner-admin-hero kmj-admin-hero">
                     <h1>Staff directory</h1>
-                    <p>Manage internal memberships. Mailbox access and billing permissions are managed separately.</p>
+                    <p>
+                        Manage internal memberships. Mailbox access and billing
+                        permissions are managed separately.
+                    </p>
                 </header>
                 <section className="kmj-admin-metric grid gap-4 rounded-xl border p-5">
                     <h2 className="text-lg font-bold">Invite a colleague</h2>
-                    <p className="text-sm">Invitations are available in the signed-in account at /staff/membership. No email is sent. Validity starts today.</p>
+                    <p className="text-sm">
+                        Invitations are available in the signed-in account at
+                        /staff/membership. No email is sent. Validity starts
+                        today.
+                    </p>
                     <Invitation />
                 </section>
                 <section className="kmj-admin-metric rounded-xl border p-5">
-                    <form action="/operator/staff" method="get" className="mb-4 flex flex-wrap gap-2">
-                        <input name="q" defaultValue={query} maxLength={80} className={field + ' grow'} aria-label="Search staff" placeholder="Exact name, email or department" />
+                    <form
+                        action="/operator/staff"
+                        method="get"
+                        className="mb-4 flex flex-wrap gap-2"
+                    >
+                        <input
+                            name="q"
+                            defaultValue={query}
+                            maxLength={80}
+                            className={field + ' grow'}
+                            aria-label="Search staff"
+                            placeholder="Exact name, email or department"
+                        />
                         <button className={button}>Search</button>
-                        {query && <Link className={button} href="/operator/staff">Clear</Link>}
+                        {query && (
+                            <Link className={button} href="/operator/staff">
+                                Clear
+                            </Link>
+                        )}
                     </form>
                     <ul>
                         {members.data.map((member) => (
-                            <StaffRow key={member.user_id + '-' + member.revision} member={member} />
+                            <StaffRow
+                                key={member.user_id + '-' + member.revision}
+                                member={member}
+                            />
                         ))}
                     </ul>
-                    {!members.data.length && <p>{query ? 'No match. Try the full email address.' : 'No staff memberships yet.'}</p>}
+                    {!members.data.length && (
+                        <p>
+                            {query
+                                ? 'No match. Try the full email address.'
+                                : 'No staff memberships yet.'}
+                        </p>
+                    )}
                     <nav aria-label="Member pages" className="flex gap-2">
-                        {members.prev_page_url && <Link className={button} href={members.prev_page_url}>Previous</Link>}
-                        {members.next_page_url && <Link className={button} href={members.next_page_url}>Next</Link>}
+                        {members.prev_page_url && (
+                            <Link
+                                className={button}
+                                href={members.prev_page_url}
+                            >
+                                Previous
+                            </Link>
+                        )}
+                        {members.next_page_url && (
+                            <Link
+                                className={button}
+                                href={members.next_page_url}
+                            >
+                                Next
+                            </Link>
+                        )}
                     </nav>
                 </section>
                 <section className="kmj-admin-metric rounded-xl border p-5">
-                    <h2 className="mb-3 text-lg font-bold">Latest 25 changes · All staff</h2>
+                    <h2 className="mb-3 text-lg font-bold">
+                        Latest 25 changes · All staff
+                    </h2>
                     {!events.length && <p>No membership changes yet.</p>}
                     {events.map((item) => (
-                        <div key={item.id} className="flex flex-wrap justify-between gap-2 border-t border-white/10 py-3 text-sm">
-                            <span>{item.actor} · {item.action} · {item.subject} · {item.department}</span>
-                            <span className="text-slate-400">{item.created_at} IST · v{item.revision}</span>
+                        <div
+                            key={item.id}
+                            className="flex flex-wrap justify-between gap-2 border-t border-white/10 py-3 text-sm"
+                        >
+                            <span>
+                                {item.actor} · {item.action} · {item.subject} ·{' '}
+                                {item.department}
+                            </span>
+                            <span className="text-slate-400">
+                                {item.created_at} IST · v{item.revision}
+                            </span>
                         </div>
                     ))}
                 </section>

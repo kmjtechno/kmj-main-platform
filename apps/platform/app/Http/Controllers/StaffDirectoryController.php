@@ -9,6 +9,7 @@ use App\Services\PlatformOwnerAccess;
 use App\Services\Staff\StaffDirectory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
@@ -56,7 +57,7 @@ final class StaffDirectoryController
 
         $rows = $members->orderByDesc('m.updated_at')->orderBy('m.user_id')->simplePaginate(25)->withQueryString();
         foreach ($rows->items() as $item) {
-            $item->expiry = \Illuminate\Support\Carbon::parse($item->expiry)->timezone('Asia/Kolkata')->format('d/m/Y H:i');
+            $item->expiry = Carbon::parse($item->expiry)->timezone('Asia/Kolkata')->format('d/m/Y H:i');
         }
         $events = DB::table('platform_staff_events as e')
             ->join('users as actor', 'actor.id', '=', 'e.actor_id')
@@ -65,7 +66,7 @@ final class StaffDirectoryController
             ->get(['e.id', 'e.action', 'e.department', 'e.revision', 'e.created_at', 'actor.name as actor', 'subject.name as subject']);
 
         foreach ($events as $event) {
-            $event->created_at = \Illuminate\Support\Carbon::parse($event->created_at)->timezone('Asia/Kolkata')->format('d/m/Y H:i');
+            $event->created_at = Carbon::parse($event->created_at)->timezone('Asia/Kolkata')->format('d/m/Y H:i');
         }
 
         return $this->page($request, 'operator-staff', ['members' => $rows, 'events' => $events, 'query' => $query]);
