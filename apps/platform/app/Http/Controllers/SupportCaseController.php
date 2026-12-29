@@ -58,7 +58,7 @@ final class SupportCaseController
         ]);
     }
 
-    public function openForm(Request $request, string $orderId): Response
+    public function create(Request $request, string $orderId): Response
     {
         $actor = $this->actor($request);
         $order = $this->cases->buyerOrder($actor, $orderId);

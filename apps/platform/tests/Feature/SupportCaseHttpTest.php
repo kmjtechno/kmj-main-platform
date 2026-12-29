@@ -65,6 +65,8 @@ final class SupportCaseHttpTest extends TestCase
         $form = '/customer/orders/'.$order.'/support-cases';
         $id = (string) Str::uuid();
         $detail = '/customer/support-cases/'.$id;
+        $this->assertSame($form, route('support.buyer.create', ['orderId' => $order], false));
+        $this->assertSame($form, route('support.buyer.open', ['orderId' => $order], false));
         $this->get($form)->assertRedirect();
         $this->actingAs($buyer)->withSession(['auth.password_confirmed_at' => 0]);
         $this->get($form)->assertRedirect();
