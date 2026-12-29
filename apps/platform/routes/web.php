@@ -4,6 +4,7 @@ use App\Http\Controllers\CodeBridgeOAuthLinkController;
 use App\Http\Controllers\HuggingFaceConnectController;
 use App\Http\Controllers\OrderRefundRecordController;
 use App\Http\Controllers\OrderRefundRevokeAccessController;
+use App\Http\Controllers\StaffDirectoryController;
 use App\Models\LicenseAuditEvent;
 use App\Models\User;
 use App\Services\AuthorityBootstrapper;
@@ -11,7 +12,9 @@ use App\Services\CodeBridge\DashboardPresence;
 use App\Services\CodeBridge\HostedPilotUsageSnapshot;
 use App\Services\CodeBridge\HostedUsagePreview;
 use App\Services\CodeBridge\OAuth\OAuthServer;
+use App\Services\Commerce\BuyerInvoiceLedger;
 use App\Services\Commerce\CommercialFulfillmentPolicy;
+use App\Services\Commerce\InvoicePreviewPdf;
 use App\Services\Commerce\KmjProductCatalog;
 use App\Services\Commerce\OrderRefundLedger;
 use App\Services\Commerce\ProductionOrderEvidence;
@@ -774,6 +777,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
         );
     })->name('services.codebridge.oauth.revoke');
 
+    Route::get('customer/orders/{order}/invoice-preview.pdf', function (
+        Request $request,
+        string $order,
+        BuyerInvoiceLedger $ledger,
+        InvoicePreviewPdf $pdf,
+    ) {
+        $buyer = $request->user();
+        abort_unless($buyer instanceof User && $buyer->hasVerifiedEmail(), 403);
+        $statement = $ledger->forBuyer($buyer, $order);
+        abort_if($statement === null, 404);
+
+        return response($pdf->render($statement), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="invoice-preview.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    })->whereUuid('order')->middleware('throttle:30,1')->name('customer.invoice.preview');
+
     Route::get('customer/releases/{release}/download', function (
         Request $request,
         string $release,
@@ -1307,6 +1329,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->route('sandbox-licenses.index')
             ->with('sandbox_license_validation', $licenses->validate($validated['license']));
     })->name('sandbox-licenses.revoke')->middleware('password.confirm');
+    Route::middleware(['password.confirm', 'throttle:30,1'])->group(function () {
+        Route::get('operator/staff', [StaffDirectoryController::class, 'index'])->name('operator.staff');
+        Route::post('operator/staff', [StaffDirectoryController::class, 'manage'])->name('operator.staff.manage');
+        Route::get('staff/membership', [StaffDirectoryController::class, 'membership'])->name('staff.membership');
+        Route::post('staff/membership', [StaffDirectoryController::class, 'accept'])->name('staff.accept');
+    });
+
     require __DIR__.'/kslp-admin.php';
     require __DIR__.'/codebridge-admin.php';
     require __DIR__.'/codebridge-device-control.php';

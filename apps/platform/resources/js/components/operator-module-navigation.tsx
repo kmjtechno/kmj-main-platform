@@ -40,6 +40,13 @@ const modules = [
         help: 'Public pages, features and team members',
     },
     {
+        key: 'staff',
+        label: 'Staff directory',
+        href: '/operator/staff',
+        icon: Users,
+        help: 'Internal invitations, departments and membership history',
+    },
+    {
         key: 'sales',
         label: 'Sales Enquiries',
         href: '/operator/sales',
