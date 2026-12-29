@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'buyer-invoice-preview-20261229',
+        title: 'Buyer invoice preview',
+        state: 'active',
+        detail: 'Verified buyers can preview a confirmed manual order and its recorded credits. The preview does not issue a tax invoice.',
+        evidence:
+            'BuyerInvoiceLedger.php, InvoicePreviewPdf.php and BuyerInvoiceTest.php. Deployment pending.',
+    },
+    {
         id: 'internal-staff-directory-20261229',
         title: 'Internal staff directory',
         state: 'active',
