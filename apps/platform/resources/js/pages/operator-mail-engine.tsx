@@ -317,15 +317,15 @@ export default function OperatorMailEngine({
                                 Attachments &amp; ClamAV security
                             </h2>
                             <p className="text-muted-foreground text-sm">
-                                Encrypted draft storage and fail-closed ClamAV
-                                scanning status for KMJ Mailbox attachments.
+                                Storage configuration and ClamAV socket presence.
+                                Scanner health and encryption are not verified here.
                             </p>
                         </div>
                         <span
                             className={
                                 attachmentSecurity.intakeEnabled &&
                                 attachmentSecurity.clamdSocketReady
-                                    ? 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300'
+                                    ? 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300'
                                     : 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300'
                             }
                         >
@@ -334,13 +334,13 @@ export default function OperatorMailEngine({
                                 className={
                                     attachmentSecurity.intakeEnabled &&
                                     attachmentSecurity.clamdSocketReady
-                                        ? 'size-2 rounded-full bg-emerald-400'
+                                        ? 'size-2 rounded-full bg-amber-400'
                                         : 'size-2 rounded-full bg-amber-400'
                                 }
                             />
                             {attachmentSecurity.intakeEnabled &&
                             attachmentSecurity.clamdSocketReady
-                                ? 'Active & Protected'
+                                ? 'Socket detected - scan unverified'
                                 : 'Attention needed'}
                         </span>
                     </div>
@@ -359,7 +359,7 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {attachmentSecurity.storageReady
-                                    ? 'Ready (encrypted)'
+                                    ? 'Storage table present (encryption unverified)'
                                     : 'Migration missing'}
                             </strong>
                         </div>
@@ -395,7 +395,7 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {attachmentSecurity.externalDeliveryEnabled
-                                    ? 'Enabled (loopback)'
+                                    ? 'Configured for loopback (delivery unverified)'
                                     : 'Paused / internal only'}
                             </strong>
                         </div>
@@ -413,7 +413,7 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {attachmentSecurity.clamdSocketReady
-                                    ? 'Online (fail-closed)'
+                                    ? 'Socket present (scanner health unverified)'
                                     : 'Socket offline'}
                             </strong>
                         </div>
@@ -425,7 +425,7 @@ export default function OperatorMailEngine({
                                 INDIA_DISPLAY_LOCALE,
                             )}
                         </strong>{' '}
-                        · Total encrypted payload:{' '}
+                        · Total recorded payload:{' '}
                         <strong className="text-foreground tabular-nums">
                             {(
                                 attachmentSecurity.draftTotalBytes /
