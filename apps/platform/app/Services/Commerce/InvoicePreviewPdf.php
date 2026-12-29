@@ -7,6 +7,7 @@ namespace App\Services\Commerce;
 /** ASCII-only preview. Keep payment references and operator notes out of the file. */
 final class InvoicePreviewPdf
 {
+    /** @param array{reference:string,product:string,currency:string,quantity:int,unit_minor:int,line_minor:int,credits:list<array{reference:string,amount_minor:int}>,credited_minor:int,net_minor:int} $statement */
     public function render(array $statement): string
     {
         $lines = [

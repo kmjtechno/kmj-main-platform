@@ -20,6 +20,7 @@ final class BuyerInvoiceLedger
         private readonly OrderRefundLedger $refunds,
     ) {}
 
+    /** @return array{reference:string,product:string,currency:string,quantity:int,unit_minor:int,line_minor:int,credits:list<array{reference:string,amount_minor:int}>,credited_minor:int,net_minor:int}|null */
     public function forBuyer(User $buyer, string $id): ?array
     {
         if (! $buyer->hasVerifiedEmail()) {
