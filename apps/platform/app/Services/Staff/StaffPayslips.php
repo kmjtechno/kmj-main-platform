@@ -103,6 +103,42 @@ final class StaffPayslips
         }, 3);
     }
 
+    /**
+     * @return array{staff:list<array{id:int,name:string}>,statements:list<array{id:int,period:string,currency:string,gross_minor:int,deduction_minor:int,net_minor:int,staff_user_id:int,staff_name:string,status:string,revision:int}>,current_period:string}
+     */
+    public function ownerWorkspace(User $actor): array
+    {
+        return DB::transaction(function () use ($actor): array {
+            $this->lockOwner($actor);
+            $staff = [];
+            $candidates = User::query()->whereIn('id', DB::table('platform_staff_members')
+                ->where('status', 'active')->where('expires_at', '>', now())->select('user_id'))
+                ->orderBy('id')->limit(100)->get();
+            foreach ($candidates as $candidate) {
+                if ($this->directory->active($candidate)) {
+                    $staff[] = ['id' => (int) $candidate->id, 'name' => (string) $candidate->name];
+                }
+            }
+
+            $statements = [];
+            $rows = DB::table('platform_staff_pay_statements as s')
+                ->join('users as u', 'u.id', '=', 's.staff_user_id')
+                ->orderByDesc('s.id')->limit(100)
+                ->get(['s.*', 'u.name as staff_name']);
+            foreach ($rows as $row) {
+                $statements[] = $this->statement($row) + [
+                    'staff_user_id' => (int) $row->staff_user_id,
+                    'staff_name' => (string) $row->staff_name,
+                    'status' => (string) $row->status,
+                    'revision' => (int) $row->revision,
+                ];
+            }
+
+            return ['staff' => $staff, 'statements' => $statements,
+                'current_period' => now('Asia/Kolkata')->format('Y-m')];
+        }, 3);
+    }
+
     private function lockOwner(User $actor): User
     {
         $owner = User::query()->lockForUpdate()->findOrFail((int) $actor->id);

@@ -185,6 +185,9 @@ export default function Staff({ members, events, query }: Props) {
                 <OperatorModuleNavigation active="staff" />
                 <header className="owner-admin-hero kmj-admin-hero">
                     <h1>Staff directory</h1>
+                    <Link className={button} href="/operator/payroll">
+                        Payroll statements
+                    </Link>
                     <p>
                         Manage internal memberships. Mailbox access and billing
                         permissions are managed separately.

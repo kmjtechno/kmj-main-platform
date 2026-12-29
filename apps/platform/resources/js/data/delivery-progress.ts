@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'staff-payslip-workspace-20261229',
+        title: 'Private payroll and payslip workspace draft',
+        state: 'active',
+        detail: 'Adds owner statement draft and publication screens, and active staff own published payslips in existing protected layouts. Synthetic HTTP tests authored; exact CI, authenticated visual QA, corrections and rollout remain pending. No payment execution or salary permission change.',
+        evidence:
+            'Stacked draft: StaffPayslipController, StaffPayslips, operator-payroll.tsx, staff-payslips.tsx and StaffPayslipWorkspaceTest.php.',
+    },
+    {
         id: 'staff-private-pay-statements-20261229',
         title: 'Staff payroll records and private payslip PDF draft',
         state: 'active',

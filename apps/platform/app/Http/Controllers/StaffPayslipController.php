@@ -10,6 +10,7 @@ use App\Services\Staff\PayslipStatementPdf;
 use App\Services\Staff\StaffPayslips;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 final class StaffPayslipController
@@ -34,6 +35,36 @@ final class StaffPayslipController
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         return $response;
+    }
+
+    public function ownerWorkspace(Request $request): Response
+    {
+        $data = $this->payslips->ownerWorkspace($this->actor($request));
+        Inertia::encryptHistory();
+
+        return $this->privateResponse(Inertia::render('operator-payroll', $data)->toResponse($request));
+    }
+
+    public function staffWorkspace(Request $request): Response
+    {
+        $statements = $this->payslips->ownPublished($this->actor($request));
+        Inertia::encryptHistory();
+
+        return $this->privateResponse(Inertia::render('staff-payslips', ['statements' => $statements])->toResponse($request));
+    }
+
+    public function createWorkspaceDraft(Request $request): Response
+    {
+        $this->create($request);
+
+        return $this->privateResponse(to_route('operator.payroll.workspace', [], 303));
+    }
+
+    public function publishWorkspaceDraft(Request $request, int $statement): Response
+    {
+        $this->publish($request, $statement);
+
+        return $this->privateResponse(to_route('operator.payroll.workspace', [], 303));
     }
 
     public function create(Request $request): Response
