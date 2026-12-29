@@ -159,6 +159,7 @@ void test('KMJ Mail AI Copilot requires consent and never sends email', () => {
 
 void test('locked KMJ Mail reference uses real four-pane UI and functional controls', () => {
     const page = read('resources/js/pages/mail-center.tsx');
+    const composer = read('resources/js/components/mail-modern-composer.tsx');
     const ai = read('resources/js/components/mail-ai-copilot.tsx');
     const ownerShell = read('resources/js/layouts/owner-module-shell.tsx');
     const css = read('resources/css/kmj-mail-approved.css');
@@ -178,9 +179,10 @@ void test('locked KMJ Mail reference uses real four-pane UI and functional contr
     assert.match(page, /visibleItems\.map/);
     assert.match(page, /kmj-mail-sender-avatar/);
     assert.match(page, /kmj-mail-message-brand/);
-    assert.match(page, /kmj-mail-floating-compose/);
-    assert.match(page, /onClick=\{\(\) =>\s*submit\('send'\)\s*\}/);
-    assert.match(page, /onClick=\{\(\) =>\s*submit\('draft'\)\s*\}/);
+    assert.match(page, /<MailModernComposer/);
+    assert.match(composer, /kmj-mail-floating-compose/);
+    assert.match(composer, /submit\('send'\)/);
+    assert.match(composer, /onClick=\{\(\) => submit\('draft'\)\}/);
     assert.match(page, /kmj-mail-search-labels/);
     assert.match(ai, /id="kmj-ai-copilot"/);
     assert.match(ai, /Quick Actions/);
@@ -215,10 +217,11 @@ void test('mail folder reader never substitutes Sent previews and AI is opt-in',
 
 void test('focused mail composer preserves recipients, removes old thread underlay and explains send blockers', () => {
     const page = read('resources/js/pages/mail-center.tsx');
+    const composer = read('resources/js/components/mail-modern-composer.tsx');
     assert.doesNotMatch(page, /kmj-mail-compose-underlay/);
     assert.match(page, /data-compose-focus=/);
     assert.match(page, /sendBlockReason/);
-    assert.match(page, /aria-describedby="kmj-mail-send-status"/);
+    assert.match(composer, /aria-describedby="kmj-mail-send-status"/);
     assert.match(page, /if \(view !== 'compose' && !startCompose\(\)\) return/);
     assert.match(page, /if \(!canLeaveComposer\(\)\) return false/);
     assert.match(page, /attachments\.isRunning\(\)/);
