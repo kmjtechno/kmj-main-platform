@@ -1,0 +1,37 @@
+import { Head, useForm } from '@inertiajs/react';
+
+type Props = {
+    department: string;
+    revision: number;
+    status: 'invited' | 'active';
+    passkey: boolean;
+};
+
+export default function Membership({ department, revision, status, passkey }: Props) {
+    const form = useForm({ revision });
+
+    return (
+        <>
+            <Head title="Staff membership" />
+            <main className="mx-auto my-8 grid max-w-lg gap-4 rounded-xl border p-6">
+                <h1 className="text-xl font-bold">KMJ TECHNO · {department}</h1>
+                {status === 'active' ? (
+                    <p>Your staff membership is active.</p>
+                ) : passkey ? (
+                    <>
+                        <p>You have an internal staff invitation. Mailbox access and billing permissions are separate.</p>
+                        <button
+                            className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-50"
+                            disabled={form.processing}
+                            onClick={() => form.post('/staff/membership')}
+                        >
+                            Accept invitation
+                        </button>
+                    </>
+                ) : (
+                    <p>Register a passkey in security settings to accept this invitation.</p>
+                )}
+            </main>
+        </>
+    );
+}
