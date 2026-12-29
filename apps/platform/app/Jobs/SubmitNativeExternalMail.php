@@ -178,7 +178,7 @@ final class SubmitNativeExternalMail implements ShouldQueue
             return;
         }
         $username = config('kmj-mail-engine.pilot_username');
-        $token = config('kmj-mail-engine.pilot_token');
+        $token = config('kmj-mail-engine.pilot_access_token');
         if (! is_string($username) || ! is_string($token) || $token === ''
             || strtolower($username) !== strtolower($senderEmail)) {
             return;
