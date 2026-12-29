@@ -317,8 +317,9 @@ export default function OperatorMailEngine({
                                 Attachments &amp; ClamAV security
                             </h2>
                             <p className="text-muted-foreground text-sm">
-                                Storage configuration and ClamAV socket presence.
-                                Scanner health and encryption are not verified here.
+                                Storage configuration and ClamAV socket
+                                presence. Scanner health and encryption are not
+                                verified here.
                             </p>
                         </div>
                         <span
