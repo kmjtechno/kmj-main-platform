@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'workforce-attendance-ui-20261229',
+        title: 'Workforce attendance and leave workspace',
+        state: 'active',
+        detail: 'Staff can use their own attendance and leave records; the owner can review pending requests. Existing membership, passkey and revision checks remain authoritative.',
+        evidence:
+            'WorkforceAttendanceController.php, staff-workforce.tsx, operator-workforce.tsx and synthetic HTTP feature tests. Draft CI and deployment verification pending.',
+    },
+    {
         id: 'kmj-mailbox-enterprise-v3-20261229',
         title: 'KMJ Mail: Enterprise v3 safe HTML formatter, always-visible attach UX, and Mail Engine ClamAV security card',
         state: 'active',

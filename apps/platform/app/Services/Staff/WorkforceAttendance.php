@@ -145,6 +145,42 @@ final class WorkforceAttendance
         }, 3);
     }
 
+    /**
+     * @return array{today: ?stdClass, attendance: list<stdClass>, leaves: list<stdClass>}
+     */
+    public function personalRecords(User $actor): array
+    {
+        return DB::transaction(function () use ($actor): array {
+            $staff = $this->lockActiveStaff($actor);
+
+            return [
+                'today' => $this->attendance($staff, now('Asia/Kolkata')->toDateString()),
+                'attendance' => array_values(DB::table('platform_staff_attendance')
+                    ->where('staff_user_id', $staff->id)->orderByDesc('work_date')->limit(30)
+                    ->get(['work_date', 'checked_in_at', 'checked_out_at', 'revision'])->all()),
+                'leaves' => array_values(DB::table('platform_staff_leave_requests')
+                    ->where('staff_user_id', $staff->id)
+                    ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+                    ->orderByDesc('id')->limit(30)
+                    ->get(['id', 'starts_on', 'ends_on', 'status', 'revision'])->all()),
+            ];
+        }, 3);
+    }
+
+    /** @return list<stdClass> */
+    public function pendingReview(User $actor): array
+    {
+        return DB::transaction(function () use ($actor): array {
+            $reviewer = User::query()->lockForUpdate()->findOrFail((int) $actor->id);
+            $this->owner->require($reviewer);
+
+            return array_values(DB::table('platform_staff_leave_requests as l')
+                ->join('users as u', 'u.id', '=', 'l.staff_user_id')
+                ->where('l.status', 'pending')->orderBy('l.id')->limit(50)
+                ->get(['l.id', 'l.starts_on', 'l.ends_on', 'l.status', 'l.revision', 'u.name as staff_name'])->all());
+        }, 3);
+    }
+
     private function lockActiveStaff(User $actor): User
     {
         // StaffDirectory locks the same user prior to changing membership.

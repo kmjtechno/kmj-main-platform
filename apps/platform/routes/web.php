@@ -1336,6 +1336,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('staff/membership', [StaffDirectoryController::class, 'accept'])->name('staff.accept');
     });
 
+    require __DIR__.'/workforce-attendance.php';
     require __DIR__.'/kslp-admin.php';
     require __DIR__.'/codebridge-admin.php';
     require __DIR__.'/codebridge-device-control.php';
