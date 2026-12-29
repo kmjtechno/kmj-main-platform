@@ -341,7 +341,7 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 }
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
-# Revert all eightteen newly applied migrations, not merely the historic ten.
+# Revert all eighteen newly applied migrations, not merely the historic ten.
 # Verify rollback removes the new control-plane tables as well.
 php artisan migrate:rollback --step=18 --force --no-interaction --no-ansi >/dev/null
 check_staff_removed
