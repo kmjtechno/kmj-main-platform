@@ -652,6 +652,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         evidence:
             'PR #1712: JmapSafeHtmlSanitizer, JmapRichMessage, JmapRichMessageTest, jmap-owner-inbox.tsx, mail-ai-copilot.tsx, and kmj-mail-approved.css.',
     },
+    {
+        id: 'workforce-attendance-leave-draft-20261229',
+        title: 'Workforce: staff-linked attendance and leave foundation',
+        state: 'active',
+        detail: 'SOURCE ONLY: staff-scoped IST attendance and leave requests with owner-only review, revision checks and actor history. Existing membership remains unchanged. HTTP/UI, payroll and payslips are not implemented in this draft.',
+        evidence:
+            'PR #1778: WorkforceAttendance.php, staff workforce records migration and WorkforceAttendanceTest.php. Exact-head CI, owner review and deployment remain pending.',
+    },
     ...archivedDeliveryMilestones1,
     ...archivedDeliveryMilestones2,
     ...archivedDeliveryMilestones3,
