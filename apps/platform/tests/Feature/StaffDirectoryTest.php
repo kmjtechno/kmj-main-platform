@@ -58,6 +58,32 @@ final class StaffDirectoryTest extends TestCase
         $this->assertDatabaseHas('platform_staff_events', ['actor_id' => $member->id, 'action' => 'accept', 'revision' => 2]);
     }
 
+    public function test_members_cannot_view_or_change_another_departments_membership(): void
+    {
+        $owner = $this->person(true);
+        $support = $this->person();
+        $sales = $this->person();
+        $service = app(StaffDirectory::class);
+        $service->change($owner, $support->id, 0, 'invite', 'SupportWest', 7);
+        $service->change($owner, $sales->id, 0, 'invite', 'SalesEast', 7);
+        $this->signIntoDirectory($support);
+        $this->post('/staff/membership', [
+            'user_id' => $sales->id, 'department' => 'SalesEast', 'revision' => 1,
+        ])->assertRedirect('/staff/membership');
+        $this->get('/staff/membership?user_id='.$sales->id)
+            ->assertOk()->assertSee('SupportWest')->assertDontSee('SalesEast')->assertDontSee($sales->email);
+        $this->post('/operator/staff', [
+            'action' => 'revoke', 'user_id' => $sales->id, 'revision' => 1,
+        ])->assertForbidden();
+        $this->assertDatabaseHas('platform_staff_members', [
+            'user_id' => $sales->id, 'status' => 'invited', 'revision' => 1,
+        ]);
+        $this->assertDatabaseHas('platform_staff_events', [
+            'actor_id' => $support->id, 'user_id' => $support->id, 'action' => 'accept',
+        ]);
+        $this->assertDatabaseCount('platform_staff_events', 3);
+    }
+
     public function test_revocation_suspension_and_expiry_block_an_existing_session(): void
     {
         $owner = $this->person(true);
