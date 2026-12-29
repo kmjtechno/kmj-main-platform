@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# Cancel only superseded checks for the same PR; keep push/manual evidence.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify-server-infra:
     runs-on: ubuntu-latest
