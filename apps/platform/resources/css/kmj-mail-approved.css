@@ -1866,6 +1866,22 @@
 }
 .kmj-mail-composer-canvas {
     min-height: 220px !important;
+    transition:
+        border-color 0.16s ease,
+        box-shadow 0.16s ease;
+}
+.kmj-mail-composer-canvas:focus {
+    border-color: rgba(239, 68, 68, 0.48) !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12) !important;
+    outline: none !important;
+}
+.kmj-mail-modern-composer input:-webkit-autofill,
+.kmj-mail-modern-composer input:-webkit-autofill:hover,
+.kmj-mail-modern-composer input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #f8fafc !important;
+    -webkit-box-shadow: 0 0 0 1000px rgba(15, 21, 36, 0.96) inset !important;
+    caret-color: #f8fafc;
+    transition: background-color 9999s ease-in-out 0s;
 }
 .kmj-mail-undo-bar {
     display: flex;
