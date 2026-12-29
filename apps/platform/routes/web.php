@@ -1344,6 +1344,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 require __DIR__.'/developer-licenses.php';
 require __DIR__.'/payments-console.php';
 require __DIR__.'/workforce-mail.php';
+require __DIR__.'/staff-payslips.php';
 require __DIR__.'/settings.php';
 require __DIR__.'/google-auth.php';
 require __DIR__.'/product-signups.php';

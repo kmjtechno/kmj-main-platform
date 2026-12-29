@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'staff-private-pay-statements-20261229',
+        title: 'Staff payroll records and private payslip PDF draft',
+        state: 'active',
+        detail: 'Adds owner-only recorded INR amounts and immutable publication, own published statement reads and private PDF download for active verified staff. Synthetic tests and migration rehearsal added; actual payroll, taxes, payment, salary grants, UI and rollout remain unverified.',
+        evidence:
+            'Stacked draft: StaffPayslips, StaffPayslipController, PayslipStatementPdf and StaffPayslipsTest.',
+    },
+    {
         id: 'kmj-mailbox-enterprise-v3-20261229',
         title: 'KMJ Mail: Enterprise v3 safe HTML formatter, always-visible attach UX, and Mail Engine ClamAV security card',
         state: 'active',
