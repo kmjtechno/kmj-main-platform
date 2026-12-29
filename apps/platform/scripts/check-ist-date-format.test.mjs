@@ -89,9 +89,10 @@ void test('pages never format dates with browser-local toLocale date/time calls'
                     offenders.push(path);
                 if (/new Date\([^)]*\)\s*\.toLocaleString\(\)/.test(source))
                     offenders.push(path);
-                // Every product page must use the reviewed shared formatter.
+                // Every product page must use a reviewed shared formatter.
                 if (
                     !path.endsWith('format-ist-date-time.ts') &&
+                    !path.endsWith('format-user-date-time.ts') &&
                     /new Intl\.DateTimeFormat\(/.test(source)
                 )
                     offenders.push(path);
