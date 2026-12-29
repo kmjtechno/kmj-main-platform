@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'kmj-mailbox-enterprise-v3-20261229',
+        title: 'KMJ Mail: Enterprise v3 safe HTML formatter, always-visible attach UX, and Mail Engine ClamAV security card',
+        state: 'active',
+        detail: 'Adds zero-XSS MailBodyFormatter::toSafeHtml() wired into emails/kmj-native-outgoing.blade.php, keeps the Attach button always visible with disabled tooltips, adds file-type/size hint, forgotten-attachment smart guard, Ctrl/Cmd+B/I/K shortcuts, autofill/focus polish, and adds the live Attachments & ClamAV security card to operator-mail-engine.tsx.',
+        evidence:
+            'PR #1775: apps/platform/app/Services/Mail/MailBodyFormatter.php, apps/platform/resources/views/emails/kmj-native-outgoing.blade.php, apps/platform/resources/js/components/mail-modern-composer.tsx, apps/platform/resources/css/kmj-mail-approved.css, apps/platform/app/Http/Controllers/NativeMailController.php, apps/platform/resources/js/pages/operator-mail-engine.tsx.',
+    },
+    {
         id: 'kmj-mailbox-sent-sync-composer-20261228',
         title: 'KMJ Mail: sync SMTP-accepted outbound mail to JMAP Sent mailbox and polish composer UX',
         state: 'active',

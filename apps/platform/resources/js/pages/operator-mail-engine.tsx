@@ -56,7 +56,14 @@ export default function OperatorMailEngine({
     legacyTransport,
     ownerJmapPilotConfigured,
     platformSubmissionCounts,
-    attachmentSecurity,
+    attachmentSecurity = {
+        storageReady: false,
+        intakeEnabled: false,
+        externalDeliveryEnabled: false,
+        clamdSocketReady: false,
+        draftFileCount: 0,
+        draftTotalBytes: 0,
+    },
     nativeHealth,
 }: Props) {
     const page = usePage();
