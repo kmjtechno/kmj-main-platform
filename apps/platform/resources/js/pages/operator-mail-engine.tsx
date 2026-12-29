@@ -20,6 +20,14 @@ type Props = {
     };
     ownerJmapPilotConfigured: boolean;
     platformSubmissionCounts: Record<string, number> | null;
+    attachmentSecurity?: {
+        storageReady: boolean;
+        intakeEnabled: boolean;
+        externalDeliveryEnabled: boolean;
+        clamdSocketReady: boolean;
+        draftFileCount: number;
+        draftTotalBytes: number;
+    };
     nativeHealth: {
         status: 'verified' | 'blocked' | 'unavailable';
         age_seconds: number | null;
@@ -48,6 +56,7 @@ export default function OperatorMailEngine({
     legacyTransport,
     ownerJmapPilotConfigured,
     platformSubmissionCounts,
+    attachmentSecurity,
     nativeHealth,
 }: Props) {
     const page = usePage();
@@ -293,6 +302,133 @@ export default function OperatorMailEngine({
                         <ShieldCheck className="size-4" /> SMTP and email
                         branding
                     </Link>
+                </section>
+                <section className="bg-card space-y-4 rounded-2xl border p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg font-bold">
+                                Attachments &amp; ClamAV security
+                            </h2>
+                            <p className="text-muted-foreground text-sm">
+                                Encrypted draft storage and fail-closed ClamAV
+                                scanning status for KMJ Mailbox attachments.
+                            </p>
+                        </div>
+                        <span
+                            className={
+                                attachmentSecurity.intakeEnabled &&
+                                attachmentSecurity.clamdSocketReady
+                                    ? 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300'
+                                    : 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300'
+                            }
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={
+                                    attachmentSecurity.intakeEnabled &&
+                                    attachmentSecurity.clamdSocketReady
+                                        ? 'size-2 rounded-full bg-emerald-400'
+                                        : 'size-2 rounded-full bg-amber-400'
+                                }
+                            />
+                            {attachmentSecurity.intakeEnabled &&
+                            attachmentSecurity.clamdSocketReady
+                                ? 'Active & Protected'
+                                : 'Attention needed'}
+                        </span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="rounded-xl border p-3">
+                            <p className="text-muted-foreground text-xs">
+                                Draft storage table
+                            </p>
+                            <strong className="mt-1.5 flex items-center gap-2 text-sm">
+                                <span
+                                    aria-hidden="true"
+                                    className={
+                                        attachmentSecurity.storageReady
+                                            ? 'size-2 shrink-0 rounded-full bg-emerald-400'
+                                            : 'size-2 shrink-0 rounded-full bg-red-400'
+                                    }
+                                />
+                                {attachmentSecurity.storageReady
+                                    ? 'Ready (encrypted)'
+                                    : 'Migration missing'}
+                            </strong>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <p className="text-muted-foreground text-xs">
+                                Upload intake flag
+                            </p>
+                            <strong className="mt-1.5 flex items-center gap-2 text-sm">
+                                <span
+                                    aria-hidden="true"
+                                    className={
+                                        attachmentSecurity.intakeEnabled
+                                            ? 'size-2 shrink-0 rounded-full bg-emerald-400'
+                                            : 'size-2 shrink-0 rounded-full bg-amber-400'
+                                    }
+                                />
+                                {attachmentSecurity.intakeEnabled
+                                    ? 'Enabled'
+                                    : 'Disabled'}
+                            </strong>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <p className="text-muted-foreground text-xs">
+                                External delivery
+                            </p>
+                            <strong className="mt-1.5 flex items-center gap-2 text-sm">
+                                <span
+                                    aria-hidden="true"
+                                    className={
+                                        attachmentSecurity.externalDeliveryEnabled
+                                            ? 'size-2 shrink-0 rounded-full bg-emerald-400'
+                                            : 'size-2 shrink-0 rounded-full bg-amber-400'
+                                    }
+                                />
+                                {attachmentSecurity.externalDeliveryEnabled
+                                    ? 'Enabled (loopback)'
+                                    : 'Paused / internal only'}
+                            </strong>
+                        </div>
+                        <div className="rounded-xl border p-3">
+                            <p className="text-muted-foreground text-xs">
+                                ClamAV daemon socket
+                            </p>
+                            <strong className="mt-1.5 flex items-center gap-2 text-sm">
+                                <span
+                                    aria-hidden="true"
+                                    className={
+                                        attachmentSecurity.clamdSocketReady
+                                            ? 'size-2 shrink-0 rounded-full bg-emerald-400'
+                                            : 'size-2 shrink-0 rounded-full bg-red-400'
+                                    }
+                                />
+                                {attachmentSecurity.clamdSocketReady
+                                    ? 'Online (fail-closed)'
+                                    : 'Socket offline'}
+                            </strong>
+                        </div>
+                    </div>
+                    <p className="text-muted-foreground text-xs">
+                        Stored draft files:{' '}
+                        <strong className="text-foreground tabular-nums">
+                            {attachmentSecurity.draftFileCount.toLocaleString(
+                                INDIA_DISPLAY_LOCALE,
+                            )}
+                        </strong>{' '}
+                        · Total encrypted payload:{' '}
+                        <strong className="text-foreground tabular-nums">
+                            {(
+                                attachmentSecurity.draftTotalBytes /
+                                (1024 * 1024)
+                            ).toFixed(2)}{' '}
+                            MiB
+                        </strong>{' '}
+                        · Limits: PDF/PNG/JPG/TXT/CSV, max 3 files / 16 MiB per
+                        email (8 MiB per file).
+                    </p>
                 </section>
                 <section className="bg-card space-y-4 rounded-2xl border p-5">
                     <h2 className="text-lg font-bold">Mail operations</h2>

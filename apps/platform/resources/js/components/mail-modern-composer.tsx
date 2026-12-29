@@ -271,13 +271,39 @@ export default function MailModernComposer({
     };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        if (!(event.ctrlKey || event.metaKey)) return;
+        const key = event.key.toLowerCase();
+        if (event.key === 'Enter') {
             event.preventDefault();
             if (sendBlockReason === null && undoSeconds === null) {
                 setUndoSeconds(5);
             }
+            return;
+        }
+        if (key === 'b') {
+            event.preventDefault();
+            applyFormat('**', '**', 'bold text');
+        } else if (key === 'i') {
+            event.preventDefault();
+            applyFormat('*', '*', 'italic text');
+        } else if (key === 'k') {
+            event.preventDefault();
+            applyFormat('[', '](https://kmjtechno.com)', 'link text');
         }
     };
+
+    const mentionsAttachment = useMemo(
+        () =>
+            /\b(attach(?:ed|ment|ments|ing)?|enclosed|pdf|invoice|resume|brochure)\b/i.test(
+                body,
+            ),
+        [body],
+    );
+    const showMissingAttachmentHint =
+        mentionsAttachment &&
+        attachments.items.length === 0 &&
+        !pendingFile &&
+        body.trim().length > 0;
 
     const removeChip = (
         target: string,
@@ -1101,6 +1127,33 @@ export default function MailModernComposer({
                             </section>
                         )}
 
+                        {/* Forgotten Attachment Smart Guard */}
+                        {showMissingAttachmentHint && (
+                            <div
+                                role="status"
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                            >
+                                <span>
+                                    You mentioned an attachment, but no files
+                                    are attached yet.
+                                </span>
+                                {attachmentStorageReady &&
+                                    attachmentIntakeEnabled && (
+                                        <button
+                                            type="button"
+                                            disabled={busy || attachments.busy}
+                                            onClick={() =>
+                                                fileInputRef.current?.click()
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300/40 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30 disabled:opacity-40"
+                                        >
+                                            <Paperclip className="size-3" />
+                                            Attach file
+                                        </button>
+                                    )}
+                            </div>
+                        )}
+
                         {/* 5-Second Undo Send Bar */}
                         {undoSeconds !== null && (
                             <div
@@ -1172,29 +1225,42 @@ export default function MailModernComposer({
 
                         {/* Unified Modern Action Footer */}
                         <div className="kmj-mail-composer-footer flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-                            <div className="flex items-center gap-1.5">
-                                {attachmentStorageReady &&
-                                    attachmentIntakeEnabled && (
-                                        <button
-                                            type="button"
-                                            disabled={
-                                                busy ||
-                                                attachments.busy ||
-                                                attachments.items.length >= 3
-                                            }
-                                            onClick={() =>
-                                                fileInputRef.current?.click()
-                                            }
-                                            title="Attach file (auto-saves draft if needed)"
-                                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-40"
-                                        >
-                                            <Paperclip className="size-3.5" />
-                                            Attach
-                                            {attachments.items.length > 0
-                                                ? ` (${attachments.items.length})`
-                                                : ''}
-                                        </button>
-                                    )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    disabled={
+                                        !attachmentStorageReady ||
+                                        !attachmentIntakeEnabled ||
+                                        busy ||
+                                        attachments.busy ||
+                                        attachments.items.length >= 3
+                                    }
+                                    onClick={() =>
+                                        fileInputRef.current?.click()
+                                    }
+                                    title={
+                                        !attachmentStorageReady
+                                            ? 'Attachment storage migration pending on server'
+                                            : !attachmentIntakeEnabled
+                                              ? 'Attachment intake disabled in server config'
+                                              : attachments.items.length >= 3
+                                                ? 'Maximum 3 attachments per email'
+                                                : 'Attach PDF, PNG, JPG, TXT, or CSV (max 3 files / 16 MiB)'
+                                    }
+                                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.03] px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    <Paperclip className="size-3.5" />
+                                    Attach
+                                    {attachments.items.length > 0
+                                        ? ` (${attachments.items.length})`
+                                        : ''}
+                                </button>
+                                <span
+                                    className="text-muted-foreground hidden text-[10px] sm:inline"
+                                    aria-hidden="true"
+                                >
+                                    PDF/PNG/JPG/TXT/CSV · 3 files / 16 MiB
+                                </span>
                                 <button
                                     type="button"
                                     onClick={() => submit('draft')}

@@ -115,6 +115,17 @@ final class NativeMailController
             }
         }
 
+        $attachmentTableReady = Schema::hasTable('kmj_mail_draft_attachments');
+        $draftFileCount = 0;
+        $draftTotalBytes = 0;
+        if ($attachmentTableReady) {
+            $stats = DB::table('kmj_mail_draft_attachments')
+                ->selectRaw('COUNT(*) AS file_count, COALESCE(SUM(byte_size), 0) AS total_bytes')
+                ->first();
+            $draftFileCount = (int) ($stats->file_count ?? 0);
+            $draftTotalBytes = (int) ($stats->total_bytes ?? 0);
+        }
+
         return Inertia::render('operator-mail-engine', [
             // This is the Platform's persisted submission state, not a native
             // Mail Engine queue or proof of delivery to a recipient.
@@ -126,6 +137,16 @@ final class NativeMailController
                 'sender' => $smtp['sender'],
                 'loopbackReady' => $smtp['loopback_ready'],
                 'brevoReady' => $smtp['brevo_ready'],
+            ],
+            'attachmentSecurity' => [
+                'storageReady' => $attachmentTableReady,
+                'intakeEnabled' => $attachmentTableReady && config('kmj-mail-attachments.intake_enabled') === true,
+                'externalDeliveryEnabled' => Schema::hasColumn('kmj_mail_messages', 'attachment_manifest_sha256')
+                    && config('kmj-mail-attachments.external_delivery_enabled') === true
+                    && $smtp['active'] === 'loopback',
+                'clamdSocketReady' => file_exists('/var/run/clamav/clamd.ctl'),
+                'draftFileCount' => $draftFileCount,
+                'draftTotalBytes' => $draftTotalBytes,
             ],
             // Configuration only, not a health or public delivery assertion.
             'ownerJmapPilotConfigured' => config('kmj-mail-engine.pilot_enabled') === true
