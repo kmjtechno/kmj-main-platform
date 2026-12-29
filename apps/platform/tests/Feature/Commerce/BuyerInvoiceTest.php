@@ -89,6 +89,15 @@ final class BuyerInvoiceTest extends TestCase
         self::assertNull($ledger->forBuyer($buyer, $id));
     }
 
+    public function test_mismatched_organization_cannot_supply_invoice_evidence(): void
+    {
+        [, $id, , $buyer] = $this->fixture();
+        $other = app(OrganizationCreator::class)->create('Second Lab', $buyer->id);
+        DB::table('commerce_ledger')->where('order_id', $id)
+            ->where('event_type', 'commerce.order.confirmed')->update(['organization_id' => $other->getKey()]);
+        $this->actingAs($buyer)->get("/customer/orders/{$id}/invoice-preview.pdf")->assertNotFound();
+    }
+
     public function test_provider_orders_are_hidden(): void
     {
         [, $id, , $buyer] = $this->fixture();
