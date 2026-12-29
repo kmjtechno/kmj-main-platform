@@ -419,7 +419,11 @@ export default function Purchase({
                                             Review final quote
                                         </Link>
                                         <Link
-                                            href={'/customer/orders/' + order.id + '/support-cases'}
+                                            href={
+                                                '/customer/orders/' +
+                                                order.id +
+                                                '/support-cases'
+                                            }
                                             className="mt-2 ml-4 inline-block text-xs font-semibold underline"
                                         >
                                             Order support

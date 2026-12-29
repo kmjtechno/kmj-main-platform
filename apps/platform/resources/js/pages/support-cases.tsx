@@ -32,9 +32,16 @@ type Props = {
 
 const button =
     'rounded-lg border px-4 py-2 text-sm font-semibold hover:opacity-80 disabled:opacity-50';
-const field = 'bg-background text-foreground rounded-lg border px-3 py-2 text-sm';
+const field =
+    'bg-background text-foreground rounded-lg border px-3 py-2 text-sm';
 
-function OpenCase({ order, requestKey }: { order: string; requestKey: string }) {
+function OpenCase({
+    order,
+    requestKey,
+}: {
+    order: string;
+    requestKey: string;
+}) {
     const form = useForm({ case_id: requestKey, summary: '' });
 
     return (
@@ -127,7 +134,10 @@ function CaseActions({
                         Assign case
                     </button>
                     {assignment.hasErrors && (
-                        <p role="alert" className="w-full text-sm text-amber-500">
+                        <p
+                            role="alert"
+                            className="w-full text-sm text-amber-500"
+                        >
                             {Object.values(assignment.errors).join(' ')}
                         </p>
                     )}
@@ -143,7 +153,9 @@ function CaseActions({
                                 ...data,
                                 action: 'escalate',
                             }));
-                            action.post(base + '/' + selected.id + '/transition');
+                            action.post(
+                                base + '/' + selected.id + '/transition',
+                            );
                         }}
                     >
                         Escalate to owner
@@ -232,7 +244,9 @@ export default function SupportCases({
                     <section className={panel}>
                         <h2 className="mb-3 font-bold">Cases</h2>
                         {!cases.data.length && (
-                            <p className="text-sm">No accessible cases on this page.</p>
+                            <p className="text-sm">
+                                No accessible cases on this page.
+                            </p>
                         )}
                         <ul className="grid gap-2">
                             {cases.data.map((item) => (
@@ -255,7 +269,10 @@ export default function SupportCases({
                                 </li>
                             ))}
                         </ul>
-                        <nav className="mt-3 flex gap-2" aria-label="Case pages">
+                        <nav
+                            className="mt-3 flex gap-2"
+                            aria-label="Case pages"
+                        >
                             {cases.prev_page_url && (
                                 <Link
                                     className={button}
@@ -293,7 +310,8 @@ export default function SupportCases({
                                     · Revision {selected.revision}
                                 </p>
                                 <p className="text-sm wrap-anywhere">
-                                    Order {selected.order_id} · {selected.order_status}
+                                    Order {selected.order_id} ·{' '}
+                                    {selected.order_status}
                                 </p>
                                 <p className="rounded-lg border p-3 text-sm wrap-anywhere whitespace-pre-wrap">
                                     {selected.summary}
@@ -301,7 +319,11 @@ export default function SupportCases({
                                 {portal !== 'buyer' &&
                                     selected.status !== 'closed' && (
                                         <CaseActions
-                                            key={selected.id + '-' + selected.revision}
+                                            key={
+                                                selected.id +
+                                                '-' +
+                                                selected.revision
+                                            }
                                             base={base}
                                             portal={portal}
                                             selected={selected}

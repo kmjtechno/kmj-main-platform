@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use KMJ\MainPlatform\Organizations\Services\OrganizationCapabilityContext;
 use stdClass;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Backend-only case lifecycle. A case assignment is an explicit,
@@ -207,7 +208,7 @@ final class SupportCaseService
                     return ['id' => (string) $case->id, 'order_id' => (string) $case->order_id, 'status' => (string) $case->status];
                 }, 3);
                 $data[] = $item;
-            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
+            } catch (HttpExceptionInterface $error) {
                 if ($error->getStatusCode() !== 404) {
                     throw $error;
                 }

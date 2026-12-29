@@ -23,7 +23,10 @@ export default function Membership({
                 {status === 'active' ? (
                     <>
                         <p>Your staff membership is active.</p>
-                        <Link className="text-sm underline" href="/staff/support-cases">
+                        <Link
+                            className="text-sm underline"
+                            href="/staff/support-cases"
+                        >
                             My support cases
                         </Link>
                     </>
