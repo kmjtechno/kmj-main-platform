@@ -312,9 +312,8 @@ export default function OperatorMailEngine({
                                 Attachments &amp; ClamAV security
                             </h2>
                             <p className="text-muted-foreground text-sm">
-                                Storage configuration and ClamAV socket presence.
-                                Scanner health and encryption are not verified
-                                here.
+                                Storage and ClamAV socket configuration.
+                                Scan health and encryption are unverified.
                             </p>
                         </div>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
@@ -343,7 +342,7 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {attachmentSecurity.storageReady
-                                    ? 'Storage table present (encryption unverified)'
+                                    ? 'Table present; encryption unverified'
                                     : 'Migration missing'}
                             </strong>
                         </div>
@@ -379,7 +378,7 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {attachmentSecurity.externalDeliveryEnabled
-                                    ? 'Configured for loopback (delivery unverified)'
+                                    ? 'Loopback; delivery unverified'
                                     : 'Paused / internal only'}
                             </strong>
                         </div>
@@ -397,7 +396,7 @@ export default function OperatorMailEngine({
                                     }
                                 />
                                 {attachmentSecurity.clamdSocketReady
-                                    ? 'Socket present (scanner health unverified)'
+                                    ? 'Socket present; scan health unverified'
                                     : 'Socket offline'}
                             </strong>
                         </div>
