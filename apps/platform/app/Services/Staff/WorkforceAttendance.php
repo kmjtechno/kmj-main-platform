@@ -119,7 +119,7 @@ final class WorkforceAttendance
             $identity = DB::table('platform_staff_leave_requests')->where('id', $requestId)->first(['staff_user_id']);
             abort_if($identity === null, 404);
             abort_if((int) $identity->staff_user_id === $reviewer->id, 403);
-            $subject = User::query()->lockForUpdate()->findOrFail($identity->staff_user_id);
+            $subject = User::query()->lockForUpdate()->findOrFail((int) $identity->staff_user_id);
             $row = DB::table('platform_staff_leave_requests')->where('id', $requestId)
                 ->where('staff_user_id', $subject->id)->lockForUpdate()->first();
             abort_if($row === null, 404);
