@@ -41,6 +41,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'StaffDirectory.php, StaffDirectoryController.php and StaffDirectoryTest.php. Deployment pending.',
     },
     {
+        id: 'scoped-support-case-backend-20261229',
+        title: 'Order-linked support case backend draft',
+        state: 'active',
+        detail: 'Adds owner-assigned, revision-bound case delegation, escalation and terminal closure with encrypted summaries and event history. Existing staff, organization and order identities remain unchanged.',
+        evidence:
+            'Draft PR #1779: SupportCaseService.php, a dedicated migration and SupportCaseServiceTest.php. Exact-head tests, HTTP/UI integration and deployment are pending.',
+    },
+    {
         id: 'staff-refund-boundaries-20261229',
         title: 'Staff permissions and refund ledger checks',
         state: 'active',
