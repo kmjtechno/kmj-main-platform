@@ -14,7 +14,7 @@ final class OrderRefundLedger
 {
     public function verifiedTotal(string $orderId, string $organizationId, string $currency, int $confirmedAmount): ?int
     {
-        if ($confirmedAmount < 1 || $organizationId === '' || $currency === '') {
+        if ($confirmedAmount < 1 || trim($orderId) === '' || trim($organizationId) === '' || trim($currency) === '') {
             return null;
         }
 

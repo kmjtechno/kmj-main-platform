@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'staff-refund-boundaries-20261229',
+        title: 'Staff permissions and refund ledger checks',
+        state: 'active',
+        detail: 'Blank order, organization and currency values now require review before a refund total can be used. Tests cover customer ownership, passkey removal and ledger mismatches.',
+        evidence:
+            'PR #1773: OrderRefundLedger.php and StaffBillingBoundaryTest.php. Deployment remains pending.',
+    },
+    {
         id: 'kmj-mailbox-sent-sync-composer-20261228',
         title: 'KMJ Mail: sync SMTP-accepted outbound mail to JMAP Sent mailbox and polish composer UX',
         state: 'active',
