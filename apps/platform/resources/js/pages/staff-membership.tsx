@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 
 type Props = {
     department: string;
@@ -21,7 +21,12 @@ export default function Membership({
             <main className="mx-auto my-8 grid max-w-lg gap-4 rounded-xl border p-6">
                 <h1 className="text-xl font-bold">KMJ TECHNO · {department}</h1>
                 {status === 'active' ? (
-                    <p>Your staff membership is active.</p>
+                    <>
+                        <p>Your staff membership is active.</p>
+                        <Link className="text-sm underline" href="/staff/support-cases">
+                            My support cases
+                        </Link>
+                    </>
                 ) : passkey ? (
                     <>
                         <p>

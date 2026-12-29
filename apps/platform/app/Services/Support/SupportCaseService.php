@@ -135,6 +135,115 @@ final class SupportCaseService
         }, 3);
     }
 
+    /** @return array{id: string, status: string} */
+    public function buyerOrder(User $actor, string $orderId): array
+    {
+        return DB::transaction(function () use ($actor, $orderId): array {
+            $order = $this->order($orderId);
+            $buyer = $this->currentUser($actor->id);
+            abort_unless($this->buyerCanRead($buyer, $order), 404);
+
+            return ['id' => (string) $order->id, 'status' => (string) $order->status];
+        }, 3);
+    }
+
+    public function requirePortal(User $actor, string $portal): void
+    {
+        $user = User::query()->findOrFail((int) $actor->id);
+        abort_unless(match ($portal) {
+            'owner' => $this->owner->allows($user),
+            'staff' => $this->staff->active($user),
+            'buyer' => $user->hasVerifiedEmail(),
+            default => false,
+        }, 403);
+    }
+
+    /** @return array<string, mixed> */
+    public function portalView(User $actor, string $caseId, string $portal): array
+    {
+        $this->requirePortal($actor, $portal);
+
+        return DB::transaction(function () use ($actor, $caseId, $portal): array {
+            $case = $this->case($caseId);
+            $order = $this->scopedOrder($case);
+            $user = $this->currentUser($actor->id);
+            abort_unless($this->portalAllows($user, $case, $order, $portal), 404);
+
+            // The existing service remains the authority for detail and audit visibility.
+            $data = $this->view($user, $caseId);
+            if ($portal === 'owner') {
+                $data['assignee_user_id'] = $case->assignee_user_id === null ? null : (int) $case->assignee_user_id;
+            } else {
+                // A buyer who is also the platform owner should not receive owner history here.
+                $data['history'] = DB::table('platform_support_case_events')->where('case_id', $caseId)
+                    ->orderByDesc('revision')->limit(100)->get(['action', 'from_status', 'to_status', 'revision', 'created_at'])->all();
+            }
+
+            return $data;
+        }, 3);
+    }
+
+    /** @return array{data: list<array{id: string, order_id: string, status: string}>, next_page_url: ?string, prev_page_url: ?string} */
+    public function portalCases(User $actor, string $portal): array
+    {
+        $this->requirePortal($actor, $portal);
+        $query = DB::table('platform_support_cases');
+        if ($portal === 'buyer') {
+            $query->where('requester_user_id', $actor->id);
+        } elseif ($portal === 'staff') {
+            $query->where('assignee_user_id', $actor->id)->where('status', 'assigned');
+        }
+        $rows = $query->orderByDesc('updated_at')->orderBy('id')->simplePaginate(25, ['id']);
+        $data = [];
+        foreach ($rows->items() as $row) {
+            // These are candidate identifiers only. Recheck current scope before projecting.
+            try {
+                $item = DB::transaction(function () use ($actor, $portal, $row): array {
+                    $case = $this->case((string) $row->id);
+                    $order = $this->scopedOrder($case);
+                    $user = $this->currentUser($actor->id);
+                    abort_unless($this->portalAllows($user, $case, $order, $portal), 404);
+
+                    return ['id' => (string) $case->id, 'order_id' => (string) $case->order_id, 'status' => (string) $case->status];
+                }, 3);
+                $data[] = $item;
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
+                if ($error->getStatusCode() !== 404) {
+                    throw $error;
+                }
+            }
+        }
+
+        return ['data' => $data, 'next_page_url' => $rows->nextPageUrl(), 'prev_page_url' => $rows->previousPageUrl()];
+    }
+
+    /** @return list<array{id: int, name: string, department: string}> */
+    public function assignees(User $actor): array
+    {
+        $this->requirePortal($actor, 'owner');
+        $members = DB::table('platform_staff_members')->where('status', 'active')
+            ->where('expires_at', '>', now())->orderBy('user_id')->limit(100)->get(['user_id', 'department']);
+        $data = [];
+        foreach ($members as $member) {
+            $user = User::query()->find((int) $member->user_id);
+            if ($user !== null && $this->staff->active($user)) {
+                $data[] = ['id' => $user->id, 'name' => $user->name, 'department' => (string) $member->department];
+            }
+        }
+
+        return $data;
+    }
+
+    private function portalAllows(User $user, stdClass $case, stdClass $order, string $portal): bool
+    {
+        return match ($portal) {
+            'owner' => $this->owner->allows($user),
+            'staff' => $this->assigned($user, $case),
+            'buyer' => $this->buyerCanRead($user, $order),
+            default => false,
+        };
+    }
+
     private function currentUser(int $id): User
     {
         return User::query()->lockForUpdate()->findOrFail($id);

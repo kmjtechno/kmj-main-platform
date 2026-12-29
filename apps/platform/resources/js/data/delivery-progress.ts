@@ -49,6 +49,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'Draft PR #1779: SupportCaseService.php, a dedicated migration and SupportCaseServiceTest.php. Exact-head tests, HTTP/UI integration and deployment are pending.',
     },
     {
+        id: 'scoped-support-case-ui-20261229',
+        title: 'Order-linked support case integration draft',
+        state: 'active',
+        detail: 'Adds authenticated buyer, assigned staff and owner case pages, preserving existing order, organization and staff authorization. No financial or mailbox privileges are granted.',
+        evidence:
+            'Stacked support UI draft: SupportCaseController.php, support-cases.php, support case pages and synthetic HTTP-level tests. Exact-head CI and deployment pending.',
+    },
+    {
         id: 'staff-refund-boundaries-20261229',
         title: 'Staff permissions and refund ledger checks',
         state: 'active',

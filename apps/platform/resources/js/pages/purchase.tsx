@@ -418,6 +418,12 @@ export default function Purchase({
                                         >
                                             Review final quote
                                         </Link>
+                                        <Link
+                                            href={'/customer/orders/' + order.id + '/support-cases'}
+                                            className="mt-2 ml-4 inline-block text-xs font-semibold underline"
+                                        >
+                                            Order support
+                                        </Link>
                                         <div className="text-muted-foreground mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[11px]">
                                             <span>
                                                 Order {order.id.slice(0, 8)}…
