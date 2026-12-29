@@ -74,6 +74,11 @@ const groups: { title: string; items: Workspace[] }[] = [
                 icon: Inbox,
             },
             {
+                label: 'Staff directory',
+                href: '/operator/staff',
+                icon: Users,
+            },
+            {
                 label: 'Customers & Orgs',
                 href: '/operator/directory',
                 icon: Users,
