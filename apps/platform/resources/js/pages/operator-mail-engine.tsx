@@ -42,9 +42,7 @@ function formatObservationAge(seconds: number): string {
     const minutes = Math.floor(seconds / 60);
     const remSeconds = seconds % 60;
     if (minutes < 60) {
-        return remSeconds > 0
-            ? `${minutes}m ${remSeconds}s ago`
-            : `${minutes}m ago`;
+        return remSeconds > 0 ? `${minutes}m ${remSeconds}s ago` : `${minutes}m ago`;
     }
     const hours = Math.floor(minutes / 60);
     const remMinutes = minutes % 60;
@@ -187,10 +185,7 @@ export default function OperatorMailEngine({
                     </p>
                     <div className={healthCardClass} role="status">
                         <strong className="flex items-center gap-2 text-sm">
-                            <span
-                                aria-hidden="true"
-                                className={healthDotClass}
-                            />
+                            <span aria-hidden="true" className={healthDotClass} />
                             {nativeHealth.status === 'verified'
                                 ? 'Private process and listeners verified'
                                 : nativeHealth.status === 'blocked'
@@ -434,9 +429,7 @@ export default function OperatorMailEngine({
                         authorized engine connection.
                     </p>
                     {platformSubmissionCounts === null ? (
-                        <p className="text-sm">
-                            Submission status unavailable.
-                        </p>
+                        <p className="text-sm">Submission status unavailable.</p>
                     ) : (
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                             {[
