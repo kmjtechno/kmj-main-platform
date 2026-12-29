@@ -62,6 +62,10 @@ final class StaffBillingBoundaryTest extends TestCase
         $id = (string) $orders->request($org, $product->getKey(), $buyer->id, 'request:billing-lab:1')->getKey();
         $orders->confirm($id, $owner->id, 'INR', 100000, 'receipt-billing-lab-1');
         $ledger = app(OrderRefundLedger::class);
+        self::assertNull($ledger->verifiedTotal('', $org, 'INR', 100000));
+        self::assertNull($ledger->verifiedTotal(" \t", $org, 'INR', 100000));
+        self::assertNull($ledger->verifiedTotal($id, ' ', 'INR', 100000));
+        self::assertNull($ledger->verifiedTotal($id, $org, ' ', 100000));
         self::assertSame(0, $ledger->verifiedTotal($id, $org, 'INR', 100000));
         app(OrderRefundRecorder::class)->record($owner->id, $id, 25000, 'partial', 'refund-boundary-001');
         self::assertSame(25000, $ledger->verifiedTotal($id, $org, 'INR', 100000));
