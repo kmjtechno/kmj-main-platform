@@ -227,11 +227,13 @@ assert.doesNotMatch(appIcon, /fillRule="evenodd"/);
 // Dynamic catalog image_path values still require database + browser acceptance.
 const imagePattern = new RegExp('/assets/products/[A-Za-z0-9_-]+[.]webp', 'g');
 const imageReferences = new Set();
-for (const page of ['welcome', 'products/show']) {
-    const source = readFileSync(
-        join(root, 'resources/js/pages', page + '.tsx'),
-        'utf8',
-    );
+for (const file of [
+    'pages/welcome.tsx',
+    'pages/products/show.tsx',
+    'components/public/product-visual.tsx',
+    'components/products/omni-tour.tsx',
+]) {
+    const source = readFileSync(join(root, 'resources/js', file), 'utf8');
     for (const image of source.matchAll(imagePattern)) {
         imageReferences.add(image[0]);
     }
