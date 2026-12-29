@@ -53,7 +53,7 @@ export type ComposerPreviewState = {
 };
 
 export type ComposerAttachmentsApi = {
-    items: Array<{ id: number; name: string; bytes: number }>;
+    items: Array<{ id: string; name: string; bytes: number }>;
     ready: boolean;
     loadFailed: boolean;
     busy: boolean;
@@ -62,7 +62,7 @@ export type ComposerAttachmentsApi = {
     retry: { file: File; key: string } | null;
     reload: () => void;
     upload: (file: File, key?: string) => Promise<unknown> | void;
-    remove: (id: number) => Promise<unknown> | void;
+    remove: (id: string) => Promise<unknown> | void;
     discardRetry: () => void;
 };
 
@@ -194,12 +194,7 @@ export default function MailModernComposer({
             setPendingFile(null);
             void attachments.upload(fileToUpload);
         }
-    }, [
-        pendingFile,
-        draftId,
-        attachments,
-        attachmentIntakeEnabled,
-    ]);
+    }, [pendingFile, draftId, attachments, attachmentIntakeEnabled]);
 
     // 5-second Undo Send countdown timer.
     useEffect(() => {
@@ -1170,7 +1165,8 @@ export default function MailModernComposer({
                                 id="kmj-mail-send-status"
                                 className="kmj-mail-send-status text-muted-foreground"
                             >
-                                {sendBlockReason ?? 'Ready · Ctrl+Enter to send'}
+                                {sendBlockReason ??
+                                    'Ready · Ctrl+Enter to send'}
                             </p>
                         </div>
 

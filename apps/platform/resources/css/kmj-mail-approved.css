@@ -1778,7 +1778,9 @@
 .kmj-mail-modern-composer {
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: linear-gradient(160deg, #0f1524 0%, #090d17 100%);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
 }
 .kmj-mail-modern-composer.is-dragging {
     border-color: rgba(239, 68, 68, 0.8);
@@ -1854,7 +1856,9 @@
     min-width: 28px;
     border-radius: 6px;
     color: #cbd5e1;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
 }
 .kmj-mail-composer-toolbar button:hover {
     background: rgba(255, 255, 255, 0.1);
@@ -1872,5 +1876,9 @@
     padding: 8px 12px;
     border-radius: 10px;
     border: 1px solid rgba(239, 68, 68, 0.45);
-    background: linear-gradient(90deg, rgba(127, 29, 29, 0.65), rgba(30, 27, 75, 0.65));
+    background: linear-gradient(
+        90deg,
+        rgba(127, 29, 29, 0.65),
+        rgba(30, 27, 75, 0.65)
+    );
 }
