@@ -30,7 +30,10 @@ const money = (minor: number) =>
         currency: 'INR',
     }).format(minor / 100);
 
-function Draft({ staff, current_period }: Pick<Props, 'staff' | 'current_period'>) {
+function Draft({
+    staff,
+    current_period,
+}: Pick<Props, 'staff' | 'current_period'>) {
     const form = useForm({
         staff_user_id: '',
         period: current_period,
@@ -54,7 +57,9 @@ function Draft({ staff, current_period }: Pick<Props, 'staff' | 'current_period'
                     className={field}
                     required
                     value={form.data.staff_user_id}
-                    onChange={(e) => form.setData('staff_user_id', e.target.value)}
+                    onChange={(e) =>
+                        form.setData('staff_user_id', e.target.value)
+                    }
                 >
                     <option value="">Select staff</option>
                     {staff.map((member) => (
@@ -86,7 +91,9 @@ function Draft({ staff, current_period }: Pick<Props, 'staff' | 'current_period'
                     max={100000000}
                     step={1}
                     value={form.data.gross_minor}
-                    onChange={(e) => form.setData('gross_minor', e.target.value)}
+                    onChange={(e) =>
+                        form.setData('gross_minor', e.target.value)
+                    }
                 />
             </label>
             <label className="grid gap-1 text-sm">
@@ -99,7 +106,9 @@ function Draft({ staff, current_period }: Pick<Props, 'staff' | 'current_period'
                     max={form.data.gross_minor || 0}
                     step={1}
                     value={form.data.deduction_minor}
-                    onChange={(e) => form.setData('deduction_minor', e.target.value)}
+                    onChange={(e) =>
+                        form.setData('deduction_minor', e.target.value)
+                    }
                 />
             </label>
             <p className="text-sm sm:col-span-2">
@@ -112,7 +121,10 @@ function Draft({ staff, current_period }: Pick<Props, 'staff' | 'current_period'
                 Save private draft
             </button>
             {form.hasErrors && (
-                <p role="alert" className="text-sm text-amber-300 sm:col-span-2">
+                <p
+                    role="alert"
+                    className="text-sm text-amber-300 sm:col-span-2"
+                >
                     {Object.values(form.errors).join(' ')}
                 </p>
             )}
@@ -127,7 +139,9 @@ function StatementRow({ statement }: { statement: Statement }) {
     return (
         <li className="grid gap-3 border-t border-white/10 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong>{statement.staff_name} (ID {statement.staff_user_id})</strong>
+                <strong>
+                    {statement.staff_name} (ID {statement.staff_user_id})
+                </strong>
                 <span className="capitalize">
                     {statement.period} · {statement.status}
                 </span>
@@ -204,7 +218,10 @@ export default function Payroll({ staff, statements, current_period }: Props) {
                         Record and publish private payslips. This workspace does
                         not calculate statutory deductions or execute payments.
                     </p>
-                    <Link className={button + ' inline-block'} href="/operator/staff">
+                    <Link
+                        className={button + ' inline-block'}
+                        href="/operator/staff"
+                    >
                         Staff directory
                     </Link>
                 </header>
@@ -215,7 +232,9 @@ export default function Payroll({ staff, statements, current_period }: Props) {
                 </section>
                 <section className="kmj-admin-metric rounded-xl border p-5">
                     <h2 className="text-lg font-bold">Recent statements</h2>
-                    <p className="mb-3 text-sm">Showing up to 100 recent records.</p>
+                    <p className="mb-3 text-sm">
+                        Showing up to 100 recent records.
+                    </p>
                     <ul>
                         {statements.map((statement) => (
                             <StatementRow

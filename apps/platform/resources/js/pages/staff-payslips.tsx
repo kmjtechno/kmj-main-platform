@@ -33,7 +33,10 @@ export default function StaffPayslips({
                 </header>
                 <ul className="grid gap-3">
                     {statements.map((statement) => (
-                        <li key={statement.id} className="grid gap-3 rounded-xl border p-5">
+                        <li
+                            key={statement.id}
+                            className="grid gap-3 rounded-xl border p-5"
+                        >
                             <h2 className="font-bold">{statement.period}</h2>
                             <dl className="grid gap-2 text-sm sm:grid-cols-3">
                                 <div>
@@ -51,7 +54,11 @@ export default function StaffPayslips({
                             </dl>
                             <a
                                 className="justify-self-start rounded-lg border px-4 py-2 font-semibold"
-                                href={'/staff/payslips/' + statement.id + '/download'}
+                                href={
+                                    '/staff/payslips/' +
+                                    statement.id +
+                                    '/download'
+                                }
                             >
                                 Download PDF
                             </a>
