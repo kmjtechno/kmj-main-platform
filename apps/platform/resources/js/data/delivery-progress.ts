@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'owner-sales-conversion-record-20261230',
+        title: 'Owner-reviewed sales conversion record draft',
+        state: 'active',
+        detail: 'Links a revision-bound sales enquiry to an existing confirmed order and its recorded quote and invoice evidence. Existing sales, billing and entitlement flows remain unchanged. Synthetic tests and isolated migration rehearsal are authored; exact CI and rollout remain pending.',
+        evidence:
+            'SalesConversionRecorder.php, sales_conversion_records migration and SalesConversionRecorderTest.php. No tax invoice issuance, payment or mail execution.',
+    },
+    {
         id: 'staff-payslip-workspace-20261229',
         title: 'Private payroll and payslip workspace draft',
         state: 'active',
