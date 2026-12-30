@@ -45,20 +45,11 @@ void test('formatUserDateTime renders explicit UTC instants with zone labels', (
 });
 
 void test('formatUserDateTime rejects timezone-less and invalid inputs', () => {
-    assert.equal(
-        formatUserDateTime('2026-12-29 16:40:00'),
-        'Time unavailable',
-    );
-    assert.equal(
-        formatUserDateTime('2026-12-29T16:40:00'),
-        'Time unavailable',
-    );
+    assert.equal(formatUserDateTime('2026-12-29 16:40:00'), 'Time unavailable');
+    assert.equal(formatUserDateTime('2026-12-29T16:40:00'), 'Time unavailable');
     assert.equal(formatUserDateTime(null), 'Time unavailable');
     assert.equal(formatUserDateTime(''), 'Time unavailable');
-    assert.equal(
-        formatUserDateTime('not-a-date', { fallback: 'N/A' }),
-        'N/A',
-    );
+    assert.equal(formatUserDateTime('not-a-date', { fallback: 'N/A' }), 'N/A');
 });
 
 void test('formatUtcDateTime always formats in UTC with seconds', () => {
