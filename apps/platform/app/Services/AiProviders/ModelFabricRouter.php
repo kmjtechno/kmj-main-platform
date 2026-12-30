@@ -33,13 +33,14 @@ final class ModelFabricRouter
         }
 
         $providers = AiProvider::query()->where('organization_id', $organizationId)->orderBy('name')->get();
+        $evidenceByProvider = $this->preloadEvidence($organizationId);
         foreach ($providers as $provider) {
             if ($provider->preset === 'kilo-free' && ($privateSource || $strictFreeCloud || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
                 $reasons[] = ['provider' => $provider->name, 'reason' => 'public_chat_only'];
 
                 continue;
             }
-            $evidence = $this->currentEvidence($provider);
+            $evidence = $evidenceByProvider[$provider->id] ?? [];
             $models = $this->manager->admittedFreeModels($provider);
             if ($models === []) {
                 $reasons[] = ['provider' => $provider->name, 'reason' => $this->blockedReason($provider)];
@@ -91,18 +92,17 @@ final class ModelFabricRouter
         return ['status' => 'ROUTE_AVAILABLE', 'routes' => $routes, 'reasons' => $reasons];
     }
 
-    /** @return array<string, AiModelEvidence> keyed by model id, current (unexpired, unrevoked) only */
-    private function currentEvidence(AiProvider $provider): array
+    /** @return array<string, array<string, AiModelEvidence>> keyed by provider id then model id, current (unexpired, unrevoked) only */
+    private function preloadEvidence(string $organizationId): array
     {
-        $byModel = [];
-        foreach (AiModelEvidence::query()->where('ai_provider_id', $provider->id)
-            ->where('organization_id', $provider->organization_id)->get() as $row) {
+        $byProvider = [];
+        foreach (AiModelEvidence::query()->where('organization_id', $organizationId)->get() as $row) {
             if ($row->isCurrent()) {
-                $byModel[$row->model_id] = $row;
+                $byProvider[(string) $row->ai_provider_id][(string) $row->model_id] = $row;
             }
         }
 
-        return $byModel;
+        return $byProvider;
     }
 
     private function blockedReason(AiProvider $provider): string

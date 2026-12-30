@@ -44,31 +44,31 @@ const guides: Guide[] = [
         key: 'groq',
         title: 'Groq',
         url: 'https://console.groq.com/keys',
-        helper: 'Create a GroqCloud API key. Only owner-approved free models can run.',
+        helper: 'No-train free tier with auto-rules & 80% daily smart-shift. Create a GroqCloud API key.',
     },
     {
         key: 'gemini',
         title: 'Gemini',
         url: 'https://aistudio.google.com/apikey',
-        helper: 'Create a Gemini API authorization key. Verify the free model allowlist.',
+        helper: 'Free daily Flash/Gemma tier with auto-rules & 80% smart-shift before daily cap.',
     },
     {
         key: 'mistral',
         title: 'Mistral',
         url: 'https://console.mistral.ai/api-keys/',
-        helper: 'Use your Mistral workspace key. Paid or unverified models stay blocked.',
+        helper: 'Free Mistral/Codestral/Devstral tier with auto-rules & 80% daily smart-shift.',
     },
     {
         key: 'sambanova',
         title: 'SambaNova',
         url: 'https://cloud.sambanova.ai/dashboard',
-        helper: 'Choose the free plan and create a key. Exact account and model limits require verification.',
+        helper: 'Free daily-capped Llama/DeepSeek/Qwen tier with auto-rules & proactive 80% shift.',
     },
     {
         key: 'cohere',
         title: 'Cohere',
         url: 'https://dashboard.cohere.com/api-keys',
-        helper: 'Evaluation keys are limited to evaluation. Production requires a separate eligibility review.',
+        helper: 'Free monthly-capped evaluation tier (1,000/mo) with automatic 80% monthly smart-shift.',
     },
     {
         key: 'zai',
@@ -98,13 +98,13 @@ const guides: Guide[] = [
         key: 'cerebras',
         title: 'Cerebras',
         url: 'https://cloud.cerebras.ai/',
-        helper: 'Create a Cerebras API key. Only owner-approved free models can run.',
+        helper: 'Create a Cerebras API key. Auto-seeds verified free allowlist with 80% daily smart-shift.',
     },
     {
         key: 'nvidia',
         title: 'NVIDIA NIM',
         url: 'https://build.nvidia.com/',
-        helper: 'Create an NVIDIA API Catalog key. Only owner-approved free models can run.',
+        helper: 'Create an NVIDIA API Catalog key. Auto-seeds free prototyping models with smart-shift.',
     },
     {
         key: 'huggingface',
@@ -151,6 +151,18 @@ export default function AiProviderConnectHub({
     const connected = new Set(connectedPresets);
     const oauthKeys = new Set(['openrouter', 'huggingface']);
     const keylessKeys = new Set(['kilo-free', 'horde-anonymous']);
+    const quickConnectKeys = [
+        'openrouter',
+        'kilo-free',
+        'huggingface',
+        'groq',
+        'gemini',
+        'mistral',
+        'sambanova',
+        'nvidia',
+        'cohere',
+        'cerebras',
+    ];
     const kiloDisabled = oauthBusy || !kiloPublic || connected.has('kilo-free');
     const hordeDisabled =
         oauthBusy || !hordeTerms || connected.has('horde-anonymous');
@@ -189,8 +201,9 @@ export default function AiProviderConnectHub({
                             Add AI provider
                         </h2>
                         <p className="text-muted-foreground text-sm">
-                            {presets.length} supported provider types. Choose a
-                            provider to see its real connection method.
+                            {presets.length} supported provider types. Pick any
+                            quick-connect router below—daily &amp; monthly
+                            free-tier limits auto-shift at 80%.
                         </p>
                     </div>
                     <span className="kmj-ai-zero-spend inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold">
@@ -231,12 +244,7 @@ export default function AiProviderConnectHub({
                 >
                     {visible
                         .filter((provider) =>
-                            [
-                                'openrouter',
-                                'kilo-free',
-                                'groq',
-                                'gemini',
-                            ].includes(provider.key),
+                            quickConnectKeys.includes(provider.key),
                         )
                         .map((provider) => (
                             <button
@@ -248,10 +256,10 @@ export default function AiProviderConnectHub({
                             >
                                 {provider.label} ·{' '}
                                 {methodOf(provider.key) === 'keyless'
-                                    ? 'Public chat'
+                                    ? '1-Click No-Key'
                                     : methodOf(provider.key) === 'oauth'
-                                      ? 'Sign in'
-                                      : 'Key'}
+                                      ? '1-Click OAuth'
+                                      : 'Auto-Free Key'}
                             </button>
                         ))}
                 </div>
@@ -333,7 +341,7 @@ export default function AiProviderConnectHub({
                             <p className="text-muted-foreground text-xs">
                                 {selected.free_tier === 'none'
                                     ? 'Discovery only · inference blocked'
-                                    : 'Free-only policy · eligibility checked separately'}
+                                    : 'Free-only policy · auto-rules & 80% quota smart-shift'}
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -396,7 +404,7 @@ export default function AiProviderConnectHub({
                     <p className="text-muted-foreground mt-1 text-sm">
                         OpenRouter and Hugging Face support account
                         authorization here. Other providers use official API
-                        keys.
+                        keys with automatic free-rule seeding.
                     </p>
                     <div className="mt-3 grid gap-3 md:grid-cols-2">
                         {supported.has('openrouter') && (
@@ -570,8 +578,9 @@ export default function AiProviderConnectHub({
                     </h2>
                     <p className="text-muted-foreground mt-2 max-w-3xl text-sm leading-6">
                         One-click account authorization where supported; guided
-                        encrypted API-key setup everywhere else. No billable
-                        inference or paid fallback is activated.
+                        encrypted API-key setup with automatic free-rule seeding
+                        and 80% daily/monthly quota smart-shift everywhere else.
+                        No billable inference or paid fallback is activated.
                     </p>
                 </div>
                 <span className="kmj-ai-zero-spend inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-bold">

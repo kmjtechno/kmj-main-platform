@@ -38,6 +38,8 @@ final class ModelFabricGateway
 
     private const STICKY_TTL = 1800;
 
+    private const RESPONSE_CACHE_TTL = 120;
+
     public function __construct(
         private readonly ModelFabricRouter $router,
         private readonly ProviderManager $manager,
@@ -70,9 +72,9 @@ final class ModelFabricGateway
      * @param  array<string, mixed>|null  $structuredSchema
      * @param  (\Closure(): bool)|null  $dispatchAllowed
      * @param  list<string>|null  $allowedToolNames
-     * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int, tool_calls?: list<array{id: string, type: 'function', function: array{name: string, arguments: string}}>, tool_call_dialect?: ?string}
+     * @return array{ok: bool, content: ?string, error_code: ?string, provider: ?string, model: ?string, attempts: int, profile: string, retry_after_seconds?: int, cache_hit?: bool, tool_calls?: list<array{id: string, type: 'function', function: array{name: string, arguments: string}}>, tool_call_dialect?: ?string}
      */
-    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null, ?array $allowedToolNames = null): array
+    public function complete(string $organizationId, array $messages, string $capability = 'chat', bool $privateSource = false, ?string $sessionKey = null, bool $strictFreeCloud = false, ?int $maxCodingTokens = null, ?array $nativeRoute = null, bool $publicPromptsConfirmed = false, ?array $selectedRoute = null, bool $privateMailConsent = false, bool $verifiedPublicCloudOnly = false, ?array $structuredSchema = null, ?\Closure $dispatchAllowed = null, ?array $allowedToolNames = null, bool $allowResponseCache = false): array
     {
         $profile = $this->profiler->classify($messages, $capability);
         if ($verifiedPublicCloudOnly && ($privateSource || $capability !== 'chat' || ! $publicPromptsConfirmed)) {
@@ -150,6 +152,27 @@ final class ModelFabricGateway
             return $this->fail('CONTEXT_TOO_LARGE', 0, $profile);
         }
 
+        // Exact SHA-256 zero-token response cache for opt-in public short-turn chat.
+        // Never caches private, strict-coding, structured, or tool-call requests.
+        $responseCacheKey = ($allowResponseCache && ! $privateSource && ! $strictFreeCloud && $structuredSchema === null && $allowedToolNames === null && $capability === 'chat' && count($messages) <= 3)
+            ? $this->responseCacheKey($organizationId, $capability, $messages)
+            : null;
+        if ($responseCacheKey !== null) {
+            $cached = Cache::get($responseCacheKey);
+            if (is_array($cached) && is_string($cached['content'] ?? null)) {
+                return [
+                    'ok' => true,
+                    'content' => $cached['content'],
+                    'error_code' => null,
+                    'provider' => is_string($cached['provider'] ?? null) ? $cached['provider'] : null,
+                    'model' => is_string($cached['model'] ?? null) ? $cached['model'] : null,
+                    'attempts' => 0,
+                    'profile' => $profile,
+                    'cache_hit' => true,
+                ];
+            }
+        }
+
         $limits = $this->providerLimits($organizationId);
         // Existing metadata ledger, scoped to this tenant and a bounded recent
         // window; no new provider inference or untrusted quality claims.
@@ -162,6 +185,7 @@ final class ModelFabricGateway
             'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
             'success_pct' => $reliability[$id.'|'.$model]['success_pct'] ?? null,
             'p95_latency_ms' => $reliability[$id.'|'.$model]['p95_latency_ms'] ?? null,
+            'headroom_pct' => $this->routeHeadroomPct($id, $model, $limits[$id] ?? null, $expectedTokens),
         ]);
 
         // Count every local attempt against the most conservative current credit cap for a connection.
@@ -260,6 +284,13 @@ final class ModelFabricGateway
                 if ($sessionKey !== null) {
                     Cache::put($this->stickyKey($organizationId, $sessionKey), $providerId.'|'.(string) $route['model'], self::STICKY_TTL);
                 }
+                if ($responseCacheKey !== null && $rescued === null && is_string($result['content']) && $result['content'] !== '') {
+                    Cache::put($responseCacheKey, [
+                        'content' => $result['content'],
+                        'provider' => $provider->name,
+                        'model' => (string) $route['model'],
+                    ], self::RESPONSE_CACHE_TTL);
+                }
                 $this->degradationStatus($organizationId);
 
                 return [
@@ -280,6 +311,10 @@ final class ModelFabricGateway
             $last = (string) ($result['error_code'] ?? 'unknown');
             if ($last !== 'rate_limited') {
                 $hadNonRateLimitAttempt = true;
+            }
+            // Struggle escalation: drop sticky pin immediately when the pinned route fails.
+            if ($sessionKey !== null) {
+                Cache::forget($this->stickyKey($organizationId, $sessionKey));
             }
             $retryTracker->record($last, $result['rate']['retry_after'] ?? null);
             $this->penalize($provider, (string) $route['model'], $last, $result['rate'] ?? null);
@@ -317,7 +352,7 @@ final class ModelFabricGateway
     /**
      * Owner priority/cap plus today's routed attempts (UTC day) per provider of this organization.
      *
-     * @return array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
+     * @return array<string, array{priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
      */
     private function providerLimits(string $organizationId): array
     {
@@ -329,6 +364,8 @@ final class ModelFabricGateway
                 'priority' => (int) $provider->priority,
                 'cap' => $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap,
                 'used' => $used[$provider->id]['daily'] ?? 0,
+                'monthly_cap' => $provider->monthly_request_cap === null ? null : (int) $provider->monthly_request_cap,
+                'monthly_used' => $used[$provider->id]['monthly'] ?? 0,
                 'owner_near' => $pressure['near'],
                 'owner_exhausted' => $pressure['exhausted'],
                 // Groq publishes per-model rate limits; unknown providers remain account-scoped.
@@ -379,7 +416,7 @@ final class ModelFabricGateway
      *
      * @param  list<array<string, mixed>>  $routes
      * @param  array<string, int>  $creditUsed
-     * @param  array<string, array{priority: int, cap: ?int, used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
+     * @param  array<string, array{priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
      * @return list<array<string, mixed>>
      */
     private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits, int $expectedTokens): array
@@ -402,6 +439,46 @@ final class ModelFabricGateway
         }
 
         return [...$normal, ...$near];
+    }
+
+    /**
+     * @param  list<array{role: string, content: string}>  $messages
+     */
+    private function responseCacheKey(string $organizationId, string $capability, array $messages): string
+    {
+        return 'modelfabric:resp-cache:'.hash('sha256', $organizationId.'|'.$capability.'|'.(json_encode($messages) ?: ''));
+    }
+
+    /**
+     * Compute the tightest remaining quota percentage (0-100) across observed provider headers
+     * and owner daily/monthly caps so RouteScorer shifts traffic BEFORE hitting any cap.
+     *
+     * @param  array{cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool}|null  $limit
+     */
+    private function routeHeadroomPct(string $providerId, string $model, ?array $limit, int $expectedTokens): ?int
+    {
+        $pcts = [];
+        $modelScoped = (bool) ($limit['model_scoped'] ?? false);
+        $daily = $modelScoped ? Cache::get($this->dailyRateKey($providerId, $model)) : null;
+        $seen = Cache::get($this->rateKey($providerId, $model, $modelScoped));
+        $forecast = ModelFabricQuotaRadar::forecast(
+            is_array($seen) ? $seen : null,
+            is_array($daily) ? $daily : null,
+            expectedTokens: $expectedTokens,
+        );
+        if (is_numeric($forecast['request_headroom'] ?? null)) {
+            $pcts[] = max(0, min(100, (int) floor(((float) $forecast['request_headroom']) * 100)));
+        }
+        $dailyCap = $limit['cap'] ?? null;
+        if (is_int($dailyCap) && $dailyCap > 0) {
+            $pcts[] = max(0, min(100, (int) floor((max(0, $dailyCap - ($limit['used'] ?? 0)) / $dailyCap) * 100)));
+        }
+        $monthlyCap = $limit['monthly_cap'] ?? null;
+        if (is_int($monthlyCap) && $monthlyCap > 0) {
+            $pcts[] = max(0, min(100, (int) floor((max(0, $monthlyCap - ($limit['monthly_used'] ?? 0)) / $monthlyCap) * 100)));
+        }
+
+        return $pcts === [] ? null : min($pcts);
     }
 
     private function stickyKey(string $organizationId, string $sessionKey): string
@@ -499,6 +576,11 @@ final class ModelFabricGateway
         }
 
         return app(DegradationTracker::class)->evaluate($organizationId, $healthy, $total, $nowTimestamp);
+    }
+
+    public function isDegraded(string $organizationId, ?int $nowTimestamp = null): bool
+    {
+        return $this->degradationStatus($organizationId, $nowTimestamp)['state'] === 'degraded';
     }
 
     /**

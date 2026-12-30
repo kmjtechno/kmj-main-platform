@@ -16,7 +16,7 @@ final class RouteScorer
 
     /**
      * @param  list<array<string, mixed>>  $routes
-     * @param  callable(string, string): array{low: bool, fails: int, priority?: int, samples?: int, success_pct?: int, p95_latency_ms?: int}  $signals  per provider and model
+     * @param  callable(string, string): array{low: bool, fails: int, priority?: int, samples?: int, success_pct?: int, p95_latency_ms?: int, headroom_pct?: ?int}  $signals  per provider and model
      * @return list<array<string, mixed>>
      */
     public function order(array $routes, string $profile, callable $signals): array
@@ -41,6 +41,17 @@ final class RouteScorer
             }
             if ($signal['low']) {
                 $score -= 8;
+            }
+            $headroomPct = $signal['headroom_pct'] ?? null;
+            if (is_int($headroomPct) && $headroomPct >= 0 && $headroomPct <= 100) {
+                // Smoothly shift traffic away from daily/monthly-limited models BEFORE exhaustion.
+                $score += match (true) {
+                    $headroomPct >= 50 => 2,
+                    $headroomPct >= 25 => 1,
+                    $headroomPct < 10 => -6,
+                    $headroomPct < 20 => -4,
+                    default => 0,
+                };
             }
             $score -= min(6, $signal['fails'] * 2);
             // Transport reliability comes only from this organization's actual

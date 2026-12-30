@@ -16,7 +16,10 @@ use App\Models\AiProvider;
  */
 final class ModelFabricAutoSelector
 {
-    public function __construct(private readonly ProviderManager $manager) {}
+    public function __construct(
+        private readonly ProviderManager $manager,
+        private readonly ?ModelCatalog $catalog = null,
+    ) {}
 
     /** @return array{admitted: int, selected: bool, cleared: bool} */
     public function reconcile(AiProvider $provider): array
@@ -28,6 +31,7 @@ final class ModelFabricAutoSelector
         }
 
         $free = $this->manager->admittedFreeModels($provider);
+        $ranked = $this->rankByCapability($free);
         $previousDefault = $provider->default_model;
         $previousFallbacks = $provider->fallback_models ?? [];
         $selected = false;
@@ -51,15 +55,15 @@ final class ModelFabricAutoSelector
         }
 
         // First successful connect and expired/revoked default recovery:
-        // choose only verified-free routes. If an owner's existing selection
-        // is still admitted, leave their preference completely unchanged.
-        if ($provider->default_model === null && $free !== []) {
-            $provider->default_model = $free[0];
+        // choose only verified-free routes ranked by ModelCatalog tier. If an
+        // owner's existing selection is still admitted, leave it unchanged.
+        if ($provider->default_model === null && $ranked !== []) {
+            $provider->default_model = $ranked[0];
             $selected = true;
             // Existing manually selected fallbacks, if any, are preserved.
             if ($validFallbacks === []) {
                 $provider->fallback_models = array_slice(
-                    array_values(array_filter($free, static fn (string $model): bool => $model !== $provider->default_model)),
+                    array_values(array_filter($ranked, static fn (string $model): bool => $model !== $provider->default_model)),
                     0, 5,
                 );
             }
@@ -70,5 +74,30 @@ final class ModelFabricAutoSelector
         }
 
         return ['admitted' => count($free), 'selected' => $selected, 'cleared' => $cleared];
+    }
+
+    /**
+     * @param  list<string>  $models
+     * @return list<string>
+     */
+    private function rankByCapability(array $models): array
+    {
+        if (count($models) <= 1) {
+            return $models;
+        }
+        $catalog = $this->catalog ?? new ModelCatalog;
+        $indexed = [];
+        foreach ($models as $idx => $model) {
+            $info = $catalog->info($model);
+            $indexed[] = [
+                'model' => $model,
+                'tier' => $info['tier'],
+                'coding' => $info['coding'] ? 1 : 0,
+                'idx' => $idx,
+            ];
+        }
+        usort($indexed, static fn (array $a, array $b): int => [$b['tier'], $b['coding'], $a['idx']] <=> [$a['tier'], $a['coding'], $b['idx']]);
+
+        return array_map(static fn (array $row): string => $row['model'], $indexed);
     }
 }
