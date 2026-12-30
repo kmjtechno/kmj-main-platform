@@ -345,6 +345,58 @@ final class CashfreeWebhookReconciliationTest extends TestCase
         $this->assertDatabaseCount('entitlements', 0);
     }
 
+    public function test_matching_amount_wrong_payment_currency_never_confirms_and_requires_bounded_review(): void
+    {
+        $order = $this->fixture();
+        $this->inbox('wrong-payment-currency');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://sandbox.cashfree.com/pg/orders/'.$this->providerOrderId.'/payments/12345' => Http::response([
+                'entity' => 'payment',
+                'cf_payment_id' => '12345',
+                'order_id' => $this->providerOrderId,
+                'payment_status' => 'SUCCESS',
+                'is_captured' => true,
+                'payment_currency' => 'USD',
+                'order_currency' => 'INR',
+                'payment_amount' => 118,
+                'order_amount' => 118,
+            ]),
+        ]);
+
+        $service = app(CashfreeWebhookReconciler::class);
+        self::assertSame(['reconciled' => 0, 'unmatched' => 0, 'rejected' => 0, 'retry_later' => 1], $service->reconcilePending());
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'provider' => 'cashfree',
+            'provider_order_id' => $this->providerOrderId,
+            'processing_status' => 'awaiting_provider',
+            'processing_note' => 'CAPTURE_EVIDENCE_UNVERIFIED',
+        ]);
+        self::assertSame('requested', $order->refresh()->status);
+
+        $idle = ['reconciled' => 0, 'unmatched' => 0, 'rejected' => 0, 'retry_later' => 0];
+        self::assertSame($idle, $service->reconcilePending());
+        Http::assertSentCount(1);
+
+        $this->travel(61)->minutes();
+        self::assertSame(['reconciled' => 0, 'unmatched' => 0, 'rejected' => 1, 'retry_later' => 0], $service->reconcilePending());
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'provider' => 'cashfree',
+            'provider_order_id' => $this->providerOrderId,
+            'processing_status' => 'review_required',
+            'processing_note' => 'CAPTURE_REVIEW_REQUIRED',
+        ]);
+        self::assertSame($idle, $service->reconcilePending());
+        Http::assertSentCount(2);
+        self::assertSame('requested', $order->refresh()->status);
+        $this->assertDatabaseMissing('commerce_ledger', [
+            'order_id' => $order->getKey(),
+            'event_type' => 'commerce.order.confirmed',
+        ]);
+        $this->assertDatabaseCount('entitlements', 0);
+        $this->assertDatabaseCount('kslp_licenses', 0);
+    }
+
     public function test_rotated_credentials_during_provider_read_cannot_confirm_order(): void
     {
         $order = $this->fixture();
