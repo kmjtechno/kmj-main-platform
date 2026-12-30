@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Services\AiProviders\EndpointGuard;
 use App\Services\AiProviders\ModelFabricPresetRules;
+use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\OpenAiCompatibleAdapter;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -32,6 +33,15 @@ final class OpenAiCompatibleAdapterRateLimitTest extends TestCase
 
         $this->assertArrayHasKey('sambanova', $specs);
         $this->assertSame(18, $specs['sambanova']['default_daily_cap']);
+        foreach ($specs['sambanova']['patterns'] as $pattern) {
+            $this->assertNull(
+                ModelFabricRuleApplier::patternError($pattern),
+                "SambaNova pattern {$pattern} must pass ModelFabricRuleApplier::patternError()"
+            );
+        }
+        $this->assertContains('MiniMax-M3*', $specs['sambanova']['patterns']);
+        $this->assertContains('gemma-4-31B*', $specs['sambanova']['patterns']);
+        $this->assertContains('gpt-oss-120*', $specs['sambanova']['patterns']);
         $this->assertSame(900, $specs['cohere']['default_monthly_cap']);
         $this->assertSame(900, $specs['groq']['default_daily_cap']);
         $this->assertSame(1400, $specs['gemini']['default_daily_cap']);
