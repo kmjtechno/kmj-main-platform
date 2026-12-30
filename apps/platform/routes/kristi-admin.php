@@ -301,7 +301,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             ];
 
             $supremeOrchestrator = [
-                'version' => 'v4.6',
+                'version' => 'v5.1',
                 'mode' => 'HUMAN_ON_THE_LOOP_L3_L4',
                 'cycleIntervalMinutes' => 5,
                 'hourlyAutoRetryCap' => 3,
@@ -334,7 +334,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 ],
                 'ecosystemProducts' => [
                     ['id' => 'kmj-main-platform', 'name' => 'KMJ Main Platform', 'host' => 'KMJ-elite', 'role' => 'Portal, Licensing & Super Admin'],
-                    ['id' => 'kmj-kristi', 'name' => 'Kristi AI v4.6', 'host' => 'KMJ-elite', 'role' => 'Supreme Ecosystem Orchestrator & PWA'],
+                    ['id' => 'kmj-kristi', 'name' => 'Kristi AI v5.1', 'host' => 'KMJ-elite', 'role' => 'Supreme Ecosystem Orchestrator & PWA'],
                     ['id' => 'kmj-codebridge', 'name' => 'KMJ CodeBridge', 'host' => 'KMJ-elite + P520', 'role' => 'Multi-Device AI Engineering Gateway'],
                     ['id' => 'kmj-omnidesk', 'name' => 'KMJ OmniDesk', 'host' => 'P520 / Prod', 'role' => 'Rust Remote Desktop & File Transfer'],
                     ['id' => 'kmj-mail-engine', 'name' => 'KMJ Mail Engine', 'host' => 'KMJ-elite', 'role' => 'Enterprise Mail & Attachment Security'],

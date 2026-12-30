@@ -123,10 +123,11 @@ final class ModelFabricPresetRules
             'data_handling' => 'may_train',
             'default_daily_cap' => 18,
             'patterns' => [
+                'MiniMax-M3*',
+                'gemma-4-31B*',
+                'gpt-oss-120*',
                 'Meta-Llama-3.3-*',
                 'Meta-Llama-3.1-*',
-                'DeepSeek-*',
-                'Qwen3-*',
             ],
         ],
     ];
