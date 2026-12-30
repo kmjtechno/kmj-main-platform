@@ -1,4 +1,5 @@
 import { formatIstDate, formatIstStamp } from '@/lib/format-ist-date-time';
+import { formatUserDateTime } from '@/lib/format-user-date-time';
 import { Head, Link, router } from '@inertiajs/react';
 import '../../../css/codebridge-premium.css';
 import { useEffect, useRef, useState } from 'react';
@@ -1129,10 +1130,15 @@ function clientSummary(client: ConnectedClient): string {
 
 function formatDateTime(value?: string | null): string {
     if (!value) return '—';
-    return formatIstStamp(value, value);
+    return formatUserDateTime(value, {
+        fallback: formatIstStamp(value, value),
+        includeSeconds: true,
+    });
 }
 
 function formatDate(value?: string | null): string {
     if (!value) return '—';
-    return formatIstDate(value, value);
+    return formatUserDateTime(value, {
+        fallback: formatIstDate(value, value),
+    });
 }
