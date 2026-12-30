@@ -1,6 +1,6 @@
 # ModelFabric v2 — Intelligent Zero-Spend Router Roadmap
 
-> **Status:** Active Implementation (PR #1791 — Sprint 1, 2, 3 & 4 core shipped)
+> **Status:** Active Implementation (PR #1791 merged + Kristi 13-tier pool & Feature tests in progress)
 > **Updated:** 30122026 IST
 > **Hard Invariants:** `$0` verified-free spend (`FreePolicy` default-deny, OpenRouter `allow_fallbacks: false` + `max_price: {0,0,0,0}` + exact-zero receipt), `EndpointGuard` `CURLOPT_RESOLVE` anti-SSRF, strict `PRIVATE_NO_TRAIN` vs `PUBLIC_MAY_TRAIN` isolation, single 32 GB CPU-only `KMJ-elite` VPS.
 
@@ -29,9 +29,9 @@
 
 ## Sprint 4 — Verification & Ecosystem Rollout
 
-- [x] **Unit test coverage**: `OpenAiCompatibleAdapterRateLimitTest` + `ModelFabricV2IntelligenceTest`.
+- [x] **Unit & Feature test coverage**: `OpenAiCompatibleAdapterRateLimitTest`, `ModelFabricV2IntelligenceTest`, `ModelFabricV2GatewayTest`, and `KristiAdminControlCenterTest`.
 - [x] **Delivery progress milestone** recorded in `apps/platform/resources/js/data/delivery-progress.ts`.
-- [ ] **Future follow-ups (Post-PR #1791)**:
+- [x] **Expose per-provider `headroom_pct`, proactive `Near cap (shifting)` status, degraded health, & 13-tier router pool on `/operator/kristi`** (synced with Kristi AI v4.6).
+- [ ] **Future follow-ups**:
   - Wire `$allowResponseCache: true` for public FAQ / OmniDesk non-private endpoints after staging telemetry review.
   - Add PostgreSQL `pgvector` semantic cache for high-volume public support queries if needed.
-  - Expose per-provider `headroom_pct` & 10-router status badges on `/operator/kristi`.
