@@ -35,6 +35,8 @@ final class ModelFabricV2GatewayTest extends TestCase
             'free_only' => true,
             'enabled' => true,
             'health' => 'ok',
+            'models_cache' => ['Meta-Llama-3.3-70B-Instruct'],
+            'models_checked_at' => now(),
             'created_by' => $owner->id,
         ]);
 
@@ -49,6 +51,8 @@ final class ModelFabricV2GatewayTest extends TestCase
             'free_only' => true,
             'enabled' => true,
             'health' => 'ok',
+            'models_cache' => ['command-a-03-2025'],
+            'models_checked_at' => now(),
             'created_by' => $owner->id,
         ]);
 
@@ -64,6 +68,8 @@ final class ModelFabricV2GatewayTest extends TestCase
             'enabled' => true,
             'health' => 'ok',
             'daily_request_cap' => 250,
+            'models_cache' => ['llama-3.3-70b-versatile'],
+            'models_checked_at' => now(),
             'created_by' => $owner->id,
         ]);
 
@@ -77,7 +83,7 @@ final class ModelFabricV2GatewayTest extends TestCase
         $this->assertSame(250, $groq->fresh()->daily_request_cap);
     }
 
-    public function test_gateway_is_degraded_tracks_healthy_and_cooling_providers(): void
+    public function test_gateway_is_degraded_tracks_healthy_and_cooling_providers_with_hysteresis(): void
     {
         [$orgId, $owner] = $this->seedOrgAndOwner();
 
@@ -109,14 +115,32 @@ final class ModelFabricV2GatewayTest extends TestCase
             'created_by' => $owner->id,
         ]);
 
-        $gateway = app(ModelFabricGateway::class);
-        $this->assertFalse($gateway->isDegraded($orgId));
+        AiProvider::query()->create([
+            'organization_id' => $orgId,
+            'name' => 'Cerebras',
+            'preset' => 'cerebras',
+            'kind' => 'openai-compatible',
+            'base_url' => 'https://api.cerebras.ai/v1',
+            'api_key' => 'cb-test-key-7777',
+            'key_last4' => '7777',
+            'free_only' => true,
+            'enabled' => true,
+            'health' => 'ok',
+            'created_by' => $owner->id,
+        ]);
 
-        $until = now()->getTimestamp() + 300;
+        $gateway = app(ModelFabricGateway::class);
+        $now = now()->getTimestamp();
+        $this->assertFalse($gateway->isDegraded($orgId, $now));
+
+        $until = $now + 300;
         Cache::put('modelfabric:cooldown:'.$providerA->id, $until, 300);
         Cache::put('modelfabric:cooldown:'.$providerB->id, $until, 300);
 
-        $this->assertTrue($gateway->isDegraded($orgId));
+        // First observation starts the 60s hysteresis entry grace window.
+        $this->assertFalse($gateway->isDegraded($orgId, $now));
+        // Sustained below-threshold health flips the gateway into degraded mode.
+        $this->assertTrue($gateway->isDegraded($orgId, $now + 61));
     }
 
     public function test_gateway_zero_token_response_cache_serves_opt_in_public_chat_and_bypasses_private_traffic(): void
