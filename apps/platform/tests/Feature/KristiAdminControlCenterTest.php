@@ -81,7 +81,7 @@ final class KristiAdminControlCenterTest extends TestCase
                 ->where('freeLlmPool.6.sensitiveAllowed', true)
                 ->where('freeLlmPool.8.sensitiveAllowed', false)
                 ->where('freeLlmPool.9.sensitiveAllowed', false)
-                ->where('supremeOrchestrator.version', 'v4.6')
+                ->where('supremeOrchestrator.version', 'v5.1')
                 ->where('supremeOrchestrator.mode', 'HUMAN_ON_THE_LOOP_L3_L4')
                 ->where('supremeOrchestrator.cycleIntervalMinutes', 5)
                 ->where('supremeOrchestrator.hourlyAutoRetryCap', 3)
