@@ -17,6 +17,22 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v2-intelligent-router-20261230',
+        title: 'ModelFabric v2: proactive daily/monthly quota shift, 10-router quick connect, headroom scoring, and Hinglish task profiling',
+        state: 'active',
+        detail: 'Adds ModelFabric v2 roadmap, eliminates N+1 AiModelEvidence queries in ModelFabricRouter, fixes Groq rate-limit regexes in OpenAiCompatibleAdapter, ranks ModelFabricAutoSelector by tier/coding capability, includes daily/monthly-limited $0 free models (SambaNova + expanded 2026 patterns) with conservative default caps for proactive 80% shift-before-exhaustion, expands ai-provider-connect-hub.tsx to 10 verified free-tier routers, upgrades TaskProfiler (UTF-8/Hinglish) and RouteScorer (headroom_pct), and adds sticky struggle escalation, isDegraded(), and opt-in SHA-256 public response cache to ModelFabricGateway.',
+        evidence:
+            'PR #1791: docs/modelfabric/MODELFABRIC_V2_INTELLIGENT_ROUTER_ROADMAP.md, ModelFabricRouter.php, ModelFabricAutoSelector.php, ModelFabricPresetRules.php, OpenAiCompatibleAdapter.php, TaskProfiler.php, RouteScorer.php, ModelFabricGateway.php, ai-provider-connect-hub.tsx, OpenAiCompatibleAdapterRateLimitTest.php, and ModelFabricV2IntelligenceTest.php.',
+    },
+    {
+        id: 'owner-sales-conversion-record-20261230',
+        title: 'Owner-reviewed sales conversion record draft',
+        state: 'active',
+        detail: 'Links a revision-bound sales enquiry to an existing confirmed order and its recorded quote and invoice evidence. Existing sales, billing and entitlement flows remain unchanged. Synthetic tests and isolated migration rehearsal are authored; exact CI and rollout remain pending.',
+        evidence:
+            'SalesConversionRecorder.php, sales_conversion_records migration and SalesConversionRecorderTest.php. No tax invoice issuance, payment or mail execution.',
+    },
+    {
         id: 'staff-payslip-workspace-20261229',
         title: 'Private payroll and payslip workspace draft',
         state: 'active',

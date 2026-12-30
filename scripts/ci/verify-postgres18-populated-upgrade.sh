@@ -51,7 +51,7 @@ query() {
 }
 export DB_DATABASE=kmj_upgrade_qa
 
-# Laravel --step records independent batches. The eleven newer migrations must
+# Laravel --step records independent batches. The twelve newer migrations must
 # be independently exercised and removed before restoring the exact historic slice.
 # Never quietly advance the historical cutoff or weaken its exact list.
 php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
@@ -69,8 +69,9 @@ staff_migration='2026_12_29_180000_create_platform_staff_directory'
 support_migration='2026_12_29_181000_create_platform_support_cases'
 workforce_migration='2026_12_29_190200_create_platform_staff_workforce_records'
 payroll_migration='2026_12_29_190400_create_platform_staff_pay_statements'
-[[ "$new_latest" == "$payroll_migration" && "$new_count" == 11 &&
-   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration','$kslp_migration','$sales_migration','$desktop_link_migration','$staff_migration','$support_migration','$workforce_migration','$payroll_migration')")" == 11 ]] || {
+conversion_migration='2026_12_30_103000_create_sales_conversion_records_table'
+[[ "$new_latest" == "$conversion_migration" && "$new_count" == 12 &&
+   "$(query "SELECT count(*) FROM migrations WHERE migration IN ('$new_migration','$webhook_migration','$term_migration','$quota_migration','$kslp_migration','$sales_migration','$desktop_link_migration','$staff_migration','$support_migration','$workforce_migration','$payroll_migration','$conversion_migration')")" == 12 ]] || {
   echo 'PG18_UPGRADE_BLOCKED=UNREVIEWED_NEW_MIGRATION'; exit 2;
 }
 check_desktop_link_schema() {
@@ -158,6 +159,33 @@ check_payroll_removed() {
     echo 'PG18_PAYROLL_ROLLBACK=FAIL'; exit 1;
   }
 }
+check_conversion_schema() {
+  [[ "$(query "SELECT (NOT EXISTS (SELECT 1 FROM sales_conversion_records)
+    AND (SELECT count(*) FROM migrations WHERE migration='$conversion_migration')=1
+    AND (SELECT count(*) FROM information_schema.columns WHERE table_schema='public'
+      AND table_name='sales_conversion_records' AND column_name IN ('enquiry_id','order_id','organization_id','product_id','buyer_user_id','enquiry_revision','approved_quote_sequence','accepted_quote_sequence','confirmation_sequence','invoice_reference','currency','total_minor','recorded_by_user_id','created_at') AND is_nullable='NO')=14
+    AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.sales_conversion_records'::regclass
+      AND contype='p' AND pg_get_constraintdef(oid)='PRIMARY KEY (enquiry_id)')
+    AND (SELECT count(*) FROM pg_constraint WHERE conrelid='public.sales_conversion_records'::regclass
+      AND contype='u' AND pg_get_constraintdef(oid) IN ('UNIQUE (order_id)','UNIQUE (invoice_reference)'))=2
+    AND (SELECT count(*) FROM pg_constraint WHERE conrelid='public.sales_conversion_records'::regclass
+      AND contype='f' AND confdeltype='r' AND confrelid IN ('public.sales_enquiries'::regclass,'public.commerce_orders'::regclass))=2)::int")" == 1 ]] || {
+    echo 'PG18_CONVERSION_SCHEMA=FAIL'; exit 1;
+  }
+}
+check_conversion_removed() {
+  [[ "$(query "SELECT (to_regclass('public.sales_conversion_records') IS NULL
+    AND NOT EXISTS (SELECT 1 FROM migrations WHERE migration='$conversion_migration'))::int")" == 1 ]] || {
+    echo 'PG18_CONVERSION_ROLLBACK=FAIL'; exit 1;
+  }
+}
+check_conversion_schema
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+check_conversion_removed
+[[ "$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")" == "$payroll_migration" ]] || {
+  echo 'PG18_CONVERSION_PREDECESSOR=FAIL'; exit 1;
+}
+echo 'PG18_CONVERSION_INITIAL_ROLLBACK=PASS'
 check_payroll_schema
 php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
 check_payroll_removed
@@ -379,9 +407,11 @@ query "INSERT INTO ai_providers (id,organization_id,name,preset,base_url,api_key
  VALUES ('a0000000-0000-4000-8000-000000000010','10000000-0000-4000-8000-000000000001','Synthetic quota fixture','groq','https://api.groq.com/openai/v1','not-a-credential',false,true,17,73,NOW(),NOW())" >/dev/null
 quota_fixture="SELECT count(*) FROM ai_providers WHERE id='a0000000-0000-4000-8000-000000000010' AND organization_id='10000000-0000-4000-8000-000000000001' AND daily_request_cap=73 AND priority=17 AND enabled=false"
 
-# Apply all ten historic and eleven explicitly enumerated additions to the synthetic database.
+# Apply all ten historic and twelve explicitly enumerated additions to the synthetic database.
 # Verify empty support, staff, desktop-link and sales tables and existing tenant, mail and licensing fixtures.
 php artisan migrate --force --no-interaction --no-ansi >/dev/null
+check_conversion_schema
+echo 'PG18_CONVERSION_POPULATED_UPGRADE=PASS'
 check_payroll_schema
 echo 'PG18_PAYROLL_POPULATED_UPGRADE=PASS'
 check_workforce_schema
@@ -460,8 +490,8 @@ echo 'PG18_UPGRADE_PRIVATE_ATTACHMENT_TABLE_EMPTY=PASS'
 echo 'PG18_UPGRADE_LEGACY_ATTACHMENT_MANIFEST=PASS'
 
 # Independently revert the workforce migration with a synthetic prior staff
-# membership. All twenty-one newly applied migrations remain covered: payroll and
-# workforce independently, then the original nineteen, not merely the historic ten.
+# membership. All twenty-two newly applied migrations remain covered: sales conversion,
+# payroll and workforce independently, then the original nineteen, not merely the historic ten.
 query "INSERT INTO platform_staff_members (user_id,department,status,revision,expires_at,created_at,updated_at)
  SELECT id,'Synthetic workforce QA','active',7,NOW()+INTERVAL '1 day',NOW(),NOW()
  FROM users WHERE email='mail-upgrade@example.invalid'" >/dev/null
@@ -475,14 +505,41 @@ query "INSERT INTO platform_staff_attendance (staff_user_id,work_date,checked_in
  SELECT id,DATE '2026-12-29',NOW(),1 FROM users WHERE email='mail-upgrade@example.invalid'" >/dev/null
 attendance_fixture="SELECT count(*) FROM platform_staff_attendance a JOIN users u ON u.id=a.staff_user_id
  WHERE u.email='mail-upgrade@example.invalid' AND a.work_date=DATE '2026-12-29' AND a.revision=1"
+
+# Prove that removing and reapplying the conversion record migration preserves its
+# existing sales-enquiry parent and the already populated workforce records.
+query "INSERT INTO sales_enquiries (id,product,intent,source,timeline,brief,stage,revision,created_at,updated_at)
+ VALUES ('a0000000-0000-4000-8000-000000000011','synthetic-qa','quote','product','month','synthetic isolated fixture','proposal',7,NOW(),NOW())" >/dev/null
+conversion_parent_fixture="SELECT count(*) FROM sales_enquiries WHERE id='a0000000-0000-4000-8000-000000000011' AND stage='proposal' AND revision=7"
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+check_conversion_removed
+[[ "$(query "$conversion_parent_fixture")" == 1 && "$(query "$staff_fixture")" == 1 && "$(query "$attendance_fixture")" == 1 &&
+   "$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")" == "$payroll_migration" ]] || {
+  echo 'PG18_CONVERSION_ROLLBACK_PRESERVE_PARENT=FAIL'; exit 1;
+}
+php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
+check_conversion_schema
+[[ "$(query "$conversion_parent_fixture")" == 1 && "$(query "$staff_fixture")" == 1 && "$(query "$attendance_fixture")" == 1 ]] || {
+  echo 'PG18_CONVERSION_REAPPLY_PRESERVE_PARENT=FAIL'; exit 1;
+}
+php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
+check_conversion_removed
+[[ "$(query "$conversion_parent_fixture")" == 1 && "$(query "$staff_fixture")" == 1 && "$(query "$attendance_fixture")" == 1 ]] || {
+  echo 'PG18_CONVERSION_ROLLBACK_PRESERVE_PARENT=FAIL'; exit 1;
+}
+echo 'PG18_CONVERSION_FINAL_ROLLBACK_PRESERVED_PARENT=PASS'
+query "DELETE FROM sales_enquiries WHERE id='a0000000-0000-4000-8000-000000000011'" >/dev/null
 php artisan migrate:rollback --step=1 --force --no-interaction --no-ansi >/dev/null
 check_payroll_removed
 [[ "$(query "$staff_fixture")" == 1 && "$(query "$attendance_fixture")" == 1 &&
    "$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")" == "$workforce_migration" ]] || {
   echo 'PG18_PAYROLL_ROLLBACK_PRESERVE_WORKFORCE=FAIL'; exit 1;
 }
-php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
+# Reapply only the payroll migration: the later conversion migration must stay
+# absent so the next single-step rollback actually tests payroll.
+php artisan migrate --path="database/migrations/${payroll_migration}.php" --step --force --no-interaction --no-ansi >/dev/null
 check_payroll_schema
+check_conversion_removed
 [[ "$(query "$staff_fixture")" == 1 && "$(query "$attendance_fixture")" == 1 ]] || {
   echo 'PG18_PAYROLL_REAPPLY_PRESERVE_WORKFORCE=FAIL'; exit 1;
 }

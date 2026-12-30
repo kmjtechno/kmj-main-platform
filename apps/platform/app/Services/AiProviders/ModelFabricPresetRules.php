@@ -9,12 +9,15 @@ use App\Models\AiProvider;
 use App\Models\User;
 
 /**
- * Automated zero-spend preset rule seeding, expiring-rule renewal, and secret-free
- * provider attention alerts for ModelFabric across the KMJ ecosystem.
+ * Automated zero-spend preset rule seeding, expiring-rule renewal, proactive
+ * daily/monthly quota soft-cap seeding (so ModelFabricOwnerQuota shifts traffic
+ * at 80% before free limits exhaust), and secret-free provider attention alerts
+ * for ModelFabric across the KMJ ecosystem.
  *
  * Invariants:
  *  - Only allowlist presets with documented free tiers are seeded.
  *  - Never enables paid fallback or overrides an explicitly revoked rule/evidence row.
+ *  - Never overwrites an owner-configured hourly/daily/monthly request cap.
  *  - Every pattern passes ModelFabricRuleApplier::patternError() and excludes NON_CHAT models.
  */
 final class ModelFabricPresetRules
@@ -24,21 +27,32 @@ final class ModelFabricPresetRules
     public const RENEWAL_WINDOW_DAYS = 7;
 
     /**
-     * Pre-vetted official free-tier chat patterns per allowlist preset.
+     * Pre-vetted official free-tier chat patterns and conservative default
+     * daily/monthly soft-shift caps per allowlist preset.
      *
-     * @var array<string, array{url: string, note: string, data_handling: string, patterns: list<string>}>
+     * @var array<string, array{url: string, note: string, data_handling: string, patterns: list<string>, default_daily_cap?: int, default_monthly_cap?: int}>
      */
     public const PRESET_SPECS = [
         'gemini' => [
             'url' => 'https://ai.google.dev/gemini-api/docs/pricing',
-            'note' => 'Auto-seeded Google AI Studio free-tier Flash chat rule (zero-spend; excludes non-chat models).',
+            'note' => 'Auto-seeded Google AI Studio free-tier Flash/Gemma chat rule (zero-spend; daily cap smart-shift enabled).',
             'data_handling' => 'may_train',
-            'patterns' => ['models/gemini-2.5-flash*', 'models/gemini-2.0-flash*', 'models/gemini-3-flash*'],
+            'default_daily_cap' => 1400,
+            'patterns' => [
+                'models/gemini-2.5-flash*',
+                'models/gemini-2.0-flash*',
+                'models/gemini-3-flash*',
+                'models/gemini-3.5-flash*',
+                'models/gemini-3.8-flash*',
+                'models/gemma-3-*',
+                'models/gemma-4-*',
+            ],
         ],
         'nvidia' => [
             'url' => 'https://build.nvidia.com/explore/discover',
             'note' => 'Auto-seeded NVIDIA NIM free prototyping chat rule (zero-spend; excludes non-chat models).',
             'data_handling' => 'may_train',
+            'default_daily_cap' => 800,
             'patterns' => [
                 'meta/llama-3.3-*',
                 'meta/llama-3.1-*',
@@ -53,6 +67,7 @@ final class ModelFabricPresetRules
             'url' => 'https://huggingface.co/docs/inference-providers/pricing',
             'note' => 'Auto-seeded Hugging Face router free-tier chat rule (zero-spend; excludes non-chat models).',
             'data_handling' => 'may_train',
+            'default_daily_cap' => 200,
             'patterns' => [
                 'Qwen/Qwen2.5-72B-*',
                 'Qwen/Qwen2.5-Coder-*',
@@ -64,32 +79,61 @@ final class ModelFabricPresetRules
         ],
         'cohere' => [
             'url' => 'https://docs.cohere.com/docs/rate-limits',
-            'note' => 'Auto-seeded Cohere evaluation/free-tier chat rule (zero-spend; excludes non-chat models).',
+            'note' => 'Auto-seeded Cohere evaluation/free-tier chat rule (zero-spend; monthly 1000-call smart-shift cap enabled).',
             'data_handling' => 'may_train',
+            'default_monthly_cap' => 900,
             'patterns' => ['command-a-03-*', 'command-r-plus-*', 'command-r-08-*'],
         ],
         'groq' => [
             'url' => 'https://console.groq.com/docs/rate-limits',
-            'note' => 'Auto-seeded Groq free-tier chat rule (zero-spend; excludes non-chat models).',
+            'note' => 'Auto-seeded Groq free-tier no-train chat rule (zero-spend; daily quota smart-shift enabled).',
             'data_handling' => 'no_training',
-            'patterns' => ['llama-3.3-70b-*', 'llama-3.1-8b-*'],
+            'default_daily_cap' => 900,
+            'patterns' => [
+                'llama-3.3-70b-*',
+                'llama-3.1-8b-*',
+                'openai/gpt-oss-*',
+                'qwen/qwen3*',
+                'meta-llama/llama-4-*',
+            ],
         ],
         'cerebras' => [
             'url' => 'https://inference-docs.cerebras.ai/rate-limits',
-            'note' => 'Auto-seeded Cerebras free-tier chat rule (zero-spend; excludes non-chat models).',
+            'note' => 'Auto-seeded Cerebras free-tier chat rule (zero-spend; daily quota smart-shift enabled).',
             'data_handling' => 'may_train',
-            'patterns' => ['llama-3.3-70b*', 'llama3.1-8b*'],
+            'default_daily_cap' => 500,
+            'patterns' => ['llama-3.3-70b*', 'llama3.1-8b*', 'qwen-3-*'],
         ],
         'mistral' => [
             'url' => 'https://docs.mistral.ai/getting-started/models/models_overview/',
-            'note' => 'Auto-seeded Mistral free-tier chat rule (zero-spend; excludes non-chat models).',
+            'note' => 'Auto-seeded Mistral free-tier chat rule (zero-spend; daily quota smart-shift enabled).',
             'data_handling' => 'may_train',
-            'patterns' => ['mistral-small-*'],
+            'default_daily_cap' => 500,
+            'patterns' => [
+                'mistral-small-*',
+                'ministral-*',
+                'codestral-*',
+                'devstral-*',
+                'open-mistral-*',
+            ],
+        ],
+        'sambanova' => [
+            'url' => 'https://docs.sambanova.ai/docs/en/models/rate-limits',
+            'note' => 'Auto-seeded SambaNova free-tier chat rule (zero-spend; daily 20-RPD smart-shift cap enabled).',
+            'data_handling' => 'may_train',
+            'default_daily_cap' => 18,
+            'patterns' => [
+                'Meta-Llama-3.3-*',
+                'Meta-Llama-3.1-*',
+                'DeepSeek-*',
+                'Qwen3-*',
+            ],
         ],
     ];
 
     /**
-     * Ensure official zero-spend preset rules exist and are renewed before expiry for one provider.
+     * Ensure official zero-spend preset rules and conservative daily/monthly
+     * soft-shift caps exist and are renewed before expiry for one provider.
      *
      * @return array{created: int, renewed: int, skipped: bool}
      */
@@ -107,6 +151,22 @@ final class ModelFabricPresetRules
         $attestedBy = $actorUserId ?? $provider->created_by ?? User::query()->where('is_platform_owner', true)->value('id');
         if (! is_int($attestedBy) || $attestedBy <= 0) {
             return ['created' => 0, 'renewed' => 0, 'skipped' => true];
+        }
+
+        // Auto-seed conservative daily/monthly caps ONLY when not yet configured
+        // by the owner, so ModelFabricOwnerQuota proactively shifts at 80% before
+        // daily/monthly free-tier limits exhaust.
+        $capUpdated = false;
+        if (isset($spec['default_daily_cap']) && $provider->daily_request_cap === null) {
+            $provider->daily_request_cap = $spec['default_daily_cap'];
+            $capUpdated = true;
+        }
+        if (isset($spec['default_monthly_cap']) && $provider->monthly_request_cap === null) {
+            $provider->monthly_request_cap = $spec['default_monthly_cap'];
+            $capUpdated = true;
+        }
+        if ($capUpdated) {
+            $provider->save();
         }
 
         $created = 0;

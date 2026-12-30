@@ -24,10 +24,16 @@ final class TaskProfiler
         foreach ($messages as $message) {
             $text .= "\n".$message['content'];
         }
-        $length = strlen($text);
+        $length = mb_strlen($text, 'UTF-8');
         $fences = substr_count($text, '```');
-        $codeSignals = preg_match_all('/\b(refactor|implement|debug|stack trace|traceback|exception|compile|unit test|migration|regex|algorithm|function|class|interface|segfault|cmake|namespace)\b|\.(php|tsx?|jsx?|rs|cpp|hpp|py|go|java|cs)\b/i', $text);
-        $agentic = preg_match('/\b(multi-?file|across the (repo|codebase)|architecture|design a system|rewrite|end-to-end|migrate)\b/i', $text) === 1;
+        $codeSignals = preg_match_all(
+            '/\b(refactor|implement|debug|stack trace|traceback|exception|compile|unit test|migration|regex|algorithm|function|class|interface|segfault|cmake|namespace|endpoint|controller|schema|typescript|laravel|systemd|nginx|docker|fix karo|bug fix|code likho|script banao)\b|\.(php|tsx?|jsx?|rs|cpp|hpp|py|go|java|cs|sql)\b/iu',
+            $text
+        );
+        $agentic = preg_match(
+            '/\b(multi-?file|across the (repo|codebase)|architecture|design a system|rewrite|end-to-end|end to end|migrate|full audit|pura system|multi-?step|roadmap)\b/iu',
+            $text
+        ) === 1;
 
         if ($capability === 'tools' || $agentic || $length > 12000 || $fences >= 6) {
             return self::COMPLEX;
