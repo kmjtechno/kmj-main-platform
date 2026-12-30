@@ -17,6 +17,30 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'staff-payslip-workspace-20261229',
+        title: 'Private payroll and payslip workspace draft',
+        state: 'active',
+        detail: 'Adds owner statement draft and publication screens, and active staff own published payslips in existing protected layouts. Synthetic HTTP tests authored; exact CI, authenticated visual QA, corrections and rollout remain pending. No payment execution or salary permission change.',
+        evidence:
+            'Stacked draft: StaffPayslipController, StaffPayslips, operator-payroll.tsx, staff-payslips.tsx and StaffPayslipWorkspaceTest.php.',
+    },
+    {
+        id: 'staff-private-pay-statements-20261229',
+        title: 'Staff payroll records and private payslip PDF draft',
+        state: 'active',
+        detail: 'Adds owner-only recorded INR amounts and immutable publication, own published statement reads and private PDF download for active verified staff. Synthetic tests and migration rehearsal added; actual payroll, taxes, payment, salary grants, UI and rollout remain unverified.',
+        evidence:
+            'Stacked draft: StaffPayslips, StaffPayslipController, PayslipStatementPdf and StaffPayslipsTest.',
+    },
+    {
+        id: 'workforce-attendance-ui-20261229',
+        title: 'Workforce attendance and leave workspace',
+        state: 'active',
+        detail: 'Staff can use their own attendance and leave records; the owner can review pending requests. Existing membership, passkey and revision checks remain authoritative.',
+        evidence:
+            'WorkforceAttendanceController.php, staff-workforce.tsx, operator-workforce.tsx and synthetic HTTP feature tests. Draft CI and deployment verification pending.',
+    },
+    {
         id: 'kmj-mailbox-enterprise-v3-20261229',
         title: 'KMJ Mail: Enterprise v3 safe HTML formatter, always-visible attach UX, and Mail Engine ClamAV security card',
         state: 'active',
@@ -39,6 +63,22 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'Owner-managed invitations, passkey-based acceptance, expiry, suspension and revocation. Membership does not grant mailbox or billing access.',
         evidence:
             'StaffDirectory.php, StaffDirectoryController.php and StaffDirectoryTest.php. Deployment pending.',
+    },
+    {
+        id: 'scoped-support-case-backend-20261229',
+        title: 'Order-linked support case backend draft',
+        state: 'active',
+        detail: 'Adds owner-assigned, revision-bound case delegation, escalation and terminal closure with encrypted summaries and event history. Existing staff, organization and order identities remain unchanged.',
+        evidence:
+            'Draft PR #1779: SupportCaseService.php, a dedicated migration and SupportCaseServiceTest.php. Exact-head tests, HTTP/UI integration and deployment are pending.',
+    },
+    {
+        id: 'scoped-support-case-ui-20261229',
+        title: 'Order-linked support case integration draft',
+        state: 'active',
+        detail: 'Adds authenticated buyer, assigned staff and owner case pages, preserving existing order, organization and staff authorization. No financial or mailbox privileges are granted.',
+        evidence:
+            'Stacked support UI draft: SupportCaseController.php, support-cases.php, support case pages and synthetic HTTP-level tests. Exact-head CI and deployment pending.',
     },
     {
         id: 'staff-refund-boundaries-20261229',
@@ -651,6 +691,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'Server-sanitized HTML email reader with safe HTTPS remote image support, compact V6 compose pane, and on-demand AI Copilot drawer.',
         evidence:
             'PR #1712: JmapSafeHtmlSanitizer, JmapRichMessage, JmapRichMessageTest, jmap-owner-inbox.tsx, mail-ai-copilot.tsx, and kmj-mail-approved.css.',
+    },
+    {
+        id: 'workforce-attendance-leave-draft-20261229',
+        title: 'Workforce: staff-linked attendance and leave foundation',
+        state: 'active',
+        detail: 'SOURCE ONLY: staff-scoped IST attendance and leave requests with owner-only review, revision checks and actor history. Existing membership remains unchanged. HTTP/UI, payroll and payslips are not implemented in this draft.',
+        evidence:
+            'PR #1778: WorkforceAttendance.php, staff workforce records migration and WorkforceAttendanceTest.php. Exact-head CI, owner review and deployment remain pending.',
     },
     ...archivedDeliveryMilestones1,
     ...archivedDeliveryMilestones2,

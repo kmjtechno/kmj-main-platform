@@ -54,6 +54,13 @@ const modules = [
         help: 'Sales leads, enquiries, follow-ups, demos and proposals',
     },
     {
+        key: 'support',
+        label: 'Support cases',
+        href: '/operator/support-cases',
+        icon: Inbox,
+        help: 'Order-linked case lifecycle and staff assignments',
+    },
+    {
         key: 'orders',
         label: 'Orders',
         href: '/operator#commercial-orders',
