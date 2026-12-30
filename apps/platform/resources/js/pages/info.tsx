@@ -517,10 +517,13 @@ export default function Info({ pollIntervalMs }: { pollIntervalMs: number }) {
                                     </span>
                                     <span className="font-bold text-white/75">
                                         {status?.timestamp
-                                            ? formatUserDateTime(status.timestamp, {
-                                                  fallback: `${formatIstClock(status.timestamp)} IST`,
-                                                  includeSeconds: true,
-                                              })
+                                            ? formatUserDateTime(
+                                                  status.timestamp,
+                                                  {
+                                                      fallback: `${formatIstClock(status.timestamp)} IST`,
+                                                      includeSeconds: true,
+                                                  },
+                                              )
                                             : 'Connecting'}
                                     </span>
                                 </div>
