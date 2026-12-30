@@ -535,8 +535,11 @@ check_payroll_removed
    "$(query "SELECT migration FROM migrations ORDER BY batch DESC, id DESC LIMIT 1")" == "$workforce_migration" ]] || {
   echo 'PG18_PAYROLL_ROLLBACK_PRESERVE_WORKFORCE=FAIL'; exit 1;
 }
-php artisan migrate --step --force --no-interaction --no-ansi >/dev/null
+# Reapply only the payroll migration: the later conversion migration must stay
+# absent so the next single-step rollback actually tests payroll.
+php artisan migrate --path="database/migrations/${payroll_migration}.php" --step --force --no-interaction --no-ansi >/dev/null
 check_payroll_schema
+check_conversion_removed
 [[ "$(query "$staff_fixture")" == 1 && "$(query "$attendance_fixture")" == 1 ]] || {
   echo 'PG18_PAYROLL_REAPPLY_PRESERVE_WORKFORCE=FAIL'; exit 1;
 }
