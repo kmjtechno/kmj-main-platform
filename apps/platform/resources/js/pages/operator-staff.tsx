@@ -185,10 +185,16 @@ export default function Staff({ members, events, query }: Props) {
                 <OperatorModuleNavigation active="staff" />
                 <header className="owner-admin-hero kmj-admin-hero">
                     <h1>Staff directory</h1>
+                    <Link className={button} href="/operator/payroll">
+                        Payroll statements
+                    </Link>
                     <p>
                         Manage internal memberships. Mailbox access and billing
                         permissions are managed separately.
                     </p>
+                    <Link className={button} href="/operator/staff/workforce">
+                        Review staff leave
+                    </Link>
                 </header>
                 <section className="kmj-admin-metric grid gap-4 rounded-xl border p-5">
                     <h2 className="text-lg font-bold">Invite a colleague</h2>

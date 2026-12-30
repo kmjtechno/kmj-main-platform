@@ -1336,6 +1336,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('staff/membership', [StaffDirectoryController::class, 'accept'])->name('staff.accept');
     });
 
+    require __DIR__.'/support-cases.php';
+    require __DIR__.'/workforce-attendance.php';
     require __DIR__.'/kslp-admin.php';
     require __DIR__.'/codebridge-admin.php';
     require __DIR__.'/codebridge-device-control.php';
@@ -1344,6 +1346,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 require __DIR__.'/developer-licenses.php';
 require __DIR__.'/payments-console.php';
 require __DIR__.'/workforce-mail.php';
+require __DIR__.'/staff-payslips.php';
 require __DIR__.'/settings.php';
 require __DIR__.'/google-auth.php';
 require __DIR__.'/product-signups.php';
