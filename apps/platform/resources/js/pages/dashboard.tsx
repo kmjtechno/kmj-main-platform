@@ -8,6 +8,7 @@ import {
     productLabel,
 } from '@/lib/customer-labels';
 import { formatIstDate } from '@/lib/format-ist-date-time';
+import { formatUserDateTime } from '@/lib/format-user-date-time';
 import { Head, Link } from '@inertiajs/react';
 import {
     ArrowRight,
@@ -976,7 +977,9 @@ function titleCase(value: string): string {
 
 function formatDate(value?: string | null): string {
     if (!value) return '—';
-    return formatIstDate(value, value);
+    return formatUserDateTime(value, {
+        fallback: formatIstDate(value, value),
+    });
 }
 
 Dashboard.layout = {

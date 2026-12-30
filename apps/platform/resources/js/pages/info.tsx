@@ -1,4 +1,5 @@
 import { formatIstClock } from '@/lib/format-ist-date-time';
+import { formatUserDateTime } from '@/lib/format-user-date-time';
 import { Head, Link } from '@inertiajs/react';
 import {
     Activity,
@@ -516,7 +517,10 @@ export default function Info({ pollIntervalMs }: { pollIntervalMs: number }) {
                                     </span>
                                     <span className="font-bold text-white/75">
                                         {status?.timestamp
-                                            ? `${formatIstClock(status.timestamp)} IST`
+                                            ? formatUserDateTime(status.timestamp, {
+                                                  fallback: `${formatIstClock(status.timestamp)} IST`,
+                                                  includeSeconds: true,
+                                              })
                                             : 'Connecting'}
                                     </span>
                                 </div>

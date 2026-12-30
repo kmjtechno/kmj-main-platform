@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { formatIstStamp } from '../lib/format-ist-date-time';
+import { formatUserDateTime } from '../lib/format-user-date-time';
 import {
     ArrowRight,
     BookOpen,
@@ -376,7 +377,12 @@ function LicenseKeyDirectoryBrowser({
                             {record.expires_at && (
                                 <p className="text-muted-foreground mt-1">
                                     Expiry recorded:{' '}
-                                    {formatIstStamp(record.expires_at)}
+                                    {formatUserDateTime(record.expires_at, {
+                                        fallback: formatIstStamp(
+                                            record.expires_at,
+                                        ),
+                                        includeSeconds: true,
+                                    })}
                                 </p>
                             )}
                         </div>
