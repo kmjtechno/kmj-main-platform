@@ -94,4 +94,34 @@ final class StaffPayslipWorkspaceTest extends TestCase
         $this->get('/staff/payslips/workspace')->assertForbidden();
         $this->assertDatabaseCount('platform_staff_pay_statements', 1);
     }
+
+    public function test_integrated_staff_workspaces_share_revocation_without_owner_access(): void
+    {
+        $owner = $this->person(true);
+        $staff = $this->member($owner);
+        $staffRoutes = ['/staff/workforce', '/staff/support-cases', '/staff/payslips/workspace'];
+        $ownerRoutes = ['/operator/staff/workforce', '/operator/support-cases', '/operator/payroll'];
+
+        $this->signIn($staff);
+        foreach ($staffRoutes as $route) {
+            $this->get($route)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        }
+        foreach ($ownerRoutes as $route) {
+            $this->get($route)->assertForbidden();
+        }
+
+        $this->signIn($owner);
+        foreach ($ownerRoutes as $route) {
+            $this->get($route)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        }
+
+        $this->signIn($staff);
+        app(StaffDirectory::class)->change($owner, (int) $staff->id, 2, 'revoke');
+        foreach ($staffRoutes as $route) {
+            $this->get($route)->assertForbidden();
+        }
+        $this->assertDatabaseCount('platform_staff_pay_statements', 0);
+        $this->assertDatabaseCount('platform_staff_attendance', 0);
+        $this->assertDatabaseCount('platform_support_cases', 0);
+    }
 }
