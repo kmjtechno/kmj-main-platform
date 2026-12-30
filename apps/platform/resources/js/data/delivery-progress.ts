@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v2-kristi-pool-sync-20261230',
+        title: 'Kristi AI & ModelFabric v2: 13-tier router pool sync, live quota headroom badges, and feature test suite',
+        state: 'active',
+        detail: 'Expands /operator/kristi Free LLM Pool from 7 to 13 tiers synced with all 10 ModelFabric v2 quick-connect routers, adds batched zero-N+1 live ModelFabricOwnerQuota headroom and proactive Near-cap/Cooling/Degraded status labels, updates Kristi orchestrator metadata to v4.6, and adds end-to-end Laravel Feature tests for conservative daily/monthly cap auto-seeding, DegradationTracker hysteresis, and opt-in SHA-256 zero-token response caching.',
+        evidence:
+            'PR #1792: apps/platform/routes/kristi-admin.php, apps/platform/tests/Feature/KristiAdminControlCenterTest.php, apps/platform/tests/Feature/ModelFabricV2GatewayTest.php, and docs/modelfabric/MODELFABRIC_V2_INTELLIGENT_ROUTER_ROADMAP.md.',
+    },
+    {
         id: 'modelfabric-v2-intelligent-router-20261230',
         title: 'ModelFabric v2: proactive daily/monthly quota shift, 10-router quick connect, headroom scoring, and Hinglish task profiling',
         state: 'active',
