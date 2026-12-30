@@ -1,42 +1,37 @@
-# KMJ ModelFabric v2 — Zero-Spend Intelligent Router Roadmap
+# ModelFabric v2 — Intelligent Zero-Spend Router Roadmap
 
-**Status:** Active Engineering Roadmap (Sprint 1 implemented on 30122026)  
-**Scope:** Unified zero-spend (`$0`) AI routing across all 8 KMJ TECHNO products (Kristi AI, KMJ CodeBridge, KMJ Mail Engine, Main Platform, KMJ CloudOS, KMJ OmniDesk, Calibration Studio, KMJ CineCore) on CPU-only `KMJ-elite`.
-
----
-
-## Core Architectural Invariants (Non-Negotiable)
-
-1. **Zero Paid Spend:** Preserve `FreePolicy` default-deny admission, OpenRouter `allow_fallbacks: false` + `max_price: {0,0,0,0}` + exact-zero receipt checks, `EndpointGuard` `CURLOPT_RESOLVE` SSRF defense, and `NativeCodingAdmissionTicket` single-use locks.
-2. **Strict Privacy Lanes:** Never route `PRIVATE_NO_TRAIN` workloads (private KMJ source code, internal logs, customer mail) to `PUBLIC_MAY_TRAIN` providers (Google AI Studio unpaid tier, Mistral Free, NVIDIA NIM trial).
-3. **Daily & Monthly Limited Free Models — Smart Proactive Shift:** Include verified `$0` models that carry daily (RPD/TPD) or monthly free quotas (Groq, SambaNova, Cohere, Gemini, Mistral, OpenRouter `:free`, Cloudflare Workers AI) by auto-seeding conservative soft caps so `ModelFabricOwnerQuota` triggers `near = true` at **80%** (or 5-minute burst projection) and `sinkNearQuota()` shifts traffic to the next healthy provider/model **before** exhaustion.
-4. **Maximum One-Click Connect Coverage:** Surface all supported 1-click OAuth (OpenRouter, Hugging Face), zero-key 1-click (Kilo Gateway, AI Horde), and 1-click guided-key + auto-rule providers in the ModelFabric Connect Hub.
+> **Status:** Active Implementation (PR #1791 — Sprint 1, 2, 3 & 4 core shipped)
+> **Updated:** 30122026 IST
+> **Hard Invariants:** `$0` verified-free spend (`FreePolicy` default-deny, OpenRouter `allow_fallbacks: false` + `max_price: {0,0,0,0}` + exact-zero receipt), `EndpointGuard` `CURLOPT_RESOLVE` anti-SSRF, strict `PRIVATE_NO_TRAIN` vs `PUBLIC_MAY_TRAIN` isolation, single 32 GB CPU-only `KMJ-elite` VPS.
 
 ---
 
-## Four-Sprint Implementation Plan
+## Sprint 1 — Zero-Overhead Hot-Path, Smart Daily/Monthly Quota Shift & 10-Router Connect Hub
 
-### Sprint 1 — Live Hotfixes, Proactive Daily/Monthly Quota Shift & Expanded 1-Click Hub (Days 1–3)
-- [x] Fix double-escaped PCRE regexes in `OpenAiCompatibleAdapter.php` (`x-ratelimit-limit-requests` and `dailyResetSeconds()`) so Groq daily quota radar learns live limits.
-- [x] Eliminate N+1 `AiModelEvidence` queries in `ModelFabricRouter::plan()` via single-query organization preload.
-- [x] Upgrade `ModelFabricAutoSelector` to rank admitted free models by `ModelCatalog` tier & coding capability instead of alphabetical `$free[0]`.
-- [x] Expand `ModelFabricPresetRules` with `sambanova`, newer 2026 daily/monthly-capped free model patterns (`gpt-oss-*`, `qwen3*`, `llama-4-*`, `gemini-3.5-flash*`, `gemini-3.8-flash*`, `gemma-4-*`, `codestral-*`, `devstral-*`), and auto-seeded default daily/monthly soft caps (never overwriting owner-configured caps) for proactive 80% shift-before-exhaustion.
-- [x] Expand `ai-provider-connect-hub.tsx` quick-connect roster from 4 to all 10 verified free-tier routers with clear 1-click OAuth, keyless, and auto-free-rule flows.
+- [x] **Eliminate N+1 `AiModelEvidence` queries** in `ModelFabricRouter::plan()` via single-query `preloadEvidence()`.
+- [x] **Fix Groq rate-limit regexes** in `OpenAiCompatibleAdapter` (`x-ratelimit-limit-requests`, `x-ratelimit-reset-requests`) so per-model daily RPD headers parse cleanly.
+- [x] **Smart ranking in `ModelFabricAutoSelector`** — rank admitted free models by `ModelCatalog` tier and coding capability instead of alphabetical `$free[0]`.
+- [x] **Include daily/monthly-limited `$0` free models with proactive 80% shift-before-exhaustion** in `ModelFabricPresetRules`:
+  - Added `sambanova` preset + expanded 2026 free-tier model patterns (`gpt-oss-*`, `qwen3*`, `llama-4-*`, `gemini-3.5-flash*`, `gemini-3.8-flash*`, `gemma-4-*`, `codestral-*`, `devstral-*`, `Meta-Llama-3.3-*`, `DeepSeek-*`).
+  - Auto-seeds conservative `default_daily_cap` / `default_monthly_cap` (only when `null`, never overwriting owner caps) so `ModelFabricOwnerQuota` shifts traffic at **80%** before hitting any hard provider limit.
+- [x] **Expand Connect Hub to 10 verified free-tier quick-connect routers** (`ai-provider-connect-hub.tsx`): `openrouter`, `kilo-free`, `huggingface`, `groq`, `gemini`, `mistral`, `sambanova`, `nvidia`, `cohere`, `cerebras` with `1-Click OAuth`, `1-Click No-Key`, and `Auto-Free Key` badges.
 
-### Sprint 2 — True Pass-Through SSE, 3-Layer CPU Cache & Embeddings (Days 4–7)
-- [ ] Replace buffered 48-char fake SSE in `ModelFabricApiController::sse()` with true pass-through `StreamedResponse` chunk streaming for sub-second Kristi AI TTFT.
-- [ ] Add Cloudflare Workers AI (`10,000 Neurons/day`, No-Train) custom-account adapter and `/modelfabric/v1/embeddings` endpoint (`bge-m3` / `embeddinggemma-2`).
-- [ ] Deploy 3-layer CPU cache on `KMJ-elite` (Exact SHA-256 -> Postgres `pg_trgm`/FTS -> CPU ONNX FastEmbed `bge-small-en-v1.5` + `pgvector`, cosine >= 0.94, skipping tool calls and >3-turn chats).
-- [ ] Allow non-strict public failover to continue on `response_too_large` when larger-output routes exist.
+## Sprint 2 — Proactive Headroom Scoring & UTF-8 / Hinglish Task Profiling
 
-### Sprint 3 — Adaptive Bandit Scorer, Multilingual Profiler & 8-Product QoS Lanes (Weeks 2–3)
-- [ ] Upgrade `TaskProfiler` from raw byte `strlen()` + English regexes to UTF-8 `mb_strlen()` + Hinglish/Hindi lexical intent classification.
-- [ ] Replace static 24h integer scores in `RouteScorer` with online EWMA success + remaining quota headroom + normalized TTFT + UCB exploration bandit.
-- [ ] Wire `DegradationTracker::isDegraded()` into `ModelFabricGateway` to reserve 40% No-Train headroom for P0 interactive apps (Kristi AI, CodeBridge) and shed/defer P2 batch traffic (Mail Engine, Calibration Studio) during provider storms.
-- [ ] Enforce scoped product headers (`x-kmj-app`, `x-kmj-qos`, `x-kmj-privacy`) across all 8 KMJ TECHNO products.
+- [x] **UTF-8 & Hinglish `TaskProfiler`** — upgraded `strlen()` to `mb_strlen(..., 'UTF-8')` and added Hinglish/technical intent signals (`fix karo`, `bug fix`, `full audit`, `pura system`, `roadmap`, `controller`, `endpoint`, `laravel`, `typescript`) at 0ms / 0 LLM tokens.
+- [x] **Smooth `headroom_pct` scoring in `RouteScorer`** — bonuses (`+2` at `>=50%`, `+1` at `>=25%`) and smooth penalties (`-4` at `<20%`, `-6` at `<10%`) wired from `ModelFabricGateway::routeHeadroomPct()` across observed provider headers + owner daily/monthly caps so traffic shifts gradually BEFORE exhaustion.
 
-### Sprint 4 — Allowlisted Tool Calling, Struggle Escalation & Live Telemetry (Week 4)
-- [ ] Enable allowlisted `tools` and `response_format: json_schema` on `/modelfabric/v1/chat/completions` wired through `ToolCallRescue`.
-- [ ] Implement `x-session-id` sticky routing with automatic **struggle escalation** (upgrade Tier 1 -> Tier 2 on retry, parse failure, or user correction).
-- [ ] Add deferred hedging (>1,800 ms TTFT) exclusively for P0 Kristi AI voice when >=2 `PRIVATE_NO_TRAIN` providers hold >30% headroom.
-- [ ] Expose live quota headroom, cache hit ratio, and per-product QoS telemetry in `/operator/modelfabric`.
+## Sprint 3 — Struggle Escalation, Zero-Token Response Cache & Degraded Telemetry
+
+- [x] **Sticky-session Struggle Escalation** in `ModelFabricGateway` — immediately drops `modelfabric:sticky:...` pin when a pinned route fails so sessions never stay stuck on a failing/throttled model.
+- [x] **Opt-in Exact SHA-256 Zero-Token Response Cache** (`$allowResponseCache`, 120s TTL) for short-turn public chat (`<= 3` messages), strictly bypassed for private, strict-coding, structured, and tool-call traffic.
+- [x] **`ModelFabricGateway::isDegraded()`** helper exposing hysteresis-guarded degraded state for Kristi AI and health monitors.
+
+## Sprint 4 — Verification & Ecosystem Rollout
+
+- [x] **Unit test coverage**: `OpenAiCompatibleAdapterRateLimitTest` + `ModelFabricV2IntelligenceTest`.
+- [x] **Delivery progress milestone** recorded in `apps/platform/resources/js/data/delivery-progress.ts`.
+- [ ] **Future follow-ups (Post-PR #1791)**:
+  - Wire `$allowResponseCache: true` for public FAQ / OmniDesk non-private endpoints after staging telemetry review.
+  - Add PostgreSQL `pgvector` semantic cache for high-volume public support queries if needed.
+  - Expose per-provider `headroom_pct` & 10-router status badges on `/operator/kristi`.
