@@ -104,7 +104,7 @@ final class PlatformReadinessSyntheticAcceptanceTest extends TestCase
 
         $this->travelTo($grace->copy()->addDay());
         self::assertSame('RESTRICTED', $control->state($id));
-        $control->renew($id, now()->addDays(30), 'test-owner', 'Synthetic manual renewal');
+        $control->renew($id, Carbon::instance(now())->addDays(30), 'test-owner', 'Synthetic manual renewal');
         self::assertSame('ACTIVE', $control->state($id));
         $control->revoke($id, 'test-owner', 'Synthetic access revocation');
         self::assertSame('REVOKED', $control->state($id));
