@@ -242,10 +242,10 @@ export default function OperatorKristi({
                             <p className="text-muted-foreground mt-2 text-sm">
                                 Central Super Admin governance for Kristi
                                 Supreme Ecosystem Orchestrator, Passkey risk
-                                gates, and the zero-card 7-tier Free Cloud LLM
-                                rotation pool. API keys remain local on
-                                KMJ-elite and are never displayed or transmitted
-                                here.
+                                gates, and the zero-card {freeLlmPool.length}
+                                -tier Free Cloud LLM rotation pool. API keys
+                                remain local on KMJ-elite and are never
+                                displayed or transmitted here.
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -408,7 +408,8 @@ export default function OperatorKristi({
                         <div className="flex items-center gap-2">
                             <Cpu className="h-5 w-5 text-red-400" />
                             <h2 className="text-lg font-bold">
-                                7-Tier Free Cloud LLM Auto-Rotation Pool
+                                {freeLlmPool.length}-Tier Free Cloud LLM
+                                Auto-Rotation Pool
                             </h2>
                         </div>
                         <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
@@ -416,12 +417,14 @@ export default function OperatorKristi({
                         </span>
                     </div>
                     <p className="text-muted-foreground text-xs leading-relaxed">
-                        Priority rotation order used by Kristi v4.4+ planner on
-                        KMJ-elite, synced live with connected ModelFabric
-                        providers. Requests hitting HTTP 429 automatically cool
-                        down and fail over to the next tier. Requests marked
-                        sensitive automatically skip training-enabled free APIs
-                        (OpenRouter, Gemini AI Studio, NVIDIA NIM).
+                        Priority rotation order used by Kristi{' '}
+                        {supremeOrchestrator.version}+ planner on KMJ-elite,
+                        synced live with connected ModelFabric providers.
+                        Requests hitting HTTP 429 automatically cool down and
+                        fail over to the next tier. Requests marked sensitive
+                        automatically skip training-enabled free APIs
+                        (OpenRouter, Gemini AI Studio, NVIDIA NIM, Cerebras,
+                        Mistral, Cohere, Hugging Face, Kilo).
                     </p>
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-sm">
