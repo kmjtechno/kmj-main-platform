@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'super-admin-kristi-live-command-deck-20261231',
+        title: 'Super Admin: live governed Kristi AI Command Deck and full-power action bridge on /operator/kristi',
+        state: 'active',
+        detail: 'Adds fail-closed owner-only /operator/kristi/live/* bridge (OperatorKristiBridgeController) with loopback-only daemon validation, live chat, Tier-C HMAC approve/reject, propose, and 15 governed full-power actions (Supreme Cycle, Ecosystem Scan, Dev Plan, Factory Propose, SEO/GEO Audit, Growth Campaign, Mail Queue, Briefing Push, Memory, Routines, Dream, Mute) embedded inside /operator/kristi while keeping kristi.kmjtechno.com locked behind Super Admin Gate.',
+        evidence:
+            'PR #1803: apps/platform/app/Http/Controllers/OperatorKristiBridgeController.php, apps/platform/routes/kristi-mobile.php, apps/platform/config/services.php, apps/platform/resources/js/components/operator-kristi-live-console.tsx, apps/platform/resources/js/pages/operator-kristi.tsx, apps/platform/tests/Feature/OperatorKristiBridgeTest.php.',
+    },
+    {
         id: 'modelfabric-v3-sprint5-catalog-tier-sync-20261231',
         title: 'ModelFabric v3 Sprint 5: align ModelCatalog Tier 3/2 and coding preference hints with newly admitted frontier families',
         state: 'active',
@@ -762,14 +770,6 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         detail: 'Server-sanitized HTML email reader with safe HTTPS remote image support, compact V6 compose pane, and on-demand AI Copilot drawer.',
         evidence:
             'PR #1712: JmapSafeHtmlSanitizer, JmapRichMessage, JmapRichMessageTest, jmap-owner-inbox.tsx, mail-ai-copilot.tsx, and kmj-mail-approved.css.',
-    },
-    {
-        id: 'workforce-attendance-leave-draft-20261229',
-        title: 'Workforce: staff-linked attendance and leave foundation',
-        state: 'active',
-        detail: 'SOURCE ONLY: staff-scoped IST attendance and leave requests with owner-only review, revision checks and actor history. Existing membership remains unchanged. HTTP/UI, payroll and payslips are not implemented in this draft.',
-        evidence:
-            'PR #1778: WorkforceAttendance.php, staff workforce records migration and WorkforceAttendanceTest.php. Exact-head CI, owner review and deployment remain pending.',
     },
     ...archivedDeliveryMilestones1,
     ...archivedDeliveryMilestones2,
