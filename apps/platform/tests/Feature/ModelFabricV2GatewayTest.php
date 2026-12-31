@@ -78,7 +78,7 @@ final class ModelFabricV2GatewayTest extends TestCase
         $presetRules->ensureForProvider($cohere, $owner->id);
         $presetRules->ensureForProvider($groq, $owner->id);
 
-        $this->assertSame(18, $sambanova->fresh()->daily_request_cap);
+        $this->assertSame(90, $sambanova->fresh()->daily_request_cap);
         $this->assertSame(900, $cohere->fresh()->monthly_request_cap);
         $this->assertSame(250, $groq->fresh()->daily_request_cap);
     }
