@@ -8,6 +8,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
     ->name('operator.modelfabric.')
     ->group(function (): void {
         Route::get('/', [ModelFabricController::class, 'index'])->name('index');
+        Route::post('sync-all', [ModelFabricController::class, 'syncAll'])->middleware('throttle:4,5')->name('sync-all');
         Route::post('evidence', [ModelFabricController::class, 'storeEvidence'])->middleware('throttle:20,1')->name('evidence.store');
         Route::post('evidence/bulk', [ModelFabricController::class, 'bulkEvidence'])->middleware('throttle:10,1')->name('evidence.bulk');
         Route::post('evidence/{evidence}/renew', [ModelFabricController::class, 'renewEvidence'])->middleware('throttle:20,1')->name('evidence.renew');
