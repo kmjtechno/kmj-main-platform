@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v3-sprint6-smart-shift-autopilot-ux-20261231',
+        title: 'ModelFabric v3 Sprint 6: smart-shift hardening, audio failover & autopilot UX',
+        state: 'active',
+        detail: 'Per-model 75% quota radar & non-Groq 429 isolation, hourly cap headroom scoring, Whisper multi-model/provider audio failover with activity logging, default-on provider auto-verify, one-click /operator/modelfabric/sync-all autopilot sync, and uncluttered autopilot-first UI.',
+        evidence: 'PR #1804: ModelFabricGateway, Audio, Controller & UX.',
+    },
+    {
         id: 'super-admin-kristi-live-command-deck-20261231',
         title: 'Super Admin: live governed Kristi AI Command Deck and full-power action bridge on /operator/kristi',
         state: 'active',
