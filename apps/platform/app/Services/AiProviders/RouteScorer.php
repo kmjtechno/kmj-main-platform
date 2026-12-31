@@ -44,13 +44,14 @@ final class RouteScorer
             }
             $headroomPct = $signal['headroom_pct'] ?? null;
             if (is_int($headroomPct) && $headroomPct >= 0 && $headroomPct <= 100) {
-                // Smoothly shift traffic away from daily/monthly-limited models BEFORE exhaustion.
+                // Smoothly spread traffic across fresh models and shift away BEFORE exhaustion.
                 $score += match (true) {
+                    $headroomPct >= 80 => 3,
                     $headroomPct >= 50 => 2,
                     $headroomPct >= 25 => 1,
                     $headroomPct < 10 => -6,
                     $headroomPct < 20 => -4,
-                    default => 0,
+                    default => -2,
                 };
             }
             $score -= min(6, $signal['fails'] * 2);
