@@ -14,7 +14,8 @@ use App\Models\User;
  * free model names like GLM-5.3 without weakening wildcard fences), expiring-rule
  * renewal, proactive daily/monthly & per-model quota soft-cap seeding (so
  * ModelFabricOwnerQuota shifts traffic at 75%-80% before free limits exhaust),
- * and secret-free provider attention alerts for ModelFabric across KMJ.
+ * automatic chat+code capability tagging, and secret-free provider attention
+ * alerts for ModelFabric across KMJ.
  *
  * Invariants:
  *  - Only allowlist presets with documented free tiers are seeded.
@@ -29,6 +30,8 @@ final class ModelFabricPresetRules
     public const RENEWAL_WINDOW_DAYS = 7;
 
     private const NON_CHAT_EXACT = '/(embed|embedding|tts|whisper|audio|transcrib|speech|image|moderation|guard|rerank|flux|sdxl|dall-e|imagen|veo|sora)/i';
+
+    private const CODING_CAPABLE_PATTERN = '/(coder|codestral|devstral|starcoder|deepseek|qwen3|qwen-3|qwen2\.5-72b|llama-3\.3-70b|llama-4|gpt-oss-120|glm-4|glm-5|kimi-k2|minimax-m3|gemini-2\.5|gemini-3|command-a|mistral-medium)/i';
 
     /**
      * Pre-vetted official free-tier chat patterns, exact short model IDs, and
@@ -150,9 +153,9 @@ final class ModelFabricPresetRules
         ],
         'sambanova' => [
             'url' => 'https://docs.sambanova.ai/docs/en/models/rate-limits',
-            'note' => 'Auto-seeded SambaNova free-tier chat rule (zero-spend; per-model 20-RPD smart-shift cap enabled).',
+            'note' => 'Auto-seeded SambaNova free-tier chat rule (zero-spend; per-model 20-RPD smart-shift cap enabled across sibling models).',
             'data_handling' => 'may_train',
-            'default_daily_cap' => 18,
+            'default_daily_cap' => 90,
             'patterns' => [
                 'MiniMax-M3*',
                 'gemma-4-31B*',
@@ -196,6 +199,22 @@ final class ModelFabricPresetRules
     }
 
     /**
+     * Determine capabilities for an auto-seeded rule pattern or exact model ID.
+     * Coding-capable models receive ['chat', 'code'] so ModelFabricRouter admits
+     * them for coding workloads without manual per-rule editing.
+     *
+     * @return list<string>
+     */
+    public static function capabilitiesForPattern(string $patternOrModel): array
+    {
+        if (preg_match(self::CODING_CAPABLE_PATTERN, $patternOrModel) === 1) {
+            return ['chat', 'code'];
+        }
+
+        return ['chat'];
+    }
+
+    /**
      * Ensure official zero-spend preset rules, exact short-ID evidence rows, and
      * conservative daily/monthly soft-shift caps exist and are renewed before expiry.
      *
@@ -218,12 +237,15 @@ final class ModelFabricPresetRules
         }
 
         // Auto-seed conservative daily/monthly caps ONLY when not yet configured
-        // by the owner, so ModelFabricOwnerQuota proactively shifts at 80% before
-        // daily/monthly free-tier limits exhaust.
+        // by the owner (plus auto-upgrade legacy SambaNova 18-call provider cap to 90
+        // now that per-model 18-RPD caps enforce each sibling model individually).
         $capUpdated = false;
-        if (isset($spec['default_daily_cap']) && $provider->daily_request_cap === null) {
-            $provider->daily_request_cap = $spec['default_daily_cap'];
-            $capUpdated = true;
+        if (isset($spec['default_daily_cap'])) {
+            $isLegacySambaNovaCap = $provider->preset === 'sambanova' && $provider->daily_request_cap === 18;
+            if ($provider->daily_request_cap === null || $isLegacySambaNovaCap) {
+                $provider->daily_request_cap = $spec['default_daily_cap'];
+                $capUpdated = true;
+            }
         }
         if (isset($spec['default_monthly_cap']) && $provider->monthly_request_cap === null) {
             $provider->monthly_request_cap = $spec['default_monthly_cap'];
@@ -247,6 +269,7 @@ final class ModelFabricPresetRules
                 continue;
             }
 
+            $desiredCapabilities = self::capabilitiesForPattern($pattern);
             $existing = AiModelRule::query()
                 ->where('ai_provider_id', $provider->id)
                 ->where('model_pattern', $pattern)
@@ -258,11 +281,16 @@ final class ModelFabricPresetRules
                     continue;
                 }
                 $needsHandlingUpgrade = $existing->data_handling === 'no_training' && $spec['data_handling'] === 'no-training-documented';
-                if ($existing->expires_at->lessThanOrEqualTo($renewBefore) || $needsHandlingUpgrade) {
+                $existingCaps = is_array($existing->capabilities) ? $existing->capabilities : ['chat'];
+                $needsCapabilityUpgrade = in_array('code', $desiredCapabilities, true) && ! in_array('code', $existingCaps, true);
+                if ($existing->expires_at->lessThanOrEqualTo($renewBefore) || $needsHandlingUpgrade || $needsCapabilityUpgrade) {
                     $existing->attested_at = $now;
                     $existing->expires_at = $newExpiry;
                     if ($needsHandlingUpgrade) {
                         $existing->data_handling = $spec['data_handling'];
+                    }
+                    if ($needsCapabilityUpgrade) {
+                        $existing->capabilities = array_values(array_unique([...$existingCaps, 'code']));
                     }
                     $existing->save();
                     $renewed++;
@@ -278,7 +306,7 @@ final class ModelFabricPresetRules
                 'price_evidence_url' => $spec['url'],
                 'price_evidence_note' => $spec['note'],
                 'data_handling' => $spec['data_handling'],
-                'capabilities' => ['chat'],
+                'capabilities' => $desiredCapabilities,
                 'attested_by' => $attestedBy,
                 'attested_at' => $now,
                 'expires_at' => $newExpiry,
@@ -297,6 +325,7 @@ final class ModelFabricPresetRules
                 continue;
             }
 
+            $desiredCapabilities = self::capabilitiesForPattern($exactModel);
             $existingEvidence = AiModelEvidence::query()
                 ->where('ai_provider_id', $provider->id)
                 ->where('model_id', $exactModel)
@@ -306,9 +335,14 @@ final class ModelFabricPresetRules
                 if ($existingEvidence->revoked_at !== null) {
                     continue;
                 }
-                if ($existingEvidence->expires_at->lessThanOrEqualTo($renewBefore)) {
+                $existingCaps = is_array($existingEvidence->capabilities) ? $existingEvidence->capabilities : ['chat'];
+                $needsCapabilityUpgrade = in_array('code', $desiredCapabilities, true) && ! in_array('code', $existingCaps, true);
+                if ($existingEvidence->expires_at->lessThanOrEqualTo($renewBefore) || $needsCapabilityUpgrade) {
                     $existingEvidence->verified_at = $now;
                     $existingEvidence->expires_at = $newExpiry;
+                    if ($needsCapabilityUpgrade) {
+                        $existingEvidence->capabilities = array_values(array_unique([...$existingCaps, 'code']));
+                    }
                     $existingEvidence->save();
                     $renewed++;
                 }
@@ -324,7 +358,7 @@ final class ModelFabricPresetRules
                 'price_evidence_url' => $spec['url'],
                 'price_evidence_note' => $spec['note'],
                 'data_handling' => $spec['data_handling'],
-                'capabilities' => ['chat'],
+                'capabilities' => $desiredCapabilities,
                 'verified_by' => $attestedBy,
                 'verified_at' => $now,
                 'expires_at' => $newExpiry,
