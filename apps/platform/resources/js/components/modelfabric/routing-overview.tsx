@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import {
     Activity,
     ArrowRight,
@@ -8,6 +9,7 @@ import {
     ShieldCheck,
     SlidersHorizontal,
 } from 'lucide-react';
+import { useState } from 'react';
 import './routing-overview.css';
 
 type Mode = 'chat' | 'coding';
@@ -145,8 +147,29 @@ export default function RoutingOverview({
     answers,
     providerCount,
     onSyncAll,
-    syncing = false,
+    syncing,
 }: Props) {
+    const [localSyncing, setLocalSyncing] = useState(false);
+    const isSyncing = syncing ?? localSyncing;
+    const handleSyncAll = () => {
+        if (!canManage || isSyncing) {
+            return;
+        }
+        if (onSyncAll) {
+            onSyncAll();
+            return;
+        }
+        router.post(
+            '/operator/modelfabric/sync-all',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setLocalSyncing(true),
+                onFinish: () => setLocalSyncing(false),
+            },
+        );
+    };
+
     const coding = mode === 'coding';
     const rows = providers
         .map((p) => ({ p, ...quota(p) }))
@@ -198,6 +221,8 @@ export default function RoutingOverview({
               : coding
                 ? 'Catalog matches still need live admission, source consent and a successful worker task.'
                 : 'Use a public sample first. Check Activity for the actual response.';
+    const answerPct =
+        requests > 0 ? Math.round((answers / requests) * 100) : null;
     return (
         <div className="mf-home">
             <header className="owner-admin-hero">
@@ -236,40 +261,52 @@ export default function RoutingOverview({
                     <h2>{heading}</h2>
                     <p>{hint}</p>
                 </div>
-                {canManage &&
-                coding &&
-                !routeMissing &&
-                tokenCount > 0 &&
-                !alerts ? (
-                    <a className="mf-primary" href="/services/kmj-codebridge">
-                        Open CodeBridge <ArrowRight size={16} />
-                    </a>
-                ) : (
-                    <button
-                        type="button"
-                        className="mf-primary"
-                        onClick={() => open(canManage ? task : 'activity')}
-                    >
-                        {canManage ? action : 'View activity'}{' '}
-                        <ArrowRight size={16} />
-                    </button>
-                )}
-                {canManage && onSyncAll && (
-                    <button
-                        type="button"
-                        disabled={syncing}
-                        onClick={onSyncAll}
-                        style={{ marginTop: 10 }}
-                    >
-                        <RefreshCw
-                            size={15}
-                            className={syncing ? 'animate-spin' : ''}
-                        />
-                        {syncing
-                            ? 'Syncing providers…'
-                            : 'Sync & auto-admit all'}
-                    </button>
-                )}
+                <div
+                    style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 10,
+                        alignItems: 'center',
+                    }}
+                >
+                    {canManage &&
+                    coding &&
+                    !routeMissing &&
+                    tokenCount > 0 &&
+                    !alerts ? (
+                        <a
+                            className="mf-primary"
+                            href="/services/kmj-codebridge"
+                        >
+                            Open CodeBridge <ArrowRight size={16} />
+                        </a>
+                    ) : (
+                        <button
+                            type="button"
+                            className="mf-primary"
+                            onClick={() => open(canManage ? task : 'activity')}
+                        >
+                            {canManage ? action : 'View activity'}{' '}
+                            <ArrowRight size={16} />
+                        </button>
+                    )}
+                    {canManage && providers.length > 0 && (
+                        <button
+                            type="button"
+                            disabled={isSyncing}
+                            data-testid="modelfabric-overview-sync-all"
+                            onClick={handleSyncAll}
+                        >
+                            <RefreshCw
+                                size={15}
+                                className={isSyncing ? 'animate-spin' : ''}
+                            />
+                            {isSyncing
+                                ? 'Syncing providers…'
+                                : 'Sync & auto-admit all'}
+                        </button>
+                    )}
+                </div>
                 <div className="mf-metrics">
                     <div>
                         <strong>{coding ? nativeCount : routeCount}</strong>
@@ -296,7 +333,9 @@ export default function RoutingOverview({
                             <strong>
                                 {answers} / {requests}
                             </strong>
-                            Answered · all tasks · 24h → View Activity
+                            Answered · all tasks · 24h
+                            {answerPct !== null ? ` (${answerPct}%)` : ''} →
+                            View Activity
                         </button>
                     </div>
                 </div>
