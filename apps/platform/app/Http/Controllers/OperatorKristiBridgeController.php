@@ -47,10 +47,44 @@ final class OperatorKristiBridgeController extends Controller
             'token' => ['nullable', 'string', 'max:256'],
         ]);
 
+        if ((string) $validated['decision'] === 'reject') {
+            return $this->proxyPost('/api/reject', [
+                'id' => (string) $validated['id'],
+            ], 25);
+        }
+
+        $token = isset($validated['token']) ? (string) $validated['token'] : null;
+
         return $this->proxyPost('/api/approve', [
             'id' => (string) $validated['id'],
-            'decision' => (string) $validated['decision'],
-            ...isset($validated['token']) ? ['token' => (string) $validated['token']] : [],
+            ...($token !== null && $token !== '' ? ['token' => $token, 'sig' => $token] : []),
+        ], 25);
+    }
+
+    public function propose(Request $request, PlatformOwnerAccess $access): JsonResponse
+    {
+        $this->authorizeOwner($request, $access);
+
+        $validated = $request->validate([
+            'tier' => ['nullable', 'string', 'in:B,C'],
+            'action' => [
+                'required',
+                'string',
+                'in:dev.orchestrate,code.worktree_fix,pr.merge,factory.create_project,service.restart,prod.activate,mail.send_kristi,growth.audit,dream.consolidate,briefing.push',
+            ],
+            'target' => ['required', 'string', 'max:180'],
+            'diffSummary' => ['nullable', 'string', 'max:500'],
+            'payload' => ['nullable', 'array'],
+        ]);
+
+        $payload = is_array($validated['payload'] ?? null) ? $validated['payload'] : [];
+
+        return $this->proxyPost('/api/propose', [
+            'tier' => (string) ($validated['tier'] ?? 'C'),
+            'action' => (string) $validated['action'],
+            'target' => trim((string) $validated['target']),
+            'diffSummary' => trim((string) ($validated['diffSummary'] ?? 'Super Admin governed action')),
+            'payload' => $payload,
         ], 25);
     }
 
@@ -59,7 +93,11 @@ final class OperatorKristiBridgeController extends Controller
         $this->authorizeOwner($request, $access);
 
         $validated = $request->validate([
-            'action' => ['required', 'string', 'in:mission.add,mute,growth.audit,dream,ecosystem.scan'],
+            'action' => [
+                'required',
+                'string',
+                'in:mission.add,mission.resume,supreme.cycle,dev.plan,factory.propose,ecosystem.scan,growth.audit,growth.campaign,mail.queue,briefing.push,memory.save,memory.search,routine.add,dream,mute',
+            ],
             'payload' => ['nullable', 'array'],
         ]);
 
@@ -69,14 +107,49 @@ final class OperatorKristiBridgeController extends Controller
             'mission.add' => $this->proxyPost('/api/mission/add', [
                 'input' => mb_substr(trim((string) ($payload['input'] ?? '')), 0, 500),
             ], 20),
-            'mute' => $this->proxyPost('/api/mute', [
-                'minutes' => max(0, min(1440, (int) ($payload['minutes'] ?? 60))),
-            ], 15),
+            'mission.resume' => $this->proxyPost('/api/mission/resume', [
+                'id' => mb_substr(trim((string) ($payload['id'] ?? '')), 0, 128),
+            ], 20),
+            'supreme.cycle' => $this->proxyPost('/api/supreme/cycle', [], 45),
+            'dev.plan' => $this->proxyPost('/api/dev/plan', [
+                'repo' => mb_substr(trim((string) ($payload['repo'] ?? 'kmj-main-platform')), 0, 120),
+                'goal' => mb_substr(trim((string) ($payload['goal'] ?? '')), 0, 500),
+            ], 35),
+            'factory.propose' => $this->proxyPost('/api/factory/propose', [
+                'name' => mb_substr(trim((string) ($payload['name'] ?? '')), 0, 120),
+                'blueprint' => mb_substr(trim((string) ($payload['blueprint'] ?? 'saas-mvp')), 0, 80),
+                'summary' => mb_substr(trim((string) ($payload['summary'] ?? '')), 0, 500),
+            ], 30),
+            'ecosystem.scan' => $this->proxyPost('/api/ecosystem/scan', [], 30),
             'growth.audit' => $this->proxyPost('/api/growth/audit', [
                 'url' => 'https://kmjtechno.com',
             ], 30),
+            'growth.campaign' => $this->proxyPost('/api/growth/campaign', [
+                'topic' => mb_substr(trim((string) ($payload['topic'] ?? 'KMJ TECHNO ecosystem')), 0, 240),
+                'channel' => mb_substr(trim((string) ($payload['channel'] ?? 'web')), 0, 60),
+            ], 30),
+            'mail.queue' => $this->proxyPost('/api/mail/queue', [
+                'to' => mb_substr(trim((string) ($payload['to'] ?? '')), 0, 180),
+                'subject' => mb_substr(trim((string) ($payload['subject'] ?? '')), 0, 200),
+                'body' => mb_substr(trim((string) ($payload['body'] ?? '')), 0, 2000),
+            ], 25),
+            'briefing.push' => $this->proxyPost('/api/briefing/push', [], 25),
+            'memory.save' => $this->proxyPost('/api/memory', [
+                'title' => mb_substr(trim((string) ($payload['title'] ?? 'Owner note')), 0, 160),
+                'body' => mb_substr(trim((string) ($payload['body'] ?? '')), 0, 1500),
+            ], 20),
+            'memory.search' => $this->proxyPost('/api/memory', [
+                'query' => mb_substr(trim((string) ($payload['query'] ?? '')), 0, 240),
+            ], 20),
+            'routine.add' => $this->proxyPost('/api/routines/add', [
+                'name' => mb_substr(trim((string) ($payload['name'] ?? '')), 0, 160),
+                'command' => mb_substr(trim((string) ($payload['command'] ?? '')), 0, 300),
+                'intervalMinutes' => max(15, min(1440, (int) ($payload['intervalMinutes'] ?? 60))),
+            ], 20),
             'dream' => $this->proxyPost('/api/dream', [], 30),
-            'ecosystem.scan' => $this->proxyGet('/api/ecosystem'),
+            'mute' => $this->proxyPost('/api/mute', [
+                'minutes' => max(0, min(1440, (int) ($payload['minutes'] ?? 60))),
+            ], 15),
             default => response()->json(['ok' => false, 'error' => 'UNSUPPORTED_ACTION'], 422),
         };
     }
@@ -89,7 +162,7 @@ final class OperatorKristiBridgeController extends Controller
     }
 
     /**
-     * @return array{ok: bool, url?: string, token?: string, error?: string}
+     * @return array{ok: true, url: string, token: string}|array{ok: false, error: string}
      */
     private function resolveDaemonConfig(): array
     {
@@ -124,9 +197,9 @@ final class OperatorKristiBridgeController extends Controller
 
         try {
             $res = Http::timeout($timeout)
-                ->withToken((string) $cfg['token'])
+                ->withToken($cfg['token'])
                 ->acceptJson()
-                ->get(((string) $cfg['url']).$path);
+                ->get($cfg['url'].$path);
 
             $body = $res->json();
             if (! is_array($body)) {
@@ -160,9 +233,9 @@ final class OperatorKristiBridgeController extends Controller
 
         try {
             $res = Http::timeout($timeout)
-                ->withToken((string) $cfg['token'])
+                ->withToken($cfg['token'])
                 ->acceptJson()
-                ->post(((string) $cfg['url']).$path, $payload);
+                ->post($cfg['url'].$path, $payload);
 
             $body = $res->json();
             if (! is_array($body)) {
