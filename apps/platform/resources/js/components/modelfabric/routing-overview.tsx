@@ -4,6 +4,7 @@ import {
     Cpu,
     MessageSquare,
     Plus,
+    RefreshCw,
     ShieldCheck,
     SlidersHorizontal,
 } from 'lucide-react';
@@ -56,6 +57,8 @@ type Props = {
     requests: number;
     answers: number;
     providerCount: number;
+    onSyncAll?: () => void;
+    syncing?: boolean;
 };
 
 function rateLimitSourceLabel(
@@ -103,7 +106,7 @@ function quota(p: Connection) {
     const near =
         p.owner_pressure === 'near' ||
         observations.some((o) => o.near_limit) ||
-        limits.some((l) => l.ratio >= 0.8);
+        limits.some((l) => l.ratio >= 0.75);
     const state = !p.enabled
         ? 'Off'
         : hard
@@ -113,7 +116,7 @@ function quota(p: Connection) {
             : p.health !== 'ok'
               ? 'Check connection'
               : !p.models.length
-                ? 'Verify models'
+                ? 'Discovery only'
                 : near
                   ? 'Prefer backup'
                   : 'Connected';
@@ -121,7 +124,10 @@ function quota(p: Connection) {
         state,
         limits,
         observations,
-        attention: state !== 'Connected' && state !== 'Off',
+        attention:
+            state !== 'Connected' &&
+            state !== 'Off' &&
+            state !== 'Discovery only',
     };
 }
 
@@ -138,6 +144,8 @@ export default function RoutingOverview({
     requests,
     answers,
     providerCount,
+    onSyncAll,
+    syncing = false,
 }: Props) {
     const coding = mode === 'coding';
     const rows = providers
@@ -246,6 +254,22 @@ export default function RoutingOverview({
                         <ArrowRight size={16} />
                     </button>
                 )}
+                {canManage && onSyncAll && (
+                    <button
+                        type="button"
+                        disabled={syncing}
+                        onClick={onSyncAll}
+                        style={{ marginTop: 10 }}
+                    >
+                        <RefreshCw
+                            size={15}
+                            className={syncing ? 'animate-spin' : ''}
+                        />
+                        {syncing
+                            ? 'Syncing providers…'
+                            : 'Sync & auto-admit all'}
+                    </button>
+                )}
                 <div className="mf-metrics">
                     <div>
                         <strong>{coding ? nativeCount : routeCount}</strong>
@@ -256,13 +280,55 @@ export default function RoutingOverview({
                         {coding ? 'Coding tokens' : 'Chat tokens'}
                     </div>
                     <div>
-                        <strong>
-                            {answers} / {requests}
-                        </strong>
-                        Answered · all tasks · 24h
+                        <button
+                            type="button"
+                            onClick={() => open('activity')}
+                            style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                minHeight: 'auto',
+                                textAlign: 'left',
+                                display: 'block',
+                                color: 'inherit',
+                            }}
+                        >
+                            <strong>
+                                {answers} / {requests}
+                            </strong>
+                            Answered · all tasks · 24h → View Activity
+                        </button>
                     </div>
                 </div>
             </section>
+            <nav aria-label="ModelFabric tools">
+                {(
+                    [
+                        'providers',
+                        'models',
+                        'tokens',
+                        'playground',
+                        'activity',
+                    ] as const
+                ).map((t) => (
+                    <button type="button" key={t} onClick={() => open(t)}>
+                        {t === 'providers' ? (
+                            <SlidersHorizontal size={15} />
+                        ) : t === 'activity' ? (
+                            <Activity size={15} />
+                        ) : null}
+                        {
+                            {
+                                providers: 'Providers',
+                                models: 'Models',
+                                tokens: 'API tokens',
+                                playground: 'Test chat',
+                                activity: 'Activity',
+                            }[t]
+                        }
+                    </button>
+                ))}
+            </nav>
             <section className="mf-quotas">
                 <div className="mf-row">
                     <div>
@@ -292,7 +358,15 @@ export default function RoutingOverview({
                     <details key={p.id}>
                         <summary>
                             <span className="mf-name">{p.name}</span>
-                            <span className={attention ? 'mf-warn' : 'mf-note'}>
+                            <span
+                                className={
+                                    attention
+                                        ? 'mf-warn'
+                                        : state === 'Discovery only'
+                                          ? 'mf-meter'
+                                          : 'mf-note'
+                                }
+                            >
                                 {state}
                             </span>
                             {limits[0] ? (
@@ -371,39 +445,11 @@ export default function RoutingOverview({
                     </details>
                 ))}
                 <p className="mf-caption">
-                    Routing checks each request. At 80% of an owner cap, or
-                    earlier during a burst, eligible alternatives get priority.
-                    Hard caps still apply.
+                    Routing checks each request. At 75% of an owner cap or
+                    per-model daily cap, or earlier during a burst, eligible
+                    alternatives get priority. Hard caps still apply.
                 </p>
             </section>
-            <nav aria-label="ModelFabric tools">
-                {(
-                    [
-                        'providers',
-                        'models',
-                        'tokens',
-                        'playground',
-                        'activity',
-                    ] as const
-                ).map((t) => (
-                    <button type="button" key={t} onClick={() => open(t)}>
-                        {t === 'providers' ? (
-                            <SlidersHorizontal size={15} />
-                        ) : t === 'activity' ? (
-                            <Activity size={15} />
-                        ) : null}
-                        {
-                            {
-                                providers: 'Providers',
-                                models: 'Models',
-                                tokens: 'API tokens',
-                                playground: 'Test chat',
-                                activity: 'Activity',
-                            }[t]
-                        }
-                    </button>
-                ))}
-            </nav>
         </div>
     );
 }
