@@ -72,7 +72,7 @@ final class CodeBridgeCommercialLeaseEncoderTest extends TestCase
         $this->assertSame(['read', 'write', 'execute'], $payload['features']);
     }
 
-    public function test_encodes_pro_trial_and_business_leases(): void
+    public function test_encodes_latest_pro_14day_trial_and_business_leases(): void
     {
         $now = 1800000000;
         $encoder = new CodeBridgeLeaseEncoder;
@@ -80,10 +80,10 @@ final class CodeBridgeCommercialLeaseEncoderTest extends TestCase
         $proToken = $encoder->encode($this->baseClaims($now, [
             'plan' => 'pro',
             'features' => ['read', 'write', 'execute', 'hosted_linking', 'extended_history'],
-            'limits' => ['devices' => 5, 'concurrent_jobs' => 4],
+            'limits' => ['devices' => 3, 'concurrent_jobs' => 3],
             'trial' => [
                 'started_at' => $now - 3600,
-                'ends_at' => $now + 29 * 86400,
+                'ends_at' => $now + (14 * 86400) - 3600,
                 'converted' => false,
             ],
         ]), $this->signer(), $now);
@@ -126,7 +126,7 @@ final class CodeBridgeCommercialLeaseEncoderTest extends TestCase
         ]), $this->signer(), $now);
     }
 
-    public function test_rejects_trial_exceeding_30_days(): void
+    public function test_rejects_trial_exceeding_14_days(): void
     {
         $now = 1800000000;
         $encoder = new CodeBridgeLeaseEncoder;
