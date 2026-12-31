@@ -337,7 +337,7 @@ function ProviderLimits({
             {percent !== null ? (
                 <div className="bg-muted mt-1 h-1.5 overflow-hidden rounded-full">
                     <div
-                        className={`h-full rounded-full ${percent >= 80 ? 'bg-amber-500' : 'bg-red-500'}`}
+                        className={`h-full rounded-full ${percent >= 75 ? 'bg-amber-500' : 'bg-red-500'}`}
                         style={{ width: `${percent}%` }}
                     />
                 </div>
@@ -408,7 +408,7 @@ function ProviderLimits({
                 </form>
             ) : null}
             <p className="text-muted-foreground mt-2">
-                Prefer another approved route at 80%; skip at 100%.
+                Prefer another approved route at 75%; skip at 100%.
             </p>
         </div>
     );

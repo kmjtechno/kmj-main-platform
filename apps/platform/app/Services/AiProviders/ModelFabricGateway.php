@@ -389,7 +389,7 @@ final class ModelFabricGateway
                 'owner_exhausted' => $pressure['exhausted'],
                 // Groq publishes per-model rate limits; unknown providers remain account-scoped.
                 'model_scoped' => $provider->preset === 'groq',
-                'keyless_near' => $provider->preset === 'kilo-free' && self::kiloHourlyUsage() >= 160,
+                'keyless_near' => $provider->preset === 'kilo-free' && self::kiloHourlyUsage() >= 150,
             ];
         }
 
@@ -451,7 +451,7 @@ final class ModelFabricGateway
             $used = $creditUsed[$providerId] ?? 0;
             $limit = $limits[$providerId] ?? null;
             $modelPressure = $this->modelQuotaPressure($providerId, $model, $limit, $modelUsed);
-            $nearCreditCap = ($route['cost_class'] ?? 'free') === 'credit-limited' && $cap > 0 && $used * 10 >= $cap * 8;
+            $nearCreditCap = ($route['cost_class'] ?? 'free') === 'credit-limited' && $cap > 0 && $used * 4 >= $cap * 3;
             if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearOwnerCap($limit)
                 || $modelPressure['near']
                 || $this->nearLimit($providerId, $model, (bool) ($limit['model_scoped'] ?? false), $expectedTokens)) {
