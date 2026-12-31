@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Services\AiProviders\ModelCatalog;
 use App\Services\AiProviders\ModelFabricPresetRules;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use PHPUnit\Framework\TestCase;
@@ -67,5 +68,17 @@ final class ModelFabricV3Sprint4Test extends TestCase
         ] as $pattern) {
             $this->assertSame(['chat', 'code'], ModelFabricPresetRules::capabilitiesForPattern($pattern));
         }
+    }
+
+    public function test_model_catalog_tiers_and_coding_hints_align_with_sprint4_frontier_models(): void
+    {
+        $catalog = new ModelCatalog;
+
+        $this->assertSame(['tier' => 3, 'coding' => true], $catalog->info('magistral-medium-2506'));
+        $this->assertSame(['tier' => 3, 'coding' => true], $catalog->info('mistral-large-latest'));
+        $this->assertSame(['tier' => 3, 'coding' => false], $catalog->info('command-a-reasoning-08-2025'));
+        $this->assertSame(['tier' => 2, 'coding' => true], $catalog->info('Qwen/Qwen3.5-72B-Instruct'));
+        $this->assertSame(['tier' => 2, 'coding' => false], $catalog->info('models/gemini-flash-latest'));
+        $this->assertSame(['tier' => 2, 'coding' => false], $catalog->info('mistralai/mistral-small-3.1-24b-instruct'));
     }
 }
