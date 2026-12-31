@@ -21,7 +21,7 @@ export const deliveryMilestones: DeliveryMilestone[] = [
         title: 'ModelFabric v3 Sprint 6: smart-shift hardening, audio failover & autopilot UX',
         state: 'active',
         detail: 'Per-model 75% quota radar & non-Groq 429 isolation, hourly cap headroom scoring, Whisper multi-model/provider audio failover with activity logging, default-on provider auto-verify, one-click /operator/modelfabric/sync-all autopilot sync, and uncluttered autopilot-first UI.',
-        evidence: 'ModelFabric v3 Sprint 6: verified-zero invariants preserved.',
+        evidence: 'PR #1804: ModelFabricGateway, Audio, Controller & UX.',
     },
     {
         id: 'modelfabric-v3-sprint5-catalog-tier-sync-20261231',
