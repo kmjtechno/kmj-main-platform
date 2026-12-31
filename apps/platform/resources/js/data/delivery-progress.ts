@@ -17,6 +17,13 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v3-sprint5-catalog-tier-sync-20261231',
+        title: 'ModelFabric v3 Sprint 5: align ModelCatalog Tier 3/2 and coding preference hints with newly admitted frontier families',
+        state: 'active',
+        detail: 'Updates ModelCatalog heuristic routing hints so magistral-medium, command-a-reasoning, mistral-large, Qwen3.5, gemini-flash-latest, and mistral-small-3 receive accurate Tier 3/2 and coding preference in RouteScorer and ModelFabricAutoSelector.',
+        evidence: 'ModelCatalog.php and ModelFabricV3Sprint4Test.php.',
+    },
+    {
         id: 'modelfabric-v3-sprint4-catalog-recovery-20261231',
         title: 'ModelFabric v3 Sprint 4: +26 verified free-tier patterns, frontier coding tags, and refresh heuristic cooldown recovery',
         state: 'active',
