@@ -110,6 +110,17 @@ class ExactShaStagingApprovalContract(unittest.TestCase):
         self.assertIn("contents: write", job)
         self.assertIn("staging-approved", job)
 
+    def test_independent_qa_runs_in_parallel_and_promotion_waits_for_all(self):
+        source = PROMOTION.read_text()
+        for job in ("verify", "owner_auth", "locked_visual", "postgres"):
+            with self.subTest(job=job):
+                self.assertNotRegex(job_block(source, job), r"(?m)^    needs:")
+        self.assertIn(
+            "    needs: [verify, owner_auth, locked_visual, postgres]",
+            job_block(source, "promote"),
+        )
+        self.assertTrue(authorized_promotion(source))
+
     def test_workflow_run_must_be_owner_exact_sha_authorized(self):
         raw = DEPLOY.read_text()
         self.assertTrue(authorized_workflow_run(raw))

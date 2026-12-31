@@ -122,19 +122,18 @@ jobs:
           DB_DATABASE: ${{ github.workspace }}/apps/platform/database/database.sqlite
         run: bash "$GITHUB_WORKSPACE/ops/self-hosted-runner/verify-platform.sh"
 
+  # Each read-only QA lane independently checks out the same exact candidate.
+  # Run them alongside verify; promotion still waits for every result below.
   owner_auth:
     name: Staging owner, passkey and commerce acceptance
-    needs: verify
     uses: ./.github/workflows/staging-authenticated-smoke.yml
 
   locked_visual:
     name: Locked landing and Super Admin responsive browser acceptance
-    needs: verify
     uses: ./.github/workflows/locked-ui-responsive-qa.yml
 
   postgres:
     name: Disposable PostgreSQL full-feature migration and rollback
-    needs: verify
     uses: ./.github/workflows/disposable-postgres-release-gate.yml
 
   promote:
