@@ -696,8 +696,9 @@ final class ModelFabricGateway
             $modelCooling = $this->modelCoolingUntil($provider->id, $model);
             $modelCap = $modelScoped ? ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model) : null;
             $usedToday = $modelScoped ? ($modelUsed[$provider->id.'|'.$model]['daily'] ?? 0) : 0;
+            $modelCapActive = $modelCap !== null && $modelCap > 0 && $usedToday * 4 >= $modelCap * 3;
             $cooling = max($providerCooling ?? 0, $modelCooling ?? 0);
-            if (! is_array($observed) && ! is_array($daily) && $cooling === 0 && $rateLimitSource === null && $usedToday === 0) {
+            if (! is_array($observed) && ! is_array($daily) && $cooling === 0 && $rateLimitSource === null && ! $modelCapActive) {
                 continue;
             }
             // Forecast is advisory only, not proof of price, billing credit,
@@ -705,8 +706,8 @@ final class ModelFabricGateway
             $forecast = ModelFabricQuotaRadar::forecast(
                 is_array($observed) ? $observed : null,
                 is_array($daily) ? $daily : null,
-                modelCap: $modelCap,
-                modelUsed: $usedToday,
+                modelCap: $modelCapActive ? $modelCap : null,
+                modelUsed: $modelCapActive ? $usedToday : 0,
             );
             $observations[] = [
                 'pressure_status' => $forecast['status'],
