@@ -509,8 +509,12 @@ final class ModelFabricGateway
             is_array($daily) ? $daily : null,
             expectedTokens: $expectedTokens,
         );
-        if (is_numeric($forecast['request_headroom'] ?? null)) {
-            $pcts[] = max(0, min(100, (int) floor(((float) $forecast['request_headroom']) * 100)));
+        if (is_array($daily) && is_int($daily['remaining'] ?? null) && is_int($daily['limit'] ?? null) && $daily['limit'] > 0) {
+            $pcts[] = max(0, min(100, (int) floor((max(0, $daily['remaining']) / $daily['limit']) * 100)));
+        } elseif ($forecast['hard_exhausted']) {
+            $pcts[] = 0;
+        } elseif ($forecast['near_limit']) {
+            $pcts[] = 15;
         }
         $dailyCap = $limit['cap'] ?? null;
         if (is_int($dailyCap) && $dailyCap > 0) {
@@ -684,13 +688,17 @@ final class ModelFabricGateway
         $rateLimitSource = $provider->preset === 'openrouter'
             ? OpenRouterThrottle::allowlistedSource(Cache::get(OpenRouterThrottle::sourceKey($provider->id)))
             : null;
+        $modelUsed = ModelFabricOwnerQuota::modelUsage((string) $provider->organization_id, $provider->id);
         $observations = [];
         foreach (array_slice($modelsToShow, 0, 12) as $model) {
             $observed = Cache::get($this->rateKey($provider->id, $model, $modelScoped));
             $daily = $modelScoped ? Cache::get($this->dailyRateKey($provider->id, $model)) : null;
-            $modelCooling = $modelScoped ? $this->modelCoolingUntil($provider->id, $model) : null;
+            $modelCooling = $this->modelCoolingUntil($provider->id, $model);
+            $modelCap = $modelScoped ? ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model) : null;
+            $usedToday = $modelScoped ? ($modelUsed[$provider->id.'|'.$model]['daily'] ?? 0) : 0;
+            $modelCapActive = $modelCap !== null && $modelCap > 0 && $usedToday * 4 >= $modelCap * 3;
             $cooling = max($providerCooling ?? 0, $modelCooling ?? 0);
-            if (! is_array($observed) && ! is_array($daily) && $cooling === 0 && $rateLimitSource === null) {
+            if (! is_array($observed) && ! is_array($daily) && $cooling === 0 && $rateLimitSource === null && ! $modelCapActive) {
                 continue;
             }
             // Forecast is advisory only, not proof of price, billing credit,
@@ -698,6 +706,8 @@ final class ModelFabricGateway
             $forecast = ModelFabricQuotaRadar::forecast(
                 is_array($observed) ? $observed : null,
                 is_array($daily) ? $daily : null,
+                modelCap: $modelCapActive ? $modelCap : null,
+                modelUsed: $modelCapActive ? $usedToday : 0,
             );
             $observations[] = [
                 'pressure_status' => $forecast['status'],

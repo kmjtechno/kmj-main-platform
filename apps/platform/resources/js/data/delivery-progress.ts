@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v3-sprint2-headroom-radar-20261231',
+        title: 'ModelFabric v3 Sprint 2: true headroom percentage, 6-band load spreading, per-model QuotaRadar, and Groq private-coding auto-heal',
+        state: 'active',
+        detail: 'Fixes routeHeadroomPct() to compute true remaining/limit percentages instead of scaling raw request counts, upgrades RouteScorer to a smooth 6-band headroom gradient so equal-tier limited models spread load before hitting 75%, adds per-model daily cap forecasting and dead-model cooldown visibility to ModelFabricQuotaRadar and quotaObservations(), and normalizes Groq preset data_handling to no-training-documented with automatic refresh migration.',
+        evidence:
+            'ModelFabricQuotaRadar.php, RouteScorer.php, ModelFabricPresetRules.php, ModelFabricGateway.php, ModelFabricV2IntelligenceTest.php, and OpenAiCompatibleAdapterRateLimitTest.php.',
+    },
+    {
         id: 'modelfabric-audio-transcriptions-20261231',
         title: 'ModelFabric: unified OpenAI-compatible audio transcription endpoint (/api/modelfabric/v1/audio/transcriptions)',
         state: 'active',

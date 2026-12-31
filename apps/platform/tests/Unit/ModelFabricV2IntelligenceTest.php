@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Services\AiProviders\ModelCatalog;
 use App\Services\AiProviders\ModelFabricOwnerQuota;
+use App\Services\AiProviders\ModelFabricQuotaRadar;
 use App\Services\AiProviders\RouteScorer;
 use App\Services\AiProviders\TaskProfiler;
 use PHPUnit\Framework\TestCase;
@@ -44,6 +45,7 @@ final class ModelFabricV2IntelligenceTest extends TestCase
 
         $routes = [
             ['provider_id' => 'p-nearly-full', 'model' => 'llama-3.3-70b-versatile'],
+            ['provider_id' => 'p-half-used', 'model' => 'llama-3.3-70b-versatile'],
             ['provider_id' => 'p-fresh-headroom', 'model' => 'llama-3.3-70b-versatile'],
         ];
 
@@ -51,11 +53,16 @@ final class ModelFabricV2IntelligenceTest extends TestCase
             'low' => false,
             'fails' => 0,
             'priority' => 100,
-            'headroom_pct' => $id === 'p-nearly-full' ? 15 : 85,
+            'headroom_pct' => match ($id) {
+                'p-nearly-full' => 15,
+                'p-half-used' => 60,
+                default => 95,
+            },
         ]);
 
         $this->assertSame('p-fresh-headroom', $ordered[0]['provider_id']);
-        $this->assertSame('p-nearly-full', $ordered[1]['provider_id']);
+        $this->assertSame('p-half-used', $ordered[1]['provider_id']);
+        $this->assertSame('p-nearly-full', $ordered[2]['provider_id']);
     }
 
     public function test_model_catalog_classifies_2026_frontier_coding_models(): void
@@ -95,5 +102,25 @@ final class ModelFabricV2IntelligenceTest extends TestCase
         $burst = ModelFabricOwnerQuota::modelPressure(['daily' => 15, 'recent' => 2], 18);
         $this->assertTrue($burst['near']);
         $this->assertNull($burst['exhausted']);
+    }
+
+    public function test_quota_radar_forecasts_per_model_daily_cap_pressure(): void
+    {
+        $ok = ModelFabricQuotaRadar::forecast(null, null, modelCap: 18, modelUsed: 5);
+        $this->assertSame('headroom_observed', $ok['status']);
+        $this->assertFalse($ok['near_limit']);
+        $this->assertSame(13, $ok['request_headroom']);
+
+        $near = ModelFabricQuotaRadar::forecast(null, null, modelCap: 18, modelUsed: 14);
+        $this->assertSame('near_limit', $near['status']);
+        $this->assertTrue($near['near_limit']);
+        $this->assertFalse($near['hard_exhausted']);
+        $this->assertContains('model_daily_cap_near', $near['reasons']);
+
+        $exhausted = ModelFabricQuotaRadar::forecast(null, null, modelCap: 18, modelUsed: 18);
+        $this->assertSame('exhausted', $exhausted['status']);
+        $this->assertTrue($exhausted['hard_exhausted']);
+        $this->assertSame(0, $exhausted['request_headroom']);
+        $this->assertContains('model_daily_cap_exhausted', $exhausted['reasons']);
     }
 }

@@ -47,6 +47,7 @@ final class OpenAiCompatibleAdapterRateLimitTest extends TestCase
         $this->assertContains('GLM-5.3', $specs['sambanova']['exact_models']);
         $this->assertSame(900, $specs['cohere']['default_monthly_cap']);
         $this->assertSame(900, $specs['groq']['default_daily_cap']);
+        $this->assertSame('no-training-documented', $specs['groq']['data_handling']);
         $this->assertSame(1400, $specs['gemini']['default_daily_cap']);
     }
 

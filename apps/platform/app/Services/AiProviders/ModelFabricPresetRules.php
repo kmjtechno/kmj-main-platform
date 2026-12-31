@@ -114,7 +114,7 @@ final class ModelFabricPresetRules
         'groq' => [
             'url' => 'https://console.groq.com/docs/rate-limits',
             'note' => 'Auto-seeded Groq free-tier no-train chat rule (zero-spend; per-model daily quota smart-shift enabled).',
-            'data_handling' => 'no_training',
+            'data_handling' => 'no-training-documented',
             'default_daily_cap' => 900,
             'patterns' => [
                 'llama-3.3-70b-*',
@@ -257,9 +257,13 @@ final class ModelFabricPresetRules
                 if ($existing->revoked_at !== null) {
                     continue;
                 }
-                if ($existing->expires_at->lessThanOrEqualTo($renewBefore)) {
+                $needsHandlingUpgrade = $existing->data_handling === 'no_training' && $spec['data_handling'] === 'no-training-documented';
+                if ($existing->expires_at->lessThanOrEqualTo($renewBefore) || $needsHandlingUpgrade) {
                     $existing->attested_at = $now;
                     $existing->expires_at = $newExpiry;
+                    if ($needsHandlingUpgrade) {
+                        $existing->data_handling = $spec['data_handling'];
+                    }
                     $existing->save();
                     $renewed++;
                 }
