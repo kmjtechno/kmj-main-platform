@@ -9,7 +9,7 @@ return [
     |
     | This file is for storing the credentials for third party services such
     | as Resend, Postmark, AWS, and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
+    | location for this file, allowing packages to have
     | a conventional file to locate the various service credentials.
     |
     */
@@ -127,6 +127,13 @@ return [
         // Separate public HTTPS origin handed to newly paired outbound agents.
         // No implicit fallback: the operator must verify the public agent routes.
         'agent_public_url' => env('CODEBRIDGE_AGENT_PUBLIC_URL', ''),
+    ],
+
+    // Loopback-only Kristi AI daemon on KMJ-elite; fails closed when token is blank.
+    // Never exposed to Inertia or browser JavaScript.
+    'kristi_daemon' => [
+        'url' => env('KRISTI_DAEMON_URL', 'http://127.0.0.1:18744'),
+        'token' => env('KRISTI_DAEMON_TOKEN', ''),
     ],
 
 ];
