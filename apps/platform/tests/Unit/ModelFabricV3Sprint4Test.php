@@ -87,21 +87,21 @@ final class ModelFabricV3Sprint4Test extends TestCase
     public function test_sprint6_per_model_daily_caps_trigger_proactive_shift_at_75_percent(): void
     {
         $cap = ModelFabricPresetRules::modelDailyCap('sambanova', 'DeepSeek-R1-0528');
-        $this->assertSame(20, $cap);
+        $this->assertSame(18, $cap);
 
-        $under = ModelFabricOwnerQuota::modelPressure(['daily' => 14], $cap);
+        $under = ModelFabricOwnerQuota::modelPressure(['daily' => 13], $cap);
         $this->assertFalse($under['near']);
         $this->assertNull($under['exhausted']);
 
-        $at75 = ModelFabricOwnerQuota::modelPressure(['daily' => 15], $cap);
+        $at75 = ModelFabricOwnerQuota::modelPressure(['daily' => 14], $cap);
         $this->assertTrue($at75['near']);
         $this->assertNull($at75['exhausted']);
 
-        $exhausted = ModelFabricOwnerQuota::modelPressure(['daily' => 20], $cap);
+        $exhausted = ModelFabricOwnerQuota::modelPressure(['daily' => 18], $cap);
         $this->assertTrue($exhausted['near']);
         $this->assertSame('model_daily_cap_reached', $exhausted['exhausted']);
 
-        $forecast = ModelFabricQuotaRadar::forecast(null, null, modelCap: $cap, modelUsed: 15);
+        $forecast = ModelFabricQuotaRadar::forecast(null, null, modelCap: $cap, modelUsed: 14);
         $this->assertTrue($forecast['near_limit']);
         $this->assertSame('warning', $forecast['status']);
     }
