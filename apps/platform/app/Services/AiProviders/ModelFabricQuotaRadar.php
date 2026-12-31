@@ -7,9 +7,10 @@ namespace App\Services\AiProviders;
 /**
  * Advisory, no-network quota forecast. It never grants free-tier eligibility.
  *
- * The owner daily cap and a current provider-reported daily counter may bound
- * known request headroom. A highest-observed short-window balance is NOT an
- * official limit or billing balance. Unknown evidence remains unknown.
+ * The owner daily cap, conservative per-model soft cap, and a current
+ * provider-reported daily counter may bound known request headroom. A
+ * highest-observed short-window balance is NOT an official limit or billing
+ * balance. Unknown evidence remains unknown.
  */
 final class ModelFabricQuotaRadar
 {
@@ -18,8 +19,15 @@ final class ModelFabricQuotaRadar
      * @param  array<string, mixed>|null  $daily  Current authenticated model daily quota
      * @return array{status: string, near_limit: bool, hard_exhausted: bool, request_headroom: ?int, reasons: list<string>}
      */
-    public static function forecast(?array $observed, ?array $daily = null, ?int $ownerCap = null, int $ownerUsed = 0, int $expectedTokens = 2048): array
-    {
+    public static function forecast(
+        ?array $observed,
+        ?array $daily = null,
+        ?int $ownerCap = null,
+        int $ownerUsed = 0,
+        int $expectedTokens = 2048,
+        ?int $modelCap = null,
+        int $modelUsed = 0,
+    ): array {
         $known = false;
         $near = false;
         $exhausted = false;
@@ -36,6 +44,19 @@ final class ModelFabricQuotaRadar
             } elseif ($ownerUsed * 5 >= $ownerCap * 4) {
                 $near = true;
                 $reasons[] = 'owner_daily_cap_near';
+            }
+        }
+
+        if ($modelCap !== null && $modelCap > 0 && $modelUsed >= 0) {
+            $remaining = max(0, $modelCap - $modelUsed);
+            $headroom = $headroom === null ? $remaining : min($headroom, $remaining);
+            $known = true;
+            if ($remaining === 0) {
+                $exhausted = true;
+                $reasons[] = 'model_daily_cap_exhausted';
+            } elseif ($modelUsed * 4 >= $modelCap * 3) {
+                $near = true;
+                $reasons[] = 'model_daily_cap_near';
             }
         }
 
