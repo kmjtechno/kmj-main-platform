@@ -17,12 +17,20 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v3-sprint3-atomic-caps-coding-20261231',
+        title: 'ModelFabric v3 Sprint 3: atomic per-model reserveAttempt() cap, 5x SambaNova sibling capacity, and automatic chat+code capability tagging',
+        state: 'active',
+        detail: 'Enforces per-model daily caps atomically inside ModelFabricGateway::reserveAttempt() (under lockForUpdate) and nativePreflightAllowed() to eliminate concurrent worker overshoot, unlocks 5x SambaNova free capacity (90 provider RPD with 18 per-model RPD + automatic upgrade of legacy 18-call provider caps), and auto-tags coding-capable preset rules and exact models with [chat, code] capabilities with refresh auto-upgrade.',
+        evidence:
+            'ModelFabricPresetRules.php, ModelFabricGateway.php, and ModelFabricV3Sprint3Test.php.',
+    },
+    {
         id: 'modelfabric-v3-sprint2-headroom-radar-20261231',
         title: 'ModelFabric v3 Sprint 2: true headroom percentage, 6-band load spreading, per-model QuotaRadar, and Groq private-coding auto-heal',
         state: 'active',
         detail: 'Fixes routeHeadroomPct() to compute true remaining/limit percentages instead of scaling raw request counts, upgrades RouteScorer to a smooth 6-band headroom gradient so equal-tier limited models spread load before hitting 75%, adds per-model daily cap forecasting and dead-model cooldown visibility to ModelFabricQuotaRadar and quotaObservations(), and normalizes Groq preset data_handling to no-training-documented with automatic refresh migration.',
         evidence:
-            'ModelFabricQuotaRadar.php, RouteScorer.php, ModelFabricPresetRules.php, ModelFabricGateway.php, ModelFabricV2IntelligenceTest.php, and OpenAiCompatibleAdapterRateLimitTest.php.',
+            'PR #1799: ModelFabricQuotaRadar.php, RouteScorer.php, ModelFabricPresetRules.php, ModelFabricGateway.php, ModelFabricV2IntelligenceTest.php, and OpenAiCompatibleAdapterRateLimitTest.php.',
     },
     {
         id: 'modelfabric-audio-transcriptions-20261231',
