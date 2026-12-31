@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\AiModelRequest;
 use App\Models\AiModelToken;
 use App\Models\AiProvider;
+use App\Services\AiProviders\ModelFabricGateway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -16,14 +19,20 @@ use Throwable;
 /**
  * Unified ModelFabric OpenAI-compatible audio transcription endpoint.
  * Clients authenticate with a single MODELFABRIC_API_KEY; ModelFabric routes to
- * an active free-tier speech provider (e.g. Groq whisper-large-v3-turbo) without
- * ever exposing upstream provider credentials to client applications.
+ * an active free-tier speech provider (e.g. Groq whisper-large-v3-turbo with
+ * automatic failover to whisper-large-v3) without exposing upstream credentials.
  */
 final class ModelFabricAudioController extends Controller
 {
     private const GROQ_AUDIO_ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions';
 
-    private const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
+    /** @var list<string> */
+    private const GROQ_WHISPER_MODELS = [
+        'whisper-large-v3-turbo',
+        'whisper-large-v3',
+    ];
+
+    private const DEFAULT_COOLDOWN_SECONDS = 60;
 
     public function transcribe(Request $request): JsonResponse
     {
@@ -45,27 +54,18 @@ final class ModelFabricAudioController extends Controller
             return $this->error(400, 'invalid_audio_file', 'Uploaded audio file is invalid.');
         }
 
-        $provider = AiProvider::query()
+        $providers = AiProvider::query()
             ->where('organization_id', $token->organization_id)
             ->where('preset', 'groq')
             ->where('enabled', true)
             ->orderBy('priority')
-            ->first();
+            ->get()
+            ->filter(static fn (AiProvider $provider): bool => trim((string) $provider->api_key) !== ''
+                && ModelFabricGateway::coolingUntil($provider->id) === null)
+            ->values();
 
-        if (! $provider instanceof AiProvider || trim((string) $provider->api_key) === '') {
-            return $this->error(503, 'NO_FREE_AUDIO_ROUTE_AVAILABLE', 'No enabled zero-cost speech provider is configured in ModelFabric.');
-        }
-
-        $payload = [
-            'model' => self::GROQ_WHISPER_MODEL,
-            'response_format' => 'json',
-            'temperature' => '0',
-        ];
-        if (! empty($data['prompt'])) {
-            $payload['prompt'] = (string) $data['prompt'];
-        }
-        if (! empty($data['language'])) {
-            $payload['language'] = (string) $data['language'];
+        if ($providers->isEmpty()) {
+            return $this->error(503, 'NO_FREE_AUDIO_ROUTE_AVAILABLE', 'No enabled zero-cost speech provider is configured or healthy in ModelFabric.');
         }
 
         $contents = $file->get();
@@ -74,40 +74,115 @@ final class ModelFabricAudioController extends Controller
         }
 
         $filename = $file->getClientOriginalName() ?: 'voice.webm';
+        $lastRetryAfter = null;
+        $sawRateLimit = false;
+        $sawUnreachable = false;
 
-        try {
-            $response = Http::timeout(15)
-                ->withToken((string) $provider->api_key)
-                ->attach('file', $contents, $filename)
-                ->post(self::GROQ_AUDIO_ENDPOINT, $payload);
-        } catch (Throwable) {
-            return $this->error(502, 'upstream_audio_unreachable', 'Upstream speech provider could not be reached.');
+        foreach ($providers as $provider) {
+            foreach (self::GROQ_WHISPER_MODELS as $whisperModel) {
+                $modelCooldownKey = 'modelfabric:model-cooldown:'.hash('sha256', $provider->id.'|'.$whisperModel);
+                $coolingUntil = Cache::get($modelCooldownKey);
+                if (is_int($coolingUntil) && $coolingUntil > time()) {
+                    $sawRateLimit = true;
+
+                    continue;
+                }
+
+                $payload = [
+                    'model' => $whisperModel,
+                    'response_format' => 'json',
+                    'temperature' => '0',
+                ];
+                if (! empty($data['prompt'])) {
+                    $payload['prompt'] = (string) $data['prompt'];
+                }
+                if (! empty($data['language'])) {
+                    $payload['language'] = (string) $data['language'];
+                }
+
+                $startedAt = microtime(true);
+
+                try {
+                    $response = Http::timeout(15)
+                        ->withToken((string) $provider->api_key)
+                        ->attach('file', $contents, $filename)
+                        ->post(self::GROQ_AUDIO_ENDPOINT, $payload);
+                } catch (Throwable) {
+                    $sawUnreachable = true;
+                    $this->recordAttempt($token->organization_id, $provider->id, $whisperModel, 'failed', 'upstream_audio_unreachable', $startedAt);
+
+                    continue;
+                }
+
+                if ($response->status() === 429) {
+                    $sawRateLimit = true;
+                    $retryAfter = $response->header('Retry-After');
+                    $seconds = is_numeric($retryAfter) && (int) $retryAfter > 0
+                        ? max(5, (int) $retryAfter)
+                        : self::DEFAULT_COOLDOWN_SECONDS;
+                    $lastRetryAfter = $seconds;
+                    Cache::put($modelCooldownKey, time() + $seconds, $seconds);
+                    $this->recordAttempt($token->organization_id, $provider->id, $whisperModel, 'failed', 'rate_limited', $startedAt);
+
+                    continue;
+                }
+
+                if (! $response->successful()) {
+                    $this->recordAttempt($token->organization_id, $provider->id, $whisperModel, 'failed', 'upstream_audio_failed', $startedAt);
+
+                    continue;
+                }
+
+                $text = trim((string) $response->json('text', ''));
+                $this->recordAttempt($token->organization_id, $provider->id, $whisperModel, 'ok', null, $startedAt);
+
+                return response()->json([
+                    'text' => $text,
+                    'modelfabric' => [
+                        'provider' => 'groq',
+                        'model' => $whisperModel,
+                        'policy' => 'default',
+                    ],
+                ]);
+            }
         }
 
-        if ($response->status() === 429) {
+        if ($sawRateLimit) {
             $out = $this->error(429, 'rate_limited', 'Free speech provider is temporarily rate limited.');
-            $retryAfter = $response->header('Retry-After');
-            if (is_numeric($retryAfter) && (int) $retryAfter > 0) {
-                $out->headers->set('Retry-After', (string) (int) $retryAfter);
+            if ($lastRetryAfter !== null) {
+                $out->headers->set('Retry-After', (string) $lastRetryAfter);
             }
 
             return $out;
         }
 
-        if (! $response->successful()) {
-            return $this->error(502, 'upstream_audio_failed', 'Speech transcription failed on upstream provider.');
+        if ($sawUnreachable) {
+            return $this->error(502, 'upstream_audio_unreachable', 'Upstream speech provider could not be reached.');
         }
 
-        $text = trim((string) $response->json('text', ''));
+        return $this->error(502, 'upstream_audio_failed', 'Speech transcription failed on upstream provider.');
+    }
 
-        return response()->json([
-            'text' => $text,
-            'modelfabric' => [
-                'provider' => 'groq',
-                'model' => self::GROQ_WHISPER_MODEL,
-                'policy' => 'default',
-            ],
-        ]);
+    private function recordAttempt(
+        string $organizationId,
+        string $providerId,
+        string $modelId,
+        string $outcome,
+        ?string $errorCode,
+        float $startedAt,
+    ): void {
+        try {
+            AiModelRequest::query()->create([
+                'organization_id' => $organizationId,
+                'ai_provider_id' => $providerId,
+                'model_id' => $modelId,
+                'outcome' => $outcome,
+                'error_code' => $errorCode,
+                'latency_ms' => max(0, (int) round((microtime(true) - $startedAt) * 1000)),
+            ]);
+        } catch (Throwable) {
+            // Activity telemetry must never break speech transcription.
+        }
     }
 
     private function resolveModelToken(Request $request): AiModelToken

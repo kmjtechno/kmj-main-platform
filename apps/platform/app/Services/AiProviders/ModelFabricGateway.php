@@ -368,7 +368,7 @@ final class ModelFabricGateway
     /**
      * Owner priority/cap plus today's routed attempts (UTC day) per provider of this organization.
      *
-     * @return array<string, array{preset: string, priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
+     * @return array<string, array{preset: string, priority: int, hourly_cap: ?int, hourly_used: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
      */
     private function providerLimits(string $organizationId): array
     {
@@ -379,6 +379,8 @@ final class ModelFabricGateway
             $out[$provider->id] = [
                 'preset' => (string) $provider->preset,
                 'priority' => (int) $provider->priority,
+                'hourly_cap' => $provider->hourly_request_cap === null ? null : (int) $provider->hourly_request_cap,
+                'hourly_used' => $used[$provider->id]['hourly'] ?? 0,
                 'cap' => $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap,
                 'used' => $used[$provider->id]['daily'] ?? 0,
                 'monthly_cap' => $provider->monthly_request_cap === null ? null : (int) $provider->monthly_request_cap,
@@ -433,7 +435,7 @@ final class ModelFabricGateway
      *
      * @param  list<array<string, mixed>>  $routes
      * @param  array<string, int>  $creditUsed
-     * @param  array<string, array{preset: string, priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
+     * @param  array<string, array{preset: string, priority: int, hourly_cap: ?int, hourly_used: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
      * @param  array<string, array{daily: int, recent: int}>  $modelUsed
      * @return list<array<string, mixed>>
      */
@@ -493,7 +495,7 @@ final class ModelFabricGateway
      * Compute the tightest remaining quota percentage (0-100) across observed provider headers,
      * per-model daily caps, and owner daily/monthly caps so RouteScorer shifts traffic BEFORE hitting any cap.
      *
-     * @param  array{cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool}|null  $limit
+     * @param  array{hourly_cap?: ?int, hourly_used?: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool}|null  $limit
      */
     private function routeHeadroomPct(string $providerId, string $model, ?array $limit, int $expectedTokens, ?int $modelHeadroomPct = null): ?int
     {
@@ -515,6 +517,10 @@ final class ModelFabricGateway
             $pcts[] = 0;
         } elseif ($forecast['near_limit']) {
             $pcts[] = 15;
+        }
+        $hourlyCap = $limit['hourly_cap'] ?? null;
+        if (is_int($hourlyCap) && $hourlyCap > 0) {
+            $pcts[] = max(0, min(100, (int) floor((max(0, $hourlyCap - ($limit['hourly_used'] ?? 0)) / $hourlyCap) * 100)));
         }
         $dailyCap = $limit['cap'] ?? null;
         if (is_int($dailyCap) && $dailyCap > 0) {
@@ -599,9 +605,18 @@ final class ModelFabricGateway
     public function nativeQuotaNear(AiProvider $provider, string $model): bool
     {
         $usage = ModelFabricOwnerQuota::usage($provider->organization_id, $provider->id);
+        if (ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['near']) {
+            return true;
+        }
+        $modelCap = ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model);
+        if ($modelCap !== null) {
+            $modelUsed = ModelFabricOwnerQuota::modelUsage((string) $provider->organization_id, $provider->id);
+            if (ModelFabricOwnerQuota::modelPressure($modelUsed[$provider->id.'|'.$model] ?? null, $modelCap)['near']) {
+                return true;
+            }
+        }
 
-        return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['near']
-            || $this->nearLimit($provider->id, $model, $provider->preset === 'groq');
+        return $this->nearLimit($provider->id, $model, $provider->preset === 'groq');
     }
 
     /** Unix time until which the provider is skipped, or null when it may be used. */
@@ -738,6 +753,41 @@ final class ModelFabricGateway
             ];
         }
 
+        if (! $modelScoped) {
+            foreach (array_slice($models, 0, 12) as $model) {
+                $modelCooling = $this->modelCoolingUntil($provider->id, $model);
+                $modelCap = ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model);
+                $usedToday = $modelUsed[$provider->id.'|'.$model]['daily'] ?? 0;
+                $modelCapActive = $modelCap !== null && $modelCap > 0 && $usedToday * 4 >= $modelCap * 3;
+                if ($modelCooling === null && ! $modelCapActive) {
+                    continue;
+                }
+                $forecast = ModelFabricQuotaRadar::forecast(
+                    null,
+                    null,
+                    modelCap: $modelCapActive ? $modelCap : null,
+                    modelUsed: $modelCapActive ? $usedToday : 0,
+                );
+                $observations[] = [
+                    'pressure_status' => $forecast['status'],
+                    'near_limit' => $forecast['near_limit'],
+                    'request_headroom' => $forecast['request_headroom'],
+                    'pressure_reasons' => $forecast['reasons'],
+                    'cooling_until' => $modelCooling !== null ? date('c', $modelCooling) : null,
+                    'cooldown_scope' => $modelCooling !== null ? 'model' : null,
+                    'rate_limit_source' => $rateLimitSource,
+                    'model' => $model,
+                    'scope' => 'model',
+                    'requests_remaining' => null,
+                    'tokens_remaining' => null,
+                    'observed_at' => null,
+                    'daily_remaining' => $modelCapActive ? max(0, $modelCap - $usedToday) : null,
+                    'daily_limit' => $modelCapActive ? $modelCap : null,
+                    'daily_reset_at' => null,
+                ];
+            }
+        }
+
         return $observations;
     }
 
@@ -779,9 +829,11 @@ final class ModelFabricGateway
             $seconds = max(60, $retryAfter ?? 3600);
             Cache::put(self::KILO_COOLDOWN_KEY, true, $seconds);
         }
-        // A verified Groq model's exhausted quota must not cool the entire provider.
-        // Without a typed remaining=0 report, conservatively use provider-wide cooldown.
-        if ($code === 'rate_limited' && $provider->preset === 'groq' && ($rate['requests_remaining'] ?? null) === 0) {
+        // A verified Groq model's exhausted quota or a per-model-capped preset's 429
+        // must not cool sibling healthy models on the same provider.
+        $hasPerModelCap = ! in_array($provider->preset, ['gemini', 'groq', 'openrouter'], true)
+            && ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model) !== null;
+        if ($code === 'rate_limited' && (($provider->preset === 'groq' && ($rate['requests_remaining'] ?? null) === 0) || $hasPerModelCap)) {
             $seconds = $retryAfter !== null ? max(5, $retryAfter) : self::RATE_LIMIT_COOLDOWN;
             Cache::put($this->modelCooldownKey($provider->id, $model), now()->getTimestamp() + $seconds, $seconds);
 

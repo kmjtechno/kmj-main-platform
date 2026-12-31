@@ -14,6 +14,7 @@ import {
     ExternalLink,
     KeyRound,
     LockKeyhole,
+    RefreshCw,
     Server,
     ShieldCheck,
     Trash2,
@@ -668,6 +669,7 @@ export default function OperatorModelFabric({
     const [handling, setHandling] = useState('unknown');
     const [caps, setCaps] = useState<string[]>(['chat']);
     const [confirmed, setConfirmed] = useState(false);
+    const [syncing, setSyncing] = useState(false);
     const [costClass, setCostClass] = useState<'free' | 'credit-limited'>(
         'free',
     );
@@ -727,6 +729,7 @@ export default function OperatorModelFabric({
     const okRequests24h = analytics.reduce((sum, row) => sum + row.ok, 0);
     const generalReady =
         plans.chat.status === 'ROUTE_AVAILABLE' && plans.chat.routes.length > 0;
+    const [showManualApproval, setShowManualApproval] = useState(!generalReady);
     const canSave =
         canManage &&
         modelKnown &&
@@ -919,8 +922,16 @@ export default function OperatorModelFabric({
         href?: string;
     };
     const todos: Todo[] = [];
+    const activeEvidenceKeys = new Set(
+        evidence
+            .filter((row) => row.current && !row.revoked)
+            .map((row) => `${row.provider_id}|${row.model_id}`),
+    );
     const expiredEvidence = evidence.filter(
-        (row) => !row.revoked && !row.current,
+        (row) =>
+            !row.revoked &&
+            !row.current &&
+            !activeEvidenceKeys.has(`${row.provider_id}|${row.model_id}`),
     ).length;
     const soonEvidence = evidence.filter(
         (row) => row.current && !row.revoked && daysLeft(row.expires_at) <= 7,
@@ -959,6 +970,7 @@ export default function OperatorModelFabric({
         (p) =>
             p.enabled &&
             p.health === 'ok' &&
+            (p.free_tier === 'allowlist' || p.free_tier === 'auto') &&
             p.discovered_model_count > 0 &&
             p.models.length === 0,
     ).length;
@@ -983,6 +995,19 @@ export default function OperatorModelFabric({
             tab: 'tokens',
         });
     }
+
+    const syncAll = () => {
+        if (!canManage || syncing) return;
+        router.post(
+            `${BASE}/sync-all`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setSyncing(true),
+                onFinish: () => setSyncing(false),
+            },
+        );
+    };
 
     const save = () => {
         router.post(
@@ -1186,11 +1211,31 @@ export default function OperatorModelFabric({
                             coding worker
                         </h2>
                         <p className="owner-hero-description">
-                            A model is used only after you prove it is free
-                            today (or it is credit-limited with a hard cap) and
-                            its provider is healthy. No paid fallback.
+                            Autopilot zero-spend routing: catalogs sync every 6
+                            hours, cooldowns auto-recover, and requests shift
+                            proactively before a free model hits its daily cap.
+                            No paid fallback.
                         </p>
                         <div className="owner-hero-actions">
+                            {canManage && providers.length > 0 && (
+                                <button
+                                    type="button"
+                                    className="owner-primary"
+                                    disabled={syncing}
+                                    data-testid="modelfabric-sync-all"
+                                    onClick={syncAll}
+                                >
+                                    <RefreshCw
+                                        size={16}
+                                        className={
+                                            syncing ? 'animate-spin' : ''
+                                        }
+                                    />
+                                    {syncing
+                                        ? 'Syncing providers…'
+                                        : 'Sync & auto-admit all'}
+                                </button>
+                            )}
                             {'href' in next ? (
                                 <a className="owner-primary" href={next.href}>
                                     <Zap size={16} />
@@ -1553,19 +1598,21 @@ export default function OperatorModelFabric({
                                     </button>
                                 </div>
                             </section>
-                            <section
+                            <details
                                 className="owner-panel"
+                                open={completedSteps < setupJourney.length}
                                 aria-label="ModelFabric setup journey"
                                 data-testid="modelfabric-setup-journey"
                             >
-                                <div className="flex flex-wrap items-center justify-between gap-4">
+                                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-4">
                                     <div>
                                         <h2 className="flex items-center gap-2 text-base font-bold">
                                             <ShieldCheck
                                                 size={18}
                                                 className="text-red-500"
                                             />{' '}
-                                            Guided setup
+                                            Guided setup ({completedSteps} /{' '}
+                                            {setupJourney.length} evidenced)
                                         </h2>
                                         <p className="text-muted-foreground mt-1 text-xs">
                                             Complete one workflow at a time. No
@@ -1575,6 +1622,7 @@ export default function OperatorModelFabric({
                                     <div
                                         className="flex gap-1 rounded-xl border p-1"
                                         aria-label="Choose setup workflow"
+                                        onClick={(e) => e.stopPropagation()}
                                     >
                                         {(['chat', 'coding'] as const).map(
                                             (mode) => (
@@ -1596,7 +1644,7 @@ export default function OperatorModelFabric({
                                             ),
                                         )}
                                     </div>
-                                </div>
+                                </summary>
                                 <div className="mt-4 flex items-center gap-3">
                                     <div
                                         role="progressbar"
@@ -1673,7 +1721,7 @@ export default function OperatorModelFabric({
                                         </li>
                                     ))}
                                 </ol>
-                            </section>
+                            </details>
                             <section
                                 className="owner-panel"
                                 aria-label="To do"
@@ -1751,31 +1799,41 @@ export default function OperatorModelFabric({
                                     />
                                 </section>
                             </details>
-                            <div className="owner-panel flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <h2 className="text-sm font-bold">
-                                        Provider management
-                                    </h2>
-                                    <p className="text-muted-foreground text-sm">
-                                        {healthy} of {providers.length}{' '}
-                                        providers healthy. Review connection
-                                        errors, quotas and model evidence in
-                                        Providers.
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className={ghostButton}
-                                    onClick={() => setTab('providers')}
-                                >
-                                    Manage providers <ArrowRight size={15} />
-                                </button>
-                            </div>
                         </div>
                     </details>
                 ) : null}
 
                 {tab === 'models' ? (
+                    <section
+                        className="owner-panel flex flex-wrap items-center justify-between gap-3"
+                        data-testid="modelfabric-models-autopilot-banner"
+                    >
+                        <div>
+                            <h2 className="text-sm font-bold">
+                                Autopilot free model pool (
+                                {plans.chat.routes.length} ready)
+                            </h2>
+                            <p className="text-muted-foreground text-xs">
+                                Preset providers auto-approve and renew every 6
+                                hours. Open the manual form only for custom
+                                models or credit-limited caps.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            className={ghostButton}
+                            onClick={() =>
+                                setShowManualApproval((open) => !open)
+                            }
+                        >
+                            {showManualApproval
+                                ? 'Hide manual approval form'
+                                : 'Manual model approval (advanced)'}
+                        </button>
+                    </section>
+                ) : null}
+
+                {tab === 'models' && showManualApproval ? (
                     <Card
                         id="evidence-form"
                         title="Approve a free model"

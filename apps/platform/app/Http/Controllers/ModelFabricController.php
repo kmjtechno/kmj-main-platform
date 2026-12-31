@@ -11,15 +11,20 @@ use App\Models\AiModelToken;
 use App\Models\AiProvider;
 use App\Models\OperatorActionAudit;
 use App\Models\User;
+use App\Services\AiProviders\CooldownProbeService;
+use App\Services\AiProviders\ModelFabricAutoSelector;
 use App\Services\AiProviders\ModelFabricGateway;
 use App\Services\AiProviders\ModelFabricOwnerQuota;
+use App\Services\AiProviders\ModelFabricPresetRules;
 use App\Services\AiProviders\ModelFabricRouter;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\ProviderManager;
 use App\Services\AiProviders\ResolvesAiProviderScope;
 use App\Services\PlatformOwnerAccess;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -43,6 +48,8 @@ final class ModelFabricController extends Controller
         private readonly ModelFabricRouter $router,
         private readonly ModelFabricRuleApplier $rules,
         private readonly ModelFabricGateway $gateway,
+        private readonly ModelFabricPresetRules $presetRules,
+        private readonly ModelFabricAutoSelector $selector,
     ) {}
 
     public function index(Request $request): Response
@@ -603,6 +610,79 @@ final class ModelFabricController extends Controller
         }
 
         return $sorted[(int) max(0, ceil(count($sorted) * $p / 100) - 1)];
+    }
+
+    /**
+     * One-click owner autopilot sync: refreshes all enabled providers (read-only GET /models),
+     * clears recoverable heuristic cooldowns, auto-seeds/renews official zero-spend preset rules,
+     * applies rules, and reconciles default free model selection. Zero prompts, zero spend.
+     */
+    public function syncAll(Request $request): RedirectResponse
+    {
+        $scope = $this->owner($request, true);
+        $actorId = (int) $this->user($request)->id;
+        $providers = AiProvider::query()
+            ->where('organization_id', $scope['organization_id'])
+            ->where('enabled', true)
+            ->orderBy('name')
+            ->get();
+
+        $healthy = 0;
+        $admitted = 0;
+        $recovered = 0;
+        $failed = 0;
+
+        foreach ($providers as $provider) {
+            try {
+                $tested = $this->manager->test($provider);
+            } catch (DecryptException) {
+                $provider->health = 'auth_failed';
+                $provider->health_checked_at = now();
+                $provider->last_error_code = 'credential_decrypt_failed';
+                $provider->models_cache = null;
+                $provider->models_checked_at = null;
+                $provider->rate_limit = ['status' => 'unknown'];
+                $provider->save();
+                $failed++;
+
+                continue;
+            }
+
+            if ($tested->health !== 'ok') {
+                $failed++;
+
+                continue;
+            }
+
+            $healthy++;
+            $coolingUntil = Cache::get('modelfabric:cooldown:'.$tested->id);
+            if (is_int($coolingUntil) && $coolingUntil > time() && ! CooldownProbeService::isAuthoritativeCooldown($tested->id)) {
+                Cache::forget('modelfabric:cooldown:'.$tested->id);
+                Cache::forget('modelfabric:fail:'.$tested->id);
+                $recovered++;
+            }
+
+            $this->presetRules->ensureForProvider($tested, $actorId);
+            $this->rules->apply($tested);
+            $chosen = $this->selector->reconcile($tested);
+            $admitted += $chosen['admitted'];
+        }
+
+        $this->audit($request, 'modelfabric_sync_all', [
+            'providers_total' => $providers->count(),
+            'providers_healthy' => $healthy,
+            'providers_failed' => $failed,
+            'models_admitted' => $admitted,
+            'cooldowns_recovered' => $recovered,
+        ]);
+
+        $summary = "Autopilot sync complete: {$healthy}/{$providers->count()} providers healthy, {$admitted} free model(s) ready";
+        if ($recovered > 0) {
+            $summary .= ", {$recovered} cooldown(s) recovered";
+        }
+        $summary .= '.';
+
+        return back()->with('status', $summary);
     }
 
     /** @return array{organization_id: string, can_manage: bool} */
