@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-audio-transcriptions-20261231',
+        title: 'ModelFabric: unified OpenAI-compatible audio transcription endpoint (/api/modelfabric/v1/audio/transcriptions)',
+        state: 'active',
+        detail: 'Adds POST /api/modelfabric/v1/audio/transcriptions authenticated by the same single general-chat ModelFabric Bearer token so Kristi AI and KMJ apps route zero-cost Hinglish/English Whisper STT through ModelFabric without separate provider keys.',
+        evidence:
+            'PR #1797: apps/platform/app/Http/Controllers/ModelFabricAudioController.php, apps/platform/routes/model-fabric-audio.php, and apps/platform/bootstrap/app.php.',
+    },
+    {
         id: 'modelfabric-v3-per-model-shift-20261231',
         title: 'ModelFabric v3 Sprint 1: per-model proactive 75% quota shift, SambaNova GLM-5.3 exact admission, 2026 frontier catalog, and 6h dead-model cooldown',
         state: 'active',
