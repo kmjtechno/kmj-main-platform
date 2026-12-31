@@ -831,8 +831,7 @@ final class ModelFabricGateway
         }
         // A verified Groq model's exhausted quota or a per-model-capped preset's 429
         // must not cool sibling healthy models on the same provider.
-        $hasPerModelCap = $provider->preset !== 'gemini'
-            && $provider->preset !== 'groq'
+        $hasPerModelCap = ! in_array($provider->preset, ['gemini', 'groq', 'openrouter'], true)
             && ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model) !== null;
         if ($code === 'rate_limited' && (($provider->preset === 'groq' && ($rate['requests_remaining'] ?? null) === 0) || $hasPerModelCap)) {
             $seconds = $retryAfter !== null ? max(5, $retryAfter) : self::RATE_LIMIT_COOLDOWN;
