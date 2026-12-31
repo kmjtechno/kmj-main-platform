@@ -103,6 +103,6 @@ final class ModelFabricV3Sprint4Test extends TestCase
 
         $forecast = ModelFabricQuotaRadar::forecast(null, null, modelCap: $cap, modelUsed: 14);
         $this->assertTrue($forecast['near_limit']);
-        $this->assertSame('warning', $forecast['status']);
+        $this->assertSame('near_limit', $forecast['status']);
     }
 }
