@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v3-sprint4-catalog-recovery-20261231',
+        title: 'ModelFabric v3 Sprint 4: +26 verified free-tier patterns, frontier coding tags, and refresh heuristic cooldown recovery',
+        state: 'active',
+        detail: 'Expands automated zero-spend catalog admission by 26 verified patterns across Gemini, NVIDIA NIM, Hugging Face, Groq, Mistral, Cohere, and Cerebras with automatic [chat, code] capability tagging on frontier coding families, and auto-clears stale non-authoritative heuristic cooldowns when modelfabric:refresh verifies health=ok while strictly preserving authoritative cooldowns.',
+        evidence:
+            'PR #1801: ModelFabricPresetRules.php, ModelFabricRefreshCommand.php, and ModelFabricV3Sprint4Test.php.',
+    },
+    {
         id: 'modelfabric-v3-sprint3-atomic-caps-coding-20261231',
         title: 'ModelFabric v3 Sprint 3: atomic per-model reserveAttempt() cap, 5x SambaNova sibling capacity, and automatic chat+code capability tagging',
         state: 'active',
