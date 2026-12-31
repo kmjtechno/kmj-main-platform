@@ -7,11 +7,11 @@ use App\Http\Controllers\OperatorKristiBridgeController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'password.confirm'])
-    ->prefix('operator/kristi/mobile')
-    ->name('operator.kristi.mobile.')
+    ->prefix('api/v1/owner/kristi')
+    ->name('api.owner.kristi.')
     ->group(function (): void {
-        Route::get('/', [KristiMobileControlController::class, 'index'])
-            ->name('index');
+        Route::get('bootstrap', [KristiMobileControlController::class, 'bootstrap'])
+            ->name('bootstrap');
         Route::post('evaluate', [KristiMobileControlController::class, 'evaluate'])
             ->name('evaluate');
     });
