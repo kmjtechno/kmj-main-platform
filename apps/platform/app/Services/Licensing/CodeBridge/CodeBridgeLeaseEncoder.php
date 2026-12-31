@@ -10,7 +10,8 @@ use DomainException;
 /** Encodes already-authorized entitlements; never decides purchase or trial eligibility. */
 final class CodeBridgeLeaseEncoder
 {
-    public const MAX_TRIAL_DURATION_SECONDS = 30 * 86400;
+    // Latest launch plan (docs/PRICING.md): 14-day card-free Pro trial.
+    public const MAX_TRIAL_DURATION_SECONDS = 14 * 86400;
 
     private const CORE_FEATURES = ['read', 'write', 'execute'];
 
