@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-trial-and-usage-policy-20261231',
+        title: 'CodeBridge: 14-day Pro trial eligibility and UTC monthly quota policy (Phase 6 Step 3)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeTrialAndUsagePolicy aligned with docs/PRICING.md and docs/PREMIUM-ROADMAP.md: UTC calendar-month reset windows, exact-once execution accounting, 80% warning / 100% pause without overage or forced upgrade, Team per-seat scaling, custom Business, and card-free 14-day Pro-only trial anti-abuse checks.',
+        evidence:
+            'PR #1811: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeTrialAndUsagePolicy.php, apps/platform/tests/Unit/Licensing/CodeBridgeTrialAndUsagePolicyTest.php.',
+    },
+    {
         id: 'codebridge-commercial-lease-claims-20261231',
         title: 'CodeBridge: commercial plan and 14-day Pro trial lease claim encoding (Phase 6 Step 2)',
         state: 'active',
