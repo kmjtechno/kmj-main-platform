@@ -149,7 +149,7 @@ final class ModelFabricAudioController extends Controller
 
         if ($sawRateLimit) {
             $out = $this->error(429, 'rate_limited', 'Free speech provider is temporarily rate limited.');
-            if ($lastRetryAfter !== null && $lastRetryAfter > 0) {
+            if ($lastRetryAfter !== null) {
                 $out->headers->set('Retry-After', (string) $lastRetryAfter);
             }
 
