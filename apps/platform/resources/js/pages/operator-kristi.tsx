@@ -1,3 +1,4 @@
+import OperatorKristiLiveConsole from '@/components/operator-kristi-live-console';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import { Head, Link, router } from '@inertiajs/react';
 import {
@@ -272,6 +273,8 @@ export default function OperatorKristi({
                         </div>
                     </div>
                 </section>
+
+                <OperatorKristiLiveConsole configured />
 
                 <section
                     aria-label="Kristi governance summary"
