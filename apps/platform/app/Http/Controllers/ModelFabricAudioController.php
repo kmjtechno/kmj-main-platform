@@ -69,6 +69,10 @@ final class ModelFabricAudioController extends Controller
         }
 
         $contents = $file->get();
+        if (! is_string($contents) || $contents === '') {
+            return $this->error(400, 'invalid_audio_file', 'Uploaded audio file could not be read.');
+        }
+
         $filename = $file->getClientOriginalName() ?: 'voice.webm';
 
         try {
