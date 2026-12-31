@@ -87,10 +87,45 @@ function csrfHeaders(): Record<string, string> {
     };
 }
 
+function ecosystemTone(status: string): {
+    text: string;
+    border: string;
+    dot: string;
+} {
+    const normalized = status.toLowerCase();
+    if (normalized === 'online' || normalized === 'healthy') {
+        return {
+            text: 'text-emerald-400',
+            border: 'border-emerald-500/25',
+            dot: 'bg-emerald-400',
+        };
+    }
+    if (normalized === 'tracked') {
+        return {
+            text: 'text-sky-300',
+            border: 'border-sky-500/20',
+            dot: 'bg-sky-300',
+        };
+    }
+    return {
+        text: 'text-red-400',
+        border: 'border-red-500/35',
+        dot: 'bg-red-400',
+    };
+}
+
 export default function OperatorKristiLiveConsole({
     configured,
+    poolModelCount,
+    poolReadyProviders,
+    poolTotalProviders,
+    onVersionDetected,
 }: {
     configured: boolean;
+    poolModelCount?: number;
+    poolReadyProviders?: number;
+    poolTotalProviders?: number;
+    onVersionDetected?: (version: string) => void;
 }) {
     const [liveState, setLiveState] = useState<KristiLiveState | null>(null);
     const [bridgeReady, setBridgeReady] = useState(configured);
@@ -99,6 +134,7 @@ export default function OperatorKristiLiveConsole({
     const [chatInput, setChatInput] = useState('');
     const [missionInput, setMissionInput] = useState('');
     const [sending, setSending] = useState(false);
+    const [activeAction, setActiveAction] = useState<string | null>(null);
     const [messages, setMessages] = useState<ChatItem[]>([
         {
             role: 'assistant',
@@ -130,12 +166,15 @@ export default function OperatorKristiLiveConsole({
             }
             setBridgeReady(true);
             setLiveState(data);
+            if (data.version && onVersionDetected) {
+                onVersionDetected(data.version);
+            }
         } catch {
             setStatusErr('Kristi daemon unreachable.');
         } finally {
             setLoading(false);
         }
-    }, [configured]);
+    }, [configured, onVersionDetected]);
 
     useEffect(() => {
         void loadState();
@@ -192,6 +231,7 @@ export default function OperatorKristiLiveConsole({
             return;
         }
         setSending(true);
+        setActiveAction(action);
         try {
             const res = await fetch('/operator/kristi/live/action', {
                 method: 'POST',
@@ -218,6 +258,7 @@ export default function OperatorKristiLiveConsole({
             setStatusErr(`Power action ${action} failed.`);
         } finally {
             setSending(false);
+            setActiveAction(null);
         }
     }
 
@@ -324,12 +365,23 @@ export default function OperatorKristiLiveConsole({
                                 ModelFabric v3
                             </div>
                             <div className="mt-1 text-lg font-bold">
-                                {liveState?.modelFabric?.ok
-                                    ? `${liveState.modelFabric.readyModels ?? 0} models`
-                                    : liveState?.aiReady
-                                      ? 'Cloud Ready'
-                                      : 'Standby'}
+                                {typeof poolModelCount === 'number' &&
+                                poolModelCount > 0
+                                    ? `${poolModelCount} ready`
+                                    : liveState?.modelFabric?.ok
+                                      ? `${liveState.modelFabric.readyModels ?? 0} ${(liveState.modelFabric.readyModels ?? 0) === 1 ? 'model' : 'models'}`
+                                      : liveState?.aiReady
+                                        ? 'Cloud Ready'
+                                        : 'Standby'}
                             </div>
+                            {typeof poolReadyProviders === 'number' &&
+                                typeof poolTotalProviders === 'number' &&
+                                poolTotalProviders > 0 && (
+                                    <div className="text-muted-foreground mt-0.5 text-[11px]">
+                                        {poolReadyProviders}/
+                                        {poolTotalProviders} providers healthy
+                                    </div>
+                                )}
                         </div>
                         <div className="rounded-xl border bg-black/20 p-3">
                             <div className="text-muted-foreground text-xs uppercase">
@@ -375,8 +427,11 @@ export default function OperatorKristiLiveConsole({
                                 type="button"
                                 disabled={sending}
                                 onClick={() => void runPowerAction(p.action)}
-                                className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:opacity-50"
                             >
+                                {activeAction === p.action && (
+                                    <RefreshCw className="h-3 w-3 animate-spin" />
+                                )}
                                 {p.label}
                             </button>
                         ))}
@@ -521,32 +576,34 @@ export default function OperatorKristiLiveConsole({
 
                     {ecoItems.length > 0 && (
                         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                            {ecoItems.map((item) => (
-                                <div
-                                    key={item.id}
-                                    className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs"
-                                >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="font-semibold">
-                                            {item.name}
-                                        </span>
-                                        <span
-                                            className={`font-bold uppercase ${
-                                                item.status === 'healthy'
-                                                    ? 'text-emerald-400'
-                                                    : 'text-amber-300'
-                                            }`}
-                                        >
-                                            {item.status}
-                                        </span>
-                                    </div>
-                                    {item.detail && (
-                                        <div className="text-muted-foreground mt-0.5 truncate">
-                                            {item.detail}
+                            {ecoItems.map((item) => {
+                                const tone = ecosystemTone(item.status);
+                                return (
+                                    <div
+                                        key={item.id}
+                                        className={`rounded-lg border bg-black/20 px-3 py-2 text-xs ${tone.border}`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                                                <span
+                                                    className={`h-1.5 w-1.5 rounded-full ${tone.dot}`}
+                                                />
+                                                {item.name}
+                                            </span>
+                                            <span
+                                                className={`font-bold uppercase ${tone.text}`}
+                                            >
+                                                {item.status}
+                                            </span>
                                         </div>
-                                    )}
-                                </div>
-                            ))}
+                                        {item.detail && (
+                                            <div className="text-muted-foreground mt-0.5 truncate">
+                                                {item.detail}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
                 </>
