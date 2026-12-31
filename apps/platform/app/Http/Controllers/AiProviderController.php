@@ -89,7 +89,7 @@ final class AiProviderController extends Controller
             return back()->withErrors(['name' => 'A provider with this name already exists.']);
         }
 
-        if (! ($data['verify_connection'] ?? true)) {
+        if (! ($data['verify_connection'] ?? false)) {
             return back()->with('status', 'Provider added. Run Test connection to verify it.');
         }
 
