@@ -31,7 +31,7 @@ final class ModelFabricPresetRules
 
     private const NON_CHAT_EXACT = '/(embed|embedding|tts|whisper|audio|transcrib|speech|image|moderation|guard|rerank|flux|sdxl|dall-e|imagen|veo|sora)/i';
 
-    private const CODING_CAPABLE_PATTERN = '/(coder|codestral|devstral|starcoder|deepseek|qwen3|qwen-3|qwen2\.5-72b|llama-3\.3-70b|llama-4|gpt-oss-120|glm-4|glm-5|kimi-k2|minimax-m3|gemini-2\.5|gemini-3|command-a|mistral-medium)/i';
+    private const CODING_CAPABLE_PATTERN = '/(coder|codestral|devstral|starcoder|deepseek|qwen3|qwen-3|qwen2\.5-72b|llama-3\.3-70b|llama-4|gpt-oss-120|glm-4|glm-5|kimi-k2|minimax-m[2-9]|gemini-2\.5|gemini-3|command-a|mistral-medium|mistral-large|magistral|nemotron-3)/i';
 
     /**
      * Pre-vetted official free-tier chat patterns, exact short model IDs, and
@@ -52,6 +52,7 @@ final class ModelFabricPresetRules
                 'models/gemini-3.5-flash*',
                 'models/gemini-3.8-flash*',
                 'models/gemini-flash-latest*',
+                'models/gemini-flash-lite-latest*',
                 'models/gemma-3-*',
                 'models/gemma-3n-*',
                 'models/gemma-4-*',
@@ -65,8 +66,10 @@ final class ModelFabricPresetRules
             'patterns' => [
                 'meta/llama-3.3-*',
                 'meta/llama-3.1-*',
+                'meta/llama-4-*',
                 'qwen/qwen2.5-coder-*',
                 'qwen/qwen3-*',
+                'qwen/qwen3.*',
                 'deepseek-ai/deepseek-v3*',
                 'deepseek-ai/deepseek-r1*',
                 'moonshotai/kimi-k2*',
@@ -79,6 +82,11 @@ final class ModelFabricPresetRules
                 'nvidia/llama-3.3-*',
                 'nvidia/cosmos-reason*',
                 'bigcode/starcoder2-*',
+                'mistralai/devstral-*',
+                'mistralai/codestral-*',
+                'mistralai/mistral-*',
+                'mistralai/magistral-*',
+                'minimaxai/minimax-m*',
             ],
         ],
         'huggingface' => [
@@ -93,8 +101,11 @@ final class ModelFabricPresetRules
                 'Qwen/Qwen3-32B*',
                 'Qwen/Qwen3-235B-*',
                 'Qwen/Qwen3-Coder-*',
+                'Qwen/Qwen3.5-*',
+                'Qwen/Qwen3-Next-*',
                 'meta-llama/Llama-3.3-*',
                 'meta-llama/Llama-3.1-*',
+                'meta-llama/Llama-4-*',
                 'deepseek-ai/DeepSeek-R1*',
                 'deepseek-ai/DeepSeek-V3*',
                 'zai-org/GLM-4*',
@@ -105,6 +116,12 @@ final class ModelFabricPresetRules
                 'openai/gpt-oss-*',
                 'CohereLabs/c4ai-command-*',
                 'LiquidAI/LFM*',
+                'mistralai/Devstral-*',
+                'mistralai/Mistral-Small-*',
+                'mistralai/Magistral-*',
+                'MiniMaxAI/MiniMax-M*',
+                'nvidia/Llama-3.3-*',
+                'nvidia/NVIDIA-Nemotron-*',
             ],
         ],
         'cohere' => [
@@ -112,7 +129,14 @@ final class ModelFabricPresetRules
             'note' => 'Auto-seeded Cohere evaluation/free-tier chat rule (zero-spend; monthly 1000-call smart-shift cap enabled).',
             'data_handling' => 'may_train',
             'default_monthly_cap' => 900,
-            'patterns' => ['command-a-03-*', 'command-r-plus-*', 'command-r-08-*'],
+            'patterns' => [
+                'command-a-03-*',
+                'command-a-reasoning-*',
+                'command-a-vision-*',
+                'command-r-plus-*',
+                'command-r-08-*',
+                'c4ai-aya-expanse-*',
+            ],
         ],
         'groq' => [
             'url' => 'https://console.groq.com/docs/rate-limits',
@@ -125,6 +149,7 @@ final class ModelFabricPresetRules
                 'openai/gpt-oss-*',
                 'qwen/qwen3*',
                 'meta-llama/llama-4-*',
+                'moonshotai/kimi-k2*',
             ],
         ],
         'cerebras' => [
@@ -132,7 +157,14 @@ final class ModelFabricPresetRules
             'note' => 'Auto-seeded Cerebras free-tier chat rule (zero-spend; daily quota smart-shift enabled).',
             'data_handling' => 'may_train',
             'default_daily_cap' => 500,
-            'patterns' => ['llama-3.3-70b*', 'llama3.1-8b*', 'qwen-3-32b*', 'qwen-3-235b*'],
+            'patterns' => [
+                'llama-3.3-70b*',
+                'llama3.1-8b*',
+                'qwen-3-32b*',
+                'qwen-3-235b*',
+                'gpt-oss-120b*',
+                'zai-glm-4.*',
+            ],
         ],
         'mistral' => [
             'url' => 'https://docs.mistral.ai/getting-started/models/models_overview/',
@@ -147,6 +179,9 @@ final class ModelFabricPresetRules
                 'codestral-*',
                 'devstral-small*',
                 'devstral-medium*',
+                'devstral-2*',
+                'magistral-medium-*',
+                'mistral-large-*',
                 'pixtral-12b*',
                 'open-mistral-*',
             ],
