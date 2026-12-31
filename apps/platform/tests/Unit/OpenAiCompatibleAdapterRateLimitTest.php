@@ -32,7 +32,7 @@ final class OpenAiCompatibleAdapterRateLimitTest extends TestCase
         $specs = ModelFabricPresetRules::PRESET_SPECS;
 
         $this->assertArrayHasKey('sambanova', $specs);
-        $this->assertSame(18, $specs['sambanova']['default_daily_cap']);
+        $this->assertSame(90, $specs['sambanova']['default_daily_cap']);
         foreach ($specs as $preset => $spec) {
             foreach ($spec['patterns'] as $pattern) {
                 $this->assertNull(
