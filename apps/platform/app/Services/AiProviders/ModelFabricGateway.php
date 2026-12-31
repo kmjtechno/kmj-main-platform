@@ -34,6 +34,8 @@ final class ModelFabricGateway
 
     private const AUTH_COOLDOWN = 3600;
 
+    private const DEAD_MODEL_COOLDOWN = 21600;
+
     private const CIRCUIT_THRESHOLD = 3;
 
     private const STICKY_TTL = 1800;
@@ -174,19 +176,26 @@ final class ModelFabricGateway
         }
 
         $limits = $this->providerLimits($organizationId);
+        $modelUsed = ModelFabricOwnerQuota::modelUsage($organizationId);
         // Existing metadata ledger, scoped to this tenant and a bounded recent
         // window; no new provider inference or untrusted quality claims.
         $reliability = app(ModelFabricReliability::class)->recent($organizationId, $plan['routes']);
         $expectedTokens = ModelFabricContextBudget::routingReserve($messages, $structuredSchema !== null ? 4096 : ($maxCodingTokens ?? 1024));
-        $plan['routes'] = $this->scorer->order($plan['routes'], $profile, fn (string $id, string $model): array => [
-            'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false), $expectedTokens) || $this->nearOwnerCap($limits[$id] ?? null),
-            'fails' => (int) Cache::get($this->failKey($id), 0),
-            'priority' => (int) ($limits[$id]['priority'] ?? 100),
-            'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
-            'success_pct' => $reliability[$id.'|'.$model]['success_pct'] ?? null,
-            'p95_latency_ms' => $reliability[$id.'|'.$model]['p95_latency_ms'] ?? null,
-            'headroom_pct' => $this->routeHeadroomPct($id, $model, $limits[$id] ?? null, $expectedTokens),
-        ]);
+        $plan['routes'] = $this->scorer->order($plan['routes'], $profile, function (string $id, string $model) use ($limits, $modelUsed, $reliability, $expectedTokens): array {
+            $modelPressure = $this->modelQuotaPressure($id, $model, $limits[$id] ?? null, $modelUsed);
+
+            return [
+                'low' => $this->nearLimit($id, $model, (bool) ($limits[$id]['model_scoped'] ?? false), $expectedTokens)
+                    || $this->nearOwnerCap($limits[$id] ?? null)
+                    || $modelPressure['near'],
+                'fails' => (int) Cache::get($this->failKey($id), 0),
+                'priority' => (int) ($limits[$id]['priority'] ?? 100),
+                'samples' => $reliability[$id.'|'.$model]['samples'] ?? 0,
+                'success_pct' => $reliability[$id.'|'.$model]['success_pct'] ?? null,
+                'p95_latency_ms' => $reliability[$id.'|'.$model]['p95_latency_ms'] ?? null,
+                'headroom_pct' => $this->routeHeadroomPct($id, $model, $limits[$id] ?? null, $expectedTokens, $modelPressure['headroom_pct']),
+            ];
+        });
 
         // Count every local attempt against the most conservative current credit cap for a connection.
         // A request count is not a monetary balance. The provider's hard no-overage policy is still required.
@@ -194,7 +203,7 @@ final class ModelFabricGateway
         // Sticky sessions are a preference only. Apply quota partitioning AFTER stickiness so
         // continuity and owner priority cannot keep sending work to a nearly exhausted route.
         $plan['routes'] = $this->preferSticky($plan['routes'], $organizationId, $sessionKey);
-        $plan['routes'] = $this->sinkNearQuota($organizationId, $plan['routes'], $creditUsed, $limits, $expectedTokens);
+        $plan['routes'] = $this->sinkNearQuota($organizationId, $plan['routes'], $creditUsed, $limits, $expectedTokens, $modelUsed);
 
         $attempts = 0;
         $last = 'all_routes_cooling_down';
@@ -208,7 +217,7 @@ final class ModelFabricGateway
             if (self::coolingUntil($providerId) !== null) {
                 continue;
             }
-            // A model-specific 429 should not disable other eligible models at the same provider.
+            // A model-specific 429 or dead-model 404 should not disable sibling models at the same provider.
             if ($this->modelCoolingUntil($providerId, (string) $route['model']) !== null) {
                 $last = 'model_rate_limited';
 
@@ -216,6 +225,13 @@ final class ModelFabricGateway
             }
             if ($this->dailyQuotaExhausted($providerId, (string) $route['model'], (bool) ($limits[$providerId]['model_scoped'] ?? false))) {
                 $last = 'provider_daily_quota_exhausted';
+
+                continue;
+            }
+            // Per-model conservative cap: skip an exhausted model while keeping sibling models active.
+            $modelPressure = $this->modelQuotaPressure($providerId, (string) $route['model'], $limits[$providerId] ?? null, $modelUsed);
+            if ($modelPressure['exhausted'] !== null) {
+                $last = $modelPressure['exhausted'];
 
                 continue;
             }
@@ -352,7 +368,7 @@ final class ModelFabricGateway
     /**
      * Owner priority/cap plus today's routed attempts (UTC day) per provider of this organization.
      *
-     * @return array<string, array{priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
+     * @return array<string, array{preset: string, priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>
      */
     private function providerLimits(string $organizationId): array
     {
@@ -361,6 +377,7 @@ final class ModelFabricGateway
         foreach (AiProvider::query()->where('organization_id', $organizationId)->get(['id', 'preset', 'priority', 'hourly_request_cap', 'daily_request_cap', 'monthly_request_cap']) as $provider) {
             $pressure = ModelFabricOwnerQuota::pressure($provider, $used[$provider->id] ?? null);
             $out[$provider->id] = [
+                'preset' => (string) $provider->preset,
                 'priority' => (int) $provider->priority,
                 'cap' => $provider->daily_request_cap === null ? null : (int) $provider->daily_request_cap,
                 'used' => $used[$provider->id]['daily'] ?? 0,
@@ -412,26 +429,30 @@ final class ModelFabricGateway
     }
 
     /**
-     * Stable partition: prefer healthy quota headroom, including owner daily caps and provider-reported model/account limits.
+     * Stable partition: prefer healthy quota headroom, including per-model daily caps, owner caps, and provider-reported limits.
      *
      * @param  list<array<string, mixed>>  $routes
      * @param  array<string, int>  $creditUsed
-     * @param  array<string, array{priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
+     * @param  array<string, array{preset: string, priority: int, cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool, keyless_near: bool, owner_near: bool, owner_exhausted: ?string}>  $limits
+     * @param  array<string, array{daily: int, recent: int}>  $modelUsed
      * @return list<array<string, mixed>>
      */
-    private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits, int $expectedTokens): array
+    private function sinkNearQuota(string $organizationId, array $routes, array $creditUsed, array $limits, int $expectedTokens, array $modelUsed = []): array
     {
         $normal = [];
         $near = [];
         foreach ($routes as $route) {
             $providerId = (string) $route['provider_id'];
+            $model = (string) $route['model'];
             $cap = ($route['cost_class'] ?? 'free') === 'credit-limited'
                 ? $this->sharedCreditCap($organizationId, $providerId, (int) ($route['credit_daily_cap'] ?? 0)) : 0;
             $used = $creditUsed[$providerId] ?? 0;
             $limit = $limits[$providerId] ?? null;
+            $modelPressure = $this->modelQuotaPressure($providerId, $model, $limit, $modelUsed);
             $nearCreditCap = ($route['cost_class'] ?? 'free') === 'credit-limited' && $cap > 0 && $used * 10 >= $cap * 8;
             if ($nearCreditCap || ($limit['keyless_near'] ?? false) || $this->nearOwnerCap($limit)
-                || $this->nearLimit($providerId, (string) $route['model'], (bool) ($limit['model_scoped'] ?? false), $expectedTokens)) {
+                || $modelPressure['near']
+                || $this->nearLimit($providerId, $model, (bool) ($limit['model_scoped'] ?? false), $expectedTokens)) {
                 $near[] = $route;
             } else {
                 $normal[] = $route;
@@ -439,6 +460,25 @@ final class ModelFabricGateway
         }
 
         return [...$normal, ...$near];
+    }
+
+    /**
+     * Evaluate per-model daily cap pressure so limited models shift proactively BEFORE exhaustion.
+     *
+     * @param  array{preset?: string}|null  $limit
+     * @param  array<string, array{daily: int, recent: int}>  $modelUsed
+     * @return array{near: bool, exhausted: ?string, headroom_pct: ?int}
+     */
+    private function modelQuotaPressure(string $providerId, string $model, ?array $limit, array $modelUsed): array
+    {
+        $preset = (string) ($limit['preset'] ?? '');
+        if ($preset === '') {
+            return ['near' => false, 'exhausted' => null, 'headroom_pct' => null];
+        }
+
+        $cap = ModelFabricPresetRules::modelDailyCap($preset, $model);
+
+        return ModelFabricOwnerQuota::modelPressure($modelUsed[$providerId.'|'.$model] ?? null, $cap);
     }
 
     /**
@@ -450,14 +490,17 @@ final class ModelFabricGateway
     }
 
     /**
-     * Compute the tightest remaining quota percentage (0-100) across observed provider headers
-     * and owner daily/monthly caps so RouteScorer shifts traffic BEFORE hitting any cap.
+     * Compute the tightest remaining quota percentage (0-100) across observed provider headers,
+     * per-model daily caps, and owner daily/monthly caps so RouteScorer shifts traffic BEFORE hitting any cap.
      *
      * @param  array{cap: ?int, used: int, monthly_cap: ?int, monthly_used: int, model_scoped: bool}|null  $limit
      */
-    private function routeHeadroomPct(string $providerId, string $model, ?array $limit, int $expectedTokens): ?int
+    private function routeHeadroomPct(string $providerId, string $model, ?array $limit, int $expectedTokens, ?int $modelHeadroomPct = null): ?int
     {
         $pcts = [];
+        if (is_int($modelHeadroomPct)) {
+            $pcts[] = $modelHeadroomPct;
+        }
         $modelScoped = (bool) ($limit['model_scoped'] ?? false);
         $daily = $modelScoped ? Cache::get($this->dailyRateKey($providerId, $model)) : null;
         $seen = Cache::get($this->rateKey($providerId, $model, $modelScoped));
@@ -693,6 +736,16 @@ final class ModelFabricGateway
     /** @param array{requests_remaining: ?int, tokens_remaining: ?int, retry_after: ?int, daily_requests_limit?: int, daily_reset_seconds?: int, rate_limit_source?: string}|null $rate */
     private function penalize(AiProvider $provider, string $model, string $code, ?array $rate = null): void
     {
+        // Evict deprecated/missing upstream models for 6h without cooling sibling models.
+        if ($code === 'model_not_found') {
+            Cache::put(
+                $this->modelCooldownKey($provider->id, $model),
+                now()->getTimestamp() + self::DEAD_MODEL_COOLDOWN,
+                self::DEAD_MODEL_COOLDOWN,
+            );
+
+            return;
+        }
         $retryAfter = $rate['retry_after'] ?? null;
         if ($code === 'rate_limited' && $provider->preset === 'openrouter') {
             // Soft ranking only, after the mandatory provider cooldown expires.

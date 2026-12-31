@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-v3-per-model-shift-20261231',
+        title: 'ModelFabric v3 Sprint 1: per-model proactive 75% quota shift, SambaNova GLM-5.3 exact admission, 2026 frontier catalog, and 6h dead-model cooldown',
+        state: 'active',
+        detail: 'Adds per-model daily/burst usage and proactive 75% shift / 100% hard-skip enforcement in ModelFabricOwnerQuota and ModelFabricGateway so tight-limit $0 models (SambaNova GLM-5.3/MiniMax-M3/gemma-4-31B, Groq Llama-3.3-70B/Qwen3-32B, Gemini 2.5 Pro/Flash, Cohere Command A, Mistral) stay under their individual limits and seamlessly shift before hitting 429s, expands ModelFabricPresetRules with exact_models admission and 2026 frontier coding patterns, updates ModelCatalog coding tiers, and cools dead model_not_found routes for 6 hours.',
+        evidence:
+            'PR #1796: ModelCatalog.php, ModelFabricOwnerQuota.php, ModelFabricPresetRules.php, ModelFabricGateway.php, ModelFabricV2IntelligenceTest.php, and OpenAiCompatibleAdapterRateLimitTest.php.',
+    },
+    {
         id: 'modelfabric-v2-kristi-pool-sync-20261230',
         title: 'Kristi AI & ModelFabric v2: 13-tier router pool sync, live quota headroom badges, and feature test suite',
         state: 'active',

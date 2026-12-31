@@ -4,21 +4,23 @@ declare(strict_types=1);
 
 namespace App\Services\AiProviders;
 
+use App\Models\AiModelEvidence;
 use App\Models\AiModelRule;
 use App\Models\AiProvider;
 use App\Models\User;
 
 /**
- * Automated zero-spend preset rule seeding, expiring-rule renewal, proactive
- * daily/monthly quota soft-cap seeding (so ModelFabricOwnerQuota shifts traffic
- * at 80% before free limits exhaust), and secret-free provider attention alerts
- * for ModelFabric across the KMJ ecosystem.
+ * Automated zero-spend preset rule seeding, exact-ID evidence seeding (for short
+ * free model names like GLM-5.3 without weakening wildcard fences), expiring-rule
+ * renewal, proactive daily/monthly & per-model quota soft-cap seeding (so
+ * ModelFabricOwnerQuota shifts traffic at 75%-80% before free limits exhaust),
+ * and secret-free provider attention alerts for ModelFabric across KMJ.
  *
  * Invariants:
  *  - Only allowlist presets with documented free tiers are seeded.
  *  - Never enables paid fallback or overrides an explicitly revoked rule/evidence row.
  *  - Never overwrites an owner-configured hourly/daily/monthly request cap.
- *  - Every pattern passes ModelFabricRuleApplier::patternError() and excludes NON_CHAT models.
+ *  - Every wildcard pattern passes ModelFabricRuleApplier::patternError() and excludes NON_CHAT models.
  */
 final class ModelFabricPresetRules
 {
@@ -26,16 +28,18 @@ final class ModelFabricPresetRules
 
     public const RENEWAL_WINDOW_DAYS = 7;
 
+    private const NON_CHAT_EXACT = '/(embed|embedding|tts|whisper|audio|transcrib|speech|image|moderation|guard|rerank|flux|sdxl|dall-e|imagen|veo|sora)/i';
+
     /**
-     * Pre-vetted official free-tier chat patterns and conservative default
-     * daily/monthly soft-shift caps per allowlist preset.
+     * Pre-vetted official free-tier chat patterns, exact short model IDs, and
+     * conservative default daily/monthly soft-shift caps per allowlist preset.
      *
-     * @var array<string, array{url: string, note: string, data_handling: string, patterns: list<string>, default_daily_cap?: int, default_monthly_cap?: int}>
+     * @var array<string, array{url: string, note: string, data_handling: string, patterns: list<string>, exact_models?: list<string>, default_daily_cap?: int, default_monthly_cap?: int}>
      */
     public const PRESET_SPECS = [
         'gemini' => [
             'url' => 'https://ai.google.dev/gemini-api/docs/pricing',
-            'note' => 'Auto-seeded Google AI Studio free-tier Flash/Gemma chat rule (zero-spend; daily cap smart-shift enabled).',
+            'note' => 'Auto-seeded Google AI Studio free-tier Flash/Gemma chat rule (zero-spend; per-model & daily cap smart-shift enabled).',
             'data_handling' => 'may_train',
             'default_daily_cap' => 1400,
             'patterns' => [
@@ -44,7 +48,9 @@ final class ModelFabricPresetRules
                 'models/gemini-3-flash*',
                 'models/gemini-3.5-flash*',
                 'models/gemini-3.8-flash*',
+                'models/gemini-flash-latest*',
                 'models/gemma-3-*',
+                'models/gemma-3n-*',
                 'models/gemma-4-*',
             ],
         ],
@@ -57,8 +63,17 @@ final class ModelFabricPresetRules
                 'meta/llama-3.3-*',
                 'meta/llama-3.1-*',
                 'qwen/qwen2.5-coder-*',
+                'qwen/qwen3-*',
+                'deepseek-ai/deepseek-v3*',
+                'deepseek-ai/deepseek-r1*',
+                'moonshotai/kimi-k2*',
+                'z-ai/glm-4*',
+                'z-ai/glm-5*',
+                'openai/gpt-oss-*',
                 'google/gemma-3-*',
+                'google/gemma-4-*',
                 'nvidia/nemotron-3*',
+                'nvidia/llama-3.3-*',
                 'nvidia/cosmos-reason*',
                 'bigcode/starcoder2-*',
             ],
@@ -72,7 +87,19 @@ final class ModelFabricPresetRules
                 'Qwen/Qwen2.5-72B-*',
                 'Qwen/Qwen2.5-Coder-*',
                 'Qwen/Qwen3-14B*',
+                'Qwen/Qwen3-32B*',
                 'Qwen/Qwen3-235B-*',
+                'Qwen/Qwen3-Coder-*',
+                'meta-llama/Llama-3.3-*',
+                'meta-llama/Llama-3.1-*',
+                'deepseek-ai/DeepSeek-R1*',
+                'deepseek-ai/DeepSeek-V3*',
+                'zai-org/GLM-4*',
+                'zai-org/GLM-5*',
+                'moonshotai/Kimi-K2*',
+                'google/gemma-3-*',
+                'google/gemma-4-*',
+                'openai/gpt-oss-*',
                 'CohereLabs/c4ai-command-*',
                 'LiquidAI/LFM*',
             ],
@@ -86,7 +113,7 @@ final class ModelFabricPresetRules
         ],
         'groq' => [
             'url' => 'https://console.groq.com/docs/rate-limits',
-            'note' => 'Auto-seeded Groq free-tier no-train chat rule (zero-spend; daily quota smart-shift enabled).',
+            'note' => 'Auto-seeded Groq free-tier no-train chat rule (zero-spend; per-model daily quota smart-shift enabled).',
             'data_handling' => 'no_training',
             'default_daily_cap' => 900,
             'patterns' => [
@@ -102,7 +129,7 @@ final class ModelFabricPresetRules
             'note' => 'Auto-seeded Cerebras free-tier chat rule (zero-spend; daily quota smart-shift enabled).',
             'data_handling' => 'may_train',
             'default_daily_cap' => 500,
-            'patterns' => ['llama-3.3-70b*', 'llama3.1-8b*', 'qwen-3-*'],
+            'patterns' => ['llama-3.3-70b*', 'llama3.1-8b*', 'qwen-3-32b*', 'qwen-3-235b*'],
         ],
         'mistral' => [
             'url' => 'https://docs.mistral.ai/getting-started/models/models_overview/',
@@ -111,15 +138,19 @@ final class ModelFabricPresetRules
             'default_daily_cap' => 500,
             'patterns' => [
                 'mistral-small-*',
+                'mistral-medium-*',
+                'magistral-small-*',
                 'ministral-*',
                 'codestral-*',
-                'devstral-*',
+                'devstral-small*',
+                'devstral-medium*',
+                'pixtral-12b*',
                 'open-mistral-*',
             ],
         ],
         'sambanova' => [
             'url' => 'https://docs.sambanova.ai/docs/en/models/rate-limits',
-            'note' => 'Auto-seeded SambaNova free-tier chat rule (zero-spend; daily 20-RPD smart-shift cap enabled).',
+            'note' => 'Auto-seeded SambaNova free-tier chat rule (zero-spend; per-model 20-RPD smart-shift cap enabled).',
             'data_handling' => 'may_train',
             'default_daily_cap' => 18,
             'patterns' => [
@@ -128,13 +159,45 @@ final class ModelFabricPresetRules
                 'gpt-oss-120*',
                 'Meta-Llama-3.3-*',
                 'Meta-Llama-3.1-*',
+                'DeepSeek-R1*',
+                'DeepSeek-V3*',
+                'Qwen3-32B-*',
+            ],
+            'exact_models' => [
+                'GLM-5.3',
             ],
         ],
     ];
 
     /**
-     * Ensure official zero-spend preset rules and conservative daily/monthly
-     * soft-shift caps exist and are renewed before expiry for one provider.
+     * Conservative per-model daily soft cap for free-tier models with per-model limits.
+     * ModelFabricOwnerQuota::modelPressure() shifts traffic away at 75% BEFORE exhaustion.
+     */
+    public static function modelDailyCap(string $preset, string $model): ?int
+    {
+        $normalized = strtolower($model);
+
+        return match ($preset) {
+            'sambanova' => 18,
+            'openrouter' => str_ends_with($normalized, ':free') ? 45 : null,
+            'gemini' => match (true) {
+                str_contains($normalized, 'gemma-3') || str_contains($normalized, 'gemma-4') => 1000,
+                str_contains($normalized, 'flash-lite') => 900,
+                default => 200,
+            },
+            'groq' => str_contains($normalized, '8b') ? 10000 : 900,
+            'huggingface' => 150,
+            'nvidia' => 300,
+            'mistral' => 400,
+            'cerebras' => 450,
+            'cohere' => 100,
+            default => null,
+        };
+    }
+
+    /**
+     * Ensure official zero-spend preset rules, exact short-ID evidence rows, and
+     * conservative daily/monthly soft-shift caps exist and are renewed before expiry.
      *
      * @return array{created: int, renewed: int, skipped: bool}
      */
@@ -214,6 +277,52 @@ final class ModelFabricPresetRules
                 'capabilities' => ['chat'],
                 'attested_by' => $attestedBy,
                 'attested_at' => $now,
+                'expires_at' => $newExpiry,
+                'revoked_at' => null,
+            ]);
+            $created++;
+        }
+
+        // Exact short model IDs (e.g. SambaNova "GLM-5.3") are seeded directly as
+        // verified AiModelEvidence rows without weakening wildcard MIN_LITERAL_PREFIX.
+        foreach ($spec['exact_models'] ?? [] as $exactModel) {
+            if (! in_array($exactModel, $provider->models_cache, true)) {
+                continue;
+            }
+            if (preg_match(self::NON_CHAT_EXACT, $exactModel) === 1) {
+                continue;
+            }
+
+            $existingEvidence = AiModelEvidence::query()
+                ->where('ai_provider_id', $provider->id)
+                ->where('model_id', $exactModel)
+                ->first();
+
+            if ($existingEvidence instanceof AiModelEvidence) {
+                if ($existingEvidence->revoked_at !== null) {
+                    continue;
+                }
+                if ($existingEvidence->expires_at->lessThanOrEqualTo($renewBefore)) {
+                    $existingEvidence->verified_at = $now;
+                    $existingEvidence->expires_at = $newExpiry;
+                    $existingEvidence->save();
+                    $renewed++;
+                }
+
+                continue;
+            }
+
+            AiModelEvidence::query()->create([
+                'organization_id' => $provider->organization_id,
+                'ai_provider_id' => $provider->id,
+                'model_id' => $exactModel,
+                'cost_class' => 'free',
+                'price_evidence_url' => $spec['url'],
+                'price_evidence_note' => $spec['note'],
+                'data_handling' => $spec['data_handling'],
+                'capabilities' => ['chat'],
+                'verified_by' => $attestedBy,
+                'verified_at' => $now,
                 'expires_at' => $newExpiry,
                 'revoked_at' => null,
             ]);

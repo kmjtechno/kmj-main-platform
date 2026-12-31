@@ -36,6 +36,38 @@ final class ModelFabricOwnerQuota
         return $out;
     }
 
+    /**
+     * Per-model UTC daily and 5-minute burst attempt counts keyed by "providerId|modelId".
+     *
+     * @return array<string, array{daily: int, recent: int}>
+     */
+    public static function modelUsage(string $organizationId, ?string $providerId = null): array
+    {
+        $instant = now()->utc()->toImmutable();
+        $day = $instant->startOfDay();
+        $recent = $instant->subMinutes(5);
+        $query = AiModelRequest::query()
+            ->where('organization_id', $organizationId)
+            ->where('created_at', '>=', $day);
+        if ($providerId !== null) {
+            $query->where('ai_provider_id', $providerId);
+        }
+        $rows = $query->selectRaw(
+            'ai_provider_id, model_id, COUNT(*) AS daily, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recent',
+            [$recent],
+        )->groupBy('ai_provider_id', 'model_id')->toBase()->get();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(string) $row->ai_provider_id.'|'.(string) $row->model_id] = [
+                'daily' => (int) $row->daily,
+                'recent' => (int) $row->recent,
+            ];
+        }
+
+        return $out;
+    }
+
     /** @param array{hourly: int, daily: int, monthly: int, recent?: int}|null $usage
      * @return array{near: bool, exhausted: ?string}
      */
@@ -65,5 +97,33 @@ final class ModelFabricOwnerQuota
         }
 
         return ['near' => $near, 'exhausted' => null];
+    }
+
+    /**
+     * Evaluate per-model daily quota pressure so traffic shifts proactively BEFORE
+     * a rate-limited model exhausts its daily allowance.
+     *
+     * @param  array{daily: int, recent?: int}|null  $usage
+     * @return array{near: bool, exhausted: ?string, headroom_pct: ?int}
+     */
+    public static function modelPressure(?array $usage, ?int $dailyCap): array
+    {
+        if ($dailyCap === null || $dailyCap <= 0) {
+            return ['near' => false, 'exhausted' => null, 'headroom_pct' => null];
+        }
+
+        $used = max(0, (int) ($usage['daily'] ?? 0));
+        if ($used >= $dailyCap) {
+            return ['near' => true, 'exhausted' => 'model_daily_cap_reached', 'headroom_pct' => 0];
+        }
+
+        $headroomPct = max(0, min(100, (int) floor((($dailyCap - $used) / $dailyCap) * 100)));
+        $recent = min($used, max(0, (int) ($usage['recent'] ?? 0)));
+        // Shift proactively once 75% of the model's daily cap is consumed, or when
+        // a 5-minute burst would exhaust the remaining allowance within ~10 minutes.
+        $near = ($used * 4 >= $dailyCap * 3)
+            || ($dailyCap >= 5 && $recent >= 2 && ($dailyCap - $used) <= 2 * $recent);
+
+        return ['near' => $near, 'exhausted' => null, 'headroom_pct' => $headroomPct];
     }
 }
