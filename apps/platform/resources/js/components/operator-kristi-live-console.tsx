@@ -1,4 +1,11 @@
-import { CheckCircle2, RefreshCw, Send, ShieldCheck, XCircle } from 'lucide-react';
+import {
+    CheckCircle2,
+    RefreshCw,
+    Send,
+    ShieldCheck,
+    XCircle,
+    Zap,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 type KristiApproval = {
@@ -20,6 +27,7 @@ type KristiEcosystemItem = {
 type KristiLiveState = {
     version?: string;
     aiReady?: boolean;
+    configured?: boolean;
     host?: {
         hostname?: string;
         load1m?: number;
@@ -59,6 +67,14 @@ const QUICK_COMMANDS = [
     { label: 'Services', cmd: 'services check' },
 ];
 
+const POWER_ACTIONS = [
+    { label: 'Supreme Cycle', action: 'supreme.cycle' },
+    { label: 'Ecosystem Scan', action: 'ecosystem.scan' },
+    { label: 'SEO/GEO Audit', action: 'growth.audit' },
+    { label: 'Dream Consolidate', action: 'dream' },
+    { label: 'Push Briefing', action: 'briefing.push' },
+];
+
 function csrfHeaders(): Record<string, string> {
     const token = document
         .querySelector('meta[name="csrf-token"]')
@@ -77,14 +93,16 @@ export default function OperatorKristiLiveConsole({
     configured: boolean;
 }) {
     const [liveState, setLiveState] = useState<KristiLiveState | null>(null);
+    const [bridgeReady, setBridgeReady] = useState(configured);
     const [loading, setLoading] = useState(false);
     const [statusErr, setStatusErr] = useState<string | null>(null);
     const [chatInput, setChatInput] = useState('');
+    const [missionInput, setMissionInput] = useState('');
     const [sending, setSending] = useState(false);
     const [messages, setMessages] = useState<ChatItem[]>([
         {
             role: 'assistant',
-            text: 'Kristi AI Super Admin Console ready. Sab controls aur approvals yahin Super Admin me secure proxy ke through chal rahe hain.',
+            text: 'Kristi AI Super Admin Console ready. Sab controls, missions aur approvals yahin Super Admin me secure proxy ke through chal rahe hain.',
         },
     ]);
 
@@ -102,10 +120,15 @@ export default function OperatorKristiLiveConsole({
             const data = (await res.json().catch(() => null)) as
                 | (KristiLiveState & { error?: string })
                 | null;
+            if (data && data.configured === false) {
+                setBridgeReady(false);
+                return;
+            }
             if (!res.ok || !data) {
                 setStatusErr(data?.error ?? `HTTP ${res.status}`);
                 return;
             }
+            setBridgeReady(true);
             setLiveState(data);
         } catch {
             setStatusErr('Kristi daemon unreachable.');
@@ -124,7 +147,10 @@ export default function OperatorKristiLiveConsole({
             return;
         }
         setSending(true);
-        setMessages((prev) => [...prev.slice(-18), { role: 'owner', text: trimmed }]);
+        setMessages((prev) => [
+            ...prev.slice(-18),
+            { role: 'owner', text: trimmed },
+        ]);
         setChatInput('');
         try {
             const res = await fetch('/operator/kristi/live/chat', {
@@ -143,13 +169,53 @@ export default function OperatorKristiLiveConsole({
                 data?.text ??
                 data?.error ??
                 `HTTP ${res.status}`;
-            setMessages((prev) => [...prev.slice(-18), { role: 'assistant', text: reply }]);
+            setMessages((prev) => [
+                ...prev.slice(-18),
+                { role: 'assistant', text: reply },
+            ]);
             void loadState();
         } catch {
             setMessages((prev) => [
                 ...prev.slice(-18),
                 { role: 'assistant', text: 'Kristi bridge request failed.' },
             ]);
+        } finally {
+            setSending(false);
+        }
+    }
+
+    async function runPowerAction(
+        action: string,
+        payload: Record<string, unknown> = {},
+    ) {
+        if (sending) {
+            return;
+        }
+        setSending(true);
+        try {
+            const res = await fetch('/operator/kristi/live/action', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: csrfHeaders(),
+                body: JSON.stringify({ action, payload }),
+            });
+            const data = (await res.json().catch(() => null)) as {
+                message?: string;
+                status?: string;
+                error?: string;
+            } | null;
+            const summary =
+                data?.message ??
+                data?.status ??
+                data?.error ??
+                `HTTP ${res.status}`;
+            setMessages((prev) => [
+                ...prev.slice(-18),
+                { role: 'assistant', text: `Power [${action}]: ${summary}` },
+            ]);
+            void loadState();
+        } catch {
+            setStatusErr(`Power action ${action} failed.`);
         } finally {
             setSending(false);
         }
@@ -171,15 +237,22 @@ export default function OperatorKristiLiveConsole({
                 }),
             });
             const data = (await res.json().catch(() => null)) as {
+                message?: string;
                 detail?: string;
                 status?: string;
                 error?: string;
             } | null;
+            const outcome =
+                data?.message ??
+                data?.detail ??
+                data?.status ??
+                data?.error ??
+                `HTTP ${res.status}`;
             setMessages((prev) => [
                 ...prev.slice(-18),
                 {
                     role: 'assistant',
-                    text: `Approval ${approval.action}: ${data?.detail ?? data?.status ?? data?.error ?? `HTTP ${res.status}`}`,
+                    text: `Approval ${approval.action}: ${outcome}`,
                 },
             ]);
             void loadState();
@@ -199,7 +272,8 @@ export default function OperatorKristiLiveConsole({
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <p className="text-xs font-semibold tracking-wider text-emerald-400 uppercase">
-                        Private Super Admin Bridge · Zero Public Exposure
+                        Private Super Admin Bridge · Full Power · Zero Public
+                        Exposure
                     </p>
                     <h2 className="mt-0.5 text-xl font-bold">
                         Live Kristi AI Command Deck{' '}
@@ -219,13 +293,13 @@ export default function OperatorKristiLiveConsole({
                 </button>
             </div>
 
-            {!configured ? (
+            {!bridgeReady ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
                     Kristi loopback bridge is armed and fail-closed. Set{' '}
                     <code className="font-mono">KRISTI_DAEMON_TOKEN</code> in
                     KMJ-elite <code className="font-mono">.env</code> to stream
-                    live Kristi state, chat, and 1-tap approvals inside Super
-                    Admin.
+                    live Kristi state, chat, power actions, and 1-tap approvals
+                    inside Super Admin.
                 </div>
             ) : (
                 <>
@@ -290,6 +364,55 @@ export default function OperatorKristiLiveConsole({
                         ))}
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 uppercase">
+                            <Zap className="h-3.5 w-3.5" />
+                            Full Power
+                        </span>
+                        {POWER_ACTIONS.map((p) => (
+                            <button
+                                key={p.action}
+                                type="button"
+                                disabled={sending}
+                                onClick={() => void runPowerAction(p.action)}
+                                className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:opacity-50"
+                            >
+                                {p.label}
+                            </button>
+                        ))}
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                const goal = missionInput.trim();
+                                if (!goal) {
+                                    return;
+                                }
+                                setMissionInput('');
+                                void runPowerAction('mission.add', {
+                                    input: goal,
+                                });
+                            }}
+                            className="flex min-w-60 flex-1 gap-2"
+                        >
+                            <input
+                                type="text"
+                                value={missionInput}
+                                onChange={(e) =>
+                                    setMissionInput(e.target.value)
+                                }
+                                placeholder="Queue autonomous mission (any repo or task)..."
+                                className="flex-1 rounded-lg border border-white/15 bg-black/40 px-2.5 py-1 text-xs focus:border-emerald-500 focus:outline-none"
+                            />
+                            <button
+                                type="submit"
+                                disabled={sending || !missionInput.trim()}
+                                className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                            >
+                                Queue Mission
+                            </button>
+                        </form>
+                    </div>
+
                     <div className="grid gap-4 lg:grid-cols-3">
                         <div className="flex flex-col gap-3 rounded-xl border bg-black/20 p-3 lg:col-span-2">
                             <div className="flex max-h-64 flex-col gap-2 overflow-y-auto pr-1 text-sm">
@@ -306,12 +429,13 @@ export default function OperatorKristiLiveConsole({
                                     </div>
                                 ))}
                             </div>
+
                             <form
-                                className="flex gap-2"
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     void sendCommand(chatInput);
                                 }}
+                                className="flex gap-2"
                             >
                                 <input
                                     type="text"
@@ -319,42 +443,47 @@ export default function OperatorKristiLiveConsole({
                                     onChange={(e) =>
                                         setChatInput(e.target.value)
                                     }
-                                    placeholder="Kristi ko command dein (e.g. briefing, modelfabric status, seo check)..."
-                                    className="flex-1 rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm"
+                                    placeholder="Kristi ko Super Admin se command do..."
+                                    className="flex-1 rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm focus:border-red-500 focus:outline-none"
                                 />
                                 <button
                                     type="submit"
                                     disabled={sending || !chatInput.trim()}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50"
                                 >
-                                    <Send className="h-3.5 w-3.5" />
+                                    <Send className="h-4 w-4" />
                                     Send
                                 </button>
                             </form>
                         </div>
 
-                        <div className="flex flex-col gap-3 rounded-xl border bg-black/20 p-3">
+                        <div className="flex flex-col gap-2 rounded-xl border bg-black/20 p-3">
                             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase">
-                                <ShieldCheck className="h-4 w-4 text-amber-400" />
-                                Tier-C Pending Approvals ({approvals.length})
+                                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                                Tier-C Owner Approvals ({approvals.length})
                             </div>
                             {approvals.length === 0 ? (
                                 <p className="text-muted-foreground text-xs">
-                                    No pending approvals. All clear.
+                                    No pending Tier-C approvals right now.
                                 </p>
                             ) : (
                                 <div className="flex flex-col gap-2">
                                     {approvals.map((a) => (
                                         <div
                                             key={a.id}
-                                            className="rounded-lg border border-white/10 bg-white/5 p-2.5 text-xs"
+                                            className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs"
                                         >
-                                            <div className="font-semibold">
-                                                Tier {a.tier}: {a.action}
+                                            <div className="font-semibold text-amber-200">
+                                                Tier {a.tier} · {a.action}
                                             </div>
                                             <div className="text-muted-foreground mt-0.5">
                                                 {a.target}
                                             </div>
+                                            {a.diffSummary && (
+                                                <div className="mt-1 text-white/80">
+                                                    {a.diffSummary}
+                                                </div>
+                                            )}
                                             <div className="mt-2 flex gap-2">
                                                 <button
                                                     type="button"
@@ -364,9 +493,9 @@ export default function OperatorKristiLiveConsole({
                                                             'approve',
                                                         )
                                                     }
-                                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-emerald-600 px-2 py-1 font-semibold text-white"
+                                                    className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 font-semibold text-white"
                                                 >
-                                                    <CheckCircle2 className="h-3 w-3" />
+                                                    <CheckCircle2 className="h-3.5 w-3.5" />
                                                     Approve
                                                 </button>
                                                 <button
@@ -377,9 +506,9 @@ export default function OperatorKristiLiveConsole({
                                                             'reject',
                                                         )
                                                     }
-                                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-red-500/40 bg-red-500/15 px-2 py-1 font-semibold text-red-200"
+                                                    className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2.5 py-1 font-semibold text-red-200"
                                                 >
-                                                    <XCircle className="h-3 w-3" />
+                                                    <XCircle className="h-3.5 w-3.5" />
                                                     Reject
                                                 </button>
                                             </div>
@@ -387,37 +516,39 @@ export default function OperatorKristiLiveConsole({
                                     ))}
                                 </div>
                             )}
-
-                            {ecoItems.length > 0 && (
-                                <div className="mt-1 border-t border-white/10 pt-2">
-                                    <div className="text-muted-foreground mb-1.5 text-[11px] font-semibold uppercase">
-                                        Live Ecosystem
-                                    </div>
-                                    <div className="flex flex-col gap-1 text-xs">
-                                        {ecoItems.slice(0, 8).map((item) => (
-                                            <div
-                                                key={item.id}
-                                                className="flex items-center justify-between gap-2"
-                                            >
-                                                <span className="truncate">
-                                                    {item.name}
-                                                </span>
-                                                <span
-                                                    className={
-                                                        item.status === 'online'
-                                                            ? 'text-emerald-400'
-                                                            : 'text-amber-300'
-                                                    }
-                                                >
-                                                    {item.status}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     </div>
+
+                    {ecoItems.length > 0 && (
+                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            {ecoItems.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-semibold">
+                                            {item.name}
+                                        </span>
+                                        <span
+                                            className={`font-bold uppercase ${
+                                                item.status === 'healthy'
+                                                    ? 'text-emerald-400'
+                                                    : 'text-amber-300'
+                                            }`}
+                                        >
+                                            {item.status}
+                                        </span>
+                                    </div>
+                                    {item.detail && (
+                                        <div className="text-muted-foreground mt-0.5 truncate">
+                                            {item.detail}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </>
             )}
         </section>
