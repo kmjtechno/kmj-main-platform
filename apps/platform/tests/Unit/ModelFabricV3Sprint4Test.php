@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\AiProviders\ModelCatalog;
+use App\Services\AiProviders\ModelFabricOwnerQuota;
 use App\Services\AiProviders\ModelFabricPresetRules;
+use App\Services\AiProviders\ModelFabricQuotaRadar;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use PHPUnit\Framework\TestCase;
 
@@ -80,5 +82,27 @@ final class ModelFabricV3Sprint4Test extends TestCase
         $this->assertSame(['tier' => 2, 'coding' => true], $catalog->info('Qwen/Qwen3.5-72B-Instruct'));
         $this->assertSame(['tier' => 2, 'coding' => false], $catalog->info('models/gemini-flash-latest'));
         $this->assertSame(['tier' => 2, 'coding' => false], $catalog->info('mistralai/mistral-small-3.1-24b-instruct'));
+    }
+
+    public function test_sprint6_per_model_daily_caps_trigger_proactive_shift_at_75_percent(): void
+    {
+        $cap = ModelFabricPresetRules::modelDailyCap('sambanova', 'DeepSeek-R1-0528');
+        $this->assertSame(20, $cap);
+
+        $under = ModelFabricOwnerQuota::modelPressure(['daily' => 14], $cap);
+        $this->assertFalse($under['near']);
+        $this->assertNull($under['exhausted']);
+
+        $at75 = ModelFabricOwnerQuota::modelPressure(['daily' => 15], $cap);
+        $this->assertTrue($at75['near']);
+        $this->assertNull($at75['exhausted']);
+
+        $exhausted = ModelFabricOwnerQuota::modelPressure(['daily' => 20], $cap);
+        $this->assertTrue($exhausted['near']);
+        $this->assertSame('model_daily_cap_reached', $exhausted['exhausted']);
+
+        $forecast = ModelFabricQuotaRadar::forecast(null, null, modelCap: $cap, modelUsed: 15);
+        $this->assertTrue($forecast['near_limit']);
+        $this->assertSame('warning', $forecast['status']);
     }
 }
