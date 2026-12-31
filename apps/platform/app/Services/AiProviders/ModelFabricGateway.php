@@ -569,7 +569,7 @@ final class ModelFabricGateway
      * Read-only local reservation preflight for native admission tickets.
      *
      * A ticket must not claim a coding route can dispatch when its provider,
-     * exact model, observed daily quota, or owner daily cap already blocks it.
+     * exact model, observed daily quota, per-model daily cap, or owner daily cap already blocks it.
      * The actual transaction still rechecks every limit at dispatch: this
      * method neither reserves quota nor attests account billing.
      */
@@ -581,8 +581,18 @@ final class ModelFabricGateway
             return false;
         }
         $usage = ModelFabricOwnerQuota::usage($provider->organization_id, $provider->id);
+        if (ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['exhausted'] !== null) {
+            return false;
+        }
+        $modelCap = ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model);
+        if ($modelCap !== null && $modelCap > 0) {
+            $modelUsed = ModelFabricOwnerQuota::modelUsage($provider->organization_id, $provider->id);
+            if (ModelFabricOwnerQuota::modelPressure($modelUsed[$provider->id.'|'.$model] ?? null, $modelCap)['exhausted'] !== null) {
+                return false;
+            }
+        }
 
-        return ModelFabricOwnerQuota::pressure($provider, $usage[$provider->id] ?? null)['exhausted'] === null;
+        return true;
     }
 
     /** Advisory ranking only; it does not grant native admission. */
@@ -898,6 +908,14 @@ final class ModelFabricGateway
             $exhausted = ModelFabricOwnerQuota::pressure($provider, $usage[$providerId] ?? null)['exhausted'];
             if ($exhausted !== null) {
                 return $deny($exhausted);
+            }
+            // Atomic per-model daily cap check under lockForUpdate() prevents concurrent workers
+            // from overshooting a tight per-model free allowance (e.g. SambaNova 18/20 RPD).
+            $modelDailyCap = ModelFabricPresetRules::modelDailyCap((string) $provider->preset, $model);
+            if ($modelDailyCap !== null && $modelDailyCap > 0) {
+                if ((clone $today)->where('model_id', $model)->count() >= $modelDailyCap) {
+                    return $deny('model_daily_cap_reached');
+                }
             }
             if (($current['cost_class'] ?? 'free') === 'credit-limited') {
                 $cap = $this->sharedCreditCap($organizationId, $providerId, (int) ($current['credit_daily_cap'] ?? 0));
