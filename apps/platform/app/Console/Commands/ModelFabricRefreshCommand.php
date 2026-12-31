@@ -6,12 +6,14 @@ namespace App\Console\Commands;
 
 use App\Models\AiModelRequest;
 use App\Models\AiProvider;
+use App\Services\AiProviders\CooldownProbeService;
 use App\Services\AiProviders\ModelFabricAutoSelector;
 use App\Services\AiProviders\ModelFabricPresetRules;
 use App\Services\AiProviders\ModelFabricRuleApplier;
 use App\Services\AiProviders\ProviderManager;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Keeps model discovery fresh so routes do not silently go stale after 24 hours. It only calls the
@@ -37,6 +39,7 @@ final class ModelFabricRefreshCommand extends Command
         $presetStats = ['created' => 0, 'renewed' => 0];
         $autoReady = 0;
         $autoSelected = 0;
+        $recoveredCooldowns = 0;
 
         foreach (AiProvider::query()->where('enabled', true)->lazyById(100) as $provider) {
             try {
@@ -57,6 +60,12 @@ final class ModelFabricRefreshCommand extends Command
             }
             $checked++;
             if ($provider->health === 'ok') {
+                $coolingUntil = Cache::get('modelfabric:cooldown:'.$provider->id);
+                if (is_int($coolingUntil) && $coolingUntil > time() && ! CooldownProbeService::isAuthoritativeCooldown($provider->id)) {
+                    Cache::forget('modelfabric:cooldown:'.$provider->id);
+                    Cache::forget('modelfabric:fail:'.$provider->id);
+                    $recoveredCooldowns++;
+                }
                 if ($autoAdmit) {
                     $seeded = $presetRules->ensureForProvider($provider);
                     $presetStats['created'] += $seeded['created'];
@@ -75,7 +84,7 @@ final class ModelFabricRefreshCommand extends Command
 
         // auto_approved counts ONLY evidence rows from current explicit owner/preset rules;
         // auto_ready includes provider-native verified-free suffix/catalog routes.
-        $this->info("MODELFABRIC_REFRESH providers={$checked} rules={$applied['rules']} auto_rules_created={$presetStats['created']} auto_rules_renewed={$presetStats['renewed']} auto_approved={$applied['approved']} auto_ready={$autoReady} auto_selected={$autoSelected} credential_failures={$credentialFailures} auth_alerts={$authAlerts} pruned={$pruned}");
+        $this->info("MODELFABRIC_REFRESH providers={$checked} rules={$applied['rules']} auto_rules_created={$presetStats['created']} auto_rules_renewed={$presetStats['renewed']} auto_approved={$applied['approved']} auto_ready={$autoReady} auto_selected={$autoSelected} recovered_cooldowns={$recoveredCooldowns} credential_failures={$credentialFailures} auth_alerts={$authAlerts} pruned={$pruned}");
 
         return self::SUCCESS;
     }
