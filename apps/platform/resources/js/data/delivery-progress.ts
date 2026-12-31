@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-commercial-lease-claims-20261231',
+        title: 'CodeBridge: commercial plan and 14-day Pro trial lease claim encoding (Phase 6 Step 2)',
+        state: 'active',
+        detail: 'Extends CodeBridgeLeaseEncoder to validate optional plan (community/pro/team/business) and trial (max 14 days, pro-only) claims with fail-closed anti-escalation checks while preserving legacy leases and owner-unlimited flags. Aligns with kmj-codebridge docs/PRICING.md and PR #1813.',
+        evidence:
+            'PR #1805: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeLeaseEncoder.php, apps/platform/tests/Unit/Licensing/CodeBridgeCommercialLeaseEncoderTest.php.',
+    },
+    {
         id: 'super-admin-kristi-live-command-deck-20261231',
         title: 'Super Admin: live governed Kristi AI Command Deck and full-power action bridge on /operator/kristi',
         state: 'active',
