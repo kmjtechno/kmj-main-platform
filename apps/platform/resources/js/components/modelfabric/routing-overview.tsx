@@ -181,7 +181,7 @@ export default function RoutingOverview({
         ? 'Choose a provider and sign in. Catalog checks do not send prompts.'
         : routeMissing
           ? coding
-              ? 'Native coding requires OpenRouter, free pricing and documented data protection. A chat connection alone cannot unlock it.'
+              ? 'Native coding requires an attested no-training provider (OpenRouter or Groq), free pricing and documented data protection. A chat connection alone cannot unlock it.'
               : 'Only approved models can receive requests. Review the provider’s pricing and data policy.'
           : !tokenCount
             ? 'Use a separate token for each purpose. Never paste a private key into chat.'
