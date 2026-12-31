@@ -303,7 +303,7 @@ final class ModelFabricPresetRules
                     continue;
                 }
                 if ($existingEvidence->expires_at->lessThanOrEqualTo($renewBefore)) {
-                    $existingEvidence->attested_at = $now;
+                    $existingEvidence->verified_at = $now;
                     $existingEvidence->expires_at = $newExpiry;
                     $existingEvidence->save();
                     $renewed++;
@@ -321,8 +321,8 @@ final class ModelFabricPresetRules
                 'price_evidence_note' => $spec['note'],
                 'data_handling' => $spec['data_handling'],
                 'capabilities' => ['chat'],
-                'attested_by' => $attestedBy,
-                'attested_at' => $now,
+                'verified_by' => $attestedBy,
+                'verified_at' => $now,
                 'expires_at' => $newExpiry,
                 'revoked_at' => null,
             ]);
