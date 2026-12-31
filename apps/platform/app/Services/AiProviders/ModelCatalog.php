@@ -11,11 +11,11 @@ namespace App\Services\AiProviders;
  */
 final class ModelCatalog
 {
-    private const TIER3 = '/(kimi-k\d|glm-?[5-9]|deepseek-(v[3-9]|r1)|minimax-m[2-9]|qwen3(\.\d+)?-(max|coder|235b|397b|480b|next)|gpt-oss-120b|nemotron-3(\.\d+)?-(ultra|super)|gemini-[\d.]+-pro|devstral|llama-?3\.1-405b|mistral-large|claude)/i';
+    private const TIER3 = '/(kimi-k\d|glm-?[5-9]|deepseek-(v[3-9]|r1)|minimax-m[2-9]|qwen3(\.\d+)?-(max|coder|235b|397b|480b|next)|gpt-oss-120b|nemotron-3(\.\d+)?-(ultra|super)|gemini-[\d.]+-pro|devstral|llama-?3\.1-405b|mistral-large|magistral-medium|command-a-reasoning|claude)/i';
 
-    private const TIER2 = '/(qwen3|qwen2\.5-coder-(32|72)b|gpt-oss-20b|llama-?3\.3-70b|llama-?4|gemini-[\d.]+-flash|mistral-medium|codestral|glm-?4|gemma-?\d*-?(27|31)b|nemotron|deepseek|command-a|kimi|minimax|mixtral)/i';
+    private const TIER2 = '/(qwen3|qwen2\.5-coder-(32|72)b|gpt-oss-20b|llama-?3\.3-70b|llama-?4|gemini-[\d.]+-flash|gemini-flash-latest|mistral-medium|mistral-small-3|magistral|codestral|glm-?4|gemma-?\d*-?(27|31)b|nemotron|deepseek|command-a|kimi|minimax|mixtral)/i';
 
-    private const CODING = '/(coder|codestral|devstral|-code|code-|deepseek-(v[3-9]|r1)|gpt-oss-120b|kimi-k\d|glm-?[5-9]|qwen3(\.\d+)?-(235b|397b|480b|max)|minimax-m[2-9]|nemotron-3(\.\d+)?-(ultra|super))/i';
+    private const CODING = '/(coder|codestral|devstral|-code|code-|deepseek-(v[3-9]|r1)|gpt-oss-120b|kimi-k\d|glm-?[5-9]|qwen3(\.\d+)?-(235b|397b|480b|max)|qwen3\.5|minimax-m[2-9]|nemotron-3(\.\d+)?-(ultra|super)|mistral-large|magistral)/i';
 
     /** @return array{tier: int, coding: bool} */
     public function info(string $model): array
