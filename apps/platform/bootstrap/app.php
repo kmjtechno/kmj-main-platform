@@ -36,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function (): void {
             Route::middleware('api')->prefix('api')->group(__DIR__.'/../routes/model-fabric-api.php');
+            Route::middleware('api')->prefix('api')->group(__DIR__.'/../routes/model-fabric-audio.php');
             Route::middleware('api')->prefix('api')->group(__DIR__.'/../routes/omnidesk-settings-api.php');
             Route::middleware('api')->prefix('api')->group(__DIR__.'/../routes/kmj-mail-inbound-api.php');
             Route::middleware('api')->prefix('api')->group(__DIR__.'/../routes/kmj-product-mail-api.php');
