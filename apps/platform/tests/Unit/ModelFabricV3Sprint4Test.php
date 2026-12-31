@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Services\AiProviders\ModelFabricPresetRules;
+use App\Services\AiProviders\ModelFabricRuleApplier;
+use PHPUnit\Framework\TestCase;
+
+final class ModelFabricV3Sprint4Test extends TestCase
+{
+    public function test_sprint4_expanded_free_patterns_are_present_and_pass_rule_applier_guards(): void
+    {
+        $specs = ModelFabricPresetRules::PRESET_SPECS;
+
+        $expected = [
+            'gemini' => ['models/gemini-flash-lite-latest*'],
+            'nvidia' => [
+                'meta/llama-4-*',
+                'qwen/qwen3.*',
+                'mistralai/devstral-*',
+                'mistralai/codestral-*',
+                'mistralai/mistral-*',
+                'mistralai/magistral-*',
+                'minimaxai/minimax-m*',
+            ],
+            'huggingface' => [
+                'Qwen/Qwen3.5-*',
+                'Qwen/Qwen3-Next-*',
+                'meta-llama/Llama-4-*',
+                'mistralai/Devstral-*',
+                'mistralai/Mistral-Small-*',
+                'mistralai/Magistral-*',
+                'MiniMaxAI/MiniMax-M*',
+                'nvidia/Llama-3.3-*',
+                'nvidia/NVIDIA-Nemotron-*',
+            ],
+            'groq' => ['moonshotai/kimi-k2*'],
+            'mistral' => ['devstral-2*', 'magistral-medium-*', 'mistral-large-*'],
+            'cohere' => ['command-a-reasoning-*', 'command-a-vision-*', 'c4ai-aya-expanse-*'],
+            'cerebras' => ['gpt-oss-120b*', 'zai-glm-4.*'],
+        ];
+
+        foreach ($expected as $preset => $patterns) {
+            $this->assertArrayHasKey($preset, $specs);
+            foreach ($patterns as $pattern) {
+                $this->assertContains($pattern, $specs[$preset]['patterns']);
+                $this->assertNull(
+                    ModelFabricRuleApplier::patternError($pattern),
+                    "Sprint 4 pattern {$pattern} for {$preset} must pass ModelFabricRuleApplier::patternError()"
+                );
+            }
+        }
+    }
+
+    public function test_sprint4_frontier_patterns_receive_chat_and_code_capabilities(): void
+    {
+        foreach ([
+            'mistralai/devstral-*',
+            'mistral-large-*',
+            'magistral-medium-*',
+            'nvidia/NVIDIA-Nemotron-3-Ultra',
+            'Qwen/Qwen3.5-*',
+            'MiniMaxAI/MiniMax-M2*',
+            'moonshotai/kimi-k2*',
+        ] as $pattern) {
+            $this->assertSame(['chat', 'code'], ModelFabricPresetRules::capabilitiesForPattern($pattern));
+        }
+    }
+}
