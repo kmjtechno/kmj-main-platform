@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\AiProviders\ModelCatalog;
+use App\Services\AiProviders\ModelFabricOwnerQuota;
 use App\Services\AiProviders\RouteScorer;
 use App\Services\AiProviders\TaskProfiler;
 use PHPUnit\Framework\TestCase;
@@ -55,5 +56,44 @@ final class ModelFabricV2IntelligenceTest extends TestCase
 
         $this->assertSame('p-fresh-headroom', $ordered[0]['provider_id']);
         $this->assertSame('p-nearly-full', $ordered[1]['provider_id']);
+    }
+
+    public function test_model_catalog_classifies_2026_frontier_coding_models(): void
+    {
+        $catalog = new ModelCatalog;
+
+        foreach (['GLM-5.3', 'MiniMax-M3', 'gpt-oss-120b', 'deepseek-ai/DeepSeek-V3', 'moonshotai/Kimi-K2'] as $model) {
+            $info = $catalog->info($model);
+            $this->assertSame(3, $info['tier'], "{$model} should be tier 3");
+            $this->assertTrue($info['coding'], "{$model} should be coding-capable");
+        }
+
+        $small = $catalog->info('llama-3.1-8b-instant');
+        $this->assertFalse($small['coding']);
+    }
+
+    public function test_per_model_owner_quota_shifts_proactively_before_exhaustion(): void
+    {
+        $healthy = ModelFabricOwnerQuota::modelPressure(['daily' => 10, 'recent' => 0], 18);
+        $this->assertFalse($healthy['near']);
+        $this->assertNull($healthy['exhausted']);
+        $this->assertSame(44, $healthy['headroom_pct']);
+
+        // At 75%+ of the model's daily limit, proactively mark near so traffic shifts BEFORE hitting 18.
+        $shifting = ModelFabricOwnerQuota::modelPressure(['daily' => 14, 'recent' => 0], 18);
+        $this->assertTrue($shifting['near']);
+        $this->assertNull($shifting['exhausted']);
+        $this->assertSame(22, $shifting['headroom_pct']);
+
+        // At 100%, hard-skip this model while allowing sibling models to serve traffic.
+        $exhausted = ModelFabricOwnerQuota::modelPressure(['daily' => 18, 'recent' => 1], 18);
+        $this->assertTrue($exhausted['near']);
+        $this->assertSame('model_daily_cap_reached', $exhausted['exhausted']);
+        $this->assertSame(0, $exhausted['headroom_pct']);
+
+        // Short burst protection: 2 recent calls with only 3 remaining triggers early shift.
+        $burst = ModelFabricOwnerQuota::modelPressure(['daily' => 15, 'recent' => 2], 18);
+        $this->assertTrue($burst['near']);
+        $this->assertNull($burst['exhausted']);
     }
 }

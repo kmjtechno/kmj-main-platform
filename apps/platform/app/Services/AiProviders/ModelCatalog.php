@@ -15,7 +15,7 @@ final class ModelCatalog
 
     private const TIER2 = '/(qwen3|qwen2\.5-coder-(32|72)b|gpt-oss-20b|llama-?3\.3-70b|llama-?4|gemini-[\d.]+-flash|mistral-medium|codestral|glm-?4|gemma-?\d*-?(27|31)b|nemotron|deepseek|command-a|kimi|minimax|mixtral)/i';
 
-    private const CODING = '/(coder|codestral|devstral|-code|code-)/i';
+    private const CODING = '/(coder|codestral|devstral|-code|code-|deepseek-(v[3-9]|r1)|gpt-oss-120b|kimi-k\d|glm-?[5-9]|qwen3(\.\d+)?-(235b|397b|480b|max)|minimax-m[2-9]|nemotron-3(\.\d+)?-(ultra|super))/i';
 
     /** @return array{tier: int, coding: bool} */
     public function info(string $model): array

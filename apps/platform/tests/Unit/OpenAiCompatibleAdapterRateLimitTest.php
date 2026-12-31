@@ -33,17 +33,31 @@ final class OpenAiCompatibleAdapterRateLimitTest extends TestCase
 
         $this->assertArrayHasKey('sambanova', $specs);
         $this->assertSame(18, $specs['sambanova']['default_daily_cap']);
-        foreach ($specs['sambanova']['patterns'] as $pattern) {
-            $this->assertNull(
-                ModelFabricRuleApplier::patternError($pattern),
-                "SambaNova pattern {$pattern} must pass ModelFabricRuleApplier::patternError()"
-            );
+        foreach ($specs as $preset => $spec) {
+            foreach ($spec['patterns'] as $pattern) {
+                $this->assertNull(
+                    ModelFabricRuleApplier::patternError($pattern),
+                    "Preset {$preset} pattern {$pattern} must pass ModelFabricRuleApplier::patternError()"
+                );
+            }
         }
         $this->assertContains('MiniMax-M3*', $specs['sambanova']['patterns']);
         $this->assertContains('gemma-4-31B*', $specs['sambanova']['patterns']);
         $this->assertContains('gpt-oss-120*', $specs['sambanova']['patterns']);
+        $this->assertContains('GLM-5.3', $specs['sambanova']['exact_models']);
         $this->assertSame(900, $specs['cohere']['default_monthly_cap']);
         $this->assertSame(900, $specs['groq']['default_daily_cap']);
         $this->assertSame(1400, $specs['gemini']['default_daily_cap']);
+    }
+
+    public function test_per_model_daily_caps_protect_limited_free_models(): void
+    {
+        $this->assertSame(18, ModelFabricPresetRules::modelDailyCap('sambanova', 'GLM-5.3'));
+        $this->assertSame(45, ModelFabricPresetRules::modelDailyCap('openrouter', 'meta-llama/llama-3.3-70b-instruct:free'));
+        $this->assertNull(ModelFabricPresetRules::modelDailyCap('openrouter', 'openai/gpt-4o'));
+        $this->assertSame(200, ModelFabricPresetRules::modelDailyCap('gemini', 'models/gemini-2.5-flash'));
+        $this->assertSame(1000, ModelFabricPresetRules::modelDailyCap('gemini', 'models/gemma-4-31b-it'));
+        $this->assertSame(900, ModelFabricPresetRules::modelDailyCap('groq', 'llama-3.3-70b-versatile'));
+        $this->assertSame(10000, ModelFabricPresetRules::modelDailyCap('groq', 'llama-3.1-8b-instant'));
     }
 }
