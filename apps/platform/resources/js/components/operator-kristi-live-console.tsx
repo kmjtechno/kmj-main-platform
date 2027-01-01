@@ -1126,7 +1126,10 @@ export default function OperatorKristiLiveConsole({
                                 <form
                                     onSubmit={(e) => {
                                         e.preventDefault();
-                                        if (!memTitle.trim() || !memBody.trim()) {
+                                        if (
+                                            !memTitle.trim() ||
+                                            !memBody.trim()
+                                        ) {
                                             return;
                                         }
                                         const title = memTitle.trim();
