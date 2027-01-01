@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-usage-batch-processor-20270101',
+        title: 'CodeBridge: end-to-end KMJ_CODEBRIDGE_USAGE_BATCH_V1 envelope processor (Phase 6 Step 9)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeUsageBatchEnvelopeProcessor validating gateway-emitted KMJ_CODEBRIDGE_USAGE_BATCH_V1 envelopes (schema, duplicate batch_id, tenant, kid, skew, meter_live=false, per-item execution_ids manifest) and projecting verified batches through CodeBridgeUsageReceiptIngestor into CodeBridgeCustomerUsageViewContract.',
+        evidence:
+            'PR #1816: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeUsageBatchEnvelopeProcessor.php, apps/platform/tests/Unit/Licensing/CodeBridgeUsageBatchEnvelopeProcessorTest.php.',
+    },
+    {
         id: 'codebridge-customer-usage-view-20270101',
         title: 'CodeBridge: customer-facing read-only usage and 14-day trial view contract (Phase 6 Step 8)',
         state: 'active',
