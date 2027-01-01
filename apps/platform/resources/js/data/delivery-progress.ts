@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'modelfabric-deep-audit-fixes-20261231',
+        title: 'ModelFabric deep audit fixes: discovery-only counts, caps, 75% thresholds & error counts',
+        state: 'active',
+        detail: 'Exclude healthy discovery-only providers from need-attention counters/filters in ai-providers.tsx, show hourly and monthly owner caps on ProviderCard, include groq in nativeCount and reuse gateway instance, add 24h error_counts breakdown in analytics, and align remaining 80% thresholds to 75%.',
+        evidence:
+            'PR #1810: ai-providers.tsx, ModelFabricController, ModelFabricGateway & operator-modelfabric.tsx.',
+    },
+    {
         id: 'codebridge-trial-and-usage-policy-20261231',
         title: 'CodeBridge: 14-day Pro trial eligibility and UTC monthly quota policy (Phase 6 Step 3)',
         state: 'active',
