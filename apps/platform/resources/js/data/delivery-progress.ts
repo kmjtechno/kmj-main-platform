@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-usage-receipt-verifier-20270101',
+        title: 'CodeBridge: Ed25519 gateway execution receipt verifier (Phase 6 Step 5b)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeUsageReceiptVerifier (sodium_crypto_sign_verify_detached) wire-compatible with kmj-codebridge src/hosted-usage-receipt.js (PR #1815), re-verifying derived UTC period and countable invariants via CodeBridgeTrialAndUsagePolicy without mutating billing state.',
+        evidence:
+            'PR #1813: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeUsageReceiptVerifier.php, apps/platform/tests/Unit/Licensing/CodeBridgeUsageReceiptVerifierTest.php.',
+    },
+    {
         id: 'kristi-super-admin-4tab-upgrade-20270101',
         title: 'Kristi AI /operator/kristi 4-tab Super Admin App & audit contract fixes',
         state: 'active',
