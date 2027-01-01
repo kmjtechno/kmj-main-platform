@@ -44,6 +44,7 @@ final class OperatorKristiBridgeController extends Controller
         $validated = $request->validate([
             'id' => ['required', 'string', 'max:128'],
             'decision' => ['required', 'string', 'in:approve,reject'],
+            'sig' => ['nullable', 'string', 'max:256'],
             'token' => ['nullable', 'string', 'max:256'],
         ]);
 
@@ -53,11 +54,11 @@ final class OperatorKristiBridgeController extends Controller
             ], 25);
         }
 
-        $token = isset($validated['token']) ? (string) $validated['token'] : null;
+        $sig = trim((string) ($validated['sig'] ?? $validated['token'] ?? ''));
 
         return $this->proxyPost('/api/approve', [
             'id' => (string) $validated['id'],
-            ...($token !== null && $token !== '' ? ['token' => $token, 'sig' => $token] : []),
+            ...($sig !== '' ? ['token' => $sig, 'sig' => $sig] : []),
         ], 25);
     }
 
@@ -96,7 +97,7 @@ final class OperatorKristiBridgeController extends Controller
             'action' => [
                 'required',
                 'string',
-                'in:mission.add,mission.resume,supreme.cycle,dev.plan,factory.propose,ecosystem.scan,growth.audit,growth.campaign,mail.queue,briefing.push,memory.save,memory.search,routine.add,dream,mute',
+                'in:mission.add,mission.resume,supreme.cycle,dev.plan,factory.propose,ecosystem.scan,growth.audit,growth.campaign,mail.queue,briefing.push,memory.save,memory.search,memory.delete,routine.add,routine.toggle,routine.remove,dream,mute',
             ],
             'payload' => ['nullable', 'array'],
         ]);
@@ -117,8 +118,8 @@ final class OperatorKristiBridgeController extends Controller
             ], 35),
             'factory.propose' => $this->proxyPost('/api/factory/propose', [
                 'name' => mb_substr(trim((string) ($payload['name'] ?? '')), 0, 120),
-                'blueprint' => mb_substr(trim((string) ($payload['blueprint'] ?? 'saas-mvp')), 0, 80),
-                'summary' => mb_substr(trim((string) ($payload['summary'] ?? '')), 0, 500),
+                'blueprint' => mb_substr(trim((string) ($payload['blueprint'] ?? 'node24-zero-dep-service')), 0, 80),
+                'description' => mb_substr(trim((string) ($payload['description'] ?? $payload['summary'] ?? '')), 0, 500),
             ], 30),
             'ecosystem.scan' => $this->proxyPost('/api/ecosystem/scan', [], 30),
             'growth.audit' => $this->proxyPost('/api/growth/audit', [
@@ -141,10 +142,21 @@ final class OperatorKristiBridgeController extends Controller
             'memory.search' => $this->proxyPost('/api/memory', [
                 'query' => mb_substr(trim((string) ($payload['query'] ?? '')), 0, 240),
             ], 20),
+            'memory.delete' => $this->proxyPost('/api/memory/delete', [
+                'id' => mb_substr(trim((string) ($payload['id'] ?? '')), 0, 128),
+            ], 20),
             'routine.add' => $this->proxyPost('/api/routines/add', [
                 'name' => mb_substr(trim((string) ($payload['name'] ?? '')), 0, 160),
-                'command' => mb_substr(trim((string) ($payload['command'] ?? '')), 0, 300),
-                'intervalMinutes' => max(15, min(1440, (int) ($payload['intervalMinutes'] ?? 60))),
+                'action' => mb_substr(trim((string) ($payload['action'] ?? $payload['command'] ?? 'ecosystem.scan')), 0, 120),
+                'intervalMin' => max(5, min(1440, (int) ($payload['intervalMin'] ?? $payload['intervalMinutes'] ?? 60))),
+                'notifyPush' => (bool) ($payload['notifyPush'] ?? false),
+            ], 20),
+            'routine.toggle' => $this->proxyPost('/api/routines/toggle', [
+                'id' => mb_substr(trim((string) ($payload['id'] ?? '')), 0, 128),
+                'enabled' => (bool) ($payload['enabled'] ?? false),
+            ], 20),
+            'routine.remove' => $this->proxyPost('/api/routines/remove', [
+                'id' => mb_substr(trim((string) ($payload['id'] ?? '')), 0, 128),
             ], 20),
             'dream' => $this->proxyPost('/api/dream', [], 30),
             'mute' => $this->proxyPost('/api/mute', [
