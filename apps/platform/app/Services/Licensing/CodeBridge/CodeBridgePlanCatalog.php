@@ -8,6 +8,9 @@ namespace App\Services\Licensing\CodeBridge;
  * Canonical KMJ CodeBridge commercial plan catalog with INR/USD reference pricing,
  * resource limits, fail-closed checkout rail metadata, and KSLP plan mapping.
  *
+ * Strictly aligned with kmj-codebridge docs/PRICING.md (Community 10,000 calls/mo,
+ * 1 device/project/job; Solo Pro INR 1,299/yr & USD 35/yr, 250,000 calls/mo;
+ * HyperSpeed Team 1,000,000 calls/seat/mo, min 3 seats; Business custom).
  * Self-hosted Apache-2.0 usage remains unmetered. Live hosted checkout remains
  * fail-closed until payment gateway merchant approval and metering are active.
  */
@@ -30,7 +33,7 @@ final class CodeBridgePlanCatalog
             [
                 'id' => 'community',
                 'label' => 'Community',
-                'monthly_calls' => 15000,
+                'monthly_calls' => 10000,
                 'monthly_price_inr' => 0,
                 'annual_price_inr' => 0,
                 'monthly_price_usd' => 0.0,
@@ -39,9 +42,9 @@ final class CodeBridgePlanCatalog
                 'custom_pricing' => false,
                 'kslp_plan' => self::COMMERCIAL_TO_KSLP['community'],
                 'limits' => [
-                    'devices' => 2,
-                    'projects' => 3,
-                    'concurrent_jobs' => 2,
+                    'devices' => 1,
+                    'projects' => 1,
+                    'concurrent_jobs' => 1,
                 ],
             ],
             [
@@ -49,9 +52,9 @@ final class CodeBridgePlanCatalog
                 'label' => 'Solo Pro',
                 'monthly_calls' => 250000,
                 'monthly_price_inr' => 149,
-                'annual_price_inr' => 1490,
+                'annual_price_inr' => 1299,
                 'monthly_price_usd' => 3.99,
-                'annual_price_usd' => 39.0,
+                'annual_price_usd' => 35.0,
                 'per_user' => false,
                 'custom_pricing' => false,
                 'kslp_plan' => self::COMMERCIAL_TO_KSLP['pro'],

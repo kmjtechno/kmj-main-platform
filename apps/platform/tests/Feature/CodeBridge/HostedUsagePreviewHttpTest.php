@@ -47,10 +47,11 @@ final class HostedUsagePreviewHttpTest extends TestCase
             ->where('codebridge_usage_preview.self_hosted_unmetered', true)
             ->where('codebridge_usage_preview.ai_provider_fees_included', false)
             ->has('codebridge_usage_preview.plans', 4)
-            ->where('codebridge_usage_preview.plans.0.monthly_calls', 15000)
+            ->where('codebridge_usage_preview.plans.0.monthly_calls', 10000)
             ->where('codebridge_usage_preview.plans.0.monthly_price_inr', 0)
             ->where('codebridge_usage_preview.plans.1.monthly_calls', 250000)
             ->where('codebridge_usage_preview.plans.1.monthly_price_inr', 149)
+            ->where('codebridge_usage_preview.plans.1.annual_price_inr', 1299)
             ->where('codebridge_usage_preview.plans.2.monthly_calls', 1000000)
             ->where('codebridge_usage_preview.plans.2.monthly_price_inr', 399)
             ->where('codebridge_usage_preview.plans.2.per_user', true));
