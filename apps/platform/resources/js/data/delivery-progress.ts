@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-plan-catalog-alignment-20270101',
+        title: 'CodeBridge: align CodeBridgePlanCatalog with latest docs/PRICING.md',
+        state: 'active',
+        detail: 'Updates CodeBridgePlanCatalog and feature tests (CodeBridgePlanCatalogTest, HostedUsagePreviewHttpTest) to match docs/PRICING.md: Community 10,000 calls/mo and 1/1/1 limits; Solo Pro INR 1,299/yr and USD 35/yr. Preserves fail-closed meter_live=false, checkout_live=false, and trial_live=false.',
+        evidence:
+            'PR #1817: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgePlanCatalog.php, apps/platform/tests/Feature/CodeBridge/CodeBridgePlanCatalogTest.php, apps/platform/tests/Feature/CodeBridge/HostedUsagePreviewHttpTest.php.',
+    },
+    {
         id: 'codebridge-usage-batch-processor-20270101',
         title: 'CodeBridge: end-to-end KMJ_CODEBRIDGE_USAGE_BATCH_V1 envelope processor (Phase 6 Step 9)',
         state: 'active',
