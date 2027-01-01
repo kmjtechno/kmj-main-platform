@@ -130,6 +130,7 @@ export default function OperatorKristi({
     const [evaluating, setEvaluating] = useState(false);
     const [decision, setDecision] = useState<PolicyDecision | null>(null);
     const [evalError, setEvalError] = useState<string | null>(null);
+    const [liveVersion, setLiveVersion] = useState<string | null>(null);
 
     const autonomousCount = useMemo(
         () =>
@@ -150,6 +151,14 @@ export default function OperatorKristi({
         () => freeLlmPool.filter((item) => item.configured).length,
         [freeLlmPool],
     );
+    const modelFabricPoolModels = useMemo(() => {
+        const mf = freeLlmPool.find(
+            (item) =>
+                item.id === 'modelfabric' &&
+                typeof item.admittedModels === 'number',
+        );
+        return mf?.admittedModels;
+    }, [freeLlmPool]);
     const filteredCapabilities = useMemo(
         () =>
             tierFilter === 'all'
@@ -235,7 +244,7 @@ export default function OperatorKristi({
                             <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-red-400 uppercase">
                                 <Sparkles className="h-3.5 w-3.5" />
                                 Owner AI Control Plane · {policy.adr} ·{' '}
-                                {supremeOrchestrator.version}
+                                {liveVersion ?? supremeOrchestrator.version}
                             </p>
                             <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">
                                 Kristi AI Control Center
@@ -274,7 +283,13 @@ export default function OperatorKristi({
                     </div>
                 </section>
 
-                <OperatorKristiLiveConsole configured />
+                <OperatorKristiLiveConsole
+                    configured
+                    poolModelCount={modelFabricPoolModels}
+                    poolReadyProviders={connectedPoolCount}
+                    poolTotalProviders={freeLlmPool.length}
+                    onVersionDetected={setLiveVersion}
+                />
 
                 <section
                     aria-label="Kristi governance summary"

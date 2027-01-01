@@ -25,6 +25,14 @@ export const deliveryMilestones: DeliveryMilestone[] = [
             'PR #1813: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeUsageReceiptVerifier.php, apps/platform/tests/Unit/Licensing/CodeBridgeUsageReceiptVerifierTest.php.',
     },
     {
+        id: 'kristi-super-admin-4tab-upgrade-20270101',
+        title: 'Kristi AI /operator/kristi 4-tab Super Admin App & audit contract fixes',
+        state: 'active',
+        detail: 'Fix Kristi AI audit contract bugs and upgrade /operator/kristi into the full 4-tab Super Admin App console.',
+        evidence:
+            'PR #1812: operator-kristi-live-console.tsx and Kristi operator contract updates.',
+    },
+    {
         id: 'modelfabric-deep-audit-fixes-20261231',
         title: 'ModelFabric deep audit fixes: discovery-only counts, caps, 75% thresholds & error counts',
         state: 'active',
