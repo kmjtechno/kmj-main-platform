@@ -240,7 +240,11 @@ function formatPowerOutcome(
         return `SEO ${a.seoScore ?? 0}/100 · GEO ${a.geoScore ?? 0}/100`;
     }
     if (action === 'briefing.push' && typeof data.headline === 'string') {
-        return `${data.headline} (pushed: ${String(data.sent ?? 0)})`;
+        const sent =
+            typeof data.sent === 'number' || typeof data.sent === 'string'
+                ? data.sent
+                : 0;
+        return `${data.headline} (pushed: ${sent})`;
     }
     if (action === 'dream' && typeof data.eventsProcessed === 'number') {
         return `Consolidated ${data.eventsProcessed} events`;
@@ -255,8 +259,11 @@ function formatPowerOutcome(
         const plan = data.plan as { repository?: string; blueprint?: string };
         return `Proposed ${plan.repository ?? 'new repo'} (${plan.blueprint ?? 'blueprint'}) — ready in Tier-C Approvals`;
     }
-    if (action === 'memory.save' && typeof data.id !== 'undefined') {
-        return `Saved memory #${String(data.id)}`;
+    if (
+        action === 'memory.save' &&
+        (typeof data.id === 'number' || typeof data.id === 'string')
+    ) {
+        return `Saved memory #${data.id}`;
     }
     if (action === 'routine.add' && data.routine) {
         const r = data.routine as { name?: string; interval_min?: number };
