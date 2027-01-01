@@ -24,13 +24,17 @@ final class CodeBridgePlanCatalogTest extends TestCase
         $this->assertNotNull($community);
         $this->assertSame(0, $community['monthly_price_inr']);
         $this->assertSame(0.0, $community['monthly_price_usd']);
-        $this->assertSame(15000, $community['monthly_calls']);
+        $this->assertSame(10000, $community['monthly_calls']);
+        $this->assertSame(1, $community['limits']['devices']);
+        $this->assertSame(1, $community['limits']['projects']);
+        $this->assertSame(1, $community['limits']['concurrent_jobs']);
 
         $this->assertNotNull($pro);
         $this->assertSame('Solo Pro', $pro['label']);
         $this->assertSame(149, $pro['monthly_price_inr']);
-        $this->assertSame(1490, $pro['annual_price_inr']);
+        $this->assertSame(1299, $pro['annual_price_inr']);
         $this->assertSame(3.99, $pro['monthly_price_usd']);
+        $this->assertSame(35.0, $pro['annual_price_usd']);
         $this->assertSame(250000, $pro['monthly_calls']);
 
         $this->assertNotNull($team);
