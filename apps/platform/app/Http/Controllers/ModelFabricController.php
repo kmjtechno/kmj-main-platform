@@ -62,7 +62,7 @@ final class ModelFabricController extends Controller
         $quotaUsage = ModelFabricOwnerQuota::usage($orgId);
 
         // Count catalog candidates only. No account probe or inference on page load.
-        $nativeIds = $providers->where('preset', 'openrouter')->pluck('id')->all();
+        $nativeIds = $providers->whereIn('preset', ['openrouter', 'groq'])->pluck('id')->all();
         $candidates = $nativeIds === [] ? [] : $this->router->plan($orgId, 'code', true, true, false)['routes'];
 
         return Inertia::render('operator-modelfabric', [
@@ -95,7 +95,7 @@ final class ModelFabricController extends Controller
                 $presented['used_hourly'] = $quotaUsage[$provider->id]['hourly'] ?? 0;
                 $presented['used_today'] = $quotaUsage[$provider->id]['daily'] ?? 0;
                 $presented['used_monthly'] = $quotaUsage[$provider->id]['monthly'] ?? 0;
-                $presented['quota_observations'] = app(ModelFabricGateway::class)->quotaObservations($provider, $presented['models']);
+                $presented['quota_observations'] = $this->gateway->quotaObservations($provider, $presented['models']);
                 if ($provider->preset === 'kilo-free') {
                     $presented['shared_hourly_quota'] = ModelFabricGateway::kiloQuotaSnapshot();
                 }
@@ -595,6 +595,12 @@ final class ModelFabricController extends Controller
                 'p50_ms' => $this->percentile($latencies, 50),
                 'p95_ms' => $this->percentile($latencies, 95),
                 'last_error' => $mine->where('outcome', 'failed')->pluck('error_code')->first(),
+                'error_counts' => $mine->where('outcome', 'failed')
+                    ->pluck('error_code')
+                    ->map(static fn ($code): string => is_string($code) && $code !== '' ? $code : 'unknown')
+                    ->countBy()
+                    ->sortDesc()
+                    ->all(),
                 'cooling_until' => $cooling === null ? null : date('c', $cooling),
             ];
         }

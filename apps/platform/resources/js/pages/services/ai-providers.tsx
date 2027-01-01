@@ -44,8 +44,12 @@ export type Provider = {
         request_headroom?: number | null;
         pressure_reasons?: string[];
     }[];
+    used_hourly?: number;
     used_today?: number;
+    used_monthly?: number;
+    hourly_request_cap?: number | null;
     daily_request_cap?: number | null;
+    monthly_request_cap?: number | null;
     shared_hourly_quota?: { used: number; limit: number; cooling: boolean };
     rate_limit: {
         status?: string;
@@ -80,13 +84,31 @@ function creditText(limit: Provider['rate_limit']): string {
 }
 
 function quotaText(provider: Provider): string {
+    const parts: string[] = [];
     const hourly = provider.shared_hourly_quota;
     if (hourly) {
         const state = hourly.cooling ? ' · cooling down' : '';
-        return `Local shared quota: ${hourly.used}/${hourly.limit} attempts in the last hour${state}`;
+        parts.push(
+            `Local shared quota: ${hourly.used}/${hourly.limit} attempts in the last hour${state}`,
+        );
+    }
+    if (provider.hourly_request_cap != null) {
+        parts.push(
+            `Local hourly cap: ${provider.used_hourly ?? 0}/${provider.hourly_request_cap} attempts (UTC)`,
+        );
     }
     if (provider.daily_request_cap != null) {
-        return `Local daily cap: ${provider.used_today ?? 0}/${provider.daily_request_cap} attempts (UTC)`;
+        parts.push(
+            `Local daily cap: ${provider.used_today ?? 0}/${provider.daily_request_cap} attempts (UTC)`,
+        );
+    }
+    if (provider.monthly_request_cap != null) {
+        parts.push(
+            `Local monthly cap: ${provider.used_monthly ?? 0}/${provider.monthly_request_cap} attempts (UTC month)`,
+        );
+    }
+    if (parts.length > 0) {
+        return parts.join(' · ');
     }
     return creditText(provider.rate_limit);
 }
@@ -750,6 +772,12 @@ export default function AiProviders({
         provider.health === 'ok' &&
         provider.models.length > 0 &&
         provider.error_code !== 'provider_retired';
+    const discoveryOnly = (provider: Provider) =>
+        provider.enabled &&
+        provider.health === 'ok' &&
+        provider.models.length === 0 &&
+        provider.free_tier === 'none' &&
+        provider.error_code !== 'provider_retired';
     const inactive = (provider: Provider) =>
         !provider.enabled || provider.error_code === 'provider_retired';
     const visibleProviders = providers.filter((provider) => {
@@ -768,6 +796,7 @@ export default function AiProviders({
                 (connectionFilter === 'ready' && ready(provider)) ||
                 (connectionFilter === 'attention' &&
                     !ready(provider) &&
+                    !discoveryOnly(provider) &&
                     !inactive(provider)) ||
                 (connectionFilter === 'inactive' && inactive(provider)))
         );
@@ -980,10 +1009,13 @@ export default function AiProviders({
                             </h2>
                             <p className="text-muted-foreground text-sm">
                                 {providers.filter(ready).length} eligible ·{' '}
+                                {providers.filter(discoveryOnly).length > 0 &&
+                                    `${providers.filter(discoveryOnly).length} discovery only · `}
                                 {
                                     providers.filter(
                                         (provider) =>
                                             !ready(provider) &&
+                                            !discoveryOnly(provider) &&
                                             !inactive(provider),
                                     ).length
                                 }{' '}
