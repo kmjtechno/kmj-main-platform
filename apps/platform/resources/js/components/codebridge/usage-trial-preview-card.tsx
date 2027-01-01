@@ -59,7 +59,9 @@ function formatPrice(plan: CodeBridgePlanPreview): string {
     const suffix = plan.per_user ? '/user/mo' : '/mo';
     const parts: string[] = [];
     if (typeof plan.monthly_price_inr === 'number') {
-        parts.push(`₹${plan.monthly_price_inr.toLocaleString('en-IN')}${suffix}`);
+        parts.push(
+            `₹${plan.monthly_price_inr.toLocaleString('en-IN')}${suffix}`,
+        );
     }
     if (typeof plan.monthly_price_usd === 'number') {
         parts.push(`US$${plan.monthly_price_usd}${suffix}`);
@@ -104,13 +106,15 @@ export function UsageTrialPreviewCard({ preview }: Props) {
                         CodeBridge monthly usage &amp; 14-day Pro trial
                     </h2>
                     <p className="text-muted-foreground mt-1 text-sm">
-                        Read-only preview. No live billing, automatic charges, or
-                        unverified usage numbers are shown on this page.
+                        Read-only preview. No live billing, automatic charges,
+                        or unverified usage numbers are shown on this page.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <span className="bg-muted rounded-full px-3 py-1 text-xs font-semibold">
-                        {meterLive ? 'Metering active' : 'Metering not live yet'}
+                        {meterLive
+                            ? 'Metering active'
+                            : 'Metering not live yet'}
                     </span>
                     <span className="bg-muted rounded-full px-3 py-1 text-xs font-semibold">
                         {checkoutLive ? 'Checkout active' : 'Checkout not live'}
@@ -165,7 +169,7 @@ export function UsageTrialPreviewCard({ preview }: Props) {
 
             {plans.length > 0 && (
                 <div className="mt-4">
-                    <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+                    <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
                         <Clock className="size-3.5" aria-hidden="true" />
                         Reference hosted plans (proposal only)
                     </p>
