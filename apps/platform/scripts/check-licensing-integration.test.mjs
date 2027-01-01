@@ -247,7 +247,8 @@ void test('customer Licensing Hub has one truthful next step and keeps its secti
     assert.ok(customer.includes('separate'));
     assert.ok(customer.includes('developer permission'));
     assert.ok(customer.includes('automatic charges'));
-    assert.ok(customer.includes('Live usage: Not available yet.'));
+    assert.ok(customer.includes('<UsageTrialPreviewCard'));
+    assert.ok(customer.includes('preview={codebridge_usage_preview}'));
     assert.ok(customer.includes('Self-service transfer is not available yet'));
     // Unlaunched plan prices are not shown to customers.
     assert.doesNotMatch(customer, /monthly_price_inr|₹|Proposal/);
