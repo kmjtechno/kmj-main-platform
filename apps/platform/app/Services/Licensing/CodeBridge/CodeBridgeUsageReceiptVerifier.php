@@ -85,7 +85,7 @@ final class CodeBridgeUsageReceiptVerifier
         }
 
         $kid = $header['kid'];
-        if (! array_key_exists($kid, $publicKeysByKid) || ! is_string($publicKeysByKid[$kid])) {
+        if (! array_key_exists($kid, $publicKeysByKid)) {
             throw new DomainException('USAGE_RECEIPT_UNKNOWN_KEY');
         }
 
