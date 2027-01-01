@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-usage-receipt-ingestor-20270101',
+        title: 'CodeBridge: Ed25519 usage receipt ingestor and UTC monthly summary aggregator (Phase 6 Step 6)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeUsageReceiptIngestor bridging CodeBridgeUsageReceiptVerifier and CodeBridgeTrialAndUsagePolicy with strict tenant isolation, exact-once execution_id deduplication, replay-conflict detection, UTC month scoping, 80%/100% zero-overage rules, and self-hosted unmetered invariant.',
+        evidence:
+            'PR #1814: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeUsageReceiptIngestor.php, apps/platform/tests/Unit/Licensing/CodeBridgeUsageReceiptIngestorTest.php.',
+    },
+    {
         id: 'codebridge-usage-receipt-verifier-20270101',
         title: 'CodeBridge: Ed25519 gateway execution receipt verifier (Phase 6 Step 5b)',
         state: 'active',
