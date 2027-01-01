@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-customer-usage-view-20270101',
+        title: 'CodeBridge: customer-facing read-only usage and 14-day trial view contract (Phase 6 Step 8)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeCustomerUsageViewContract (KMJ_CODEBRIDGE_CUSTOMER_USAGE_VIEW_V1) projecting attested CodeBridgeUsageReceiptIngestor summaries and 14-day Pro trial states without leaking tokens or execution IDs, preserving meter_live=false, checkout_live=false, and self-hosted unmetered disclosures.',
+        evidence:
+            'PR #1815: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeCustomerUsageViewContract.php, apps/platform/tests/Unit/Licensing/CodeBridgeCustomerUsageViewContractTest.php.',
+    },
+    {
         id: 'codebridge-usage-receipt-ingestor-20270101',
         title: 'CodeBridge: Ed25519 usage receipt ingestor and UTC monthly summary aggregator (Phase 6 Step 6)',
         state: 'active',
