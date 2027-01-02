@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CodeBridge\OwnerCommercialReadinessController;
 use App\Models\User;
 use App\Services\CodeBridge\OAuth\OAuthServer;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
@@ -282,4 +283,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 return response()->json(['error' => $e->getMessage()], 409)->header('Cache-Control', 'no-store');
             }
         })->name('devices.revoke');
+
+        Route::get('commercial-readiness', OwnerCommercialReadinessController::class)
+            ->name('commercial-readiness');
     });
