@@ -3,7 +3,6 @@
 use App\Http\Controllers\CodeBridge\OwnerCommercialReadinessController;
 use App\Models\User;
 use App\Services\CodeBridge\OAuth\OAuthServer;
-use App\Services\Licensing\CodeBridge\CodeBridgeCommercialReadinessSnapshot;
 use App\Services\Licensing\CodeBridge\CodeBridgeCustomerDeviceDirectory;
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceCredentialService;
 use App\Services\Licensing\CodeBridge\CodeBridgeDeviceEnrollmentService;
@@ -183,7 +182,6 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
                 'licenses' => $licenses,
                 'limits' => ['devices' => PlanCatalog::CODEBRIDGE_OWNER_DEVICES, 'concurrent_jobs' => PlanCatalog::CODEBRIDGE_OWNER_CONCURRENCY],
                 'ownerCapabilityRequirements' => CodeBridgeOwnerCapabilityCatalog::requirements(),
-                'commercialReadiness' => CodeBridgeCommercialReadinessSnapshot::build(time()),
             ])->toResponse($request);
             $response->headers->set('Cache-Control', 'no-store, private');
 
