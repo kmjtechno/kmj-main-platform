@@ -1,4 +1,5 @@
 import { LockKeyhole, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 
 export type CommercialReadinessPlan = {
     id: string;
@@ -55,10 +56,6 @@ export type CommercialReadinessSnapshot = {
     };
 };
 
-type Props = {
-    snapshot: CommercialReadinessSnapshot;
-};
-
 function formatMonthlyCalls(calls: number | null): string {
     if (calls === null) {
         return 'Custom / contract';
@@ -100,16 +97,60 @@ function formatPlanPrice(plan: CommercialReadinessPlan): string {
     return parts.join(' · ') || 'Custom';
 }
 
-export default function CommercialReadinessPanel({ snapshot }: Props) {
-    const flagEntries = [
-        { label: 'trial_live', value: snapshot.flags.trial_live },
-        { label: 'checkout_live', value: snapshot.flags.checkout_live },
-        { label: 'meter_live', value: snapshot.flags.meter_live },
-        {
-            label: 'self_hosted_unmetered',
-            value: snapshot.flags.self_hosted_unmetered,
-        },
-    ];
+export default function CommercialReadinessPanel() {
+    const [snapshot, setSnapshot] =
+        useState<CommercialReadinessSnapshot | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const loadSnapshot = useCallback(async (signal?: AbortSignal) => {
+        setLoading(true);
+        setError(null);
+        try {
+            const response = await fetch(
+                '/operator/codebridge/commercial-readiness',
+                {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal,
+                },
+            );
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const data =
+                (await response.json()) as CommercialReadinessSnapshot;
+            setSnapshot(data);
+        } catch (err) {
+            if (err instanceof DOMException && err.name === 'AbortError') {
+                return;
+            }
+            setError('Unable to load commercial readiness snapshot.');
+        } finally {
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        void loadSnapshot(controller.signal);
+
+        return () => controller.abort();
+    }, [loadSnapshot]);
+
+    const flagEntries = snapshot
+        ? [
+              { label: 'trial_live', value: snapshot.flags.trial_live },
+              { label: 'checkout_live', value: snapshot.flags.checkout_live },
+              { label: 'meter_live', value: snapshot.flags.meter_live },
+              {
+                  label: 'self_hosted_unmetered',
+                  value: snapshot.flags.self_hosted_unmetered,
+              },
+          ]
+        : [];
 
     return (
         <section
@@ -126,10 +167,16 @@ export default function CommercialReadinessPanel({ snapshot }: Props) {
                     </div>
                     <p className="text-muted-foreground text-sm">
                         Read-only owner snapshot aligned with{' '}
-                        <code>docs/PRICING.md</code> · UTC window{' '}
-                        <span className="font-mono font-semibold">
-                            {snapshot.utc_window.period}
-                        </span>
+                        <code>docs/PRICING.md</code>
+                        {snapshot && (
+                            <>
+                                {' '}
+                                · UTC window{' '}
+                                <span className="font-mono font-semibold">
+                                    {snapshot.utc_window.period}
+                                </span>
+                            </>
+                        )}
                         . Live billing, trials, and metering stay disabled until
                         explicit owner activation.
                     </p>
@@ -137,10 +184,18 @@ export default function CommercialReadinessPanel({ snapshot }: Props) {
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-400">
                         <LockKeyhole className="h-3.5 w-3.5" />
-                        {snapshot.launch_gate.ready_for_live_revenue
+                        {snapshot?.launch_gate.ready_for_live_revenue
                             ? 'Gate ready (manual activation required)'
                             : 'Live revenue locked'}
                     </span>
+                    <button
+                        type="button"
+                        onClick={() => void loadSnapshot()}
+                        disabled={loading}
+                        className="rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                    >
+                        {loading ? 'Refreshing…' : 'Refresh'}
+                    </button>
                     <a
                         href="/operator/codebridge/commercial-readiness"
                         target="_blank"
@@ -152,110 +207,131 @@ export default function CommercialReadinessPanel({ snapshot }: Props) {
                 </div>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {flagEntries.map((flag) => (
-                    <div
-                        key={flag.label}
-                        className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs"
-                    >
-                        <code className="font-mono">{flag.label}</code>
-                        <span
-                            className={
-                                flag.value
-                                    ? 'font-semibold text-emerald-400'
-                                    : 'font-semibold text-amber-400'
-                            }
-                        >
-                            {String(flag.value)}
-                        </span>
-                    </div>
-                ))}
-            </div>
+            {error && (
+                <p role="alert" className="text-xs text-amber-400">
+                    {error}
+                </p>
+            )}
 
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                {snapshot.catalog.plans.map((plan) => (
-                    <div
-                        key={plan.id}
-                        className="flex flex-col justify-between gap-2 rounded-xl border p-3.5"
-                    >
-                        <div>
-                            <div className="flex items-center justify-between gap-2">
-                                <h3 className="text-sm font-bold">
-                                    {plan.label}
-                                </h3>
-                                <span className="text-muted-foreground font-mono text-[11px]">
-                                    {plan.id}
+            {snapshot && (
+                <>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        {flagEntries.map((flag) => (
+                            <div
+                                key={flag.label}
+                                className="flex items-center justify-between rounded-xl border px-3 py-2 text-xs"
+                            >
+                                <code className="font-mono">{flag.label}</code>
+                                <span
+                                    className={
+                                        flag.value
+                                            ? 'font-semibold text-emerald-400'
+                                            : 'font-semibold text-amber-400'
+                                    }
+                                >
+                                    {String(flag.value)}
                                 </span>
                             </div>
-                            <p className="mt-1 text-xs font-semibold">
-                                {formatPlanPrice(plan)}
-                            </p>
-                        </div>
-                        <p className="text-muted-foreground text-xs">
-                            {formatMonthlyCalls(plan.monthly_calls)}
-                        </p>
+                        ))}
                     </div>
-                ))}
-            </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-                <div className="rounded-xl border p-4 text-xs">
-                    <h3 className="text-sm font-semibold">
-                        14-Day Card-Free Pro Trial Policy
-                    </h3>
-                    <ul className="text-muted-foreground mt-2 space-y-1">
-                        <li>
-                            Duration:{' '}
-                            <strong className="text-foreground">
-                                {snapshot.trial_policy.trial_days} days
-                            </strong>{' '}
-                            on{' '}
-                            <code>{snapshot.trial_policy.trial_plan_id}</code>
-                        </li>
-                        <li>
-                            Card required:{' '}
-                            <code>
-                                {String(snapshot.trial_policy.card_required)}
-                            </code>{' '}
-                            · Auto-convert:{' '}
-                            <code>
-                                {String(snapshot.trial_policy.auto_convert)}
-                            </code>
-                        </li>
-                        <li>
-                            Non-destructive expiry fallback:{' '}
-                            <code>
-                                {snapshot.trial_policy.fallback_plan_id}
-                            </code>
-                        </li>
-                    </ul>
-                </div>
+                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                        {snapshot.catalog.plans.map((plan) => (
+                            <div
+                                key={plan.id}
+                                className="flex flex-col justify-between gap-2 rounded-xl border p-3.5"
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="text-sm font-bold">
+                                            {plan.label}
+                                        </h3>
+                                        <span className="text-muted-foreground font-mono text-[11px]">
+                                            {plan.id}
+                                        </span>
+                                    </div>
+                                    <p className="mt-1 text-xs font-semibold">
+                                        {formatPlanPrice(plan)}
+                                    </p>
+                                </div>
+                                <p className="text-muted-foreground text-xs">
+                                    {formatMonthlyCalls(plan.monthly_calls)}
+                                </p>
+                            </div>
+                        ))}
+                    </div>
 
-                <div className="rounded-xl border p-4 text-xs">
-                    <h3 className="text-sm font-semibold">
-                        Missing Launch-Gate Prerequisites (
-                        {snapshot.launch_gate.missing_prerequisites.length})
-                    </h3>
-                    {snapshot.launch_gate.missing_prerequisites.length === 0 ? (
-                        <p className="mt-2 text-emerald-400">
-                            All checkout prerequisites satisfied.
-                        </p>
-                    ) : (
-                        <ul className="text-muted-foreground mt-2 flex flex-wrap gap-1.5">
-                            {snapshot.launch_gate.missing_prerequisites.map(
-                                (item) => (
-                                    <li
-                                        key={item}
-                                        className="rounded-md border px-2 py-0.5 font-mono text-[11px]"
-                                    >
-                                        {item}
-                                    </li>
-                                ),
+                    <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="rounded-xl border p-4 text-xs">
+                            <h3 className="text-sm font-semibold">
+                                14-Day Card-Free Pro Trial Policy
+                            </h3>
+                            <ul className="text-muted-foreground mt-2 space-y-1">
+                                <li>
+                                    Duration:{' '}
+                                    <strong className="text-foreground">
+                                        {snapshot.trial_policy.trial_days} days
+                                    </strong>{' '}
+                                    on{' '}
+                                    <code>
+                                        {snapshot.trial_policy.trial_plan_id}
+                                    </code>
+                                </li>
+                                <li>
+                                    Card required:{' '}
+                                    <code>
+                                        {String(
+                                            snapshot.trial_policy.card_required,
+                                        )}
+                                    </code>{' '}
+                                    · Auto-convert:{' '}
+                                    <code>
+                                        {String(
+                                            snapshot.trial_policy.auto_convert,
+                                        )}
+                                    </code>
+                                </li>
+                                <li>
+                                    Non-destructive expiry fallback:{' '}
+                                    <code>
+                                        {snapshot.trial_policy.fallback_plan_id}
+                                    </code>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div className="rounded-xl border p-4 text-xs">
+                            <h3 className="text-sm font-semibold">
+                                Missing Launch-Gate Prerequisites (
+                                {
+                                    snapshot.launch_gate.missing_prerequisites
+                                        .length
+                                }
+                                )
+                            </h3>
+                            {snapshot.launch_gate.missing_prerequisites
+                                .length === 0 ? (
+                                <p className="mt-2 text-emerald-400">
+                                    All checkout prerequisites satisfied.
+                                </p>
+                            ) : (
+                                <ul className="text-muted-foreground mt-2 flex flex-wrap gap-1.5">
+                                    {snapshot.launch_gate.missing_prerequisites.map(
+                                        (item) => (
+                                            <li
+                                                key={item}
+                                                className="rounded-md border px-2 py-0.5 font-mono text-[11px]"
+                                            >
+                                                {item}
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
                             )}
-                        </ul>
-                    )}
-                </div>
-            </div>
+                        </div>
+                    </div>
+                </>
+            )}
         </section>
     );
 }
