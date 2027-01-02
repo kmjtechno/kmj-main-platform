@@ -1,3 +1,7 @@
+import {
+    UsageTrialPreviewCard,
+    type CodeBridgeUsagePreviewData,
+} from '@/components/codebridge/usage-trial-preview-card';
 import { RecordExplainer } from '@/components/customer/record-explainer';
 import {
     accessStatusLabel,
@@ -50,6 +54,7 @@ type Props = {
     device_reset_enabled: false;
     paid_issuance_enabled: false;
     trusted_download_source: string;
+    codebridge_usage_preview?: CodeBridgeUsagePreviewData | null;
 };
 
 function readableDate(value: string | null): string {
@@ -69,6 +74,7 @@ export default function LicensingHub({
     product_entitlements,
     organizations,
     trusted_download_source,
+    codebridge_usage_preview,
 }: Props) {
     const usableLicenses = licenses.filter((license) =>
         isUsableLicenseState(license.state),
@@ -379,6 +385,8 @@ export default function LicensingHub({
                     )}
                 </section>
 
+                <UsageTrialPreviewCard preview={codebridge_usage_preview} />
+
                 <RecordExplainer />
 
                 <section
@@ -426,17 +434,6 @@ export default function LicensingHub({
                         <Link href="/developer/apps" className={linkClass}>
                             Open Developer Apps
                         </Link>
-                    </div>
-                    <div
-                        id="codebridge-usage-preview"
-                        className="rounded-xl border p-4 text-sm"
-                        role="status"
-                    >
-                        <h2 className="font-bold">CodeBridge monthly usage</h2>
-                        <p className="text-muted-foreground mt-1">
-                            Live usage: Not available yet. No usage numbers or
-                            plan prices are shown until they are real.
-                        </p>
                     </div>
                 </section>
             </main>

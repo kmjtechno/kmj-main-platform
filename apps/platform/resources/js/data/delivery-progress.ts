@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-usage-trial-ui-card-20270101',
+        title: 'CodeBridge: read-only usage & 14-day Pro trial preview card in Licensing Hub',
+        state: 'active',
+        detail: 'Adds fail-closed UsageTrialPreviewCard displaying UTC monthly call metering status, 14-day card-free Pro trial disclosures, self-hosted unmetered status, and docs/PRICING.md-aligned reference plans from codebridge_usage_preview inside Licensing Hub while keeping meter_live=false, checkout_live=false, and trial_live=false.',
+        evidence:
+            'PR #1818: apps/platform/resources/js/components/codebridge/usage-trial-preview-card.tsx, apps/platform/resources/js/pages/licensing-hub.tsx.',
+    },
+    {
         id: 'codebridge-plan-catalog-alignment-20270101',
         title: 'CodeBridge: align CodeBridgePlanCatalog with latest docs/PRICING.md',
         state: 'active',
