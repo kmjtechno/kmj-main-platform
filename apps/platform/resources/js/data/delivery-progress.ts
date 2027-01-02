@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-commercial-readiness-snapshot-20270102',
+        title: 'CodeBridge: fail-closed commercial readiness snapshot aggregator (Phase 6 Step 11)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeCommercialReadinessSnapshot (KMJ_CODEBRIDGE_COMMERCIAL_READINESS_SNAPSHOT_V1) uniting CodeBridgePlanCatalog pricing alignment, UTC monthly window, 14-day card-free Pro trial invariants, and CodeBridgeCommercialLaunchGate while keeping trial_live=false, checkout_live=false, and meter_live=false.',
+        evidence:
+            'PR #1820: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeCommercialReadinessSnapshot.php, apps/platform/tests/Unit/Licensing/CodeBridgeCommercialReadinessSnapshotTest.php.',
+    },
+    {
         id: 'codebridge-trial-launch-gate-20270102',
         title: 'CodeBridge: 14-day Pro trial lifecycle and commercial launch readiness gate (Phase 6 Step 10)',
         state: 'active',
