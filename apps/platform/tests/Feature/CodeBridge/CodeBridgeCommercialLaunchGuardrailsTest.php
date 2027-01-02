@@ -36,7 +36,9 @@ final class CodeBridgeCommercialLaunchGuardrailsTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        // Without recent password confirmation, password.confirm middleware blocks access.
+        // Clear prior test session confirmation so password.confirm middleware blocks access.
+        $this->flushSession();
+
         $this->actingAs($ownerWithoutPasskey)
             ->get('/operator/codebridge/commercial-readiness')
             ->assertRedirect();
