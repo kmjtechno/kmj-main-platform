@@ -85,7 +85,9 @@ function formatPlanPrice(plan: CommercialReadinessPlan): string {
             plan.annual_price_inr !== null
                 ? ` / ₹${plan.annual_price_inr.toLocaleString('en-IN')}/yr`
                 : '';
-        parts.push(`₹${plan.monthly_price_inr.toLocaleString('en-IN')}/mo${annualInr}`);
+        parts.push(
+            `₹${plan.monthly_price_inr.toLocaleString('en-IN')}/mo${annualInr}`,
+        );
     }
     if (plan.monthly_price_usd !== null) {
         const annualUsd =
@@ -143,7 +145,7 @@ export default function CommercialReadinessPanel({ snapshot }: Props) {
                         href="/operator/codebridge/commercial-readiness"
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-lg border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                        className="rounded-lg border px-3 py-1.5 text-xs font-medium"
                     >
                         View JSON receipt
                     </a>
@@ -207,7 +209,8 @@ export default function CommercialReadinessPanel({ snapshot }: Props) {
                             <strong className="text-foreground">
                                 {snapshot.trial_policy.trial_days} days
                             </strong>{' '}
-                            on <code>{snapshot.trial_policy.trial_plan_id}</code>
+                            on{' '}
+                            <code>{snapshot.trial_policy.trial_plan_id}</code>
                         </li>
                         <li>
                             Card required:{' '}
