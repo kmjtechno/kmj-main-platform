@@ -1,3 +1,4 @@
+import CommercialReadinessPanel from '@/components/codebridge/commercial-readiness-panel';
 import { type CodeBridgeDevice } from '@/components/codebridge/device-control-center';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -114,6 +115,7 @@ export default function OperatorCodeBridgeOwner({
                         </button>
                     </div>
                 </section>
+                <CommercialReadinessPanel />
                 {organizations.length === 0 && (
                     <section className="bg-card rounded-2xl border p-5 sm:p-6">
                         <h2 className="font-bold">
