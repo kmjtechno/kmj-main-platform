@@ -56,6 +56,13 @@ export type CommercialReadinessSnapshot = {
     };
 };
 
+type Snapshot = CommercialReadinessSnapshot;
+
+type ReadinessFlag = {
+    label: string;
+    value: boolean;
+};
+
 function formatMonthlyCalls(calls: number | null): string {
     if (calls === null) {
         return 'Custom / contract';
@@ -69,37 +76,42 @@ function formatPlanPrice(plan: CommercialReadinessPlan): string {
         return 'Custom';
     }
 
-    if (
-        (plan.monthly_price_inr ?? 0) === 0 &&
-        (plan.monthly_price_usd ?? 0) === 0
-    ) {
+    const inr = plan.monthly_price_inr;
+    const usd = plan.monthly_price_usd;
+    if ((inr ?? 0) === 0 && (usd ?? 0) === 0) {
         return 'Free';
     }
 
     const parts: string[] = [];
-    if (plan.monthly_price_inr !== null) {
-        const annualInr =
-            plan.annual_price_inr !== null
-                ? ` / ₹${plan.annual_price_inr.toLocaleString('en-IN')}/yr`
-                : '';
-        parts.push(
-            `₹${plan.monthly_price_inr.toLocaleString('en-IN')}/mo${annualInr}`,
-        );
+    if (inr !== null) {
+        let yr = '';
+        if (plan.annual_price_inr !== null) {
+            yr = ` / ₹${plan.annual_price_inr.toLocaleString('en-IN')}/yr`;
+        }
+        parts.push(`₹${inr.toLocaleString('en-IN')}/mo${yr}`);
     }
-    if (plan.monthly_price_usd !== null) {
-        const annualUsd =
-            plan.annual_price_usd !== null
-                ? ` / US$${plan.annual_price_usd}/yr`
-                : '';
-        parts.push(`US$${plan.monthly_price_usd}/mo${annualUsd}`);
+    if (usd !== null) {
+        let yr = '';
+        if (plan.annual_price_usd !== null) {
+            yr = ` / US$${plan.annual_price_usd}/yr`;
+        }
+        parts.push(`US$${usd}/mo${yr}`);
     }
 
     return parts.join(' · ') || 'Custom';
 }
 
+function buildFlagEntries(f: Snapshot['flags']): ReadinessFlag[] {
+    return [
+        { label: 'trial_live', value: f.trial_live },
+        { label: 'checkout_live', value: f.checkout_live },
+        { label: 'meter_live', value: f.meter_live },
+        { label: 'self_hosted_unmetered', value: f.self_hosted_unmetered },
+    ];
+}
+
 export default function CommercialReadinessPanel() {
-    const [snapshot, setSnapshot] =
-        useState<CommercialReadinessSnapshot | null>(null);
+    const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -118,8 +130,7 @@ export default function CommercialReadinessPanel() {
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
-            const data =
-                (await response.json()) as CommercialReadinessSnapshot;
+            const data = (await response.json()) as Snapshot;
             setSnapshot(data);
         } catch (err) {
             if (err instanceof DOMException && err.name === 'AbortError') {
@@ -140,17 +151,13 @@ export default function CommercialReadinessPanel() {
         return () => controller.abort();
     }, [loadSnapshot]);
 
-    const flagEntries = snapshot
-        ? [
-              { label: 'trial_live', value: snapshot.flags.trial_live },
-              { label: 'checkout_live', value: snapshot.flags.checkout_live },
-              { label: 'meter_live', value: snapshot.flags.meter_live },
-              {
-                  label: 'self_hosted_unmetered',
-                  value: snapshot.flags.self_hosted_unmetered,
-              },
-          ]
-        : [];
+    const flagEntries = snapshot ? buildFlagEntries(snapshot.flags) : [];
+    const gate = snapshot?.launch_gate;
+    const trial = snapshot?.trial_policy;
+    const indiaRails = snapshot?.checkout_rails.india ?? [];
+    const globalRails = snapshot?.checkout_rails.global ?? [];
+    const missingTrial = gate?.missing_trial_prerequisites ?? [];
+    const missingCheckout = gate?.missing_prerequisites ?? [];
 
     return (
         <section
@@ -184,7 +191,7 @@ export default function CommercialReadinessPanel() {
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-400">
                         <LockKeyhole className="h-3.5 w-3.5" />
-                        {snapshot?.launch_gate.ready_for_live_revenue
+                        {gate?.ready_for_live_revenue
                             ? 'Gate ready (manual activation required)'
                             : 'Live revenue locked'}
                     </span>
@@ -213,7 +220,7 @@ export default function CommercialReadinessPanel() {
                 </p>
             )}
 
-            {snapshot && (
+            {snapshot && trial && (
                 <>
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         {flagEntries.map((flag) => (
@@ -270,64 +277,55 @@ export default function CommercialReadinessPanel() {
                                 <li>
                                     Duration:{' '}
                                     <strong className="text-foreground">
-                                        {snapshot.trial_policy.trial_days} days
+                                        {trial.trial_days} days
                                     </strong>{' '}
-                                    on{' '}
-                                    <code>
-                                        {snapshot.trial_policy.trial_plan_id}
-                                    </code>
+                                    on <code>{trial.trial_plan_id}</code>
                                 </li>
                                 <li>
                                     Card required:{' '}
-                                    <code>
-                                        {String(
-                                            snapshot.trial_policy.card_required,
-                                        )}
-                                    </code>{' '}
-                                    · Auto-convert:{' '}
-                                    <code>
-                                        {String(
-                                            snapshot.trial_policy.auto_convert,
-                                        )}
-                                    </code>
+                                    <code>{String(trial.card_required)}</code>
+                                </li>
+                                <li>
+                                    Auto-convert:{' '}
+                                    <code>{String(trial.auto_convert)}</code>
                                 </li>
                                 <li>
                                     Non-destructive expiry fallback:{' '}
-                                    <code>
-                                        {snapshot.trial_policy.fallback_plan_id}
-                                    </code>
+                                    <code>{trial.fallback_plan_id}</code>
                                 </li>
                             </ul>
                         </div>
 
                         <div className="rounded-xl border p-4 text-xs">
                             <h3 className="text-sm font-semibold">
-                                Missing Launch-Gate Prerequisites (
-                                {
-                                    snapshot.launch_gate.missing_prerequisites
-                                        .length
-                                }
-                                )
+                                Checkout Rails &amp; Launch Gate Prerequisites
                             </h3>
-                            {snapshot.launch_gate.missing_prerequisites
-                                .length === 0 ? (
-                                <p className="mt-2 text-emerald-400">
-                                    All checkout prerequisites satisfied.
-                                </p>
-                            ) : (
-                                <ul className="text-muted-foreground mt-2 flex flex-wrap gap-1.5">
-                                    {snapshot.launch_gate.missing_prerequisites.map(
-                                        (item) => (
-                                            <li
-                                                key={item}
-                                                className="rounded-md border px-2 py-0.5 font-mono text-[11px]"
-                                            >
-                                                {item}
-                                            </li>
-                                        ),
-                                    )}
-                                </ul>
-                            )}
+                            <ul className="text-muted-foreground mt-2 space-y-1">
+                                <li>
+                                    India rails:{' '}
+                                    <strong className="text-foreground">
+                                        {indiaRails.join(', ') || 'None'}
+                                    </strong>
+                                </li>
+                                <li>
+                                    Global rails:{' '}
+                                    <strong className="text-foreground">
+                                        {globalRails.join(', ') || 'None'}
+                                    </strong>
+                                </li>
+                                <li>
+                                    Missing trial gates:{' '}
+                                    <span className="font-mono">
+                                        {missingTrial.join(', ') || 'None'}
+                                    </span>
+                                </li>
+                                <li>
+                                    Missing checkout gates:{' '}
+                                    <span className="font-mono">
+                                        {missingCheckout.join(', ') || 'None'}
+                                    </span>
+                                </li>
+                            </ul>
                         </div>
                     </div>
                 </>
