@@ -1,3 +1,6 @@
+import CommercialReadinessPanel, {
+    type CommercialReadinessSnapshot,
+} from '@/components/codebridge/commercial-readiness-panel';
 import { type CodeBridgeDevice } from '@/components/codebridge/device-control-center';
 import OperatorModuleNavigation from '@/components/operator-module-navigation';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -41,6 +44,7 @@ type Props = {
         signedConcurrentJobsCeiling: number;
         capabilities: OwnerCapability[];
     };
+    commercialReadiness?: CommercialReadinessSnapshot;
     errors?: Record<string, string>;
 };
 
@@ -51,6 +55,7 @@ export default function OperatorCodeBridgeOwner({
     limits,
     organizations,
     ownerCapabilityRequirements,
+    commercialReadiness,
 }: Props) {
     const [confirmation, setConfirmation] = useState('');
     const [processing, setProcessing] = useState<string | null>(null);
@@ -114,6 +119,9 @@ export default function OperatorCodeBridgeOwner({
                         </button>
                     </div>
                 </section>
+                {commercialReadiness && (
+                    <CommercialReadinessPanel snapshot={commercialReadiness} />
+                )}
                 {organizations.length === 0 && (
                     <section className="bg-card rounded-2xl border p-5 sm:p-6">
                         <h2 className="font-bold">
