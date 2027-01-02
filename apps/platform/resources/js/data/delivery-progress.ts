@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-trial-launch-gate-20270102',
+        title: 'CodeBridge: 14-day Pro trial lifecycle and commercial launch readiness gate (Phase 6 Step 10)',
+        state: 'active',
+        detail: 'Adds pure fail-closed CodeBridgeProTrialLifecycle (card-free 14-day Pro trial, 1-per-account dedupe, verified email guard, UTC window, non-destructive expiry to Community) and CodeBridgeCommercialLaunchGate (KMJ_CODEBRIDGE_COMMERCIAL_LAUNCH_GATE_V1) with PHPUnit unit tests while preserving trial_live=false, checkout_live=false, and meter_live=false.',
+        evidence:
+            'PR #1819: apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeProTrialLifecycle.php, apps/platform/app/Services/Licensing/CodeBridge/CodeBridgeCommercialLaunchGate.php, apps/platform/tests/Unit/Licensing/CodeBridgeProTrialLifecycleTest.php, apps/platform/tests/Unit/Licensing/CodeBridgeCommercialLaunchGateTest.php.',
+    },
+    {
         id: 'codebridge-usage-trial-ui-card-20270101',
         title: 'CodeBridge: read-only usage & 14-day Pro trial preview card in Licensing Hub',
         state: 'active',
