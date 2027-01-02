@@ -194,7 +194,7 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $access->require($user);
             $v = $request->validate([
                 'license_id' => ['required', 'uuid'],
-                'tenant_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
+                'tenant_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
                 'confirm' => ['required', 'in:UPGRADE_CODEBRIDGE_OWNER'],
             ]);
             // A platform owner may upgrade only a CodeBridge license owned by their
@@ -228,8 +228,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $v = $request->validate([
                 'license_id' => ['required', 'uuid'],
                 'activation_id' => ['required', 'uuid'],
-                'tenant_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
-                'device_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
+                'tenant_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
+                'device_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
             ]);
             abort_unless($organizations->userCanManage((int) $user->id, $v['tenant_id']), 403);
             abort_unless(DB::table('kslp_licenses')->where('id', $v['license_id'])->where('customer_id', $v['tenant_id'])->where('product', 'KMJ_CODEBRIDGE')->exists(), 404);
@@ -249,8 +249,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $access->require($user);
             $v = $request->validate([
                 'license_id' => ['required', 'uuid'],
-                'tenant_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
-                'device_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
+                'tenant_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
+                'device_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
             ]);
             abort_unless($organizations->userCanManage((int) $user->id, $v['tenant_id']), 403);
             abort_unless(DB::table('kslp_licenses')->where('id', $v['license_id'])->where('customer_id', $v['tenant_id'])->where('product', 'KMJ_CODEBRIDGE')->exists(), 404);
@@ -269,8 +269,8 @@ Route::middleware(['auth', 'verified', 'password.confirm'])
             $access->require($user);
             $v = $request->validate([
                 'license_id' => ['required', 'uuid'],
-                'tenant_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
-                'device_id' => ['required', 'string', 'regex:/\A[A-Za-z0-9_-]{1,64}\z/'],
+                'tenant_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
+                'device_id' => ['required', 'string', 'regex:/\\A[A-Za-z0-9_-]{1,64}\\z/'],
             ]);
             abort_unless($organizations->userCanManage((int) $user->id, $v['tenant_id']), 403);
             abort_unless(DB::table('kslp_licenses')->where('id', $v['license_id'])->where('customer_id', $v['tenant_id'])->where('product', 'KMJ_CODEBRIDGE')->exists(), 404);
