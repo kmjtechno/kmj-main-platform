@@ -17,6 +17,14 @@ export type DeliveryMilestone = {
 
 export const deliveryMilestones: DeliveryMilestone[] = [
     {
+        id: 'codebridge-owner-readiness-endpoint-20270102',
+        title: 'CodeBridge: owner-only commercial readiness JSON endpoint (Phase 6 Step 12)',
+        state: 'active',
+        detail: 'Exposes read-only GET /operator/codebridge/commercial-readiness protected by auth, verified, password.confirm, and PlatformOwnerAccess returning CodeBridgeCommercialReadinessSnapshot with Cache-Control: no-store while keeping trial_live=false, checkout_live=false, and meter_live=false.',
+        evidence:
+            'PR #1821: apps/platform/app/Http/Controllers/CodeBridge/OwnerCommercialReadinessController.php, apps/platform/routes/codebridge-admin.php, apps/platform/tests/Feature/CodeBridge/OwnerCommercialReadinessHttpTest.php.',
+    },
+    {
         id: 'codebridge-commercial-readiness-snapshot-20270102',
         title: 'CodeBridge: fail-closed commercial readiness snapshot aggregator (Phase 6 Step 11)',
         state: 'active',
